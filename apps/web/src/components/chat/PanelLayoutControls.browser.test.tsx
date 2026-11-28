@@ -13,6 +13,7 @@ function controls(options: { rightPanelOpen: boolean; maximized: boolean }) {
       animationsActive={false}
       maximized={options.maximized}
       onToggleMaximized={() => undefined}
+      maximizeShortcutLabel={null}
     >
       <PanelLayoutControls
         showThreadPanelControl={!options.rightPanelOpen}

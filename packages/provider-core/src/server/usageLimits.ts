@@ -3,8 +3,8 @@ import type {
   ServerProviderUsageLimits,
   ServerProviderUsageWindow,
 } from "@t3tools/contracts";
-
-import type { ProviderUsageLimitsReading } from "./snapshot.ts";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
 
 const WINDOW_KIND_ORDER: Record<ServerProviderUsageWindow["kind"], number> = {
   session: 0,
@@ -112,15 +112,6 @@ function usageWindowEquals(a: ServerProviderUsageWindow, b: ServerProviderUsageW
   );
 }
 
-/** A limits-only reading, or none when the read could not reach the provider, so the full check runs. */
-export function usageLimitsReading(
-  usageLimits: ServerProviderUsageLimits | undefined,
-): ProviderUsageLimitsReading | undefined {
-  return usageLimits === undefined || usageLimits.unavailable?.reason === "probeFailed"
-    ? undefined
-    : { usageLimits };
-}
-
 export function resolveUsageLimitsAfterProbe(input: {
   readonly published: ServerProviderUsageLimits | undefined;
   readonly probed: ServerProviderUsageLimits | undefined;
@@ -140,3 +131,16 @@ export function resolveUsageLimitsAfterProbe(input: {
   }
   return probed;
 }
+
+/** What a provider reports when its limits need the user's usage access first. */
+export const needsUsageAccessLimits: Effect.Effect<ServerProviderUsageLimits> = Effect.map(
+  DateTime.now,
+  (now) => ({ checkedAt: DateTime.formatIso(now), windows: [], needsUsageAccess: true }),
+);
+
+/** Runs a limits read that opens the provider's own sign-in files only once the user allows usage access. */
+export const withUsageAccess = <E, R>(
+  usageAccess: Effect.Effect<boolean>,
+  read: Effect.Effect<ServerProviderUsageLimits, E, R>,
+): Effect.Effect<ServerProviderUsageLimits, E, R> =>
+  Effect.flatMap(usageAccess, (allowed) => (allowed ? read : needsUsageAccessLimits));

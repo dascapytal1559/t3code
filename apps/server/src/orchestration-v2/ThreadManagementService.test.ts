@@ -1,4 +1,5 @@
 import { expect, it } from "@effect/vitest";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import {
   CommandId,
   EnvironmentId,
@@ -1235,7 +1236,12 @@ it.effect("pinning a coordinator moves its project's pin and leaves other projec
     ),
     Layer.provide(ServerSettings.layerTest()),
     Layer.provide(CommandReceiptStore.layer.pipe(Layer.provide(layerDatabase))),
-    Layer.provideMerge(ProjectionStore.layer.pipe(Layer.provide(layerDatabase))),
+    Layer.provideMerge(
+      ProjectionStore.layer.pipe(
+        Layer.provide(NodeCrypto.layerDigest),
+        Layer.provide(layerDatabase),
+      ),
+    ),
   );
   return Effect.gen(function* () {
     const service = yield* ThreadManagementService.ThreadManagementService;

@@ -58,7 +58,6 @@ import {
   readClaudeSettingsEnv,
 } from "./Drivers/ClaudeSkills.ts";
 import type { ProviderWorkspaceSnapshot } from "@t3tools/provider-core/server/driver";
-import type { ProviderUsageLimitsReading } from "@t3tools/provider-core/server/snapshot";
 import { makeUnavailableUsageLimits } from "@t3tools/provider-core/server/usageLimits";
 import type { readClaudeOauthUsage } from "./claudeResetCredits.ts";
 import {
@@ -491,8 +490,10 @@ const probeClaudeCapabilities = (
   claudeSettings: ClaudeSettings,
   environment?: NodeJS.ProcessEnv,
   cwd?: string,
-  includeStatus = true,
+  includeStatus: boolean | "usageOnly" = true,
 ) => {
+  const includeUsage = includeStatus !== false;
+  const includeSettings = includeStatus === true;
   const abort = new AbortController();
   const abortProbe = Effect.sync(() => {
     if (!abort.signal.aborted) abort.abort();
@@ -504,8 +505,8 @@ const probeClaudeCapabilities = (
       claudeEnvironment,
     );
     const managedMcpConfig = yield* hasClaudeManagedMcpConfig();
-    // Workspace probes (no usage) discard models; the machine probe refreshes the shared cache.
-    const graceMs = includeStatus
+    // Workspace and usage-only probes discard models; the machine probe refreshes the shared cache.
+    const graceMs = includeSettings
       ? claudeGatewayDiscoveryGraceMs({
           ...claudeEnvironment,
           ...(yield* readClaudeSettingsEnv(claudeSettings, cwd, claudeEnvironment)),
@@ -553,7 +554,7 @@ const probeClaudeCapabilities = (
         const { getSettings } = q as ClaudeSettingsQuery;
         const [usageResult, settingsResult] = yield* Effect.all(
           [
-            includeStatus
+            includeUsage
               ? Effect.tryPromise({
                   try: () =>
                     q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({
@@ -563,7 +564,7 @@ const probeClaudeCapabilities = (
                     new ClaudeCapabilitiesProbeSdkError({ operation: "usage", cause }),
                 }).pipe(Effect.timeout(DEFAULT_TIMEOUT_MS), Effect.result)
               : Effect.undefined,
-            includeStatus && getSettings
+            includeSettings && getSettings
               ? Effect.tryPromise({
                   try: () => getSettings.call(q),
                   catch: (cause) =>
@@ -669,7 +670,7 @@ type ResolveClaudeOauthUsage = (
   version: string,
 ) => Effect.Effect<Effect.Success<ReturnType<typeof readClaudeOauthUsage>>>;
 
-const claudeUsageLimits = Effect.fn("claudeUsageLimits")(function* (input: {
+export const claudeUsageLimits = Effect.fn("claudeUsageLimits")(function* (input: {
   readonly capabilities: ClaudeCapabilitiesProbe;
   readonly version: string | null;
   readonly checkedAt: string;
@@ -707,32 +708,6 @@ const claudeUsageLimits = Effect.fn("claudeUsageLimits")(function* (input: {
       : claudeUsageResponseToLimits(usage).limits;
   const resetCredits = oauthUsage?.resetCredits;
   return resetCredits ? { ...usageLimits, resetCredits } : usageLimits;
-});
-
-/**
- * The limits a full check would report, from the cached account probe and the OAuth usage read,
- * without the version and skills checks. A failed probe or a signed-out account is the full
- * check's to report, so those read as undefined.
- */
-export const readClaudeUsageLimitsOnly = Effect.fn("readClaudeUsageLimitsOnly")(function* (input: {
-  readonly capabilities: Effect.Effect<
-    ClaudeCapabilitiesProbe | undefined,
-    ClaudeCapabilitiesProbeError
-  >;
-  readonly version: string | null;
-  readonly scopedLimitNames?: Ref.Ref<ClaudeScopedLimitNames> | undefined;
-  readonly resolveOauthUsage?: ResolveClaudeOauthUsage | undefined;
-}): Effect.fn.Return<ProviderUsageLimitsReading | undefined> {
-  const capabilities = yield* input.capabilities.pipe(Effect.orElseSucceed(() => undefined));
-  if (!capabilities || claudeAuthStatus(capabilities) === "unauthenticated") return undefined;
-  const usageLimits = yield* claudeUsageLimits({
-    capabilities,
-    version: input.version,
-    checkedAt: DateTime.formatIso(yield* DateTime.now),
-    scopedLimitNames: input.scopedLimitNames,
-    resolveOauthUsage: input.resolveOauthUsage,
-  });
-  return { usageLimits, email: capabilities.email, workspaceId: capabilities.workspaceId };
 });
 
 export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(function* (
@@ -871,7 +846,8 @@ export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(
     ),
     capabilities?.effortCapSources ?? [],
   );
-  const skills = yield* discoverClaudeSkills(claudeSettings, cwd, resolvedEnvironment);
+  // Skills are scanned per project when a composer asks (probeClaudeWorkspaceSnapshot), not at startup.
+  const skills: ServerProvider["skills"] = [];
   const slashCommands = [COMPACT_SLASH_COMMAND, ...(capabilities?.slashCommands ?? [])];
   const dedupedSlashCommands = dedupeSlashCommands(slashCommands);
 

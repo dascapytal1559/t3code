@@ -312,6 +312,8 @@ defaults to `["~/.t3-usage-archive"]` and can be changed in
   Saved usage still has usage whose transcripts were deleted. Version 3 caches
   are priced at standard speed. OpenCode, Pi and Antigravity copies are not
   read.
+- Archive folders are copies the server owner placed there, so upstream's
+  per-agent usage access does not gate them: they are read without asking.
 - Archived usage is parsed and deduplicated like live history. Live
   directories are read first, so usage that is both live and archived counts
   once and stays credited to the live source.
@@ -805,8 +807,13 @@ keeps the 5-minute interval and changes the rest:
   `claudeOauthUsageRateLimits` in `claudeUsageLimits.ts`). Every check,
   Refresh included, shows a fresh reading with no extra request. The CLI's
   cached reading is the fallback when that read fails, and still supplies
-  monthly spend, which the read skips (`skip_spend=1`). The merge is in
-  `checkClaudeProviderStatus` (`ClaudeProvider.ts`).
+  monthly spend, which the read skips (`skip_spend=1`). The merge is
+  `claudeUsageLimits` (`ClaudeProvider.ts`), used by the full check and by
+  upstream's limits-only refresh (the Claude driver's `checkUsageLimits`,
+  which the Usage page's Refresh and opening Usage run). The read opens
+  Claude's sign-in, so it runs only once the person allows usage access for
+  that Claude (upstream's per-agent permission); until then the CLI's reading
+  shows.
 - A client coming back to the foreground gets one check if the last one is
   older than the interval, and the interval restarts from it
   (`foregroundReturns` in `apps/server/src/background/BackgroundPolicy.ts`,
@@ -820,10 +827,12 @@ keeps the 5-minute interval and changes the rest:
 
 When syncing, if upstream changes the usage read or Claude changes the response,
 check `claudeOauthUsageRateLimits` against a fresh body; its test holds a
-recorded one. If upstream adds its own foreground check or reading age, take
+recorded one. Keep `readOauthUsage` in `Drivers/ClaudeDriver.ts` behind
+`usageAccess`. If upstream adds its own foreground check or reading age, take
 upstream's and drop the fork's.
 
-Upstream: none.
+Upstream: none. Since its 0.1.14 nightly, opening Usage and its Refresh read
+limits alone (`limitsOnly`), which replaced the fork's own limits-only refresh.
 
 ## Limits history
 
@@ -1346,38 +1355,37 @@ wake it or something new happens on it.
 <img src="media/indefinite-snooze-menu.jpg" width="512" alt="A thread's right-click Snooze submenu with Indefinitely first, above upstream's timed options and Custom…">
 
 The captain wants to snooze a thread without picking a return time ("I want
-the default snooze to be indefinite snooze"). Every snooze menu (the card's
-context menu, a multi-selection's menu, the hover button upstream shows, and
-the mobile app's swipe menu) starts with Indefinitely, above upstream's presets
-and Custom…, which all stay. An indefinitely snoozed thread stays in Snoozed
-until someone wakes it, or until whatever already wakes a snoozed thread wakes
-it: a new message, a question or approval it raises, a failure, or pinning.
-It sorts after timed snoozes and shows the alarm clock with no countdown (the
-mobile row reads "Snoozed"); its chat says "Snoozed until you wake it", and a
-usage-limit resume armed on it says it resumes when you wake it (checked
-before upstream's past-tense "Reset" copy, in `UsageLimitRecoveryBanner.tsx` and
-the mobile `UsageLimitRecoveryCard.tsx`). Only
-fork-built clients offer Indefinitely; stock clients show such a thread with a
-countdown of millions of days.
+the default snooze to be indefinite snooze"). Upstream added the same choice in
+its 0.1.14 nightly, stored the same way, as a wake time no clock reaches
+(`9999-12-31T23:59:59.000Z`), but lists it last. The fork keeps it first in
+every snooze menu (the card's context menu, a multi-selection's menu, the hover
+button and the mobile app's swipe menu), above upstream's presets and Custom…,
+which all stay (`indefiniteSnoozePreset` in `resolveSnoozePresets`,
+`packages/client-runtime/src/state/threadSettled.ts`). Settings › Snooze
+options still edits only the timed presets.
 
-It is stored as a wake time no clock reaches, `9999-12-31T23:59:59.000Z`
-(`INDEFINITE_SNOOZE_UNTIL` in `packages/contracts/src/indefiniteSnooze.ts`), so
-the wire command, the database and every upstream "snoozed while the wake is in
-the future" check stay unchanged. Settings › Snooze options still edits only the
-timed presets; Indefinitely is not one of them and always leads the menu
-(`indefiniteSnoozePreset` in `resolveSnoozePresets`,
-`packages/client-runtime/src/state/threadSettled.ts`). MCP's
-`t3_thread_organize` with `action: "snooze"` and no `snoozedUntil` snoozes
-indefinitely (upstream refused it), and thread reads report an indefinite
-snooze as `snoozed: true, snoozedUntil: null`.
+An indefinitely snoozed thread stays in Snoozed until someone wakes it, or
+until whatever already wakes a snoozed thread wakes it: a new message, a
+question or approval it raises, a failure, or pinning. Its row shows upstream's
+`∞` countdown; its chat says "Snoozed until you wake it", and a usage-limit
+resume armed on it says it resumes when you wake it (checked before upstream's
+past-tense "Reset" copy, in `UsageLimitRecoveryBanner.tsx` and the mobile
+`UsageLimitRecoveryCard.tsx`).
 
-For syncs: keep the Indefinitely entry first in `resolveSnoozePresets`, the
-empty countdown in `snoozeWakeLabel`, the indefinite labels in
-`useThreadLifecycle.tsx` and the mobile `ThreadDetailScreen.tsx`, and the MCP
-default and read in `toolkits/thread/handlers.ts` and `threadSnooze` in
-`OrchestratorMcpService.ts`.
+The marker and its check live in `packages/contracts/src/indefiniteSnooze.ts`
+(`INDEFINITE_SNOOZE_UNTIL`, `isIndefiniteSnooze`), where the server can use
+them too; upstream keeps its copy in `threadSettled.ts`, which the fork removes
+in favour of the contracts one. MCP's `t3_thread_organize` with
+`action: "snooze"` and no `snoozedUntil` snoozes indefinitely (upstream refuses
+it), and thread reads report an indefinite snooze as
+`snoozed: true, snoozedUntil: null`.
 
-Upstream: none.
+For syncs: keep Indefinitely first in `resolveSnoozePresets`, one definition of
+the marker (the contracts one), and the MCP default and read in
+`toolkits/thread/handlers.ts` and `threadSnooze` in `OrchestratorMcpService.ts`.
+
+Upstream: partly. Since its 0.1.14 nightly it offers Indefinitely last in the
+menu, with the same stored value; it has no MCP default or `null` read.
 
 ## Quiet workers, quiet wakes
 

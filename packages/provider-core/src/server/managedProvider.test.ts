@@ -21,7 +21,6 @@ import * as TestClock from "effect/testing/TestClock";
 
 import * as ProviderHost from "./ProviderHost.ts";
 import { makeManagedServerProvider } from "./managedProvider.ts";
-import type { ProviderUsageLimitsReading } from "./snapshot.ts";
 
 const emptyCapabilities = createModelCapabilities({ optionDescriptors: [] });
 const fastModeCapabilities = createModelCapabilities({
@@ -486,6 +485,42 @@ describe("makeManagedServerProvider", () => {
         ]);
         yield* TestClock.adjust("3 seconds");
         assert.strictEqual(yield* Ref.get(checkCalls), 2);
+      }),
+    ).pipe(Effect.provide(Layer.mergeAll(layerAlwaysRunTest, TestClock.layer()))),
+  );
+
+  it.effect("keeps full interval checks for a usage probe that has not opted into recovery", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const checkCalls = yield* Ref.make(0);
+        const usageChecks = yield* Ref.make(0);
+        const usageFailed: ServerProvider = {
+          ...refreshedSnapshot,
+          installed: true,
+          status: "ready",
+          auth: { status: "authenticated" },
+          usageLimits: {
+            checkedAt: refreshedSnapshot.checkedAt,
+            windows: [],
+            unavailable: { reason: "probeFailed" },
+          },
+        };
+        const provider = yield* makeManagedServerProvider<TestSettings>({
+          resolveMaintenance: () => Effect.succeed(maintenanceCapabilities),
+          getSettings: Effect.succeed({ enabled: true }),
+          streamSettings: Stream.empty,
+          haveSettingsChanged: () => false,
+          initialSnapshot: () => Effect.succeed(initialSnapshot),
+          checkProvider: Ref.update(checkCalls, (count) => count + 1).pipe(Effect.as(usageFailed)),
+          checkUsageLimits: Ref.update(usageChecks, (count) => count + 1).pipe(
+            Effect.as(usageFailed.usageLimits),
+          ),
+          refreshInterval: "1 second",
+        });
+        yield* provider.streamChanges.pipe(Stream.take(1), Stream.runDrain);
+        yield* TestClock.adjust("1 second");
+        assert.strictEqual(yield* Ref.get(checkCalls), 2);
+        assert.strictEqual(yield* Ref.get(usageChecks), 0);
       }),
     ).pipe(Effect.provide(Layer.mergeAll(layerAlwaysRunTest, TestClock.layer()))),
   );
@@ -1097,133 +1132,6 @@ describe("makeManagedServerProvider", () => {
     ).pipe(Effect.provide(layerAlwaysRunTest)),
   );
 
-  const signedInSnapshot: ServerProvider = {
-    ...refreshedSnapshot,
-    auth: { status: "authenticated", email: "dev@example.com" },
-    usageLimits: {
-      checkedAt: "2026-04-10T00:00:01.000Z",
-      windows: [{ id: "five_hour", kind: "session", label: "Session", usedPercent: 10 }],
-    },
-  };
-  const limitsOnlyHarness = Effect.fnUntraced(function* (input: {
-    readonly probed: ServerProvider;
-    readonly reading: ProviderUsageLimitsReading | undefined;
-  }) {
-    const checks = yield* Ref.make(0);
-    const reads = yield* Ref.make(0);
-    const reading = yield* Ref.make(input.reading);
-    const provider = yield* makeManagedServerProvider<TestSettings>({
-      resolveMaintenance: () => Effect.succeed(maintenanceCapabilities),
-      getSettings: Effect.succeed({ enabled: true }),
-      streamSettings: Stream.empty,
-      haveSettingsChanged: (previous, next) => previous.enabled !== next.enabled,
-      initialSnapshot: () => Effect.succeed(initialSnapshot),
-      checkProvider: Ref.update(checks, (count) => count + 1).pipe(Effect.as(input.probed)),
-      readUsageLimits: () =>
-        Ref.update(reads, (count) => count + 1).pipe(Effect.andThen(Ref.get(reading))),
-      refreshOnInterval: false,
-    });
-    yield* Stream.take(provider.streamChanges, 1).pipe(Stream.runDrain);
-    const counts = Effect.all({ checks: Ref.get(checks), reads: Ref.get(reads) });
-    return { provider, reading, counts };
-  });
-
-  it.effect("refreshes limits alone without the full check, which stays whole", () =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const readLimits = {
-          checkedAt: "2026-04-10T00:00:05.000Z",
-          windows: [{ id: "five_hour", kind: "session", label: "Session", usedPercent: 40 }],
-        } as const;
-        const { provider, counts } = yield* limitsOnlyHarness({
-          probed: signedInSnapshot,
-          reading: { usageLimits: readLimits, email: "DEV@example.com" },
-        });
-
-        yield* provider.refreshUsageLimitsOnly!;
-        assert.deepStrictEqual(yield* counts, { checks: 1, reads: 1 });
-        assert.deepStrictEqual(yield* provider.getSnapshot, {
-          ...signedInSnapshot,
-          usageLimits: readLimits,
-        });
-
-        yield* provider.refresh;
-        assert.deepStrictEqual(yield* counts, { checks: 2, reads: 1 });
-      }),
-    ).pipe(Effect.provide(layerAlwaysRunTest)),
-  );
-
-  it.effect("reads limits alone for a ready provider whose limits read unsupported", () =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const { provider, counts } = yield* limitsOnlyHarness({
-          probed: {
-            ...signedInSnapshot,
-            usageLimits: {
-              checkedAt: "2026-04-10T00:00:01.000Z",
-              windows: [],
-              unavailable: { reason: "unsupported" },
-            },
-          },
-          reading: { usageLimits: signedInSnapshot.usageLimits! },
-        });
-        yield* provider.refreshUsageLimitsOnly!;
-        assert.deepStrictEqual(yield* counts, { checks: 1, reads: 1 });
-        assert.deepStrictEqual(
-          (yield* provider.getSnapshot).usageLimits,
-          signedInSnapshot.usageLimits,
-        );
-      }),
-    ).pipe(Effect.provide(layerAlwaysRunTest)),
-  );
-
-  it.effect.each([
-    {
-      name: "a provider that is not ready",
-      probed: { ...signedInSnapshot, status: "warning" },
-      reading: { usageLimits: signedInSnapshot.usageLimits! },
-      reads: 0,
-    },
-    {
-      name: "a read that failed",
-      probed: signedInSnapshot,
-      reading: {
-        usageLimits: {
-          checkedAt: "2026-04-10T00:00:06.000Z",
-          windows: [],
-          unavailable: { reason: "probeFailed" },
-        },
-      },
-      reads: 1,
-    },
-    {
-      name: "a read under another plan",
-      probed: { ...signedInSnapshot, auth: { ...signedInSnapshot.auth, label: "Plus" } },
-      reading: { usageLimits: signedInSnapshot.usageLimits!, label: "Pro" },
-      reads: 1,
-    },
-    {
-      name: "a read that could not reach the provider",
-      probed: signedInSnapshot,
-      reading: undefined,
-      reads: 1,
-    },
-    {
-      name: "a read from another account",
-      probed: signedInSnapshot,
-      reading: { usageLimits: signedInSnapshot.usageLimits!, email: "other@example.com" },
-      reads: 1,
-    },
-  ] as const)("runs the full check for $name", ({ probed, reading, reads }) =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const harness = yield* limitsOnlyHarness({ probed, reading });
-        yield* harness.provider.refreshUsageLimitsOnly!;
-        assert.deepStrictEqual(yield* harness.counts, { checks: 2, reads });
-      }),
-    ).pipe(Effect.provide(layerAlwaysRunTest)),
-  );
-
   it.effect("keeps sparse usage unavailable after probe failure until a full probe recovers", () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -1281,5 +1189,72 @@ describe("makeManagedServerProvider", () => {
         assert.deepStrictEqual((yield* provider.refresh).usageLimits, completeLimits);
       }),
     ).pipe(Effect.provide(layerAlwaysRunTest)),
+  );
+
+  it.effect(
+    "refreshUsage uses checkUsageLimits directly without probing provider or maintenance",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const providerChecks = yield* Ref.make(0);
+          const usageChecks = yield* Ref.make(0);
+          const updatedLimits = {
+            checkedAt: "2026-04-10T00:05:00.000Z",
+            windows: [{ id: "five_hour", kind: "session", label: "Session", usedPercent: 42 }],
+          } as const;
+          const switchedFailure = {
+            checkedAt: "2026-04-10T00:06:00.000Z",
+            windows: [],
+            unavailable: { reason: "probeFailed" as const },
+          };
+          const probeResults = yield* Ref.make<
+            ReadonlyArray<{
+              readonly usageLimits: ServerProvider["usageLimits"];
+              readonly auth: { readonly email: string; readonly label?: string };
+            }>
+          >([
+            { usageLimits: updatedLimits, auth: { email: "a@example.com", label: "Pro" } },
+            { usageLimits: switchedFailure, auth: { email: "b@example.com" } },
+          ]);
+          const staleEnrichment = yield* Deferred.make<() => Effect.Effect<void>>();
+          const provider = yield* makeManagedServerProvider<TestSettings>({
+            resolveMaintenance: () => Effect.die("usage refresh must not resolve maintenance"),
+            getSettings: Effect.succeed({ enabled: true }),
+            streamSettings: Stream.empty,
+            haveSettingsChanged: () => false,
+            initialSnapshot: () => Effect.succeed(initialSnapshot),
+            checkProvider: Ref.update(providerChecks, (count) => count + 1).pipe(
+              Effect.as({
+                ...refreshedSnapshot,
+                auth: { status: "authenticated", email: "a@example.com", label: "Plus" },
+                usageLimits: {
+                  checkedAt: "2026-04-10T00:00:01.000Z",
+                  windows: [],
+                  unavailable: { reason: "unsupported" },
+                },
+              }),
+            ),
+            checkUsageLimits: Ref.update(usageChecks, (count) => count + 1).pipe(
+              Effect.andThen(Ref.modify(probeResults, ([head, ...rest]) => [head, rest] as const)),
+            ),
+            enrichSnapshot: ({ snapshot, publishSnapshot }) =>
+              Deferred.succeed(staleEnrichment, () => publishSnapshot(snapshot)),
+            refreshOnInterval: false,
+          });
+          yield* Stream.take(provider.streamChanges, 1).pipe(Stream.runDrain);
+          yield* provider.refreshUsage!;
+          assert.strictEqual(yield* Ref.get(providerChecks), 1);
+          assert.strictEqual(yield* Ref.get(usageChecks), 1);
+          const sameAccount = yield* provider.getSnapshot;
+          assert.deepStrictEqual(sameAccount.usageLimits, updatedLimits);
+          assert.strictEqual(sameAccount.auth.label, "Pro");
+          yield* provider.refreshUsage!;
+          const switched = yield* provider.getSnapshot;
+          assert.strictEqual(switched.auth.email, "b@example.com");
+          assert.deepStrictEqual(switched.usageLimits, switchedFailure);
+          yield* (yield* Deferred.await(staleEnrichment))();
+          assert.strictEqual((yield* provider.getSnapshot).auth.email, "b@example.com");
+        }),
+      ).pipe(Effect.provide(layerAlwaysRunTest)),
   );
 });

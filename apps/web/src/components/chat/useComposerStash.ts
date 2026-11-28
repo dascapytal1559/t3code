@@ -113,6 +113,13 @@ export function useComposerStash(input: {
     threadDraftTarget?: ChatComposerProps["composerDraftTarget"],
   ) => ReadonlyMap<string, string>;
   readonly expandMobileComposer: () => void;
+  /** Set while the composer edits a queued message: stashing moves that message to the stash. */
+  readonly editingQueuedMessage?: {
+    /** False when the queued message has attachments or context records the stash cannot hold. */
+    readonly canMoveToStash: boolean;
+    /** Ends the edit and removes the queued message once its text is stashed. */
+    readonly onMovedToStash: () => void;
+  } | null;
 }) {
   const {
     environmentId,
@@ -139,6 +146,7 @@ export function useComposerStash(input: {
     setComposerTrigger,
     importContextRecords,
     expandMobileComposer,
+    editingQueuedMessage,
   } = input;
   const getComposerDraft = useComposerDraftStore((store) => store.getComposerDraft);
   const setComposerDraftPrompt = useComposerDraftStore((store) => store.setPrompt);
@@ -640,6 +648,7 @@ export function useComposerStash(input: {
     stashInFlightRef.current.add(snapshotKey);
 
     const stashTarget = composerDraftTarget;
+    const movedQueuedMessage = editingQueuedMessage ?? null;
     const entryId = randomUUID();
     const stash = async () => {
       // Bytes first, then the entry, then the clear: a failure at any step leaves the composer
@@ -757,6 +766,8 @@ export function useComposerStash(input: {
       setComposerCursor(0);
       setComposerTrigger(null);
       pulseStashBadge();
+      // The stash now holds the edited text; leaving the message queued would still send it.
+      movedQueuedMessage?.onMovedToStash();
     };
     await stash().finally(() => stashInFlightRef.current.delete(snapshotKey));
   };
@@ -794,6 +805,7 @@ export function useComposerStash(input: {
       return;
     }
     if (projectSelectionRequired || activePendingProgress !== null) return;
+    if (editingQueuedMessage && !editingQueuedMessage.canMoveToStash) return;
     void stashCurrentPromptStable();
   });
   // Capture phase while the composer is mounted, so Mod+S never reaches the browser's save

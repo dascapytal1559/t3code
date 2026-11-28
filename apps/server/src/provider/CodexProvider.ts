@@ -30,7 +30,6 @@ import type {
   ProviderOptionDescriptor,
   ServerProviderModel,
   ServerProviderSkill,
-  ServerProviderUsageLimits,
 } from "@t3tools/contracts";
 import { PREFERRED_DEFAULT_CODEX_MODELS, ServerSettingsError } from "@t3tools/contracts";
 
@@ -56,7 +55,6 @@ import {
 } from "@t3tools/provider-core/server/snapshotProbe";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import { makeUnavailableUsageLimits } from "@t3tools/provider-core/server/usageLimits";
-import type { ProviderUsageLimitsReading } from "@t3tools/provider-core/server/snapshot";
 import {
   codexRateLimitsFailureMessage,
   codexRateLimitsToLimits,
@@ -732,7 +730,7 @@ const readCodexRateLimits = (
     ),
   );
 
-interface CodexProbeInput {
+const probeCodexAppServerProvider = Effect.fn("probeCodexAppServerProvider")(function* (input: {
   readonly probeTimeoutMs: number;
   readonly binaryPath: string;
   readonly homePath?: string;
@@ -740,9 +738,7 @@ interface CodexProbeInput {
   readonly cwd: string;
   readonly environment?: NodeJS.ProcessEnv;
   readonly skipNativeUsage?: boolean;
-}
-
-const openCodexProbeClient = Effect.fn("openCodexProbeClient")(function* (input: CodexProbeInput) {
+}) {
   const spawnedAtMs = DateTime.toEpochMillis(yield* DateTime.now);
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const processScope = yield* Scope.make();
@@ -759,65 +755,7 @@ const openCodexProbeClient = Effect.fn("openCodexProbeClient")(function* (input:
   );
   const opened = yield* withCodexAppServerClient(input).pipe(Scope.provide(processScope));
   pid = opened.pid;
-  return { client: opened.client, initialize: opened.initialize, spawnedAtMs };
-});
-
-// Only a confirmed native route may probe or publish the login's quota.
-const readCodexConfigAndUsage = (
-  client: CodexClient.CodexAppServerClient["Service"],
-  account: CodexSchema.V2GetAccountResponse,
-  deadlineMs: number,
-  skipNativeUsage: boolean | undefined,
-) =>
-  withCodexDiscoveryDeadline(
-    client.request("config/read", { includeLayers: false }),
-    deadlineMs,
-    CODEX_CONFIG_PROBE_TIMEOUT_MS,
-  ).pipe(
-    Effect.catch(() => Effect.logDebug("Codex config read failed.").pipe(Effect.as(undefined))),
-    Effect.flatMap((config) => {
-      const nativeUsage =
-        !skipNativeUsage &&
-        config !== undefined &&
-        codexRoutesSpendNativeQuota(account, config.config);
-      const readUsage: Effect.Effect<CodexRateLimitsProbe | undefined> = nativeUsage
-        ? readCodexRateLimits(client, deadlineMs)
-        : Effect.undefined;
-      return readUsage.pipe(
-        Effect.map((rateLimits) => ({ config: config?.config, nativeUsage, rateLimits })),
-      );
-    }),
-  );
-
-function codexUsageLimitsFromProbe(input: {
-  readonly nativeUsage: boolean;
-  readonly rateLimits: CodexRateLimitsProbe | undefined;
-  readonly accountMessage: string | undefined;
-  readonly checkedAt: string;
-}): ServerProviderUsageLimits {
-  const { nativeUsage, rateLimits, accountMessage, checkedAt } = input;
-  // Sign-in guidance still applies when Codex itself says it needs an OpenAI login.
-  return !nativeUsage && !accountMessage
-    ? makeUnavailableUsageLimits({ checkedAt, reason: "unsupported" })
-    : rateLimits === undefined || "failure" in rateLimits
-      ? makeUnavailableUsageLimits({
-          checkedAt,
-          reason: "probeFailed",
-          ...(accountMessage ? { message: accountMessage } : {}),
-          ...(rateLimits ? { message: rateLimits.failure } : {}),
-        })
-      : codexRateLimitsToLimits({
-          snapshot: rateLimits.snapshot,
-          rateLimitsByLimitId: rateLimits.rateLimitsByLimitId,
-          resetCredits: rateLimits.resetCredits,
-          checkedAt,
-        });
-}
-
-const probeCodexAppServerProvider = Effect.fn("probeCodexAppServerProvider")(function* (
-  input: CodexProbeInput,
-) {
-  const { client, initialize, spawnedAtMs } = yield* openCodexProbeClient(input);
+  const { client, initialize } = opened;
 
   const versionMatch = initialize.userAgent.match(/\/([^\s]+)/);
   const version = versionMatch ? versionMatch[1] : undefined;
@@ -846,7 +784,30 @@ const probeCodexAppServerProvider = Effect.fn("probeCodexAppServerProvider")(fun
           })
         : withCodexDiscoveryDeadline(requestAllCodexModels(client), deadlineMs),
       // The shared catalog must exclude config from the server's launch project.
-      readCodexConfigAndUsage(client, accountResponse, deadlineMs, input.skipNativeUsage),
+      withCodexDiscoveryDeadline(
+        client.request("config/read", { includeLayers: false }),
+        deadlineMs,
+        CODEX_CONFIG_PROBE_TIMEOUT_MS,
+      ).pipe(
+        Effect.catch(() => Effect.logDebug("Codex config read failed.").pipe(Effect.as(undefined))),
+        Effect.flatMap((config) => {
+          // Only a confirmed native route may probe or publish the login's quota.
+          const nativeUsage =
+            !input.skipNativeUsage &&
+            config !== undefined &&
+            codexRoutesSpendNativeQuota(accountResponse, config.config);
+          const readUsage: Effect.Effect<CodexRateLimitsProbe | undefined> = nativeUsage
+            ? readCodexRateLimits(client, deadlineMs)
+            : Effect.undefined;
+          return readUsage.pipe(
+            Effect.map((rateLimits) => ({
+              config: config?.config,
+              nativeUsage,
+              rateLimits,
+            })),
+          );
+        }),
+      ),
     ],
     { concurrency: "unbounded" },
   );
@@ -939,13 +900,13 @@ export const probeCodexSkillsForCwd = Effect.fn("probeCodexSkillsForCwd")(functi
 // binary open, and Windows refuses to overwrite or delete a running executable.
 const CODEX_SKILLS_HELPER_IDLE_TTL = "30 seconds";
 
-/** Reuses one app-server per launch identity; each read passes its cwd and rescans from disk. */
-export const makeCodexSkillsProbe = Effect.fn("makeCodexSkillsProbe")(function* () {
+/** Reuses one app-server per launch identity; each read runs on the warm process. */
+export const makeCodexAppServerHelper = Effect.fn("makeCodexAppServerHelper")(function* () {
   const helpers = yield* RcMap.make({
     lookup: (launch: {
       readonly binaryPath: string;
-      readonly homePath?: string;
-      readonly launchArgs?: string;
+      readonly homePath?: string | undefined;
+      readonly launchArgs?: string | undefined;
       readonly environment: NodeJS.ProcessEnv;
     }) =>
       withCodexAppServerClient({ ...launch, cwd: process.cwd() }).pipe(
@@ -953,6 +914,46 @@ export const makeCodexSkillsProbe = Effect.fn("makeCodexSkillsProbe")(function* 
       ),
     idleTimeToLive: CODEX_SKILLS_HELPER_IDLE_TTL,
   });
+  const invalidateAll = Effect.gen(function* () {
+    const keys = Array.from(yield* RcMap.keys(helpers));
+    yield* Effect.forEach(keys, (key) => RcMap.invalidate(helpers, key), { discard: true });
+  });
+  const withClient = Effect.fn("CodexAppServerHelper.withClient")(function* <A, E>(
+    input: {
+      readonly binaryPath: string;
+      readonly homePath?: string | undefined;
+      readonly launchArgs?: string | undefined;
+      readonly environment?: NodeJS.ProcessEnv | undefined;
+    },
+    use: (client: CodexClient.CodexAppServerClient["Service"]) => Effect.Effect<A, E>,
+  ) {
+    const launch = {
+      binaryPath: input.binaryPath,
+      ...(input.homePath !== undefined ? { homePath: input.homePath } : {}),
+      ...(input.launchArgs !== undefined ? { launchArgs: input.launchArgs } : {}),
+      environment: providerProbeEnvironment(input.environment ?? process.env),
+    };
+    // Retire helpers for a previous binary, home, credentials, or launch options.
+    const stale = Array.from(yield* RcMap.keys(helpers)).filter(
+      (key) => !Equal.equals(key, launch),
+    );
+    yield* Effect.forEach(stale, (key) => RcMap.invalidate(helpers, key), { discard: true });
+    return yield* RcMap.get(helpers, launch).pipe(
+      Effect.flatMap(use),
+      Effect.scoped,
+      // RcMap keeps a failed spawn, and a dead helper keeps failing; drop it so the retry respawns.
+      Effect.onError(() => RcMap.invalidate(helpers, launch)),
+      Effect.retry({ times: 1 }),
+    );
+  });
+  return { withClient, invalidateAll };
+});
+
+/** Reuses one app-server per launch identity; each read passes its cwd and rescans from disk. */
+export const makeCodexSkillsProbe = Effect.fn("makeCodexSkillsProbe")(function* (
+  existingHelper?: Effect.Success<ReturnType<typeof makeCodexAppServerHelper>>,
+) {
+  const helper = existingHelper ?? (yield* makeCodexAppServerHelper());
   return Effect.fn("CodexSkillsProbe.probe")(function* (input: {
     readonly binaryPath: string;
     readonly homePath?: string;
@@ -961,24 +962,118 @@ export const makeCodexSkillsProbe = Effect.fn("makeCodexSkillsProbe")(function* 
     readonly environment?: NodeJS.ProcessEnv;
   }) {
     const { cwd, ...rest } = input;
-    const launch = {
-      ...rest,
-      environment: providerProbeEnvironment(rest.environment ?? process.env),
-    };
-    // Retire helpers for a previous binary, home, credentials, or launch options.
-    const stale = Array.from(yield* RcMap.keys(helpers)).filter(
-      (key) => !Equal.equals(key, launch),
-    );
-    yield* Effect.forEach(stale, (key) => RcMap.invalidate(helpers, key), { discard: true });
-    const skillsResponse = yield* RcMap.get(helpers, launch).pipe(
-      Effect.flatMap((client) => client.request("skills/list", { cwds: [cwd], forceReload: true })),
-      Effect.scoped,
-      // RcMap keeps a failed spawn, and a dead helper keeps failing; drop it so the retry respawns.
-      Effect.onError(() => RcMap.invalidate(helpers, launch)),
-      Effect.retry({ times: 1 }),
+    const skillsResponse = yield* helper.withClient(rest, (client) =>
+      client.request("skills/list", { cwds: [cwd], forceReload: true }),
     );
     return parseCodexSkillsListResponse(skillsResponse, cwd);
   });
+});
+
+export const probeCodexUsageLimits = Effect.fn("probeCodexUsageLimits")(function* (input: {
+  readonly helper: Effect.Success<ReturnType<typeof makeCodexAppServerHelper>>;
+  readonly codexSettings: CodexSettings;
+  readonly environment?: NodeJS.ProcessEnv;
+}) {
+  const checkedAt = DateTime.formatIso(yield* DateTime.now);
+  if (!input.codexSettings.enabled) return undefined;
+  const resolvedEnvironment = providerProbeEnvironment(input.environment ?? process.env);
+  const probeTimeoutMs = resolveProviderProbeTimeoutMs(
+    "codex",
+    CODEX_AUTH_PROBE_TIMEOUT_MS,
+    resolvedEnvironment,
+  );
+  const startedAtMs = DateTime.toEpochMillis(yield* DateTime.now);
+  const deadlineMs = startedAtMs + probeTimeoutMs - CODEX_DISCOVERY_MARGIN_MS;
+  const launch = {
+    binaryPath: input.codexSettings.binaryPath,
+    homePath: input.codexSettings.homePath,
+    launchArgs: resolveCodexLaunchArgs(input.codexSettings.launchArgs, resolvedEnvironment),
+    environment: resolvedEnvironment,
+  };
+  return yield* input.helper
+    .withClient(launch, (client) =>
+      Effect.gen(function* () {
+        const [accountResponse, configResponse] = yield* Effect.all(
+          [
+            client.request("account/read", {}),
+            withCodexDiscoveryDeadline(
+              client.request("config/read", { includeLayers: false }),
+              deadlineMs,
+              CODEX_CONFIG_PROBE_TIMEOUT_MS,
+            ).pipe(Effect.orElseSucceed(() => undefined)),
+          ],
+          { concurrency: 2 },
+        );
+        if (!accountResponse.account && accountResponse.requiresOpenaiAuth) {
+          return undefined;
+        }
+        const email = codexAccountEmail(accountResponse.account);
+        const baseAuth = email ? { email } : undefined;
+        if (configResponse === undefined) {
+          return {
+            usageLimits: makeUnavailableUsageLimits({
+              checkedAt,
+              reason: "probeFailed",
+              message: "Codex did not answer the config request.",
+            }),
+            ...(baseAuth ? { auth: baseAuth } : {}),
+          };
+        }
+        if (!codexRoutesSpendNativeQuota(accountResponse, configResponse.config)) {
+          return {
+            usageLimits: makeUnavailableUsageLimits({ checkedAt, reason: "unsupported" }),
+            ...(baseAuth ? { auth: baseAuth } : {}),
+          };
+        }
+        const rateLimits = yield* readCodexRateLimits(client, deadlineMs);
+        if ("failure" in rateLimits) {
+          return {
+            usageLimits: makeUnavailableUsageLimits({
+              checkedAt,
+              reason: "probeFailed",
+              message: rateLimits.failure,
+            }),
+            ...(baseAuth ? { auth: baseAuth } : {}),
+          };
+        }
+        const workspaceId = rateLimits.accountId?.trim() || undefined;
+        const label = codexAccountAuthLabel(accountResponse.account, rateLimits.snapshot.planType);
+        return {
+          usageLimits: codexRateLimitsToLimits({
+            snapshot: rateLimits.snapshot,
+            rateLimitsByLimitId: rateLimits.rateLimitsByLimitId,
+            resetCredits: rateLimits.resetCredits,
+            checkedAt,
+          }),
+          auth: {
+            ...(email ? { email } : {}),
+            ...(workspaceId ? { workspaceId } : {}),
+            ...(label ? { label } : {}),
+          },
+        };
+      }),
+    )
+    .pipe(
+      Effect.timeoutOption(Duration.millis(probeTimeoutMs)),
+      Effect.map(
+        Option.getOrElse(() =>
+          makeUnavailableUsageLimits({
+            checkedAt,
+            reason: "probeFailed",
+            message: "Codex did not answer the usage request.",
+          }),
+        ),
+      ),
+      Effect.catch((error) =>
+        Effect.succeed(
+          makeUnavailableUsageLimits({
+            checkedAt,
+            reason: "probeFailed",
+            message: codexRateLimitsFailureMessage(error),
+          }),
+        ),
+      ),
+    );
 });
 
 const emptyCodexModelsFromSettings = (codexSettings: CodexSettings): ServerProvider["models"] =>
@@ -1186,12 +1281,23 @@ export const checkCodexProviderStatus = Effect.fn("checkCodexProviderStatus")(fu
           ? expandHomePath(codexSettings.homePath, yield* HostProcess.HomeDirectory)
           : undefined,
       );
-  const usageLimits = codexUsageLimitsFromProbe({
-    nativeUsage: snapshot.nativeUsage === true,
-    rateLimits: snapshot.rateLimits,
-    accountMessage: accountStatus.message,
-    checkedAt,
-  });
+  // Sign-in guidance still applies when Codex itself says it needs an OpenAI login.
+  const usageLimits =
+    !snapshot.nativeUsage && !accountStatus.message
+      ? makeUnavailableUsageLimits({ checkedAt, reason: "unsupported" })
+      : snapshot.rateLimits === undefined || "failure" in snapshot.rateLimits
+        ? makeUnavailableUsageLimits({
+            checkedAt,
+            reason: "probeFailed",
+            ...(accountStatus.message ? { message: accountStatus.message } : {}),
+            ...(snapshot.rateLimits ? { message: snapshot.rateLimits.failure } : {}),
+          })
+        : codexRateLimitsToLimits({
+            snapshot: snapshot.rateLimits.snapshot,
+            rateLimitsByLimitId: snapshot.rateLimits.rateLimitsByLimitId,
+            resetCredits: snapshot.rateLimits.resetCredits,
+            checkedAt,
+          });
 
   return buildServerProvider({
     presentation: CODEX_PRESENTATION,
@@ -1232,71 +1338,6 @@ export const checkCodexProviderStatus = Effect.fn("checkCodexProviderStatus")(fu
       ...(managedAuth ? {} : { usageLimits }),
     },
   });
-});
-
-/**
- * The limits a full check would report, from the app-server's account, config and usage reads,
- * without skills and model discovery. Undefined when Codex could not answer or wants a sign-in,
- * which only the full check reports.
- */
-export const readCodexUsageLimitsOnly = Effect.fn("readCodexUsageLimitsOnly")(function* (
-  codexSettings: CodexSettings,
-  environment?: NodeJS.ProcessEnv,
-): Effect.fn.Return<
-  ProviderUsageLimitsReading | undefined,
-  never,
-  ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path
-> {
-  if (!codexSettings.enabled) return undefined;
-  const resolvedEnvironment = providerProbeEnvironment(environment ?? process.env);
-  const probeTimeoutMs = resolveProviderProbeTimeoutMs(
-    "codex",
-    CODEX_AUTH_PROBE_TIMEOUT_MS,
-    resolvedEnvironment,
-  );
-  const read = Effect.gen(function* () {
-    const { client, spawnedAtMs } = yield* openCodexProbeClient({
-      probeTimeoutMs,
-      binaryPath: codexSettings.binaryPath,
-      homePath: codexSettings.homePath,
-      launchArgs: resolveCodexLaunchArgs(codexSettings.launchArgs, resolvedEnvironment),
-      cwd: process.cwd(),
-      environment: resolvedEnvironment,
-    });
-    const account = yield* client.request("account/read", {});
-    if (!account.account) return undefined;
-    const deadlineMs = spawnedAtMs + probeTimeoutMs - CODEX_DISCOVERY_MARGIN_MS;
-    const { nativeUsage, rateLimits } = yield* readCodexConfigAndUsage(
-      client,
-      account,
-      deadlineMs,
-      false,
-    );
-    const email = codexAccountEmail(account.account);
-    const label = codexAccountAuthLabel(
-      account.account,
-      rateLimits && "snapshot" in rateLimits ? rateLimits.snapshot.planType : undefined,
-    );
-    return {
-      usageLimits: codexUsageLimitsFromProbe({
-        nativeUsage,
-        rateLimits,
-        accountMessage: undefined,
-        checkedAt: DateTime.formatIso(yield* DateTime.now),
-      }),
-      ...(email ? { email } : {}),
-      ...(label ? { label } : {}),
-      ...(rateLimits && "accountId" in rateLimits && rateLimits.accountId?.trim()
-        ? { workspaceId: rateLimits.accountId.trim() }
-        : {}),
-    };
-  });
-  const result = yield* read.pipe(
-    Effect.timeoutOption(Duration.millis(probeTimeoutMs)),
-    Effect.scoped,
-    Effect.option,
-  );
-  return Option.flatten(result).pipe(Option.getOrUndefined);
 });
 
 export { makePendingCodexProvider };

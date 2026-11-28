@@ -13,7 +13,6 @@ import {
   hasUnseenRunFailure,
   pickSnoozePreset,
   resolveSnoozePresets,
-  snoozeRowLabel,
   snoozeWakeLabel,
   threadRaisedHandWhileSnoozed,
   threadWokeAt,
@@ -406,9 +405,22 @@ describe("resolveSnoozePresets", () => {
   const formatTime = (date: Date) =>
     `${date.getHours()}:${String(date.getMinutes()).padStart(2, "0")}`;
   const menu = (now: Date, presets?: ReadonlyArray<SnoozePresetSetting>) =>
-    resolveSnoozePresets(now, { formatTime, ...(presets ? { presets } : {}) }).map(
-      (preset) => `${preset.label} ${preset.whenLabel}`,
-    );
+    resolveSnoozePresets(now, { formatTime, ...(presets ? { presets } : {}) })
+      .filter((preset) => preset.id !== "indefinite")
+      .map((preset) => `${preset.label} ${preset.whenLabel}`);
+
+  it("always offers an indefinite snooze that never wakes", () => {
+    const presets = resolveSnoozePresets(localDate(2026, 4, 8, 20), { presets: [] });
+    expect(presets).toEqual([
+      {
+        id: "indefinite",
+        label: "Indefinitely",
+        whenLabel: "",
+        snoozedUntil: INDEFINITE_SNOOZE_UNTIL,
+      },
+    ]);
+    expect(snoozeWakeLabel(INDEFINITE_SNOOZE_UNTIL, { now: NOW })).toBe("∞");
+  });
 
   it("lists custom presets soonest first and names the day when the label does not", () => {
     // Wednesday 20:00.
@@ -419,13 +431,7 @@ describe("resolveSnoozePresets", () => {
         { kind: "after", minutes: 360 },
         { kind: "after", minutes: 180 },
       ]),
-    ).toEqual([
-      "Indefinitely ",
-      "In 3 hours 23:00",
-      "In 6 hours Thu 2:00",
-      "Tomorrow 21:00",
-      "Next week Mon 18:00",
-    ]);
+    ).toEqual(["In 3 hours 23:00", "In 6 hours Thu 2:00", "Tomorrow 21:00", "Next week Mon 18:00"]);
   });
 
   it("uses the German weekday with the caller's clock format", () => {
@@ -460,14 +466,12 @@ describe("resolveSnoozePresets", () => {
     ];
     // Sunday 14:00.
     expect(menu(localDate(2026, 8, 30, 14), theo)).toEqual([
-      "Indefinitely ",
       "Tomorrow 18:00",
       "Tomorrow 21:00",
       "Friday 17:00",
     ]);
     // Friday 10:00: today's 17:00 is a week away.
     expect(menu(localDate(2026, 9, 4, 10), theo)).toEqual([
-      "Indefinitely ",
       "Tomorrow 21:00",
       "Next week Mon 18:00",
       "Next Friday 17:00",
@@ -477,7 +481,6 @@ describe("resolveSnoozePresets", () => {
   it("shows one row when two presets wake at the same time", () => {
     // Sunday, so Tomorrow 9:00 and Next week 9:00 are the same Monday.
     expect(menu(localDate(2026, 8, 30, 7, 1))).toEqual([
-      "Indefinitely ",
       "In 1 hour 8:01",
       "In 3 hours 10:01",
       "This evening 18:00",
@@ -493,7 +496,7 @@ describe("resolveSnoozePresets", () => {
         { kind: "after", minutes: 180 },
         { kind: "at", day: "today", time: "18:00" },
       ]),
-    ).toEqual(["Indefinitely ", "In 3 hours 18:00"]);
+    ).toEqual(["In 3 hours 18:00"]);
   });
 });
 
@@ -525,7 +528,7 @@ describe("pickSnoozePreset", () => {
     expect(picked?.snoozedUntil).toBe(localDate(2026, 8, 31, 9).toISOString());
   });
 
-  it("picks Indefinitely as a snooze that holds until a wake and shows no countdown", () => {
+  it("picks Indefinitely as a snooze that holds until a wake, shown as ∞", () => {
     const now = localDate(2026, 4, 8, 15);
     const picked = pickSnoozePreset({
       shown: resolveSnoozePresets(now),
@@ -536,9 +539,7 @@ describe("pickSnoozePreset", () => {
     const shell = makeShell({ snoozedUntil: INDEFINITE_SNOOZE_UNTIL });
     expect(effectiveSnoozed(shell, { now: "2126-01-01T00:00:00.000Z" })).toBe(true);
     expect(threadWokeAt(shell, { now: NOW })).toBeNull();
-    expect(snoozeWakeLabel(INDEFINITE_SNOOZE_UNTIL, { now: NOW })).toBe("");
-    expect(snoozeRowLabel(INDEFINITE_SNOOZE_UNTIL, { now: NOW })).toBe("Snoozed");
-    expect(snoozeRowLabel("2026-04-10T13:00:30.000Z", { now: NOW })).toBe("1h");
+    expect(snoozeWakeLabel(INDEFINITE_SNOOZE_UNTIL, { now: NOW })).toBe("∞");
   });
 });
 

@@ -349,7 +349,7 @@ export function resolveSnoozePreset(
 /** Fork: leads every snooze menu, ahead of the configurable presets. */
 const indefiniteSnoozePreset = (resolve: MFunctionType): SnoozePreset => ({
   id: "indefinite",
-  label: resolve(msg("Indefinitely")),
+  label: resolve(msg("Indefinitely", { $context: "snooze until woken by hand" })),
   whenLabel: "",
   snoozedUntil: INDEFINITE_SNOOZE_UNTIL,
 });
@@ -407,13 +407,13 @@ export function pickSnoozePreset(input: {
   );
 }
 
-/** Time left until the wake, such as "3h"; empty for an indefinite snooze, which has none. */
+/** Time left until the wake, such as "3h"; "∞" for an indefinite snooze. */
 export function snoozeWakeLabel(
   snoozedUntil: string,
   options: { readonly now: string },
   resolve: MFunctionType = mFallback,
 ): string {
-  if (isIndefiniteSnooze(snoozedUntil)) return "";
+  if (isIndefiniteSnooze(snoozedUntil)) return "∞";
   const wakeMs = Date.parse(snoozedUntil);
   const nowMs = Date.parse(options.now);
   const now = () => resolve(msg("now", { $context: "a snoozed thread wakes now" }));
@@ -426,17 +426,6 @@ export function snoozeWakeLabel(
     return resolve(msg("{hours}h", { hours: String(Math.ceil(minutes / 60)) }));
   }
   return resolve(msg("{days}d", { days: String(Math.ceil(minutes / (24 * 60))) }));
-}
-
-/** What a snoozed thread's row shows: its countdown, or "Snoozed" when no wake is set. */
-export function snoozeRowLabel(
-  snoozedUntil: string,
-  options: { readonly now: string },
-  resolve: MFunctionType = mFallback,
-): string {
-  return isIndefiniteSnooze(snoozedUntil)
-    ? resolve(msg("Snoozed", { $context: "thread status" }))
-    : snoozeWakeLabel(snoozedUntil, options, resolve);
 }
 
 export type CustomSnoozeInput =

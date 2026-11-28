@@ -18,6 +18,7 @@ import * as UsageLabels from "../../../usage/UsageLabels.ts";
 import * as UsageOrigins from "../../../usage/UsageOrigins.ts";
 import * as UsageService from "../../../usage/UsageService.ts";
 import * as Orchestrator from "../../../orchestration-v2/Orchestrator.ts";
+import * as HostResources from "../../../resourceTelemetry/HostResources.ts";
 import * as ThreadCommandExecutor from "../../../orchestration-v2/ThreadCommandExecutor.ts";
 import * as Settings from "../../../serverSettings.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -89,6 +90,33 @@ export function preferences(settings: ServerSettings) {
     },
   };
 }
+const GB = 1e9;
+const gigabytes = (bytes: number) => Math.round((bytes / GB) * 10) / 10;
+
+const machine = Effect.gen(function* () {
+  const hostResources = yield* HostResources.HostResources;
+  const [snapshot, pressure] = yield* Effect.all([hostResources.read, hostResources.readPressure], {
+    concurrency: "unbounded",
+  });
+  return {
+    pressure: {
+      memory: pressure.memory,
+      cpu: pressure.cpu,
+      io: pressure.io,
+      disk: pressure.disk,
+    },
+    cpuCount: snapshot.cpuCount,
+    cpuUsedPercent:
+      snapshot.cpuUtilization === null ? null : Math.round(snapshot.cpuUtilization * 100),
+    memoryAvailableGb: gigabytes(snapshot.availableMemoryBytes),
+    memoryTotalGb: gigabytes(snapshot.totalMemoryBytes),
+    diskFreeGb:
+      snapshot.diskFreeBytes === undefined || snapshot.diskFreeBytes === null
+        ? null
+        : gigabytes(snapshot.diskFreeBytes),
+  };
+});
+
 const access = Effect.gen(function* () {
   const context = yield* readCaller();
   const environment = yield* Environment.ServerEnvironment;
@@ -131,6 +159,7 @@ export const layer = McpToolAccess.toLayer(EnvironmentToolkit, {
         serverVersion: descriptor.serverVersion,
         platform: descriptor.platform,
         preferences: preferences(current),
+        machine: yield* machine,
       };
     }),
   ),

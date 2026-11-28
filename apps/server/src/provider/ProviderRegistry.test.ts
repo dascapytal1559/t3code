@@ -52,7 +52,6 @@ import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
 import {
   checkCodexProviderStatus,
   mapCodexModelCapabilities,
-  readCodexUsageLimitsOnly,
   type CodexAppServerProviderSnapshot,
 } from "./CodexProvider.ts";
 import { BUNDLED_CLAUDE_MODEL_CATALOG } from "./ClaudeModelCatalog.ts";
@@ -60,7 +59,8 @@ import { claudeOauthUsageRateLimits } from "./claudeUsageLimits.ts";
 import {
   type ClaudeCapabilitiesProbe,
   checkClaudeProviderStatus,
-  readClaudeUsageLimitsOnly,
+  claudeUsageLimits,
+  probeClaudeWorkspaceSnapshot,
 } from "./ClaudeProvider.ts";
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as AntigravityInstallation from "./AntigravityInstallation.ts";
@@ -1019,88 +1019,6 @@ it.layer(
         assert.strictEqual(status.auth.status, "authenticated");
         assert.isUndefined(status.usageLimits?.unavailable);
         assert.strictEqual(status.usageLimits?.windows[0]?.usedPercent, 42);
-      }),
-    );
-
-    it.effect("reads Codex limits alone, without skills, models or --version", () =>
-      Effect.gen(function* () {
-        const spawned: Array<ReadonlyArray<string>> = [];
-        const requested: Array<string> = [];
-        const spawner = ChildProcessSpawner.make((command) =>
-          Effect.gen(function* () {
-            const { command: executable, args } = command as unknown as {
-              readonly command: string;
-              readonly args: ReadonlyArray<string>;
-            };
-            spawned.push([executable, ...args]);
-            const output = yield* Queue.unbounded<Uint8Array>();
-            const results: Record<string, unknown> = {
-              initialize: {
-                userAgent: "codex_cli_rs/0.167.0",
-                codexHome: "/nonexistent-codex-home",
-                platformFamily: "unix",
-                platformOs: "linux",
-              },
-              "account/read": {
-                account: { type: "chatgpt", email: "test@example.com", planType: "pro" },
-                requiresOpenaiAuth: true,
-              },
-              "config/read": { config: {}, origins: {} },
-              "account/rateLimits/read": {
-                rateLimits: {
-                  limitId: "codex",
-                  planType: "pro",
-                  primary: { usedPercent: 42, windowDurationMins: 300, resetsAt: 2e9 },
-                },
-                rateLimitsByLimitId: null,
-                rateLimitResetCredits: null,
-                accountId: null,
-              },
-            };
-            const decoder = new TextDecoder();
-            let buffered = "";
-            return ChildProcessSpawner.makeHandle({
-              ...mockHandle({ stdout: "", stderr: "", code: 0 }),
-              exitCode: Effect.never,
-              isRunning: Effect.succeed(true),
-              stdin: Sink.forEach((chunk: Uint8Array) => {
-                buffered += decoder.decode(chunk, { stream: true });
-                const lines = buffered.split("\n");
-                buffered = lines.pop() ?? "";
-                return Effect.forEach(
-                  lines.filter(Boolean),
-                  (line) => {
-                    const { id, method } = JSON.parse(line) as { id?: number; method?: string };
-                    if (id === undefined || method === undefined) return Effect.void;
-                    requested.push(method);
-                    return Queue.offer(
-                      output,
-                      encoder.encode(`${JSON.stringify({ id, result: results[method] ?? {} })}\n`),
-                    );
-                  },
-                  { discard: true },
-                );
-              }),
-              stdout: Stream.fromQueue(output),
-            });
-          }),
-        );
-
-        const reading = yield* readCodexUsageLimitsOnly(defaultCodexSettings).pipe(
-          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-        );
-
-        assert.deepStrictEqual(requested, [
-          "initialize",
-          "account/read",
-          "config/read",
-          "account/rateLimits/read",
-        ]);
-        assert.strictEqual(spawned.filter((args) => args.includes("app-server")).length, 1);
-        assert.isFalse(spawned.some((args) => args.includes("--version")));
-        assert.strictEqual(reading?.email, "test@example.com");
-        assert.strictEqual(reading?.usageLimits.windows[0]?.usedPercent, 42);
-        assert.isUndefined(reading?.usageLimits.unavailable);
       }),
     );
 
@@ -2612,6 +2530,7 @@ it.layer(
               slashCommands: [],
               skills: [],
             } as const satisfies ServerProvider;
+            const snapshotRef = yield* Ref.make<ServerProvider>(provider);
             const invalidations = yield* Ref.make(0);
             const probes = yield* Ref.make(0);
             const maintenanceReads = yield* Ref.make<ReadonlyArray<boolean | "afterUpdate">>([]);
@@ -2634,8 +2553,14 @@ it.layer(
                       }),
                     ),
                   ),
-                getSnapshot: Effect.succeed(provider),
-                refresh: Ref.update(probes, (count) => count + 1).pipe(Effect.as(provider)),
+                getSnapshot: Ref.get(snapshotRef),
+                refresh: Ref.update(probes, (count) => count + 1).pipe(
+                  Effect.andThen(Ref.get(snapshotRef)),
+                ),
+                refreshUsage: Ref.update(snapshotRef, (current) => ({
+                  ...current,
+                  usageLimits: { checkedAt: "2026-06-10T00:05:00.000Z", windows: [] },
+                })),
                 streamChanges: Stream.empty,
                 applyUsageLimits: () => Effect.void,
               },
@@ -2745,6 +2670,17 @@ it.layer(
           assert.strictEqual(yield* Ref.get(second.probes), probesBefore + 1);
           // A changed manifest also rechecks latest CLI versions.
           assert.strictEqual(yield* readCachedVersion("codex_second-package", "3.0.0"), "3.0.0");
+
+          // A limits refresh updates limits directly and skips full probes and maintenance checks.
+          const probesBeforeLimits = yield* Ref.get(first.probes);
+          yield* first.takeMaintenanceReads;
+          yield* registry.refreshUsageLimits();
+          assert.strictEqual(yield* Ref.get(first.probes), probesBeforeLimits);
+          assert.deepStrictEqual(yield* first.takeMaintenanceReads, []);
+          const refreshedFirst = (yield* registry.getProviders).find(
+            (entry) => entry.instanceId === first.instance.instanceId,
+          );
+          assert.strictEqual(refreshedFirst?.usageLimits?.checkedAt, "2026-06-10T00:05:00.000Z");
 
           yield* first.takeMaintenanceReads;
           yield* Ref.set(updateEvents, []);
@@ -3677,118 +3613,6 @@ it.layer(
 
           yield* registry.refresh();
           assert.strictEqual(yield* Ref.get(refreshCalls), 2);
-        }).pipe(Effect.provide(runtimeServices));
-      }),
-    );
-
-    it.effect("refreshes limits only where a driver can read them, with no full check", () =>
-      Effect.gen(function* () {
-        const fullChecks = yield* Ref.make(0);
-        const limitsReads = yield* Ref.make(0);
-        const releaseRead = yield* Deferred.make<void>();
-        const makeInstance = Effect.fnUntraced(function* (name: string, readsLimits: boolean) {
-          const driver = ProviderDriverKind.make(name);
-          const instanceId = ProviderInstanceId.make(name);
-          const current = yield* Ref.make<ServerProvider>({
-            instanceId,
-            driver,
-            status: "ready",
-            enabled: true,
-            installed: true,
-            auth: { status: "authenticated" },
-            checkedAt: "2026-06-10T00:00:00.000Z",
-            version: "1.0.0",
-            models: [],
-            slashCommands: [],
-            skills: [],
-          });
-          return {
-            instanceId,
-            driverKind: driver,
-            continuationIdentity: { driverKind: driver, continuationKey: `${name}:instance` },
-            displayName: undefined,
-            enabled: true,
-            snapshot: {
-              resolveMaintenance: () =>
-                Effect.succeed(
-                  makeManualOnlyProviderMaintenanceCapabilities({
-                    provider: driver,
-                    packageName: null,
-                  }),
-                ),
-              getSnapshot: Ref.get(current),
-              refresh: Ref.update(fullChecks, (count) => count + 1).pipe(
-                Effect.andThen(Ref.get(current)),
-              ),
-              ...(readsLimits
-                ? {
-                    refreshUsageLimitsOnly: Ref.update(limitsReads, (count) => count + 1).pipe(
-                      Effect.andThen(Deferred.await(releaseRead)),
-                      Effect.andThen(
-                        Ref.update(current, (provider) => ({
-                          ...provider,
-                          usageLimits: { checkedAt: "2026-06-10T00:05:00.000Z", windows: [] },
-                        })),
-                      ),
-                    ),
-                  }
-                : {}),
-              streamChanges: Stream.empty,
-              applyUsageLimits: () => Effect.void,
-            },
-            orchestrationAdapter: {} as ProviderInstance["orchestrationAdapter"],
-            textGeneration: {} as ProviderInstance["textGeneration"],
-          } satisfies ProviderInstance;
-        });
-        const instances = [yield* makeInstance("claude", true), yield* makeInstance("pi", false)];
-        const instanceRegistryLayer = Layer.succeed(
-          ProviderInstanceRegistry.ProviderInstanceRegistry,
-          {
-            getInstance: (requestedId) =>
-              Effect.succeed(instances.find((instance) => instance.instanceId === requestedId)),
-            listInstances: Effect.succeed(instances),
-            listUnavailable: Effect.succeed([]),
-            streamChanges: Stream.empty,
-            subscribeChanges: Effect.flatMap(PubSub.unbounded<void>(), PubSub.subscribe),
-          },
-        );
-        const scope = yield* Scope.make();
-        yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void));
-        const runtimeServices = yield* Layer.build(
-          ProviderRegistry.layer.pipe(
-            Layer.provide(layerUnusedMutator),
-            Layer.provideMerge(instanceRegistryLayer),
-            Layer.provideMerge(
-              ServerConfig.layerTest(process.cwd(), {
-                prefix: "t3-provider-registry-limits-only-",
-              }),
-            ),
-            Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
-          ),
-        ).pipe(Scope.provide(scope));
-
-        yield* Effect.gen(function* () {
-          const registry = yield* ProviderRegistry.ProviderRegistry;
-          // Clients opening Usage together share one read per instance.
-          const first = yield* registry.refreshUsageLimitsOnly.pipe(
-            Effect.forkChild({ startImmediately: true }),
-          );
-          const second = yield* registry.refreshUsageLimitsOnly.pipe(
-            Effect.forkChild({ startImmediately: true }),
-          );
-          yield* Deferred.succeed(releaseRead, undefined);
-          yield* Fiber.join(first);
-          yield* Fiber.join(second);
-          assert.strictEqual(yield* Ref.get(limitsReads), 1);
-          assert.strictEqual(yield* Ref.get(fullChecks), 0);
-          const providers = yield* registry.getProviders;
-          assert.deepStrictEqual(
-            providers.map((provider) => [provider.instanceId, provider.usageLimits?.checkedAt]),
-            [
-              ["claude", "2026-06-10T00:05:00.000Z"],
-              ["pi", undefined],
-            ],
-          );
         }).pipe(Effect.provide(runtimeServices));
       }),
     );
@@ -5143,6 +4967,44 @@ it.layer(
       }),
     );
 
+    it.effect("leaves skills unscanned until a project's composer asks for them", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const homePath = yield* fs.makeTempDirectoryScoped({ prefix: "t3-claude-skills-home-" });
+        yield* fs.makeDirectory(path.join(homePath, "skills", "review"), { recursive: true });
+        yield* fs.writeFileString(
+          path.join(homePath, "skills", "review", "SKILL.md"),
+          "---\nname: review\ndescription: Review a change\n---\n",
+        );
+        const settings = { ...defaultClaudeSettings, homePath };
+
+        const status = yield* checkClaudeProviderStatus(settings, claudeCapabilities(), {
+          ANTHROPIC_BASE_URL: "",
+        });
+        assert.deepStrictEqual(status.skills, []);
+
+        const workspace = yield* probeClaudeWorkspaceSnapshot(
+          settings,
+          status as ServerProvider,
+          path.join(homePath, "missing-project"),
+          { ANTHROPIC_BASE_URL: "" },
+        );
+        assert.deepStrictEqual(
+          workspace.skills.map((skill) => skill.name),
+          ["review"],
+        );
+      }).pipe(
+        Effect.provide(
+          layerMockSpawner((args) => {
+            const joined = args.join(" ");
+            if (joined === "--version") return { stdout: "1.0.0\n", stderr: "", code: 0 };
+            throw new Error(`Unexpected args: ${joined}`);
+          }),
+        ),
+      ),
+    );
+
     it.effect("reports a logged-out CLI as unauthenticated", () =>
       Effect.gen(function* () {
         const status = yield* checkClaudeProviderStatus(
@@ -5563,24 +5425,20 @@ it.layer(
             ]);
           }
 
-          // The limits-only refresh reads the same, at the published version, with no --version.
+          // Upstream's limits-only refresh (the driver's checkUsageLimits) reads the same way.
           const readVersions: Array<string> = [];
-          const alone = yield* readClaudeUsageLimitsOnly({
-            capabilities: capabilities(),
+          const alone = yield* claudeUsageLimits({
+            capabilities: yield* capabilities(),
             version: "1.0.0",
+            checkedAt: "2026-11-16T02:05:00.000Z",
+            scopedLimitNames: undefined,
             resolveOauthUsage: (version) => {
               readVersions.push(version);
               return oauthRead({ windows: true });
             },
           });
-          assert.deepStrictEqual(alone?.usageLimits, (yield* check({ windows: true })).usageLimits);
+          assert.deepStrictEqual(alone, (yield* check({ windows: true })).usageLimits);
           assert.deepStrictEqual(readVersions, ["1.0.0"]);
-          const signedOut = yield* readClaudeUsageLimitsOnly({
-            capabilities: claudeCapabilities({ tokenSource: "none" })(),
-            version: "1.0.0",
-            resolveOauthUsage: () => oauthRead({ windows: true }),
-          });
-          assert.isUndefined(signedOut);
         }).pipe(
           Effect.provide(
             layerMockSpawner((args) => {
