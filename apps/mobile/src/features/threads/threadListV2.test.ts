@@ -1579,7 +1579,7 @@ describe("threadListV2ListItemsAreEqual", () => {
     expect(threadListV2ListItemsAreEqual(rows(earlier), rows(later))).toBe(false);
   });
 
-  it("labels a thread snoozed indefinitely as snoozed, as it has no wake to count down to", () => {
+  it("labels a thread snoozed indefinitely with upstream's ∞, as it has no wake to count down to", () => {
     const snoozedLayout = buildThreadListV2Items({
       threads: [
         makeThread({
@@ -1601,7 +1601,7 @@ describe("threadListV2ListItemsAreEqual", () => {
       snoozeLabelNow: NOW,
     }).find((item) => item.key === `v2-thread:${environmentId}:wake`);
     if (row?.type !== "v2-thread") throw new Error("missing snoozed row");
-    expect(row.snoozeWakeLabelText).toBe("Snoozed");
+    expect(row.snoozeWakeLabelText).toBe("∞");
     expect(
       threadListV2RowAccessibilityLabel({
         title: "wake",
@@ -1614,7 +1614,7 @@ describe("threadListV2ListItemsAreEqual", () => {
         hasQueuedMessages: false,
         regeneratingTitle: false,
       }),
-    ).toBe("wake, Snoozed");
+    ).toBe("wake, ∞");
   });
 
   it("notices a trailing-divider flip caused by a neighbour change", () => {
