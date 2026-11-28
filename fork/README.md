@@ -1359,10 +1359,10 @@ the default snooze to be indefinite snooze"). Upstream added the same choice in
 its 0.1.14 nightly, stored the same way, as a wake time no clock reaches
 (`9999-12-31T23:59:59.000Z`), but lists it last. The fork keeps it first in
 every snooze menu (the card's context menu, a multi-selection's menu, the hover
-button and the mobile app's swipe menu), above upstream's presets and Custom…,
-which all stay (`indefiniteSnoozePreset` in `resolveSnoozePresets`,
-`packages/client-runtime/src/state/threadSettled.ts`). Settings › Snooze
-options still edits only the timed presets.
+button upstream shows and the mobile app's swipe menu), above upstream's
+presets and Custom…, which all stay (`indefiniteSnoozePreset` in
+`resolveSnoozePresets`, `packages/client-runtime/src/state/threadSettled.ts`).
+Settings › Snooze options still edits only the timed presets.
 
 An indefinitely snoozed thread stays in Snoozed until someone wakes it, or
 until whatever already wakes a snoozed thread wakes it: a new message, a
