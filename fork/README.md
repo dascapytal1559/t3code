@@ -2408,8 +2408,11 @@ Upstream's rule that a full stash (100 prompts) refuses a new one rather than
 dropping the oldest holds here too, for the composer and a queued message alike;
 bytes already written for the refused entry are deleted.
 
-Upstream: partly: the prompt stash is upstream's; stashing a queued message, and
-keeping every image whole, are the fork's.
+Upstream: partly: the prompt stash is upstream's; keeping every image whole is
+the fork's. Since its 0.1.14 nightly, Mod+S while editing a queued message moves
+the edited text to the stash and removes the queued message, but only when it
+has no attachments or context records; the bookmark, which carries them, is the
+fork's.
 
 ## Telemetry off
 
