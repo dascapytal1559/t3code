@@ -43,7 +43,7 @@ Cursor reads account usage from Cursor's API for the account you signed in with 
 account counts once across connected environments. T3 does not estimate missing tokens from
 conversation text.
 
-Usage includes each configured account's history, including disabled accounts. Custom homes follow
+Usage includes the history of each account you have turned on and allowed. Custom homes follow
 the account's home setting or its `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, or `GROK_HOME` environment
 variable. Pi reads `~/.pi/agent/sessions`, or the `sessions` directory under
 `PI_CODING_AGENT_DIR`. Set `PI_CODING_AGENT_SESSION_DIR` to read a different session directory.
