@@ -14,7 +14,6 @@ import {
   deleteSelectedThreadEntries,
   getFallbackThreadIdAfterDelete,
   hasUnseenCompletion,
-  isThreadMetaLineEmpty,
   orderItemsByPreferredIds,
   pinOrderKeyBetween,
   resolveSidebarSweepKeys,
@@ -1925,17 +1924,6 @@ describe("shouldCreateNewThreadInCurrentProject", () => {
     expect(shouldCreateNewThreadInCurrentProject(false, 1, 3)).toBe(true);
     expect(shouldCreateNewThreadInCurrentProject(false, 0, 0)).toBe(true);
     expect(shouldCreateNewThreadInCurrentProject(true, 2, 2)).toBe(true);
-  });
-});
-
-describe("isThreadMetaLineEmpty", () => {
-  const row = { inFirstMateGroup: false, branch: null, hasDiff: false };
-
-  it("keeps a meta line for a branch or diff, except in FirstMate's group", () => {
-    expect(isThreadMetaLineEmpty(row)).toBe(true);
-    expect(isThreadMetaLineEmpty({ ...row, branch: "main" })).toBe(false);
-    expect(isThreadMetaLineEmpty({ ...row, hasDiff: true })).toBe(false);
-    expect(isThreadMetaLineEmpty({ ...row, inFirstMateGroup: true, branch: "main" })).toBe(true);
   });
 });
 

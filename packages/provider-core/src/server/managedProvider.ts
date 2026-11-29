@@ -109,6 +109,8 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
   readonly refreshInterval?: Duration.Input;
   readonly refreshOnInterval?: boolean | ((snapshot: ServerProvider) => boolean);
   readonly checkProviderOnSettingsChange?: (previous: Settings, next: Settings) => boolean;
+  /** A published check this accepts is retried after 30 seconds instead of the full interval. */
+  readonly retryCheckSoon?: (snapshot: ServerProvider) => boolean;
 }): Effect.fn.Return<
   ManagedServerProvider,
   ServerSettingsError,
@@ -136,6 +138,7 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
   const recordCheck = Clock.currentTimeMillis.pipe(
     Effect.flatMap((now) => Ref.set(lastCheckAtRef, now)),
   );
+  const refreshIntervalChanges = yield* Queue.sliding<void>(1);
   const enrichmentFiberRef = yield* Ref.make<Fiber.Fiber<void, unknown> | null>(null);
   const scope = yield* Effect.scope;
 
@@ -296,6 +299,13 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
       },
     );
     yield* Ref.set(settingsRef, nextSettings);
+    if (input.retryCheckSoon !== undefined) {
+      const retry = input.retryCheckSoon(nextSnapshot);
+      // Wake the interval loop so its next sleep matches this check, wherever the check ran.
+      if ((yield* Ref.getAndSet(recheckPendingRef, retry)) !== retry) {
+        yield* Queue.offer(refreshIntervalChanges, undefined);
+      }
+    }
     yield* PubSub.publish(changesPubSub, nextSnapshot);
     yield* restartSnapshotEnrichment(nextSettings, nextSnapshot, nextGeneration);
     return nextSnapshot;
@@ -520,7 +530,6 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
           Effect.orElseSucceed(() => DEFAULT_PROVIDER_HEALTH_REFRESH_INTERVAL),
         );
 
-  const refreshIntervalChanges = yield* Queue.sliding<void>(1);
   if (input.refreshInterval === undefined) {
     const serverSettingsChanges = yield* host.settings.subscribe;
     yield* serverSettingsChanges.pipe(
@@ -542,9 +551,11 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
   ).pipe(Effect.forkScoped);
 
   yield* Effect.forever(
-    Effect.all([getRefreshInterval, Ref.getAndSet(recheckPendingRef, false)]).pipe(
+    Effect.all([getRefreshInterval, Ref.get(recheckPendingRef)]).pipe(
       Effect.flatMap(([configuredInterval, recheckPending]) => {
-        const refreshInterval = recheckPending ? FAILED_CHECK_RECHECK_DELAY : configuredInterval;
+        const configuredMs = Duration.toMillis(Duration.fromInputUnsafe(configuredInterval));
+        const refreshInterval =
+          recheckPending && configuredMs > 0 ? FAILED_CHECK_RECHECK_DELAY : configuredInterval;
         const intervalMs = Duration.toMillis(Duration.fromInputUnsafe(refreshInterval));
         // @effect-diagnostics-next-line raceFirstWithSleepToTimeout:off - races the interval against a settings-change signal, not a timeout
         return Effect.raceFirst(
@@ -562,10 +573,8 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
                           Effect.gen(function* () {
                             // A check that finished while this tick waited (a client's return
                             // check) restarts the interval; checking again right after is waste.
-                            if ((yield* Ref.get(lastCheckAtRef)) >= dueAt) {
-                              if (recheckPending) yield* Ref.set(recheckPendingRef, true);
-                              return;
-                            }
+                            if ((yield* Ref.get(lastCheckAtRef)) >= dueAt) return;
+                            yield* Ref.set(recheckPendingRef, false);
                             yield* refreshOnInterval(!recheckPending);
                           }),
                         )

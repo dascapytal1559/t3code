@@ -1644,6 +1644,8 @@ it means the first request reads nothing from cache and writes all of it. So:
 - The setting and that config are part of the live process's reuse key, so
   turning it on or off, or a change to the config, starts a new Claude process.
 - T3's own server stays: two of its tools load up front into the tool block.
+  So do the MCP servers set in T3 for every agent (upstream's, since its 0.1.14
+  nightly), which reach Claude the same way.
 - The skills option keeps three skills, not none: Claude Code writes a hidden
   skill's text into any built-in tool whose description names it (with no
   skills the Workflow tool grows from about 5k to 23k characters). If a Claude
@@ -1667,7 +1669,9 @@ T3 reads the file in Claude Code's format (stdio, http and sse entries, headers,
 `${VAR}` and `${VAR:-default}`) and passes its servers when the session starts,
 loads, resumes or forks. An absent file means none; an invalid file or entry is
 skipped with a warning that names no values; an entry cannot replace T3's own
-`t3-code` server. Code: `readProjectMcpServers` in
+`t3-code` server. Since its 0.1.14 nightly upstream drops http entries for an
+ACP agent that does not advertise http MCP; Antigravity does, as T3's own server
+reaches it over http. Code: `readProjectMcpServers` in
 `packages/provider-acp/src/server/projectMcpServers.ts`, which other ACP drivers
 can use, and `makeRuntime` in
 `apps/server/src/orchestration-v2/Adapters/AntigravityAdapterV2.ts`.
@@ -1895,17 +1899,25 @@ read 1, 2, 3 instead of the account's initials.
 The captain wants each top-level thread on one line. On web and desktop, a
 sidebar card outside the FirstMate group is one line: the project's icon (the
 dashed speech bubble for a No project thread), then the title (or the project's
-agent name), then the status or age. Upstream's card has a project line over a
-title line. The card shows neither the model nor the account; the hover card
-keeps both. A card with a branch or diff keeps a meta line under the title,
-which names the environment, as upstream's rows now do instead of the branch.
-Upstream gives every row that line; the fork keeps a card with neither on one
-line, so a No project thread shows no machine label. Otherwise its PR and
-terminal badges sit on the title line, which truncates before them, the same
-as folder multi-line rows (`isThreadMetaLineEmpty` in
-`apps/web/src/components/Sidebar.logic.ts`). The hover card and the
-screen-reader label still name the project and the model. FirstMate's coordinator card and its crew keep
-the two-line layout.
+agent name), its running-subagent, terminal, pull request and issue badges, then
+the status or age. It shows neither the project name, the model, the
+environment nor the branch; the hover card and the screen-reader label still
+name the project and the model.
+
+Since its 0.1.14 nightly upstream lets you arrange a card's items over three
+lines (**Settings → Appearance → Sidebar thread rows**). The fork's one-line
+card is now only the fork's default arrangement (`DEFAULT_STORED_LAYOUT` in
+`packages/client-runtime/src/threadRowLayout.ts`), so arranging works as
+upstream's does and resetting returns to one line. Upstream's default is its
+two-line card: project line, title line, environment line. FirstMate's
+coordinator card and its crew always use a fixed two-line arrangement
+(`FIRSTMATE_SIDEBAR_ROW_LAYOUT`), whatever is arranged in Settings: the project
+line over the title, the model at the title's end, nothing below; a project with
+an agent name follows the arranged card instead. Until 30 Nov a card with a
+branch or diff also kept a line naming its environment. Upstream's arranged
+rows have no diff item, and an item placed on a line always shows when it has
+something to show, so that rule is gone: place Environment or Branch on a lower
+line to see them.
 
 Every row draws only the account the thread runs on now. Upstream draws up to
 two greyed earlier accounts in front of it from `providerInstanceHistory`, to
@@ -1925,10 +1937,11 @@ the ones after it, and each environment numbers its own. Screens that print the
 account's name beside its icon (the Settings › Providers card, Usage) show the
 accent dot without a number, since the name is already there.
 
-Upstream code it touches, for syncs: the card branch of `SidebarThreadRow`
-(`oneLine`, `titleOnTopLine`) and `SidebarModelIcon`, which replaces
-upstream's `SidebarProviderStack`, in
-`apps/web/src/components/sidebar/SidebarThreadRow.tsx`; `accountNumber` on
+Upstream code it touches, for syncs: the two default arrangements above; in
+`apps/web/src/components/sidebar/SidebarThreadRow.tsx` the `layout` choice
+before `titleStretches`, the project name item (which shows `projectLabel`),
+the coordinator and crew labels at the top of `statusNode`, and
+`SidebarModelIcon`, which replaces upstream's `SidebarProviderIcon`; `accountNumber` on
 `ProviderInstanceIcon`, which replaces upstream's `badgeContent`, and on
 `ProviderInstanceEntry`, set by the entry helpers in
 `apps/web/src/providerInstances.ts` (`numberProviderAccounts`); and each badge
@@ -1958,8 +1971,9 @@ Upstream: none.
 
 A card whose title is its project's name leaves out the repeated project label.
 
-This now matters only for FirstMate cards, the one place a card still has a
-project line (see [One-line cards](#one-line-cards)). When a
+By default this matters only for FirstMate cards, the one place a card still
+has a project line (see [One-line cards](#one-line-cards)), but it holds for
+any arranged card that shows the project name. When a
 thread's title matches its project's name (ignoring case and surrounding
 spaces), as for a standing thread named after its project, the card leaves the
 project label out of its first line, which keeps the project icon, pin, status
@@ -2403,7 +2417,8 @@ write stashes nothing; the async "saving N images" step and
 `QueuedRunsControl.tsx`. On syncs, upstream changes to `compressImageForStash`
 or the stash entry schema need merging onto this model. Upstream fixes to its
 async step (`finalizeEntryImages`, `pendingImageCount`, orphaned counts after a
-reload, cross-tab finalize) have nothing to land on here and are dropped.
+reload, cross-tab finalize) have nothing to land on here and are dropped;
+upstream's refresh of the list when another tab stashes does apply, and is kept.
 Upstream's rule that a full stash (100 prompts) refuses a new one rather than
 dropping the oldest holds here too, for the composer and a queued message alike;
 bytes already written for the refused entry are deleted.

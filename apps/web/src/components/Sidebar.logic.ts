@@ -1585,16 +1585,3 @@ export function sortScopedProjectsForSidebar<
       left.id.localeCompare(right.id),
   );
 }
-
-/**
- * Whether a thread row has no meta line of its own, so its badges and icons move up to the
- * title line. FirstMate's card and the rows on its tree line are always two lines, whatever
- * branch their threads record.
- */
-export function isThreadMetaLineEmpty(input: {
-  inFirstMateGroup: boolean;
-  branch: string | null;
-  hasDiff: boolean;
-}): boolean {
-  return input.inFirstMateGroup || (!input.branch && !input.hasDiff);
-}

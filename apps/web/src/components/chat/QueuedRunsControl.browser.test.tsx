@@ -16,9 +16,9 @@ import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import { AsyncResult, type Atom, AtomRegistry } from "effect/reactivity";
-import { Profiler, useState, type ComponentProps } from "react";
+import { createRef, Profiler, useState, type ComponentProps } from "react";
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 const state = vi.hoisted(() => ({
   threadState: null as unknown as Atom.Writable<AsyncResult.AsyncResult<EnvironmentThreadState>>,
@@ -26,6 +26,7 @@ const state = vi.hoisted(() => ({
   restartPending: false,
   commands: [] as unknown[],
   commandResult: undefined as unknown,
+  commandCalls: 0,
 }));
 
 vi.mock(import("../../hooks/useRestartPending"), () => ({
@@ -82,6 +83,7 @@ vi.mock(import("../../state/use-atom-command"), async (importOriginal) => ({
   ...(await importOriginal()),
   useAtomCommand: (() => async (value: unknown) => {
     state.commands.push(value);
+    state.commandCalls += 1;
     return state.commandResult ?? { _tag: "Success" };
   }) as never,
 }));
@@ -95,11 +97,12 @@ vi.mock(import("../../assets/assetUrls"), async (importOriginal) => ({
 import "~/index.css";
 import { EMPTY_ENVIRONMENT_THREAD_STATE } from "@t3tools/client-runtime/state/threads";
 
-import { act, render as renderUi } from "../../../test/render";
+import { act, fakeTimers, render as renderUi } from "../../../test/render";
 import { makeStreamingTimelineFixture, makeThreadProjectionFixture } from "../../test-fixtures";
 import { usePromptStashStore } from "../../promptStashStore";
+import { SharedTooltipProvider } from "../ui/shared-tooltip";
 import { ToastProvider } from "../ui/toast";
-import { QueuedRunsControl } from "./QueuedRunsControl";
+import { QueuedRunsControl, type QueuedRunsControlHandle } from "./QueuedRunsControl";
 import { ExpandedImageDialog } from "./ExpandedImageDialog";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 
@@ -109,6 +112,7 @@ function setup() {
   state.commands = [];
   state.commandResult = undefined;
   usePromptStashStore.setState({ entries: [] });
+  state.commandCalls = 0;
 }
 
 const baseProps = {
@@ -494,4 +498,71 @@ it("tells the user why Send now was rejected", async () => {
 
   await page.getByRole("button", { name: "Send now" }).click();
   await vi.waitFor(() => expect(page.getByText(reason).element()).toBeVisible());
+});
+
+it("keeps the send shortcut from the composer while Stop blocks the queued message", async () => {
+  setup();
+  state.workflow = {
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    queuedRuns: [
+      {
+        run: { id: "run:queued", userMessageId: "message:queued" },
+        text: "Follow up",
+        attachments: [],
+        stopBlocksPromotion: true,
+      },
+    ],
+  };
+  const ref = createRef<QueuedRunsControlHandle>();
+  await using _screen = await renderQueue({ ref });
+
+  await expect.element(page.getByText("Follow up", { exact: true })).toBeVisible();
+  expect(ref.current?.steerNext(false)).toBe(true);
+  expect(state.commandCalls).toBe(0);
+});
+
+it("shares the hover tooltip between Remove and Edit and keeps it when Edit is disabled", async () => {
+  setup();
+  const reason = "Answer the question to edit queued messages";
+  state.workflow = {
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    queuedRuns: [
+      {
+        run: { id: "run:queued", userMessageId: "message:queued" },
+        text: "Follow up",
+        attachments: [],
+      },
+    ],
+  };
+  await using screen = await renderUi(
+    <SharedTooltipProvider>
+      <QueuedRunsControl {...baseProps} editBlockedReason={reason} />
+    </SharedTooltipProvider>,
+  );
+  using _timers = fakeTimers();
+
+  const editButton = screen.getByRole("button", { name: "Edit queued message", exact: true });
+  const removeButton = screen.getByRole("button", { name: "Remove queued message", exact: true });
+  expect(editButton.element()).toBeDisabled();
+
+  await userEvent.hover(editButton.element().parentElement!);
+  await act(() => vi.advanceTimersByTime(600));
+  expect(page.getByText(reason).element()).toBeVisible();
+
+  await userEvent.hover(removeButton);
+  await act(() => vi.advanceTimersByTime(1));
+  expect(page.getByText("Remove from queue").element()).toBeVisible();
+  expect(page.getByText(reason).query()).toBeNull();
+
+  await screen.rerender(
+    <SharedTooltipProvider>
+      <QueuedRunsControl {...baseProps} />
+    </SharedTooltipProvider>,
+  );
+  await userEvent.hover(editButton);
+  await act(() => vi.advanceTimersByTime(1));
+  expect(page.getByText("Edit in the composer").element()).toBeVisible();
+  expect(page.getByText("Remove from queue").query()).toBeNull();
 });

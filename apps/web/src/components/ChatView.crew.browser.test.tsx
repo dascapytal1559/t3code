@@ -89,11 +89,13 @@ it("a FirstMate worker shows no composer: a box that sends to FirstMate, Stop an
     ]),
   );
 
-  // Every fixture has a branch; only the card outside FirstMate's group shows its meta line.
+  // Every fixture has a branch, yet no card has a line naming its environment: the default card
+  // is one line, and FirstMate's group puts nothing under its title.
   const cardText = (threadId: ThreadId) =>
     document.querySelector(`[data-thread-item="${ENVIRONMENT_ID}:${threadId}"]`)?.textContent;
   const environmentLabel = "Render scenarios";
-  await vi.waitFor(() => expect(cardText(plain.id)).toContain(environmentLabel));
+  await vi.waitFor(() => expect(cardText(plain.id)).toContain(plain.title));
+  expect(cardText(plain.id)).not.toContain(environmentLabel);
   expect(cardText(crew.id)).not.toContain(environmentLabel);
   expect(cardText(coordinator.id)).not.toContain(environmentLabel);
 
