@@ -110,6 +110,7 @@ import { pruneNewTaskFlowStates } from "./features/threads/new-task-flow-state";
 import { pruneNewTaskBranchCheckouts } from "./features/threads/NewTaskDraftRouteScreen";
 import { installAppUpdateChecks } from "./features/updates/app-updates";
 import { perfProbe } from "./features/development/perf-probe-hooks";
+import FORK_MOBILE_IDENTITY from "./forkIdentity.json";
 
 import "../global.css";
 
@@ -144,6 +145,7 @@ const appLinking = {
     "t3code://",
     "t3code-dev://",
     "t3code-preview://",
+    `${FORK_MOBILE_IDENTITY.scheme}://`,
     DEFAULT_HOSTED_APP_URL,
   ],
   config: { initialRouteName: "Home" },

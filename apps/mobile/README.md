@@ -12,7 +12,7 @@ This app has three variants:
 
 - `development`: Expo dev client, installable side-by-side as `T3 Code Dev`
 - `preview`: persistent internal preview build, installable side-by-side as `T3 Code Preview`
-- `production`: store/release build as `T3 Code`
+- `production`: the fork's own app, `T3 Fork`, released to TestFlight (see [Its own phone app](../../fork/README.md#its-own-phone-app))
 
 Run commands from `apps/mobile`.
 
@@ -130,9 +130,7 @@ The native lint task runs SwiftLint for Swift plus ktlint and detekt for Kotlin.
 
 ## EAS Builds
 
-Preview and production variants use Expo fingerprinting so OTA updates only reach binaries with matching native dependencies, config plugins, and patches. CI uses the `preview:dev` profile to reuse a compatible native build when possible.
-
-The development variant uses `appVersion` to avoid recalculating the native fingerprint for each Metro launch manifest. `MOBILE_VERSION_POLICY` can override either default. If you distribute a custom Release build with the development identity and publish OTA updates to it, set `MOBILE_VERSION_POLICY=fingerprint` for both its build and updates. Changing the runtime policy requires a native rebuild for OTA matching; an existing dev client can still load local Metro bundles.
+The fork has no Expo project and no over-the-air updates: no variant names an Expo owner or project, and updates are off. It releases with `scripts/release-ios.sh` instead (see [Its own phone app](../../fork/README.md#its-own-phone-app)). The rest of this section is upstream's EAS setup.
 
 For preview or production EAS environments, set `T3CODE_CLERK_PUBLISHABLE_KEY`,
 `T3CODE_CLERK_JWT_TEMPLATE`, and `T3CODE_RELAY_URL`

@@ -59,6 +59,73 @@ turns both off on the host that serves them.
 
 Upstream: none.
 
+## Its own phone app
+
+The fork's phone app, T3 Fork, installs from TestFlight beside the App Store's
+T3 Code and pairs with a fork desktop directly, over the local network or a
+tailnet.
+
+|                  | Official                                             | Fork                                                     |
+| ---------------- | ---------------------------------------------------- | -------------------------------------------------------- |
+| Home-screen name | T3 Code                                              | T3 Fork                                                  |
+| Bundle id        | `com.t3tools.t3code`                                 | `capytal.phoneapps.t3fork`                               |
+| Link scheme      | `t3code://`                                          | `t3code-fork://`                                         |
+| Icon             | The T3 mark                                          | A fork on teal (`apps/mobile/assets/fork/`)              |
+| New versions     | Over the air from upstream's Expo channel, at launch | A new TestFlight build; the app never checks for updates |
+| Apple team       | Upstream's                                           | `T3CODE_APPLE_TEAM_ID` at build time                     |
+
+The values are in `apps/mobile/src/forkIdentity.json`; the production variant in
+`apps/mobile/app.config.ts` reads them, and the widgets, share sheet and their
+shared storage take theirs from the bundle id (`.widgets`, `.sharing`,
+`group.capytal.phoneapps.t3fork`). Development and preview builds keep
+upstream's ids. No variant carries upstream's Expo owner and project, its
+associated domains (`clerk.t3.codes` and `app.t3.codes` list only upstream's
+apps, so a copied `https://app.t3.codes/threads/…` link opens the browser) or
+Sign in with Apple. With no `.env`, T3 Connect is compiled out, so the app has
+no T3 Connect sign-in and no push.
+
+Links: the app opens `t3code-fork://` links and also understands `t3code://`
+ones handed to it, such as widget taps, but does not register `t3code://`, so
+the App Store app keeps that scheme on the phone. A pairing QR code scanned with
+the Camera app therefore opens the App Store app; scan it inside T3 Fork.
+
+### Release to TestFlight
+
+```bash
+/usr/bin/lockf -k -t 3600 ~/.local/state/heavy-test.lock apps/mobile/scripts/release-ios.sh
+```
+
+It generates the iOS project, installs pods, archives signed, checks that the
+app and both extensions carry the build number and their entitlements, and
+uploads for internal TestFlight testing. It reads the same private config as
+the phone-apps repository (`~/.config/phone-apps/release.env`: team, App Store
+Connect key id, issuer id and key path) and releases only committed source.
+`--check` stops after an unsigned archive and needs no account. The header of
+the script lists the rest.
+
+The archive is signed, not left for the export to sign as phone-apps does: an
+unsigned archive loses the push and app-group entitlements of the app, widgets
+and share sheet. Automatic signing of an archive needs one iPhone registered to
+the team (plug it into the Mac once and tap Trust), and it signs through the
+Apple ID signed into Xcode, because the App Store Connect key could not set up
+push and the app group; the key still uploads. It needs CocoaPods
+(`brew install cocoapods`). App Store Connect holds the app as "Capytal T3
+Fork", with an internal tester group that receives every build. A build expires
+in TestFlight after 90 days; the script prints a date to ship a fresh one by.
+
+### Pairing the phone
+
+1. On the iPhone, open TestFlight and install T3 Fork.
+2. On the Mac, in the fork desktop: Settings → Sharing & access → Authorized
+   clients → Create link. It shows a QR code.
+3. In T3 Fork, tap Add environment, then Scan QR code, and point it at the code.
+   Or type the desktop's address and the link's code by hand.
+
+The App Store app can stay installed and paired; each app is its own row under
+Authorized clients.
+
+Upstream: none.
+
 ## 6 and 12 months
 
 The Usage page reaches back 6 and 12 months, not just 90 days, and draws every

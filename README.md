@@ -7,6 +7,7 @@ A fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3code), built to host
 Every difference from upstream, in the order [fork/README.md](fork/README.md) describes them. A feature with a second half in the FirstMate fork links to it from its section.
 
 - [Its own app](fork/README.md#its-own-app): T3 Code (Fork) runs beside the official app, with its own data.
+- [Its own phone app](fork/README.md#its-own-phone-app): T3 Fork installs from TestFlight beside the App Store app and never takes upstream's updates.
 - [6 and 12 months](fork/README.md#6-and-12-months): the Usage page reaches back 6 and 12 months, drawn as stacked bars.
 - [Mute a provider](fork/README.md#mute-a-provider): click a provider on the Usage page to leave it out of every figure.
 - [Figures that read](fork/README.md#figures-that-read): Usage figures sit in columns and fade by size; the big ones stand out.

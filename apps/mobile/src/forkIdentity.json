@@ -1,0 +1,7 @@
+{
+  "appName": "T3 Fork",
+  "scheme": "t3code-fork",
+  "bundleIdentifier": "capytal.phoneapps.t3fork",
+  "iosIcon": "./assets/fork/app-icon.icon",
+  "iconPng": "./assets/fork/fork-ios-1024.png"
+}
