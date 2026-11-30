@@ -50,6 +50,13 @@ export function isHeicImageFile(file: Pick<File, "name" | "type">): boolean {
   );
 }
 
+/** The picked file kept as an image's original; Finder drags HEIC photos with no MIME type. */
+export function composerImageOriginal(file: File): File {
+  return file.type || !isHeicImageFile(file)
+    ? file
+    : new File([file], file.name, { type: "image/heic", lastModified: file.lastModified });
+}
+
 interface HeicMetadataBox {
   payloadOffset: number;
   endOffset: number;

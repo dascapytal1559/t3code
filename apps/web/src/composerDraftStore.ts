@@ -264,6 +264,8 @@ export type PersistedComposerImageAttachment = typeof PersistedComposerImageAtta
 export interface ComposerImageAttachment extends Omit<ChatImageAttachment, "previewUrl"> {
   previewUrl: string;
   file: File;
+  /** The file as picked, when `file` is a downscaled or re-encoded copy; uploaded for agents. */
+  original?: File;
 }
 
 export interface ComposerFileAttachment extends Omit<ChatFileAttachment, "previewUrl"> {
@@ -3732,8 +3734,10 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
           const existing = get().draftsByThreadKey[threadKey];
           const previous = existing?.images.find((image) => image.id === imageId);
           if (!existing || !previous) return false;
+          // An edit changes the picture, so the original no longer is its source.
+          const { original: _original, ...kept } = previous;
           const replacement: ComposerImageAttachment = {
-            ...previous,
+            ...kept,
             name: file.name,
             mimeType: file.type,
             sizeBytes: file.size,

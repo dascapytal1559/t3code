@@ -29,10 +29,24 @@ import { beginForegroundHandoff } from "./foreground-handoff";
 import { uuidv4 } from "./uuid";
 import { writeFileAtomically } from "./atomic-file";
 
+/** The picked photo behind a downscaled or re-encoded copy, stored at `composerImageOriginalUri`. */
+export interface DraftComposerImageOriginal {
+  readonly name: string;
+  readonly mimeType: string;
+  readonly sizeBytes: number;
+}
+
+/** Beside its copy, so every path that removes the copy removes the original with it. */
+export function composerImageOriginalUri(fileUri: string): string {
+  return `${fileUri}.original`;
+}
+
 export interface DraftComposerImageAttachment extends Omit<UploadChatImageAttachment, "dataUrl"> {
   readonly id: string;
   readonly previewUri: string;
   readonly fileUri?: string;
+  /** Agents read the photo's capture time and place from it; only file-backed images keep one. */
+  readonly original?: DraftComposerImageOriginal;
   readonly dataUrl?: string;
   /** Every paste is stored under a new file name, so only this tells a repeated paste apart. */
   readonly contentDigest?: string;
@@ -229,11 +243,38 @@ export async function persistComposerAttachmentFile(
   return destination.uri;
 }
 
+/** A photo that cannot be kept still attaches; only agents lose its metadata. */
+async function keepComposerImageOriginal(input: {
+  readonly sourceUri: string;
+  readonly fileUri: string;
+  readonly name: string;
+  readonly mimeType: string | undefined;
+}): Promise<DraftComposerImageOriginal | undefined> {
+  try {
+    const { File } = await import("expo-file-system");
+    const source = new File(input.sourceUri);
+    const sizeBytes = source.size;
+    if (sizeBytes === null || sizeBytes <= 0 || sizeBytes > PROVIDER_SEND_TURN_MAX_FILE_BYTES) {
+      return undefined;
+    }
+    await source.copy(new File(composerImageOriginalUri(input.fileUri)));
+    return {
+      name: input.name,
+      mimeType: input.mimeType || "application/octet-stream",
+      sizeBytes,
+    };
+  } catch (error) {
+    console.warn("[composer-images] could not keep the original photo", error);
+    return undefined;
+  }
+}
+
 async function ownedComposerImageAttachment(input: {
   readonly fileUri: string;
   readonly name: string;
   readonly mimeType: string;
   readonly contentDigest?: string;
+  readonly original?: DraftComposerImageOriginal;
 }): Promise<DraftComposerImageAttachment> {
   try {
     const { File } = await import("expo-file-system");
@@ -266,9 +307,10 @@ export async function removePersistedComposerAttachmentFile(uri: string): Promis
     if (ownedUri === null || isComposerAttachmentFileRetained(ownedUri)) {
       return;
     }
-    const file = new File(ownedUri);
-    if (file.exists) {
-      file.delete();
+    for (const file of [new File(ownedUri), new File(composerImageOriginalUri(ownedUri))]) {
+      if (file.exists) {
+        file.delete();
+      }
     }
   } catch (error) {
     console.warn("[composer-attachments] could not remove local file", error);
@@ -376,9 +418,10 @@ export async function pickComposerFiles(input: {
       }
       const { File } = await import("expo-file-system");
       let fileUri = attachment.fileUri;
+      let original: DraftComposerImageOriginal | undefined;
       try {
-        const original = await new File(fileUri).base64();
-        const candidate = await fitComposerImage({ uri: fileUri, mimeType, base64: original });
+        const sourceBase64 = await new File(fileUri).base64();
+        const candidate = await fitComposerImage({ uri: fileUri, mimeType, base64: sourceBase64 });
         const fitted =
           candidate !== null &&
           estimateBase64ByteSize(candidate.base64) <= PROVIDER_SEND_TURN_MAX_IMAGE_BYTES
@@ -390,13 +433,26 @@ export async function pickComposerFiles(input: {
             name,
             PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
           );
+          original = await keepComposerImageOriginal({
+            sourceUri: attachment.fileUri,
+            fileUri,
+            name,
+            mimeType: attachment.mimeType,
+          });
           await removePersistedComposerAttachmentFile(attachment.fileUri);
         }
       } catch (cause) {
         await removePersistedComposerAttachmentFile(attachment.fileUri);
         throw cause;
       }
-      attachments.push(await ownedComposerImageAttachment({ fileUri, name, mimeType }));
+      attachments.push(
+        await ownedComposerImageAttachment({
+          fileUri,
+          name,
+          mimeType,
+          ...(original ? { original } : {}),
+        }),
+      );
     } catch (cause) {
       error = errorDisplayMessage(cause, m) ?? m(msg("Could not read ''{name}''.", { name }));
     }
@@ -550,7 +606,7 @@ export async function pickComposerMedia(input: {
         ? mimeType
         : null;
 
-    let image: { base64: string; mimeType: string; name: string; uri: string };
+    let image: { base64: string; mimeType: string; name: string; uri: string; changed: boolean };
     try {
       if (originalMimeType !== null) {
         const { File } = await import("expo-file-system");
@@ -565,6 +621,7 @@ export async function pickComposerMedia(input: {
           mimeType: originalMimeType,
           name,
           uri: fitted?.uri ?? asset.uri,
+          changed: fitted !== null,
         };
       } else {
         const rendered = await renderPhoto(asset.uri);
@@ -573,6 +630,7 @@ export async function pickComposerMedia(input: {
           mimeType: "image/jpeg",
           name: /\.jpe?g$/i.test(name) ? name : `${name.replace(/\.[^.]+$/, "")}.jpg`,
           uri: rendered.uri,
+          changed: true,
         };
       }
     } catch {
@@ -592,8 +650,16 @@ export async function pickComposerMedia(input: {
         image.name,
         PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
       );
+      const original = image.changed
+        ? await keepComposerImageOriginal({ sourceUri: asset.uri, fileUri, name, mimeType })
+        : undefined;
       attachments.push(
-        await ownedComposerImageAttachment({ fileUri, name: image.name, mimeType: image.mimeType }),
+        await ownedComposerImageAttachment({
+          fileUri,
+          name: image.name,
+          mimeType: image.mimeType,
+          ...(original ? { original } : {}),
+        }),
       );
     } catch (cause) {
       error = errorDisplayMessage(cause, m) ?? m(msg("Failed to read ''{name}''.", { name }));

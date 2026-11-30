@@ -30,6 +30,7 @@ import * as Layer from "effect/Layer";
 import {
   createAttachmentId,
   createPendingAttachmentId,
+  resolveAttachmentOriginalPath,
   resolveAttachmentPath,
 } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
@@ -156,6 +157,67 @@ it.effect("claims question uploads and passes readable paths through the V2 requ
     expect(command.answers?.q).toEqual([
       "Selected option",
       `Attached image "screen.png": ${JSON.stringify(path)}`,
+    ]);
+  }).pipe(Effect.provide(layerIntakeTest)),
+);
+
+it.effect("keeps an accepted image's original and names it in the answer", () =>
+  Effect.gen(function* () {
+    const config = yield* ServerConfig.ServerConfig;
+    const threadId = ThreadId.make("thread-original");
+    const id = ChatAttachmentId.make(createPendingAttachmentId()!);
+    NodeFS.writeFileSync(NodePath.join(config.attachmentsDir, `${id}.jpg`), new Uint8Array(3));
+    NodeFS.writeFileSync(
+      NodePath.join(config.attachmentsDir, `${id}.original.heic`),
+      new Uint8Array([7, 7, 7, 7]),
+    );
+    const captured: OrchestrationV2ServerCommand[] = [];
+    const result = yield* dispatchCommand({
+      type: "runtime-request.respond",
+      commandId: CommandId.make("answer-original"),
+      threadId,
+      requestId: RuntimeRequestId.make("request-original"),
+      answers: { q: ["Dinner"] },
+      attachmentsByQuestionId: {
+        q: [{ type: "image", id, name: "IMG_0001.jpg", mimeType: "image/jpeg", sizeBytes: 3 }],
+      },
+    }).pipe(
+      Effect.provide(
+        Layer.mock(ThreadManagementService.ThreadManagementService)({
+          getThreadRecords: noPendingRuntimeRequests,
+          dispatch: (command) => {
+            captured.push(command);
+            return Effect.succeed({
+              sequence: 1,
+              storedEvents:
+                command.type === "runtime-request.respond"
+                  ? answeredRespondEvents({
+                      threadId,
+                      requestId: "request-original",
+                      attachmentsByQuestionId: command.attachmentsByQuestionId ?? {},
+                    })
+                  : [],
+            });
+          },
+        }),
+      ),
+      Effect.result,
+    );
+    expect(result._tag).toBe("Success");
+    const command = captured[0];
+    if (command?.type !== "runtime-request.respond") throw new Error("Expected an answer.");
+    const attachment = command.attachmentsByQuestionId?.q?.[0];
+    const original = resolveAttachmentOriginalPath({
+      attachmentsDir: config.attachmentsDir,
+      attachment: attachment!,
+    });
+    expect(original).not.toBeNull();
+    expect(NodeFS.readFileSync(original!)).toEqual(Buffer.from([7, 7, 7, 7]));
+    expect(command.answers?.q).toEqual([
+      "Dinner",
+      expect.stringContaining(
+        `(a downscaled copy; the original as sent, with its metadata: ${JSON.stringify(original)})`,
+      ),
     ]);
   }).pipe(Effect.provide(layerIntakeTest)),
 );

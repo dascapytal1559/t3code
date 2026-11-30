@@ -2,6 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
 import {
+  AttachmentOriginalTargetError,
   ATTACHMENT_UPLOAD_URL_TTL_MS,
   type AttachmentCreateUploadUrlInput,
   AttachmentUploadSigningKeyError,
@@ -20,9 +21,11 @@ import type * as HttpServerRequest from "effect/http/HttpServerRequest";
 
 import {
   attachmentFileExtension,
+  attachmentOriginalRelativePath,
   createPendingAttachmentId,
   parseThreadSegmentFromAttachmentId,
   PENDING_ATTACHMENT_THREAD_SEGMENT,
+  resolveAttachmentOriginalPathById,
   resolveAttachmentPathById,
   sweepStalePendingAttachments,
 } from "../attachmentStore.ts";
@@ -41,7 +44,8 @@ const lastPendingSweepByDirectory = new Map<string, number>();
 const AttachmentUploadClaims = Schema.Struct({
   version: Schema.Literal(1),
   kind: Schema.Literal("attachment-upload"),
-  type: Schema.Literals(["image", "file"]).pipe(
+  /** `original` uploads land beside the pending `attachmentId` they belong to. */
+  type: Schema.Literals(["image", "file", "original"]).pipe(
     Schema.withDecodingDefault(Effect.succeed("image" as const)),
   ),
   attachmentId: Schema.String,
@@ -89,9 +93,22 @@ export const issueAttachmentUploadUrl = Effect.fn("AttachmentUpload.issueUrl")(f
     attachmentType === "file" && isSvgAttachment(input) && !/\.svg$/i.test(input.name)
       ? `${input.name}.svg`
       : input.name;
-  const attachmentId = createPendingAttachmentId(
-    attachmentType === "file" ? attachmentFileExtension(name) : undefined,
-  );
+  if (
+    input.type === "original" &&
+    (parseThreadSegmentFromAttachmentId(input.originalOf) !== PENDING_ATTACHMENT_THREAD_SEGMENT ||
+      resolveAttachmentPathById({
+        attachmentsDir: config.attachmentsDir,
+        attachmentId: input.originalOf,
+      }) === null)
+  ) {
+    return yield* new AttachmentOriginalTargetError({ attachmentId: input.originalOf });
+  }
+  const attachmentId =
+    input.type === "original"
+      ? input.originalOf
+      : createPendingAttachmentId(
+          attachmentType === "file" ? attachmentFileExtension(name) : undefined,
+        );
   const expiresAt = nowMs + ATTACHMENT_UPLOAD_URL_TTL_MS;
   const encodedPayload = base64UrlEncode(
     encodeAttachmentUploadClaims({
@@ -160,11 +177,18 @@ export const storeAttachmentUpload = Effect.fn("AttachmentUpload.store")(functio
   }
 
   const config = yield* ServerConfig.ServerConfig;
-  const extension =
-    claims.type === "file"
-      ? attachmentFileExtension(claims.name)
-      : inferImageExtension({ mimeType: claims.mimeType, fileName: claims.name });
-  const relativePath = `${claims.attachmentId}${extension}`;
+  const relativePath =
+    claims.type === "original"
+      ? attachmentOriginalRelativePath({
+          attachmentId: claims.attachmentId,
+          mimeType: claims.mimeType,
+          fileName: claims.name,
+        })
+      : `${claims.attachmentId}${
+          claims.type === "file"
+            ? attachmentFileExtension(claims.name)
+            : inferImageExtension({ mimeType: claims.mimeType, fileName: claims.name })
+        }`;
   const finalPath = resolveAttachmentRelativePath({
     attachmentsDir: config.attachmentsDir,
     relativePath,
@@ -245,8 +269,10 @@ export const storeAttachmentUpload = Effect.fn("AttachmentUpload.store")(functio
         return { ok: false, status: 409, detail: "Attachment already uploaded." };
       }
     }
-    const documents = yield* DocumentText.DocumentText;
-    yield* documents.ensure(finalPath);
+    if (claims.type !== "original") {
+      const documents = yield* DocumentText.DocumentText;
+      yield* documents.ensure(finalPath);
+    }
     return { ok: true } satisfies StoreAttachmentUploadResult;
   }).pipe(
     Effect.catch((cause) =>
@@ -283,7 +309,14 @@ export const deletePendingAttachment = Effect.fn("AttachmentUpload.deletePending
     return;
   }
 
+  const originalPath = resolveAttachmentOriginalPathById({
+    attachmentsDir: config.attachmentsDir,
+    attachmentId,
+  });
   const fileSystem = yield* FileSystem.FileSystem;
   yield* fileSystem.remove(attachmentPath, { force: true }).pipe(Effect.orElseSucceed(() => {}));
   yield* fileSystem.remove(`${attachmentPath}.txt`, { force: true }).pipe(Effect.ignore);
+  if (originalPath !== null) {
+    yield* fileSystem.remove(originalPath, { force: true }).pipe(Effect.ignore);
+  }
 });

@@ -259,6 +259,32 @@ const uploadJob = Effect.fn("WebAttachmentUploads.upload")(function* (job: Uploa
   }
 
   let lastStep = -1;
+  const original = job.image.type === "image" ? job.image.original : undefined;
+  const totalBytes = file.size + (original?.size ?? 0);
+  // One bar for both files, so it fills once even when the original follows the image.
+  const transport = (body: File, mimeType: string, bytesBefore: number) => (url: string) =>
+    Effect.tryPromise({
+      try: (signal) =>
+        uploadBytes({
+          url,
+          file: body,
+          mimeType,
+          signal,
+          onProgress: (fraction) => {
+            const progress = (bytesBefore + fraction * body.size) / totalBytes;
+            const step = Math.floor(progress * 20);
+            if (step === lastStep || signal.aborted) return;
+            lastStep = step;
+            setUploadState(job.image.id, {
+              status: "uploading",
+              environmentId: job.environmentId,
+              progress,
+              ...(job.previous ? { previous: job.previous } : {}),
+            });
+          },
+        }),
+      catch: attachmentUploadError,
+    });
   const result = yield* runAttachmentUploadCycle({
     registry: appAtomRegistry,
     createUploadUrl: attachmentEnvironment.createUploadUrl,
@@ -275,28 +301,18 @@ const uploadJob = Effect.fn("WebAttachmentUploads.upload")(function* (job: Uploa
       const connection = readPreparedConnection(job.environmentId);
       return connection ? resolveAssetUrl(connection.httpBaseUrl, relativeUrl) : null;
     },
-    transport: (url) =>
-      Effect.tryPromise({
-        try: (signal) =>
-          uploadBytes({
-            url,
-            file,
-            mimeType,
-            signal,
-            onProgress: (progress) => {
-              const step = Math.floor(progress * 20);
-              if (step === lastStep || signal.aborted) return;
-              lastStep = step;
-              setUploadState(job.image.id, {
-                status: "uploading",
-                environmentId: job.environmentId,
-                progress,
-                ...(job.previous ? { previous: job.previous } : {}),
-              });
+    transport: transport(file, mimeType, 0),
+    original:
+      original === undefined
+        ? undefined
+        : {
+            upload: {
+              name: original.name || job.image.name,
+              mimeType: original.type || "application/octet-stream",
+              sizeBytes: original.size,
             },
-          }),
-        catch: attachmentUploadError,
-      }),
+            transport: transport(original, original.type || "application/octet-stream", file.size),
+          },
   });
   if (result.status === "uploaded") {
     setUploadState(job.image.id, {

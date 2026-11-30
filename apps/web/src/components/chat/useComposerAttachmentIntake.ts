@@ -4,6 +4,7 @@ import type { ChatComposerProps } from "./ChatComposer";
 import {
   type ChatFileAttachment,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
 } from "@t3tools/contracts";
@@ -46,6 +47,7 @@ import {
   wouldTextPasteExceedLimit,
 } from "@t3tools/client-runtime/text-paste";
 import {
+  composerImageOriginal,
   inheritComposerImageThumbnail,
   prepareImageForAttachment,
 } from "../../lib/imageCompression";
@@ -282,7 +284,7 @@ export function useComposerAttachmentIntake(input: {
     addPreparingComposerImages(attachmentTargetKey, preparingImages);
     if (questionAttachmentTarget)
       changeQuestionAttachmentPreparation(questionAttachmentTarget, acceptedImages.length);
-    const compressed: { id: string; file: File }[] = [];
+    const compressed: { id: string; file: File; original?: File }[] = [];
     // Keyed by image so a failure whose tile was removed (even mid-compression) is not reported.
     const compressionErrors = new Map<string, string>();
     const pendingInsertion = imageAttachmentsGetChips
@@ -321,14 +323,20 @@ export function useComposerAttachmentIntake(input: {
       await inheritComposerImageThumbnail(file, result.file);
       await readComposerImageBytes(result.file);
       rememberComposerImageSource(file, result.file);
-      compressed.push({ id, file: result.file });
+      compressed.push({
+        id,
+        file: result.file,
+        ...(result.file !== file && file.size <= PROVIDER_SEND_TURN_MAX_FILE_BYTES
+          ? { original: composerImageOriginal(file) }
+          : {}),
+      });
     }
     pendingInsertion?.dispose();
     const movedThread = preparingImages.map(movedPreparingImageThread).find(Boolean);
     const completionTargetKey = movedThread ? composerTargetKey(movedThread) : attachmentTargetKey;
     const nextImages: ComposerImageAttachment[] = compressed
       .filter(({ id }) => isPreparingComposerImage(completionTargetKey, id))
-      .map(({ id, file }) => ({
+      .map(({ id, file, original }) => ({
         type: "image",
         id,
         name: file.name || "image",
@@ -336,6 +344,7 @@ export function useComposerAttachmentIntake(input: {
         sizeBytes: file.size,
         previewUrl: URL.createObjectURL(file),
         file,
+        ...(original ? { original } : {}),
       }));
     const unrestoredImageNames: string[] = [];
     const draftStore = useComposerDraftStore.getState();

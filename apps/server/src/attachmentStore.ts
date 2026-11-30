@@ -205,6 +205,67 @@ export function resolveAttachmentPathById(input: {
   return null;
 }
 
+// The id never contains a dot, so a sidecar name cannot collide with an attachment's own file.
+const ORIGINAL_FILE_INFIX = ".original";
+const ORIGINAL_FILE_EXTENSIONS = [...SAFE_IMAGE_FILE_EXTENSIONS, ".bin"];
+
+/**
+ * The unaltered file a client sent beside the downscaled copy it stored as `attachmentId`. Only
+ * agents get its path; asset URLs and guest shares never serve it, as it can hold where a photo was taken.
+ */
+export function attachmentOriginalRelativePath(input: {
+  readonly attachmentId: string;
+  readonly mimeType: string;
+  readonly fileName: string;
+}): string {
+  return `${input.attachmentId}${ORIGINAL_FILE_INFIX}${inferImageExtension(input)}`;
+}
+
+export function resolveAttachmentOriginalPathById(input: {
+  readonly attachmentsDir: string;
+  readonly attachmentId: string;
+}): string | null {
+  const normalizedId = normalizeAttachmentRelativePath(input.attachmentId);
+  if (!normalizedId || !ATTACHMENT_ID_PATTERN.test(normalizedId)) {
+    return null;
+  }
+  for (const extension of ORIGINAL_FILE_EXTENSIONS) {
+    const maybePath = resolveAttachmentRelativePath({
+      attachmentsDir: input.attachmentsDir,
+      relativePath: `${normalizedId}${ORIGINAL_FILE_INFIX}${extension}`,
+    });
+    if (maybePath && NodeFS.existsSync(maybePath)) {
+      return maybePath;
+    }
+  }
+  return null;
+}
+
+/** Where an original lives once its image is claimed under `attachmentId`. */
+export function claimedAttachmentOriginalPath(input: {
+  readonly attachmentsDir: string;
+  readonly attachmentId: string;
+  readonly originalPath: string;
+}): string | null {
+  return resolveAttachmentRelativePath({
+    attachmentsDir: input.attachmentsDir,
+    relativePath: `${input.attachmentId}${ORIGINAL_FILE_INFIX}${NodePath.extname(input.originalPath)}`,
+  });
+}
+
+/** Only images can have an original; a client keeps one when it changed the bytes it sent. */
+export function resolveAttachmentOriginalPath(input: {
+  readonly attachmentsDir: string;
+  readonly attachment: ChatAttachment;
+}): string | null {
+  return input.attachment.type === "image"
+    ? resolveAttachmentOriginalPathById({
+        attachmentsDir: input.attachmentsDir,
+        attachmentId: input.attachment.id,
+      })
+    : null;
+}
+
 export type AttachmentClaimPlan =
   | {
       readonly ok: true;
@@ -274,16 +335,13 @@ export function sweepStalePendingAttachments(input: {
   let deleted = 0;
   for (const entry of entries) {
     const isPartial = entry.endsWith(".part");
-    if (!isPartial) {
-      const attachmentId = parseAttachmentIdFromRelativePath(
-        entry.endsWith(".txt") && entry.slice(0, -4).includes(".") ? entry.slice(0, -4) : entry,
-      );
-      if (
-        !attachmentId ||
-        parseThreadSegmentFromAttachmentId(attachmentId) !== PENDING_ATTACHMENT_THREAD_SEGMENT
-      ) {
-        continue;
-      }
+    // Ids hold no dot: `<id>.jpg`, its `<id>.jpg.txt` text and its `<id>.original.heic` all name it first.
+    if (
+      !isPartial &&
+      parseThreadSegmentFromAttachmentId(entry.split(".", 1)[0]!) !==
+        PENDING_ATTACHMENT_THREAD_SEGMENT
+    ) {
+      continue;
     }
 
     const resolved = resolveAttachmentRelativePath({
@@ -305,17 +363,4 @@ export function sweepStalePendingAttachments(input: {
   }
 
   return { deleted };
-}
-
-function parseAttachmentIdFromRelativePath(relativePath: string): string | null {
-  const normalized = normalizeAttachmentRelativePath(relativePath);
-  if (!normalized || normalized.includes("/")) {
-    return null;
-  }
-  const extensionIndex = normalized.lastIndexOf(".");
-  if (extensionIndex <= 0) {
-    return null;
-  }
-  const id = normalized.slice(0, extensionIndex);
-  return id.length > 0 && !id.includes(".") ? id : null;
 }

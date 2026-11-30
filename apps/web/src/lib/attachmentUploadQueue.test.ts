@@ -551,6 +551,42 @@ describe("attachmentUploadQueue", () => {
     );
   });
 
+  it("sends an image's original after it and reports one progress for both", async () => {
+    const original = new File([new Uint8Array(9)], "IMG_0001.HEIC", { type: "image/heic" });
+    const image = { ...makeImage("photo"), original };
+    startAttachmentUpload({ environmentId: firstEnvironment, image });
+    await Promise.resolve();
+
+    const preview = TestXmlHttpRequest.requests[0]!;
+    preview.progress(3, 3);
+    expect(readAttachmentUpload(image.id)).toMatchObject({ progress: 3 / 12 });
+    const settled = awaitAttachmentUploads([image.id]);
+    preview.complete();
+    await vi.waitFor(() => expect(TestXmlHttpRequest.requests).toHaveLength(2));
+
+    expect(mocks.runAtomCommand).toHaveBeenCalledWith(expect.anything(), mocks.createUploadUrl, {
+      environmentId: firstEnvironment,
+      input: {
+        type: "original",
+        originalOf: "pending-environment-1-photo.png",
+        name: "IMG_0001.HEIC",
+        mimeType: "image/heic",
+        sizeBytes: 9,
+      },
+    });
+    const sent = TestXmlHttpRequest.requests[1]!;
+    expect(sent.headers.get("Content-Type")).toBe("image/heic");
+    sent.progress(9, 9);
+    expect(readAttachmentUpload(image.id)).toMatchObject({ progress: 1 });
+    sent.complete();
+    await settled;
+
+    expect(readAttachmentUpload(image.id)).toMatchObject({
+      status: "ready",
+      attachmentId: "pending-environment-1-photo.png",
+    });
+  });
+
   it("persists a background completion's ids to the draft with no composer mounted", async () => {
     const draftId = DraftId.make("draft-background-upload");
     const file = makeFile("background");

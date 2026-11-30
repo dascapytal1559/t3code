@@ -36,6 +36,7 @@ describe("provider attachment prompts", () => {
         text: "Review this.",
         attachments: [file],
         resolveAttachmentPath: () => path,
+        resolveAttachmentOriginalPath: () => null,
       };
       assert.notInclude(yield* providerMessageTextWithAttachmentPaths(input), "text extracted");
       const resolved = { ...input, resolveExtractedTextPath: () => Effect.succeed(path + ".txt") };
@@ -75,6 +76,7 @@ describe("provider attachment prompts", () => {
         text: "Fix this.",
         attachments: [captured],
         resolveAttachmentPath,
+        resolveAttachmentOriginalPath: () => null,
       });
 
       assert.include(
@@ -99,12 +101,34 @@ describe("provider attachment prompts", () => {
           text: input,
           attachments: [document, image],
           resolveAttachmentPath,
+          resolveAttachmentOriginalPath: () => null,
         });
 
         assert.isTrue(text.startsWith(input));
         assert.include(text, resolveAttachmentPath(document));
         assert.include(text, resolveAttachmentPath(image));
       }),
+  );
+
+  it.effect("names the original beside a downscaled image and nothing for other files", () =>
+    Effect.gen(function* () {
+      const original = "/attachments/file-image.original.heic";
+      const text = yield* providerMessageTextWithAttachmentPaths({
+        text: "Add this photo to dinner.",
+        attachments: [document, image],
+        resolveAttachmentPath,
+        resolveAttachmentOriginalPath: (attachment) => (attachment === image ? original : null),
+      });
+
+      assert.include(
+        text,
+        `[Attached image "diagram.png" is saved at: ${resolveAttachmentPath(image)} (a downscaled copy; the original as sent, with its metadata, is saved at: ${original})]`,
+      );
+      assert.include(
+        text,
+        `[Attached file "spec.pdf" is saved at: ${resolveAttachmentPath(document)}]`,
+      );
+    }),
   );
 
   it.effect("identifies unresolved attachments instead of silently omitting them", () =>
@@ -114,6 +138,7 @@ describe("provider attachment prompts", () => {
         attachments: [document, image],
         resolveAttachmentPath: (attachment) =>
           attachment === image ? resolveAttachmentPath(attachment) : null,
+        resolveAttachmentOriginalPath: () => null,
       });
 
       assert.include(text, 'Attached file "spec.pdf"');
@@ -143,6 +168,7 @@ describe("provider attachment prompts", () => {
             document,
           ],
           resolveAttachmentPath,
+          resolveAttachmentOriginalPath: () => null,
         });
 
         assert.include(text, resolveAttachmentPath(image));
@@ -172,6 +198,7 @@ describe("provider attachment prompts", () => {
         text: "Fix this.",
         attachments,
         resolveAttachmentPath,
+        resolveAttachmentOriginalPath: () => null,
       });
 
       assert.isAtMost(text.length, PROVIDER_SEND_TURN_MAX_INPUT_CHARS);

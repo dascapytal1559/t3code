@@ -201,10 +201,17 @@ describe("composer file attachments", () => {
               sizeBytes: 4,
               fileUri: `${STORED}-photo.jpg`,
               previewUri: `${STORED}-photo.jpg`,
+              // The JPEG drops the photo's metadata; the picked file keeps it for agents.
+              original: {
+                name: "photo.HEIC",
+                mimeType: mimeType ?? "application/octet-stream",
+                sizeBytes: 42,
+              },
             },
           ],
           error: null,
         });
+        expect(mocks.copy).toHaveBeenCalledWith(photo.uri, `${STORED}-photo.jpg.original`);
       },
     );
 
@@ -984,10 +991,11 @@ describe("composer file attachments", () => {
     );
     await removePersistedComposerAttachmentFile("file:///downloads/report.pdf");
 
-    expect(mocks.delete).toHaveBeenCalledOnce();
-    expect(mocks.delete).toHaveBeenCalledWith(
-      "file:///documents/t3-composer-attachments/report.pdf",
-    );
+    // An image's original sits beside it, so removal takes both.
+    expect(mocks.delete.mock.calls).toEqual([
+      ["file:///documents/t3-composer-attachments/report.pdf"],
+      ["file:///documents/t3-composer-attachments/report.pdf.original"],
+    ]);
   });
 
   it("removes a restored attachment from the current iOS document container", async () => {
@@ -1006,6 +1014,7 @@ describe("composer file attachments", () => {
 
     expect(mocks.delete.mock.calls).toEqual([
       [`${mocks.documentUri}/t3-composer-attachments/${fileName}`],
+      [`${mocks.documentUri}/t3-composer-attachments/${fileName}.original`],
     ]);
   });
 
@@ -1026,7 +1035,7 @@ describe("composer file attachments", () => {
     }
 
     await removePersistedComposerAttachmentFile(oldUri);
-    expect(mocks.delete.mock.calls).toEqual([[currentUri]]);
+    expect(mocks.delete.mock.calls).toEqual([[currentUri], [`${currentUri}.original`]]);
   });
 
   it("copies an open-in-place source from its actual container without rebasing it", async () => {

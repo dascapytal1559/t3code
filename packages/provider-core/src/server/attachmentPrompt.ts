@@ -163,6 +163,8 @@ export const providerMessageTextWithAttachmentPaths = Effect.fn(
   readonly text: string;
   readonly attachments: ReadonlyArray<ChatAttachment>;
   readonly resolveAttachmentPath: (attachment: ChatAttachment) => string | null;
+  /** The unaltered file a client sent beside a downscaled image, holding its metadata. */
+  readonly resolveAttachmentOriginalPath: (attachment: ChatAttachment) => string | null;
   readonly resolveExtractedTextPath?:
     | ((path: string) => Effect.Effect<string | undefined>)
     | undefined;
@@ -175,10 +177,11 @@ export const providerMessageTextWithAttachmentPaths = Effect.fn(
       path === null || !input.resolveExtractedTextPath
         ? undefined
         : yield* input.resolveExtractedTextPath(path);
+    const original = path === null ? null : input.resolveAttachmentOriginalPath(attachment);
     const context =
       path === null
         ? `[Attached ${attachment.type} "${attachment.name}" is unavailable: could not resolve a saved path for attachment '${attachment.id}'.]`
-        : `[Attached ${attachment.type} "${attachment.name}" is saved at: ${path}${extracted ? ` (text extracted to: ${extracted})` : ""}]`;
+        : `[Attached ${attachment.type} "${attachment.name}" is saved at: ${path}${extracted ? ` (text extracted to: ${extracted})` : ""}${original ? ` (a downscaled copy; the original as sent, with its metadata, is saved at: ${original})` : ""}]`;
     text = text ? `${text}\n\n${context}` : context;
   }
 

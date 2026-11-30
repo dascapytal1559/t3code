@@ -4559,6 +4559,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
         text: turnInput.message.text,
         attachments: turnInput.message.attachments,
         resolveAttachmentPath: host.resolveAttachmentPath,
+        resolveAttachmentOriginalPath: host.resolveAttachmentOriginalPath,
         resolveExtractedTextPath: host.resolveExtractedTextPath,
       })).trim();
     });
@@ -5470,6 +5471,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
               text: steerInput.message.text,
               attachments: steerInput.message.attachments,
               resolveAttachmentPath: host.resolveAttachmentPath,
+              resolveAttachmentOriginalPath: host.resolveAttachmentOriginalPath,
               resolveExtractedTextPath: host.resolveExtractedTextPath,
             })).trim();
             const skills = yield* skillsMentioned(

@@ -2,7 +2,7 @@ import type { ProviderUserInputAnswers, UserInputAttachments } from "@t3tools/co
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import { resolveAttachmentPath } from "../attachmentStore.ts";
+import { resolveAttachmentOriginalPath, resolveAttachmentPath } from "../attachmentStore.ts";
 import * as DocumentText from "./DocumentText.ts";
 class UserInputAttachmentError extends Schema.TaggedError<UserInputAttachmentError>()(
   "UserInputAttachmentError",
@@ -49,8 +49,12 @@ export const appendUserInputAttachmentPaths = Effect.fn("appendUserInputAttachme
           });
         }
         const extracted = yield* documents.ensure(path);
+        const original = resolveAttachmentOriginalPath({
+          attachmentsDir: input.attachmentsDir,
+          attachment,
+        });
         references.push(
-          `Attached ${attachment.type} ${quoteReference(attachment.name)}: ${quoteReference(path)}${extracted ? ` (text extracted to: ${quoteReference(extracted)})` : ""}`,
+          `Attached ${attachment.type} ${quoteReference(attachment.name)}: ${quoteReference(path)}${extracted ? ` (text extracted to: ${quoteReference(extracted)})` : ""}${original ? ` (a downscaled copy; the original as sent, with its metadata: ${quoteReference(original)})` : ""}`,
         );
       }
       const answer = answers.get(questionId);

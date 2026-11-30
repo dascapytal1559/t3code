@@ -431,6 +431,54 @@ describe("prepareTurnAttachments", () => {
     }),
   );
 
+  it.effect("sends a photo's original after its copy and names neither in the message", () =>
+    Effect.gen(function* () {
+      const photo = {
+        ...fileBackedImage,
+        id: "photo",
+        name: "IMG_0001.jpg",
+        mimeType: "image/jpeg",
+        original: { name: "IMG_0001.HEIC", mimeType: "image/heic", sizeBytes: 9 },
+      } satisfies DraftComposerAttachment;
+      mocks.upload.mockImplementation(
+        async (
+          _uri: string,
+          _url: string,
+          options: { onProgress?: (event: { bytesSent: unknown; totalBytes: unknown }) => void },
+        ) => {
+          options.onProgress?.({ bytesSent: 1, totalBytes: 1 });
+          return { status: 204, body: "", headers: {} };
+        },
+      );
+      const progress: Array<number> = [];
+      const prepared = yield* prepare({
+        environmentId,
+        attachments: [photo],
+        supportsImageUploads: true,
+        onUploadProgress: (_, value) => progress.push(value),
+      });
+
+      expect(mocks.runAtomCommand).toHaveBeenCalledWith(expect.anything(), mocks.createUploadUrl, {
+        environmentId,
+        input: { ...photo.original, type: "original", originalOf: MINTED_ID },
+      });
+      expect(mocks.upload.mock.calls.map(([uri, , options]) => [uri, options.headers])).toEqual([
+        [photo.fileUri, { "Content-Type": "image/jpeg" }],
+        [`${photo.fileUri}.original`, { "Content-Type": "image/heic" }],
+      ]);
+      expect(progress).toEqual([3 / 12, 1]);
+      expect(prepared.status === "ready" && prepared.attachments).toEqual([
+        {
+          type: "image",
+          id: MINTED_ID,
+          name: "IMG_0001.jpg",
+          mimeType: "image/jpeg",
+          sizeBytes: 3,
+        },
+      ]);
+    }),
+  );
+
   it.effect("sends a document-picked picture with the mime it was uploaded under", () =>
     Effect.gen(function* () {
       const prepared = yield* prepare({

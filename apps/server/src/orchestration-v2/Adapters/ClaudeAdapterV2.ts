@@ -172,7 +172,7 @@ import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
-import { resolveAttachmentPath } from "../../attachmentStore.ts";
+import { resolveAttachmentOriginalPath, resolveAttachmentPath } from "../../attachmentStore.ts";
 import { snapshotMcpApp } from "../../mcpApps/McpAppSnapshot.ts";
 import {
   claudeProgramReader,
@@ -3639,6 +3639,8 @@ const makeClaudeUserMessageWithAttachments = Effect.fnUntraced(function* (input:
       ),
     resolveAttachmentPath: (attachment) =>
       resolveAttachmentPath({ attachmentsDir: input.attachmentsDir, attachment }),
+    resolveAttachmentOriginalPath: (attachment) =>
+      resolveAttachmentOriginalPath({ attachmentsDir: input.attachmentsDir, attachment }),
   });
 
   const dispatch =

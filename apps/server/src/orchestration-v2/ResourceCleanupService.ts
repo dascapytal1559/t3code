@@ -6,7 +6,11 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
 import { resolveAttachmentRelativePath } from "../attachmentPaths.ts";
-import { parseAttachmentFileExtension, resolveAttachmentPathById } from "../attachmentStore.ts";
+import {
+  parseAttachmentFileExtension,
+  resolveAttachmentOriginalPathById,
+  resolveAttachmentPathById,
+} from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as DeviceService from "../device/DeviceService.ts";
 import * as PreviewManager from "../preview/Manager.ts";
@@ -119,15 +123,22 @@ export const layer = Layer.effect(
                     relativePath: `${attachmentId}.${extension}`,
                   })
                 : null);
-            return path === null
-              ? Effect.void
-              : fileSystem.remove(path, { force: true }).pipe(
-                  Effect.andThen(fileSystem.remove(`${path}.txt`, { force: true })),
-                  Effect.mapError(
-                    (cause) =>
-                      new ResourceCleanupError({ operation: "attachment", attachmentId, cause }),
-                  ),
-                );
+            const original = resolveAttachmentOriginalPathById({
+              attachmentsDir: config.attachmentsDir,
+              attachmentId,
+            });
+            const paths = [
+              ...(path === null ? [] : [path, `${path}.txt`]),
+              ...(original === null ? [] : [original]),
+            ];
+            return Effect.forEach(paths, (file) => fileSystem.remove(file, { force: true }), {
+              discard: true,
+            }).pipe(
+              Effect.mapError(
+                (cause) =>
+                  new ResourceCleanupError({ operation: "attachment", attachmentId, cause }),
+              ),
+            );
           },
           { discard: true, concurrency: 4 },
         );

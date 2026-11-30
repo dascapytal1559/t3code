@@ -311,6 +311,72 @@ it("prepares a repeated paste without a tile, and still keeps a different image"
   expect(composerImagesRef.current).toHaveLength(2);
 });
 
+it("keeps a picked photo as the original of the copy it compressed, and nothing else", async () => {
+  const target = DraftId.make("intake-original");
+  const store = useComposerDraftStore.getState();
+  using _draft = { [Symbol.dispose]: () => store.clearComposerContent(target) };
+  // Finder drags HEIC photos with no MIME type; the small PNG fits as it is.
+  const photo = new File([new Uint8Array(100).fill(3)], "IMG_0001.HEIC", { type: "" });
+  const small = new File([new Uint8Array(10)], "small.png", { type: "image/png" });
+  compression.prepare
+    .mockReset()
+    .mockImplementation(async (file: File) =>
+      file === small ? { ok: true as const, file, recompressed: false as const } : compress(file),
+    );
+  const composerImagesRef = { current: [] as ComposerImageAttachment[] };
+  const addImages = (images: ComposerImageAttachment[]) => {
+    const ids = store.addImages(target, images);
+    composerImagesRef.current =
+      useComposerDraftStore.getState().getComposerDraft(target)?.images ?? [];
+    return ids;
+  };
+  const input = {
+    activeThreadId: ThreadId.make("thread"),
+    activePendingProgress: null,
+    activePendingIsResponding: false,
+    pendingUserInputs: [],
+    supportsQuestionAttachments: false,
+    isLiteralPendingAnswer: false,
+    projectSelectionRequired: false,
+    questionAttachmentTarget: null,
+    attachmentTargetKey: target,
+    fileStagingLimit: null,
+    promptRef: { current: "" },
+    composerImagesRef,
+    composerFilesRef: { current: [] },
+    composerEditorRef: { current: null },
+    isRevertingCheckpointRef: { current: false },
+    setThreadError: () => {},
+    countReservedAttachments: () =>
+      composerImagesRef.current.length + getPreparingComposerImages(target).length,
+    addComposerImage: (image) => addImages([image]),
+    addComposerImagesToDraft: addImages,
+    addComposerFilesToDraft: () => [],
+    removeComposerImageFromDraft: () => {},
+    insertAttachmentReferences: () => false,
+  } satisfies IntakeInput;
+  let intake!: Intake;
+  await using _screen = await render(
+    <Harness
+      input={input}
+      ready={(value) => {
+        intake = value;
+      }}
+    />,
+  );
+
+  await act(() => intake.addComposerAttachments([photo, small]));
+
+  const [compressed, kept] = composerImagesRef.current;
+  expect(compressed?.original?.type).toBe("image/heic");
+  expect(compressed?.original?.name).toBe("IMG_0001.HEIC");
+  expect(new Uint8Array(await compressed!.original!.arrayBuffer())).toEqual(
+    new Uint8Array(100).fill(3),
+  );
+  expect(kept?.file).toBe(small);
+  expect(kept?.original).toBeUndefined();
+});
+
 // The thread row's discard runs after the composer left that thread; a draft session's discard
 // unmounts its composer afterwards.
 it.each(["thread", "session"] as const)(

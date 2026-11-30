@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 
 import { NonNegativeInt, ThreadId, TrimmedNonEmptyString, TurnItemId } from "./baseSchemas.ts";
 import {
+  ChatAttachmentId,
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
   PROVIDER_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPES,
@@ -127,9 +128,35 @@ const FileAttachmentCreateUploadUrlInput = Schema.Struct({
   ),
 });
 
+/**
+ * The unaltered file behind a pending image upload a client downscaled or re-encoded, kept with
+ * its metadata for agents to read. Upload it after `originalOf`'s bytes; a send claims both.
+ */
+const OriginalAttachmentCreateUploadUrlInput = Schema.Struct({
+  type: Schema.Literal("original"),
+  originalOf: ChatAttachmentId,
+  name: TrimmedNonEmptyString.check(Schema.isMaxLength(255)),
+  mimeType: TrimmedNonEmptyString.check(Schema.isMaxLength(100)),
+  sizeBytes: NonNegativeInt.check(
+    Schema.isGreaterThanOrEqualTo(1),
+    Schema.isLessThanOrEqualTo(PROVIDER_SEND_TURN_MAX_FILE_BYTES),
+  ),
+});
+export type OriginalAttachmentCreateUploadUrlInput =
+  typeof OriginalAttachmentCreateUploadUrlInput.Type;
+
+/** What a message can carry; agents upload these through MCP. */
+export const MessageAttachmentCreateUploadUrlInput = Schema.Union([
+  ImageAttachmentCreateUploadUrlInput,
+  FileAttachmentCreateUploadUrlInput,
+]);
+export type MessageAttachmentCreateUploadUrlInput =
+  typeof MessageAttachmentCreateUploadUrlInput.Type;
+
 export const AttachmentCreateUploadUrlInput = Schema.Union([
   ImageAttachmentCreateUploadUrlInput,
   FileAttachmentCreateUploadUrlInput,
+  OriginalAttachmentCreateUploadUrlInput,
 ]);
 export type AttachmentCreateUploadUrlInput = typeof AttachmentCreateUploadUrlInput.Type;
 
@@ -147,6 +174,15 @@ export const AttachmentDeleteInput = Schema.Struct({
   attachmentId: TrimmedNonEmptyString.check(Schema.isMaxLength(256)),
 });
 export type AttachmentDeleteInput = typeof AttachmentDeleteInput.Type;
+
+export class AttachmentOriginalTargetError extends Schema.TaggedError<AttachmentOriginalTargetError>()(
+  "AttachmentOriginalTargetError",
+  { attachmentId: Schema.String },
+) {
+  override get message(): string {
+    return `An original can only follow the pending image upload it belongs to ('${this.attachmentId}').`;
+  }
+}
 
 export class AttachmentUploadSigningKeyError extends Schema.TaggedError<AttachmentUploadSigningKeyError>()(
   "AttachmentUploadSigningKeyError",

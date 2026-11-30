@@ -3505,6 +3505,7 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
             text: turnInput.message.text,
             attachments: turnInput.message.attachments,
             resolveAttachmentPath: host.resolveAttachmentPath,
+            resolveAttachmentOriginalPath: host.resolveAttachmentOriginalPath,
             resolveExtractedTextPath: host.resolveExtractedTextPath,
           })).trim();
           const files = yield* OpenCodeRuntime.toOpenCodeFileParts({
@@ -4162,6 +4163,7 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
                 text: steerInput.message.text,
                 attachments: steerInput.message.attachments,
                 resolveAttachmentPath: host.resolveAttachmentPath,
+                resolveAttachmentOriginalPath: host.resolveAttachmentOriginalPath,
                 resolveExtractedTextPath: host.resolveExtractedTextPath,
               })).trim();
               if (state.activeTurn !== turn || turn.interrupted || turn.finalized) {

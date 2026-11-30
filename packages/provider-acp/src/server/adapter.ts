@@ -10404,6 +10404,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             text: userText,
             attachments: turnInput.message.attachments,
             resolveAttachmentPath: host.resolveAttachmentPath,
+            resolveAttachmentOriginalPath: host.resolveAttachmentOriginalPath,
             resolveExtractedTextPath: host.resolveExtractedTextPath,
           });
           const isNativeSlashCommand = userText.trimStart().startsWith("/");
@@ -11257,6 +11258,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             text: turnInput.message.text,
             attachments: turnInput.message.attachments,
             resolveAttachmentPath: host.resolveAttachmentPath,
+            resolveAttachmentOriginalPath: host.resolveAttachmentOriginalPath,
             resolveExtractedTextPath: host.resolveExtractedTextPath,
           });
           const attachmentBlocks = yield* promptAttachmentBlocks(
@@ -11715,6 +11717,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                 text: turnInput.message.text,
                 attachments: turnInput.message.attachments,
                 resolveAttachmentPath: host.resolveAttachmentPath,
+                resolveAttachmentOriginalPath: host.resolveAttachmentOriginalPath,
                 resolveExtractedTextPath: host.resolveExtractedTextPath,
               });
               const images = yield* imageAttachmentBlocks(turnInput.message.attachments);

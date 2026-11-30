@@ -266,6 +266,7 @@ const makeOpenCodeRuntimeHarness = Effect.fn("makeOpenCodeRuntimeHarness")(funct
     Effect.provideService(ProviderHost.ProviderHost, {
       paths: { cwd: "/workspace" },
       resolveAttachmentPath: () => null,
+      resolveAttachmentOriginalPath: () => null,
       compatibility: () => Effect.undefined,
       ...host,
     } as unknown as ProviderHost.ProviderHost["Service"]),
@@ -4063,6 +4064,7 @@ describe("OpenCodeAdapterV2", () => {
         Effect.provideService(ProviderHost.ProviderHost, {
           paths: { cwd: "/workspace" },
           resolveAttachmentPath: () => null,
+          resolveAttachmentOriginalPath: () => null,
           compatibility: () => Effect.undefined,
         } as unknown as ProviderHost.ProviderHost["Service"]),
         Effect.provide(NodeServices.layer),
@@ -4710,6 +4712,7 @@ describe("OpenCodeAdapterV2", () => {
         Effect.provideService(ProviderHost.ProviderHost, {
           paths: { cwd: "/workspace" },
           resolveAttachmentPath: () => null,
+          resolveAttachmentOriginalPath: () => null,
           compatibility: () => Effect.undefined,
         } as unknown as ProviderHost.ProviderHost["Service"]),
         Effect.provide(NodeServices.layer),

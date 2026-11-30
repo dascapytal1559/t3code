@@ -18,6 +18,7 @@ import {
   PROVIDER_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPES,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import type { File as ExpoFile } from "expo-file-system";
 import * as Option from "effect/Option";
 
 import { appAtomRegistry } from "../state/atom-registry";
@@ -27,10 +28,12 @@ import { environmentSession, readEnvironmentScope } from "../state/session";
 import { resolveOwnedComposerAttachmentFileUri } from "./composerAttachmentFiles";
 import { retainComposerAttachmentFileForPreview } from "./composerAttachmentPreviewRetention";
 import {
+  composerImageOriginalUri,
   isComposerImageAttachment,
   isFileBackedComposerAttachment,
   type DraftComposerAttachment,
   type DraftComposerImageAttachment,
+  type DraftComposerImageOriginal,
 } from "./composerImages";
 import { imageMimeType } from "@t3tools/shared/image";
 import { uuidv4 } from "./uuid";
@@ -206,6 +209,43 @@ async function composerImageAttachmentDataUrl(
   }
 }
 
+async function postFileBytes(input: {
+  readonly file: ExpoFile;
+  readonly url: string;
+  readonly contentType: string;
+  readonly name: string;
+  readonly signal: AbortSignal;
+  readonly onProgress?: ((progress: number) => void) | undefined;
+}): Promise<void> {
+  const { UploadType } = await import("expo-file-system");
+  const { onProgress } = input;
+  const result = await input.file.upload(input.url, {
+    httpMethod: "POST",
+    uploadType: UploadType.BINARY_CONTENT,
+    headers: { "Content-Type": input.contentType },
+    signal: input.signal,
+    ...(onProgress
+      ? {
+          // Native events carry Int64 counts, which expo-modules-jsi delivers as BigInt despite the `number` type.
+          onProgress: ({ bytesSent, totalBytes }) => {
+            const total = Number(totalBytes);
+            if (total > 0) onProgress(Number(bytesSent) / total);
+          },
+        }
+      : {}),
+  });
+  if (result.status < 200 || result.status >= 300) {
+    throw new Error(
+      m(
+        msg("Upload failed for ''{name}'' ({status}).", {
+          name: input.name,
+          status: String(result.status),
+        }),
+      ),
+    );
+  }
+}
+
 async function uploadFileBytes(
   environmentId: EnvironmentId,
   attachment: DraftComposerAttachment,
@@ -213,7 +253,7 @@ async function uploadFileBytes(
   signal: AbortSignal,
   onProgress?: (progress: number) => void,
 ): Promise<void> {
-  const { File, Paths, UploadType } = await import("expo-file-system");
+  const { File, Paths } = await import("expo-file-system");
   if (signal.aborted) throw new Error("Upload cancelled.");
   if (!readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) {
     throw new Error(m(msg("This connection cannot upload attachments.")));
@@ -234,34 +274,30 @@ async function uploadFileBytes(
         encoding: "base64",
       });
     }
-    const result = await file.upload(url, {
-      httpMethod: "POST",
-      uploadType: UploadType.BINARY_CONTENT,
-      headers: { "Content-Type": composerAttachmentWireMimeType(attachment) },
+    await postFileBytes({
+      file,
+      url,
+      contentType: composerAttachmentWireMimeType(attachment),
+      name: attachment.name,
       signal,
-      ...(onProgress
-        ? {
-            // Native events carry Int64 counts, which expo-modules-jsi delivers as BigInt despite the `number` type.
-            onProgress: ({ bytesSent, totalBytes }) => {
-              const total = Number(totalBytes);
-              if (total > 0) onProgress(Number(bytesSent) / total);
-            },
-          }
-        : {}),
+      onProgress,
     });
-    if (result.status < 200 || result.status >= 300) {
-      throw new Error(
-        m(
-          msg("Upload failed for ''{name}'' ({status}).", {
-            name: attachment.name,
-            status: String(result.status),
-          }),
-        ),
-      );
-    }
   } finally {
     if (fileUri === undefined && file.exists) file.delete();
   }
+}
+
+/** The stored original of a file-backed image; a copy that lost it uploads alone. */
+async function storedComposerImageOriginal(
+  attachment: DraftComposerAttachment,
+): Promise<{ readonly file: ExpoFile; readonly original: DraftComposerImageOriginal } | undefined> {
+  if (attachment.type !== "image" || !attachment.original || attachment.fileUri === undefined) {
+    return undefined;
+  }
+  const { File, Paths } = await import("expo-file-system");
+  const uri = composerImageOriginalUri(attachment.fileUri);
+  const file = new File(resolveOwnedComposerAttachmentFileUri(uri, Paths.document.uri) ?? uri);
+  return file.exists ? { file, original: attachment.original } : undefined;
 }
 
 function requireUploadAccess(environmentId: EnvironmentId): void {
@@ -310,6 +346,11 @@ export const uploadComposerAttachment = Effect.fn("uploadComposerAttachment")(fu
   ) {
     return yield* attachmentUploadError(new Error(m(msg("The environment is not connected."))));
   }
+  const stored = yield* Effect.promise(() => storedComposerImageOriginal(attachment));
+  // One bar for both files, so it fills once even when the original follows the image.
+  const totalBytes = attachment.sizeBytes + (stored?.original.sizeBytes ?? 0);
+  const progressFrom = (bytesBefore: number, bytes: number) =>
+    onProgress && ((fraction: number) => onProgress((bytesBefore + fraction * bytes) / totalBytes));
   const result = yield* runAttachmentUploadCycle({
     registry: appAtomRegistry,
     createUploadUrl: attachmentEnvironment.createUploadUrl,
@@ -328,9 +369,35 @@ export const uploadComposerAttachment = Effect.fn("uploadComposerAttachment")(fu
     },
     transport: (url) =>
       Effect.tryPromise({
-        try: (signal) => uploadFileBytes(environmentId, attachment, url, signal, onProgress),
+        try: (signal) =>
+          uploadFileBytes(
+            environmentId,
+            attachment,
+            url,
+            signal,
+            progressFrom(0, attachment.sizeBytes),
+          ),
         catch: attachmentUploadError,
       }),
+    original:
+      stored === undefined
+        ? undefined
+        : {
+            upload: stored.original,
+            transport: (url) =>
+              Effect.tryPromise({
+                try: (signal) =>
+                  postFileBytes({
+                    file: stored.file,
+                    url,
+                    contentType: stored.original.mimeType,
+                    name: stored.original.name,
+                    signal,
+                    onProgress: progressFrom(attachment.sizeBytes, stored.original.sizeBytes),
+                  }),
+                catch: attachmentUploadError,
+              }),
+          },
   });
   if (result.status === "uploaded") return result.attachmentId;
   if (result.attachmentId !== null) {

@@ -9,9 +9,11 @@ import * as Schema from "effect/Schema";
 import { isSvgAttachment } from "@t3tools/shared/image";
 
 import {
+  claimedAttachmentOriginalPath,
   parseThreadSegmentFromAttachmentId,
   PENDING_ATTACHMENT_THREAD_SEGMENT,
   planAttachmentClaim,
+  resolveAttachmentOriginalPathById,
   resolveAttachmentPath,
 } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
@@ -162,6 +164,31 @@ export const claimPendingAttachments = Effect.fn("AttachmentClaims.claimPendingA
           } else {
             const extracted = yield* documents.ensure(claim.finalPath);
             if (extracted) claimedPaths.push(extracted);
+          }
+          const original = resolveAttachmentOriginalPathById({
+            attachmentsDir: serverConfig.attachmentsDir,
+            attachmentId: attachment.id,
+          });
+          const finalOriginal =
+            original === null || normalized.type !== "image"
+              ? null
+              : claimedAttachmentOriginalPath({
+                  attachmentsDir: serverConfig.attachmentsDir,
+                  attachmentId: normalized.id,
+                  originalPath: original,
+                });
+          if (original !== null && finalOriginal !== null) {
+            yield* fileSystem.copyFile(original, finalOriginal).pipe(
+              Effect.mapError(
+                (cause) =>
+                  new AttachmentClaimError({
+                    message: `Failed to claim the original of '${attachment.name}' for this thread.`,
+                    cause,
+                  }),
+              ),
+              Effect.andThen(Effect.sync(() => claimedPaths.push(finalOriginal))),
+              Effect.uninterruptible,
+            );
           }
           return normalized;
         }),

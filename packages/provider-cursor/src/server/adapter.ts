@@ -2997,6 +2997,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
               ),
               attachments: turnInput.message.attachments,
               resolveAttachmentPath: host.resolveAttachmentPath,
+              resolveAttachmentOriginalPath: host.resolveAttachmentOriginalPath,
               resolveExtractedTextPath: host.resolveExtractedTextPath,
             }),
             hasT3Mcp: mcpServers !== undefined,
@@ -3603,6 +3604,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                 ),
                 attachments: turnInput.message.attachments,
                 resolveAttachmentPath: host.resolveAttachmentPath,
+                resolveAttachmentOriginalPath: host.resolveAttachmentOriginalPath,
                 resolveExtractedTextPath: host.resolveExtractedTextPath,
               });
               if (text.trim().length === 0) {

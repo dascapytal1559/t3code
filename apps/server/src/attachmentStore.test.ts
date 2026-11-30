@@ -134,14 +134,26 @@ describe("attachmentStore", () => {
       const pendingPath = NodePath.join(attachmentsDir, `pending-${uuid}.png`);
       const pendingFilePath = NodePath.join(attachmentsDir, `pending-${uuid}-pdf.pdf`);
       const sidecarPath = `${pendingFilePath}.txt`;
+      const pendingOriginalPath = NodePath.join(attachmentsDir, `pending-${uuid}.original.heic`);
       const threadPath = NodePath.join(attachmentsDir, `thread-1-${uuid}.png`);
+      const threadOriginalPath = NodePath.join(attachmentsDir, `thread-1-${uuid}.original.heic`);
       const partialPath = NodePath.join(attachmentsDir, `${uuid}.part`);
-      for (const filePath of [pendingPath, pendingFilePath, sidecarPath, threadPath, partialPath]) {
+      for (const filePath of [
+        pendingPath,
+        pendingFilePath,
+        sidecarPath,
+        pendingOriginalPath,
+        threadPath,
+        threadOriginalPath,
+        partialPath,
+      ]) {
         NodeFS.writeFileSync(filePath, Buffer.from("pixels"));
         NodeFS.utimesSync(filePath, oldTimeSeconds, oldTimeSeconds);
       }
 
-      expect(sweepStalePendingAttachments({ attachmentsDir, nowMs: now })).toEqual({ deleted: 4 });
+      expect(sweepStalePendingAttachments({ attachmentsDir, nowMs: now })).toEqual({ deleted: 5 });
+      expect(NodeFS.existsSync(pendingOriginalPath)).toBe(false);
+      expect(NodeFS.existsSync(threadOriginalPath)).toBe(true);
       expect(NodeFS.existsSync(pendingPath)).toBe(false);
       expect(NodeFS.existsSync(pendingFilePath)).toBe(false);
       expect(NodeFS.existsSync(sidecarPath)).toBe(false);

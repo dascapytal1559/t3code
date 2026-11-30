@@ -5,6 +5,8 @@ import {
   type AttachmentCreateUploadUrlResult,
   type AttachmentDeleteInput,
   type EnvironmentId,
+  type MessageAttachmentCreateUploadUrlInput,
+  type OriginalAttachmentCreateUploadUrlInput,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
@@ -125,20 +127,28 @@ export type AttachmentUploadCycleResult =
       readonly error: unknown;
     };
 
+/** The unaltered file behind an image the client downscaled or re-encoded before sending. */
+export interface AttachmentOriginalUpload<TE> {
+  readonly upload: Omit<OriginalAttachmentCreateUploadUrlInput, "type" | "originalOf">;
+  readonly transport: (url: string) => Effect.Effect<void, TE>;
+}
+
 /**
- * Mints an upload slot and sends the bytes. A failure keeps the minted id in the result so the
- * caller decides between retry and release. Interrupting the cycle aborts the transfer and
- * deletes the fresh mint, including when the interruption arrives while minting.
+ * Mints an upload slot and sends the bytes, then any original under the same pending id. A
+ * failure keeps the minted id in the result so the caller decides between retry and release.
+ * Interrupting the cycle aborts the transfer and deletes the fresh mint, including when the
+ * interruption arrives while minting. A server that refuses originals gets the image alone.
  */
 export function runAttachmentUploadCycle<E, RE, TE>(input: {
   readonly registry: AtomRegistry.AtomRegistry;
   readonly createUploadUrl: AttachmentCreateUploadUrlCommand<E>;
   readonly remove: AttachmentRemoveCommand<RE>;
   readonly environmentId: EnvironmentId;
-  readonly upload: AttachmentCreateUploadUrlInput;
+  readonly upload: MessageAttachmentCreateUploadUrlInput;
   readonly resolveUploadUrl: (relativeUrl: string) => string | null;
   /** Sends the bytes; interrupting it aborts the transfer. */
   readonly transport: (url: string) => Effect.Effect<void, TE>;
+  readonly original?: AttachmentOriginalUpload<TE> | undefined;
 }): Effect.Effect<AttachmentUploadCycleResult> {
   return Effect.uninterruptibleMask((restore) =>
     Effect.gen(function* () {
@@ -157,9 +167,12 @@ export function runAttachmentUploadCycle<E, RE, TE>(input: {
         } as const;
       }
       const attachmentId = minted.value.attachmentId;
-      return yield* restore(
+      const send = (
+        relativeUrl: string,
+        transport: (url: string) => Effect.Effect<void, TE>,
+      ): Effect.Effect<AttachmentUploadCycleResult> =>
         Effect.suspend(() => {
-          const url = input.resolveUploadUrl(minted.value.relativeUrl);
+          const url = input.resolveUploadUrl(relativeUrl);
           if (!url) {
             return Effect.succeed<AttachmentUploadCycleResult>({
               status: "failed",
@@ -168,7 +181,7 @@ export function runAttachmentUploadCycle<E, RE, TE>(input: {
               error: new Error("The environment is not connected."),
             });
           }
-          return input.transport(url).pipe(
+          return transport(url).pipe(
             Effect.as<AttachmentUploadCycleResult>({ status: "uploaded", attachmentId }),
             Effect.catch((error) =>
               Effect.succeed<AttachmentUploadCycleResult>({
@@ -179,7 +192,36 @@ export function runAttachmentUploadCycle<E, RE, TE>(input: {
               }),
             ),
           );
-        }),
+        });
+      const sendOriginal = (original: AttachmentOriginalUpload<TE>) =>
+        input.createUploadUrl
+          .run(input.registry, {
+            environmentId: input.environmentId,
+            input: { ...original.upload, type: "original", originalOf: attachmentId },
+          })
+          .pipe(
+            Effect.matchCauseEffect({
+              onFailure: (cause) =>
+                Effect.logWarning("The server kept no original for this attachment.", {
+                  attachmentId,
+                  cause: Cause.squash(cause),
+                }).pipe(
+                  Effect.as<AttachmentUploadCycleResult>({ status: "uploaded", attachmentId }),
+                ),
+              onSuccess: (slot) => send(slot.relativeUrl, original.transport),
+            }),
+          );
+      const { original } = input;
+      const sent = send(minted.value.relativeUrl, input.transport);
+      return yield* restore(
+        original === undefined
+          ? sent
+          : sent.pipe(
+              Effect.filterOrElse(
+                (result) => result.status !== "uploaded",
+                () => sendOriginal(original),
+              ),
+            ),
       ).pipe(
         Effect.onInterrupt(() =>
           Effect.sync(() =>

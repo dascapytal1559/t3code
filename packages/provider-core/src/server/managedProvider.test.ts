@@ -129,6 +129,7 @@ function layerProviderHost(input: {
       ...(input.awaitServerReady ? { awaitServerReady: input.awaitServerReady } : {}),
       ...(input.foregroundReturns ? { foregroundReturns: input.foregroundReturns } : {}),
       resolveAttachmentPath: () => null,
+      resolveAttachmentOriginalPath: () => null,
       credentials: () => Effect.die("unused"),
     }),
   );

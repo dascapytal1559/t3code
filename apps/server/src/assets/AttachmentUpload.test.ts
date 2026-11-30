@@ -20,6 +20,7 @@ import * as Stream from "effect/Stream";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import { base64UrlEncode } from "../auth/utils.ts";
 import * as ServerConfig from "../config.ts";
+import { resolveAttachmentOriginalPath } from "../attachmentStore.ts";
 import {
   claimPendingAttachments,
   releaseClaimedAttachments,
@@ -139,6 +140,72 @@ describe("AttachmentUpload", () => {
         expect(NodeFS.existsSync(claimed.claimedPaths[1]!)).toBe(false);
       }).pipe(Effect.provide(layerTest)),
   );
+  it.effect("keeps an image's original beside it from upload through claim and release", () =>
+    Effect.gen(function* () {
+      const config = yield* ServerConfig.ServerConfig;
+      const upload = (input: Parameters<typeof issueAttachmentUploadUrl>[0], bytes: Uint8Array) =>
+        Effect.gen(function* () {
+          const issued = yield* issueAttachmentUploadUrl(input);
+          const claims = yield* validateAttachmentUploadToken(
+            issued.relativeUrl.slice(`${ATTACHMENT_UPLOAD_ROUTE_PREFIX}/`.length),
+          );
+          if (!claims) throw new Error("Expected upload claims");
+          expect(yield* storeAttachmentUpload(claims, bytes)).toEqual({ ok: true });
+          return issued.attachmentId;
+        });
+      const originalBytes = new Uint8Array([9, 8, 7, 6, 5, 4, 3, 2, 1]);
+      const original = (originalOf: string) => ({
+        type: "original" as const,
+        originalOf: ChatAttachmentId.make(originalOf),
+        name: "IMG_0001.HEIC",
+        mimeType: "image/heic",
+        sizeBytes: originalBytes.length,
+      });
+
+      const unsent = ChatAttachmentId.make("pending-00000000-0000-4000-8000-000000000001");
+      const refused = yield* Effect.flip(issueAttachmentUploadUrl(original(unsent)));
+      expect(refused._tag).toBe("AttachmentOriginalTargetError");
+
+      const id = yield* upload(
+        { name: "IMG_0001.jpg", mimeType: "image/jpeg", sizeBytes: 3 },
+        new Uint8Array([1, 2, 3]),
+      );
+      expect(yield* upload(original(id), originalBytes)).toBe(id);
+      const pendingOriginal = NodePath.join(config.attachmentsDir, `${id}.original.heic`);
+      expect(NodeFS.readFileSync(pendingOriginal)).toEqual(Buffer.from(originalBytes));
+      expect(NodeFS.existsSync(`${pendingOriginal}.txt`)).toBe(false);
+
+      const claimed = yield* claimPendingAttachments({
+        threadId: "dinner-thread",
+        attachments: [
+          {
+            type: "image",
+            id: ChatAttachmentId.make(id),
+            name: "IMG_0001.jpg",
+            mimeType: "image/jpeg",
+            sizeBytes: 3,
+          },
+        ],
+      });
+      const [attachment] = claimed.attachments;
+      const claimedOriginal = resolveAttachmentOriginalPath({
+        attachmentsDir: config.attachmentsDir,
+        attachment: attachment!,
+      });
+      expect(claimedOriginal).toBe(
+        NodePath.join(config.attachmentsDir, `${attachment!.id}.original.heic`),
+      );
+      expect(NodeFS.readFileSync(claimedOriginal!)).toEqual(Buffer.from(originalBytes));
+      expect(claimed.claimedPaths).toContain(claimedOriginal);
+
+      yield* deletePendingAttachment(id);
+      expect(NodeFS.existsSync(pendingOriginal)).toBe(false);
+      expect(NodeFS.existsSync(claimedOriginal!)).toBe(true);
+      yield* releaseClaimedAttachments(claimed.claimedPaths);
+      expect(NodeFS.existsSync(claimedOriginal!)).toBe(false);
+    }).pipe(Effect.provide(layerTest)),
+  );
+
   it.effect("rejects tampered and malformed upload tokens", () =>
     Effect.gen(function* () {
       const issued = yield* issueAttachmentUploadUrl(uploadInput);
