@@ -1,6 +1,8 @@
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import { crewReplyCondition, FM_TASK_ID, NATIVE_ID } from "../usage/usageLabelIndexes.ts";
+
 // Fork columns live outside the numbered migrations: a fork migration id would collide with
 // upstream's next one, and the migrator skips every id up to the highest recorded.
 // A current schema gets no write: CLI startup reaches here without the server's write lock.
@@ -182,9 +184,10 @@ export const ensureForkSchema = Effect.fn("ensureForkSchema")(function* () {
       )
     `;
   }
-  // The label pass looks up what happened in a time range (`UsageLabelStore.activeThreads`).
+  // The label pass looks up what happened in a time range (`UsageLabelStore.activeThreads`), a crew
+  // box's replies, and registered sessions by native id and FirstMate task (`usageLabelIndexes.ts`).
   // A table an upstream migration rebuilds loses its index here, and gets it back on next start.
-  const timeIndexes = [
+  const labelIndexes = [
     [
       "usage_provider_turns_started_idx",
       sql`CREATE INDEX IF NOT EXISTS usage_provider_turns_started_idx
@@ -205,8 +208,26 @@ export const ensureForkSchema = Effect.fn("ensureForkSchema")(function* () {
       sql`CREATE INDEX IF NOT EXISTS usage_threads_created_idx
         ON orchestration_v2_projection_threads (created_at)`,
     ],
+    [
+      "usage_messages_crew_reply_idx",
+      sql.unsafe(`CREATE INDEX IF NOT EXISTS usage_messages_crew_reply_idx
+        ON orchestration_v2_projection_messages (thread_id, created_at)
+        WHERE role = 'user' AND ${crewReplyCondition()}`),
+    ],
+    [
+      "usage_provider_threads_native_idx",
+      sql.unsafe(`CREATE INDEX IF NOT EXISTS usage_provider_threads_native_idx
+        ON orchestration_v2_projection_provider_threads (${NATIVE_ID})
+        WHERE json_valid(payload_json)`),
+    ],
+    [
+      "usage_threads_fm_task_idx",
+      sql.unsafe(`CREATE INDEX IF NOT EXISTS usage_threads_fm_task_idx
+        ON orchestration_v2_projection_threads (${FM_TASK_ID})
+        WHERE json_valid(payload_json) AND ${FM_TASK_ID} IS NOT NULL`),
+    ],
   ] as const;
-  for (const [name, create] of timeIndexes) if (!existing.has(name)) yield* create;
+  for (const [name, create] of labelIndexes) if (!existing.has(name)) yield* create;
   // Audited corrections of closed labels (`t3 usage relabel`): each change set with every old value.
   if (!existing.has("usage_relabels")) {
     yield* sql`

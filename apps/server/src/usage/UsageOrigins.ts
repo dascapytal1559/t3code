@@ -19,6 +19,7 @@ import * as UsageClaims from "./UsageClaims.ts";
 import * as UsageClose from "./UsageClose.ts";
 import * as UsageLabelStore from "./UsageLabelStore.ts";
 import * as UsageSessionRegister from "./UsageSessionRegister.ts";
+import { crewReplyCondition, FM_TASK_ID, NATIVE_ID } from "./usageLabelIndexes.ts";
 
 const ORIGINS_RECORDED_SINCE_MS = Date.parse(USAGE_ORIGINS_RECORDED_SINCE);
 
@@ -1095,10 +1096,10 @@ const make = Effect.gen(function* () {
     if (registrations.length === 0) return [];
     const sessionIds = [...new Set(registrations.map((entry) => entry.sessionId))];
     const ownRows = yield* sql<{ readonly native_id: string }>`
-      SELECT json_extract(payload_json, '$.nativeThreadRef.nativeId') AS native_id
+      SELECT ${sql.literal(NATIVE_ID)} AS native_id
       FROM orchestration_v2_projection_provider_threads
-      WHERE json_extract(payload_json, '$.nativeThreadRef.nativeId')
-        IN (SELECT value FROM json_each(${encodeIds(sessionIds)}))
+      WHERE json_valid(payload_json)
+        AND ${sql.literal(NATIVE_ID)} IN (SELECT value FROM json_each(${encodeIds(sessionIds)}))
     `.pipe(NodeSqliteClient.readOnly);
     const own = new Set(ownRows.map((row) => row.native_id));
     const taskIds = [...new Set(registrations.flatMap((entry) => entry.fmTaskId ?? []))];
@@ -1112,11 +1113,11 @@ const make = Effect.gen(function* () {
             readonly home: string | null;
           }>`
             SELECT thread_id, created_at,
-              json_extract(payload_json, '$.environment.FM_TASK_ID') AS task_id,
+              ${sql.literal(FM_TASK_ID)} AS task_id,
               json_extract(payload_json, '$.environment.FM_HOME') AS home
             FROM orchestration_v2_projection_threads
-            WHERE json_extract(payload_json, '$.environment.FM_TASK_ID')
-              IN (SELECT value FROM json_each(${encodeIds(taskIds)}))
+            WHERE json_valid(payload_json)
+              AND ${sql.literal(FM_TASK_ID)} IN (SELECT value FROM json_each(${encodeIds(taskIds)}))
           `.pipe(NodeSqliteClient.readOnly);
     // Newest first: a task id launched again names its latest thread by the session's start.
     const taskThreads = taskRows
@@ -1399,7 +1400,7 @@ const make = Effect.gen(function* () {
             SELECT ${messageColumns} ${fromMessages}
             WHERE message.role = 'user' AND message.created_at < ${until}
               AND message.thread_id IN (SELECT value FROM json_each(${ids(coordinatorIds)}))
-              AND json_extract(message.payload_json, '$.crewNote.kind') = 'reply'
+              AND ${sql.literal(crewReplyCondition("message"))}
           `.pipe(NodeSqliteClient.readOnly)
     ).map(toMessage);
     // An older work thread's recorded cause, as an agent prompt sent for it.

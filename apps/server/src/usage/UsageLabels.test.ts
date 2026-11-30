@@ -142,6 +142,107 @@ const labelling = Effect.gen(function* () {
   return { labels, origins, claims, passAt, rowsOf, promptOf, differing };
 });
 
+/** A morning with a crew, a reply on a crew box, a named wake and sessions registered outside T3. */
+const morning = [
+  { at: "01:00:10", act: seedThread({ id: "firstmate", coordinator: true }) },
+  { at: "01:00:10", act: start("fm-1", 1, "firstmate", "01:00:10", phone) },
+  {
+    at: "01:01:05",
+    act: Effect.gen(function* () {
+      const launch = yield* (yield* UsageOrigins.UsageOrigins).originAt(
+        "firstmate",
+        time("01:01:05"),
+      );
+      yield* seedThread({
+        id: "worker",
+        crewOf: "firstmate",
+        createdAt: iso("01:01:05"),
+        usageOrigin: UsageOrigins.storedOrigin(launch!.key, launch!.atMs),
+      });
+    }),
+  },
+  { at: "01:01:10", act: start("w1", 1, "worker", "01:01:10", fromMcp) },
+  { at: "01:03:20", act: finish("fm-1", "01:03:20") },
+  { at: "01:09:40", act: finish("w1", "01:09:40") },
+  {
+    at: "01:12:30",
+    act: start("fm-reply", 2, "firstmate", "01:12:30", {
+      ...computer,
+      crewNote: { threadId: "worker", kind: "reply" },
+    }),
+  },
+  { at: "01:12:45", act: start("w2", 2, "worker", "01:12:45", fromMcp) },
+  {
+    at: "01:13:15",
+    act: seedMessage({
+      id: "fm-steer",
+      threadId: "firstmate",
+      runId: "run-fm-reply",
+      createdAt: iso("01:13:15"),
+      payload: phone,
+    }),
+  },
+  { at: "01:14:00", act: finish("fm-reply", "01:14:00") },
+  { at: "01:20:10", act: finish("w2", "01:20:10") },
+  {
+    at: "01:30:20",
+    act: seedThread({
+      id: "task",
+      crewOf: "firstmate",
+      createdAt: iso("01:30:20"),
+      environment: { FM_TASK_ID: "task-a", FM_HOME: "/fm" },
+      usageOrigin: UsageOrigins.storedOrigin(UsageOrigins.LAUNCHED_UPKEEP),
+    }),
+  },
+  { at: "01:30:25", act: start("t1", 1, "task", "01:30:25", fromMcp) },
+  { at: "01:40:00", act: finish("t1", "01:40:00") },
+  { at: "02:00:10", act: start("fm-wake", 3, "firstmate", "02:00:10", wake) },
+  {
+    at: "02:00:40",
+    act: Effect.gen(function* () {
+      yield* (yield* UsageClaims.UsageClaims).claim({
+        target: { kind: "run", runId: "run-fm-wake" },
+        value: { device: "phone" },
+      });
+      yield* (yield* UsageLabels.UsageLabels).named("run-fm-wake");
+    }),
+  },
+  { at: "02:04:30", act: finish("fm-wake", "02:04:30") },
+];
+
+const morningRegistrations: readonly UsageSessionRegister.SessionRegistration[] = [
+  // T3's own session registers too.
+  {
+    sessionId: "worker-session",
+    startedAtMs: time("01:01:10"),
+    provider: "claudeAgent",
+    threadId: "worker",
+  },
+  {
+    sessionId: "task-review",
+    startedAtMs: time("01:31:05"),
+    provider: "codex",
+    fmTaskId: "task-a",
+    fmHome: "/fm",
+  },
+  {
+    sessionId: "elsewhere",
+    startedAtMs: time("01:35:30"),
+    provider: "codex",
+    threadId: "unknown-thread",
+  },
+];
+
+/** Every label written, in a stable order. */
+const allLabels = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  return {
+    sessions: yield* sql`SELECT * FROM usage_session_labels ORDER BY session_id, from_ms`,
+    work: yield* sql`SELECT * FROM usage_work_labels ORDER BY thread_id, from_ms`,
+    prompts: yield* sql`SELECT * FROM usage_prompt_labels ORDER BY message_id`,
+  };
+});
+
 describe("UsageLabels", () => {
   it.effect("writes each label as the event that decides it happens, as Usage reads it", () =>
     Effect.gen(function* () {
@@ -397,5 +498,75 @@ describe("UsageLabels", () => {
         },
       });
     }).pipe(Effect.provide(layerWith([]))),
+  );
+  it.effect(
+    "writes the same labels passing once a minute, with its indexes, as after every event",
+    () =>
+      Effect.gen(function* () {
+        const settled = time("02:30");
+        // Before: a pass a second after each event, on the schema without the label pass's lookups.
+        const everyEvent = yield* Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const labels = yield* UsageLabels.UsageLabels;
+          yield* sql`DROP INDEX usage_messages_crew_reply_idx`;
+          yield* sql`DROP INDEX usage_provider_threads_native_idx`;
+          yield* sql`DROP INDEX usage_threads_fm_task_idx`;
+          for (const step of morning) {
+            yield* TestClock.setTime(time(step.at));
+            yield* step.act;
+            yield* TestClock.setTime(time(step.at) + 1000);
+            yield* labels.catchUp;
+          }
+          yield* TestClock.setTime(settled);
+          yield* labels.catchUp;
+          return yield* allLabels;
+        }).pipe(Effect.provide(layerWith(morningRegistrations)));
+        // After: a pass on every minute, whatever happened in it.
+        const everyMinute = yield* Effect.gen(function* () {
+          const labels = yield* UsageLabels.UsageLabels;
+          const pending = [...morning];
+          for (let minute = time("01:00"); minute <= settled; minute += 60_000) {
+            while (pending.length > 0 && time(pending[0]!.at) < minute) {
+              const step = pending.shift()!;
+              yield* TestClock.setTime(time(step.at));
+              yield* step.act;
+            }
+            yield* TestClock.setTime(minute);
+            yield* labels.catchUp;
+          }
+          return yield* allLabels;
+        }).pipe(Effect.provide(layerWith(morningRegistrations)));
+
+        assert.deepStrictEqual(everyMinute, everyEvent);
+        // Every lookup the indexes serve had something to find.
+        assert.deepStrictEqual(
+          everyMinute.sessions.map(
+            (row) =>
+              `${row["session_id"]} ${clockOf(Number(row["from_ms"]))} ${row["origin"]} ${row["reason"]}${
+                row["registered"] === 1 ? " registered" : ""
+              } ${row["root_message_id"]}`,
+          ),
+          [
+            "elsewhere 01:35:30.000 unknown unmatchedRegistration null",
+            "firstmate-session 01:00:10.000 phone typed message-fm-1",
+            "firstmate-session 01:03:20.001 phone typed message-fm-1",
+            "firstmate-session 01:12:30.000 computer typed message-fm-reply",
+            "firstmate-session 01:13:15.000 phone typed fm-steer",
+            "firstmate-session 01:14:00.001 phone typed fm-steer",
+            "firstmate-session 02:00:10.000 phone journal null",
+            "firstmate-session 02:04:30.001 phone journal null",
+            // Found by its FirstMate task; the worker's own session registering adds nothing.
+            "task-review 01:31:05.000 computer upkeep registered null",
+            "task-session 01:30:25.000 computer upkeep null",
+            "task-session 01:40:00.001 computer upkeep null",
+            "worker-session 01:01:10.000 phone inherited message-fm-1",
+            "worker-session 01:09:40.001 phone inherited message-fm-1",
+            // The reply typed on its box.
+            "worker-session 01:12:30.000 computer inherited message-fm-reply",
+            "worker-session 01:12:45.000 computer inherited message-fm-reply",
+            "worker-session 01:20:10.001 computer inherited message-fm-reply",
+          ],
+        );
+      }),
   );
 });

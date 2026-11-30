@@ -229,8 +229,11 @@ const LABEL_EVENTS: ReadonlySet<string> = new Set([
   "run.updated",
   "provider-turn.updated",
 ]);
-/** Passes run at most this often; a burst of events makes one. */
-const PASS_SPACING = "5 seconds";
+/**
+ * Passes run at most this often; a burst of events makes one. Nothing reads a label sooner than the
+ * close, a day later, and each pass rewrites the settle window anyway.
+ */
+const PASS_SPACING = "60 seconds";
 /** Sessions register in a file, with no event to wake on. */
 const REGISTER_POLL = "5 minutes";
 
