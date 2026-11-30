@@ -13,7 +13,11 @@ import {
   hasUnseenRunFailure,
   type SnoozePreset,
 } from "@t3tools/client-runtime/state/thread-settled";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import type {
+  EnvironmentProject,
+  EnvironmentThreadShell,
+} from "@t3tools/client-runtime/state/shell";
+import { resolveThreadCardHeading } from "@t3tools/client-runtime/thread-card-heading";
 import { resolveThreadConnectionStatus } from "@t3tools/client-runtime/state/models";
 import {
   threadSearchMatchKey,
@@ -310,6 +314,18 @@ export function threadListV2ShowMoreAccessibilityLabel(
     ),
     { count: Math.min(hiddenCount, THREAD_LIST_V2_SETTLED_PAGE_COUNT) },
   );
+}
+
+/** Fork: a project's agent name heads its thread cards in place of the title and project line. */
+export function resolveThreadListV2CardHeading(
+  title: string,
+  project: Pick<EnvironmentProject, "title" | "agentName"> | null,
+) {
+  return resolveThreadCardHeading({
+    title,
+    agentName: project?.agentName,
+    projectDisplayName: project?.title ?? null,
+  });
 }
 
 export function threadListV2RowAccessibilityLabel(

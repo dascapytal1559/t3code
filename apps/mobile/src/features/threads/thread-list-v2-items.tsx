@@ -87,6 +87,7 @@ import {
   threadHasUnseenCompletion,
   resolveThreadListV2RowStatus,
   resolveThreadListV2Status,
+  resolveThreadListV2CardHeading,
   resolveThreadListV2SwipeActions,
   layoutThreadListV2RowMenuActions,
   threadListV2RowAccessibilityLabel,
@@ -627,6 +628,7 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
     }),
     [deleteLabel, gt, handleDelete, isDraft, pendingTask.title],
   );
+  const cardHeading = resolveThreadListV2CardHeading(pendingTask.title, props.project);
   const projectCwd = props.project?.workspaceRoot || null;
   // Drafts only; the reads are shared per-project atoms, and queued rows skip them.
   const projectDefaults = useNewTaskProjectDefaults(isDraft ? props.project : null);
@@ -692,7 +694,7 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
               : undefined
           }
         >
-          {pendingTask.title}
+          {cardHeading.heading}
         </Text>
         {isDraft ? (
           <View className="flex-row items-center gap-1" style={{ minHeight: titleLineHeight }}>
@@ -832,7 +834,7 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
                       "Sends when the environment reconnects. Opens the task for editing. Swipe left to delete.",
                     )
               }
-              accessibilityLabel={pendingTask.title}
+              accessibilityLabel={cardHeading.accessibleTitle}
               accessibilityRole="button"
               accessibilityState={{ selected: props.selected ?? false }}
               key={pendingTask.key}
@@ -990,6 +992,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     (threads) => threads.has(thread.id),
   );
   const isRegeneratingTitle = thread.titleRegeneration != null;
+  const cardHeading = resolveThreadListV2CardHeading(thread.title, props.project);
   // List items keep marked text so they stay the same objects across a language switch.
   const timeLabel = pendingSync ? gt("Waiting to sync") : props.timeLabel && m(props.timeLabel);
   const snoozeWakeLabelText =
@@ -997,7 +1000,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   const hostPressure = useThreadHostPressureNote(thread.environmentId, thread.id);
   const baseAccessibilityLabel = threadListV2RowAccessibilityLabel(
     {
-      title: thread.title,
+      title: cardHeading.accessibleTitle,
       variant,
       woke: showsWoke,
       // Working and waiting rows show only an icon and a duration, so name them for speech.
@@ -1485,7 +1488,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
 
   const rowItemContent: ThreadRowItemContent = {
     environmentId: thread.environmentId,
-    title: thread.title,
+    title: cardHeading.heading,
     titleClassName: cn(
       "text-base",
       !recede && "font-t3-medium",
@@ -1493,6 +1496,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       isRegeneratingTitle && "opacity-55",
     ),
     project: props.project,
+    projectName: cardHeading.projectDisplayName,
     branch: thread.branch,
     issues: thread.issues,
     pr,
@@ -1689,7 +1693,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
               )}
               numberOfLines={1}
             >
-              {thread.title}
+              {cardHeading.heading}
             </Text>
             {providerNameLabel ? (
               <Text
@@ -1821,6 +1825,8 @@ export interface ThreadRowItemContent {
         readonly title: string;
       })
     | null;
+  /** The project line; null when the project has an agent name, which heads the card instead. */
+  readonly projectName: string | null;
   readonly branch: string | null;
   readonly issues: ReadonlyArray<{ readonly displayKey: string }> | undefined;
   readonly pr: ThreadPrPresentation | null;
@@ -1877,9 +1883,9 @@ export function threadRowItemNode(
         </View>
       ) : null;
     case "projectName":
-      return project ? (
+      return content.projectName ? (
         <Text className={cn("text-xs", tone.text)} numberOfLines={1}>
-          {project.title}
+          {content.projectName}
         </Text>
       ) : null;
     case "environment":

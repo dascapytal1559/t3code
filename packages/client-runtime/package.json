@@ -39,6 +39,10 @@
       "types": "./src/threadRowLayout.ts",
       "default": "./src/threadRowLayout.ts"
     },
+    "./thread-card-heading": {
+      "types": "./src/threadCardHeading.ts",
+      "default": "./src/threadCardHeading.ts"
+    },
     "./saved-views": {
       "types": "./src/savedViews.ts",
       "default": "./src/savedViews.ts"

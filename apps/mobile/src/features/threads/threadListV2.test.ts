@@ -38,6 +38,7 @@ import {
   buildThreadListV2ListItems,
   getThreadListV2OrderedSection,
   layoutThreadListV2RowMenuActions,
+  resolveThreadListV2CardHeading,
   resolveThreadListV2SnoozeMenuSelection,
   resolveThreadListV2SwipeActions,
   resolveThreadListV2SnoozePresets,
@@ -336,6 +337,33 @@ describe("threadListV2ShowMoreAccessibilityLabel", () => {
     [26, "Show 25 more settled threads"],
   ])("announces the next page for %i hidden settled threads", (hiddenCount, expected) => {
     expect(threadListV2ShowMoreAccessibilityLabel(hiddenCount)).toBe(expected);
+  });
+});
+
+describe("resolveThreadListV2CardHeading", () => {
+  it("heads the card with the project's agent name and drops the project line", () => {
+    expect(
+      resolveThreadListV2CardHeading("Log today's run", {
+        title: "rituals-agent",
+        agentName: "Life log",
+      }),
+    ).toMatchObject({
+      heading: "Life log",
+      accessibleTitle: "Life log, Log today's run",
+      projectDisplayName: null,
+    });
+  });
+
+  it.each([
+    ["no agent name", { title: "acme-app", agentName: null }, "acme-app"],
+    ["an older server", { title: "acme-app" }, "acme-app"],
+    ["no project", null, null],
+  ] as const)("keeps the thread title and project line with %s", (_case, project, projectLine) => {
+    expect(resolveThreadListV2CardHeading("Fix login", project)).toMatchObject({
+      heading: "Fix login",
+      accessibleTitle: "Fix login",
+      projectDisplayName: projectLine,
+    });
   });
 });
 

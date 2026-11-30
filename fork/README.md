@@ -89,6 +89,9 @@ ones handed to it, such as widget taps, but does not register `t3code://`, so
 the App Store app keeps that scheme on the phone. A pairing QR code scanned with
 the Camera app therefore opens the App Store app; scan it inside T3 Fork.
 
+Only T3 Fork carries the fork's phone-side changes, such as a project's agent
+name heading its thread cards ([Agent names on cards](#agent-names-on-cards)).
+
 ### Release to TestFlight
 
 ```bash
@@ -2024,13 +2027,20 @@ Upstream: none.
 
 A project can carry an agent name (**Settings → Projects → Agent name**, or
 `agentName` on `t3_project_update`; `null` clears it) for a standing agent such
-as a life log. Its thread cards on web and desktop then show the agent name as
-their heading in place of the thread title, with no project line, and the hover
-card keeps the real title and project. Folder rows keep the thread title.
-Mobile is unchanged. The column (`agent_name`) is added by
+as a life log. Its thread cards on web, desktop and the fork's phone app (T3
+Fork; the App Store's T3 Code is upstream's) then show the agent name as their heading in place of the thread title, with no project line,
+and screen readers hear the agent name followed by the real title. On web and
+desktop the hover card keeps the real title and project, and folder rows keep the
+thread title. The phone shows it on every thread row (arranged, settled and
+snoozed rows) and on drafts and queued tasks in that project; it has no setting
+for the name. The column (`agent_name`) is added by
 `apps/server/src/persistence/forkSchema.ts` after upstream's migrations rather
 than by a numbered migration, which would collide with upstream's next id. Code:
-`resolveThreadCardHeading` in `apps/web/src/components/Sidebar.logic.ts`.
+`resolveThreadCardHeading` in `packages/client-runtime/src/threadCardHeading.ts`,
+which both apps call; on the phone through `resolveThreadListV2CardHeading` in
+`apps/mobile/src/features/threads/threadListV2.ts`, with the arranged rows'
+project line taken from `projectName` on `ThreadRowItemContent`
+(`thread-list-v2-items.tsx`).
 
 Upstream: none.
 
@@ -2045,7 +2055,8 @@ thread's title matches its project's name (ignoring case and surrounding
 spaces), as for a standing thread named after its project, the card leaves the
 project label out of its first line, which keeps the project icon, pin, status
 and time. The title line is unchanged, and the hover card and screen-reader label
-still name the project. Code: `projectLabel` from `resolveThreadCardHeading`.
+still name the project. Web and desktop only. Code: `projectLabel` from
+`resolveThreadCardHeading`.
 
 Upstream: none.
 
