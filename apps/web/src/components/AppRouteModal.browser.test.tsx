@@ -1,6 +1,6 @@
 import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { redirect, useLocation } from "@tanstack/react-router";
-import { createRef } from "react";
+import { createRef, useState } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { cdp, page, userEvent } from "vite-plus/test/browser";
 
@@ -18,6 +18,87 @@ function CommitOnBlurField({ onCommit }: { onCommit: (next: string) => void }) {
 }
 
 describe("AppRouteModal", () => {
+  it("drags its height from the bottom edge, within the window", async () => {
+    await page.viewport(1200, 900);
+    const onHeightChange = vi.fn();
+    function ResizableModal() {
+      const [height, setHeight] = useState(500);
+      return (
+        <AppRouteModal
+          label="Usage"
+          short
+          height={height}
+          onHeightChange={(next) => {
+            onHeightChange(next);
+            setHeight(next);
+          }}
+        >
+          <div className="h-[2000px]" />
+        </AppRouteModal>
+      );
+    }
+    await using _screen = await render(<ResizableModal />, { router: "/usage" });
+    const dialog = page.getByRole("dialog", { name: "Usage" }).element();
+    const handle = page.getByRole("separator", { name: "Resize height" }).element();
+    expect(dialog.getBoundingClientRect().height).toBe(500);
+
+    const { left, width, top } = handle.getBoundingClientRect();
+    const x = left + width / 2;
+    const y = top + 4;
+    await act(async () => {
+      handle.dispatchEvent(
+        new PointerEvent("pointerdown", {
+          bubbles: true,
+          clientX: x,
+          clientY: y,
+          pointerId: 1,
+          button: 0,
+        }),
+      );
+      handle.dispatchEvent(
+        new PointerEvent("pointermove", {
+          bubbles: true,
+          clientX: x,
+          clientY: y + 50,
+          pointerId: 1,
+        }),
+      );
+      handle.dispatchEvent(
+        new PointerEvent("pointerup", { bubbles: true, clientX: x, clientY: y + 50, pointerId: 1 }),
+      );
+    });
+    expect(onHeightChange).toHaveBeenLastCalledWith(600);
+    expect(dialog.getBoundingClientRect().height).toBe(600);
+
+    await act(async () => {
+      handle.dispatchEvent(
+        new PointerEvent("pointerdown", {
+          bubbles: true,
+          clientX: x,
+          clientY: 0,
+          pointerId: 1,
+          button: 0,
+        }),
+      );
+      handle.dispatchEvent(
+        new PointerEvent("pointermove", { bubbles: true, clientX: x, clientY: 5000, pointerId: 1 }),
+      );
+      handle.dispatchEvent(
+        new PointerEvent("pointermove", {
+          bubbles: true,
+          clientX: x,
+          clientY: -5000,
+          pointerId: 1,
+        }),
+      );
+      handle.dispatchEvent(
+        new PointerEvent("pointerup", { bubbles: true, clientX: x, clientY: -5000, pointerId: 1 }),
+      );
+    });
+    expect(onHeightChange).toHaveBeenCalledWith(820);
+    expect(onHeightChange).toHaveBeenLastCalledWith(384);
+  });
+
   it("commits a focused field when Esc closes it", async () => {
     const onCommit = vi.fn();
     await using _screen = await render(

@@ -20,6 +20,8 @@ const UsagePagePreferencesSchema = Schema.Struct({
   ),
   /** Parent rows left open, by box: devices and kinds of work open into their children. */
   openParents: Schema.optional(Schema.Record(Schema.String, Schema.Array(Schema.String))),
+  /** The Usage window's dragged height in CSS pixels; the default cap when absent. */
+  modalHeight: Schema.optional(Schema.Number),
 });
 export type UsagePagePreferences = typeof UsagePagePreferencesSchema.Type;
 

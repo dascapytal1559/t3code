@@ -166,6 +166,10 @@ skipped records (`usageSourceMessages` in `packages/shared/src/usageFormatCopy.t
 Upstream's translated singular and plural wording for it (#42974) stays out
 too, so its catalog entry is dropped on syncs.
 
+On desktop and wide web windows, the Usage window's bottom edge drags its height
+(from 384 px up to the window's room), and the height is kept with the page's
+other choices. The handle is the fork's, an optional prop on upstream's `AppRouteModal`.
+
 Upstream: partly ([#28111](https://github.com/pingdotgg/t3code/pull/28111)): it
 keeps usage history as long as you set, but its views stop at 90 days and draw
 lines.

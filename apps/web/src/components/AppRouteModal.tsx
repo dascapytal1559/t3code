@@ -31,12 +31,17 @@ export function AppRouteModal({
   label,
   short = false,
   actionsRef,
+  height,
+  onHeightChange,
   children,
 }: {
   label: string;
   /** A page whose content is short caps the modal lower than Settings' 60rem. */
   short?: boolean;
   actionsRef?: RefObject<DialogPrimitive.Root.Actions | null>;
+  /** With `onHeightChange`, a bottom-edge handle drags the height from sm up. */
+  height?: number | undefined;
+  onHeightChange?: (height: number) => void;
   children: ReactNode;
 }) {
   const closeAppModal = useCloseAppModal();
@@ -158,8 +163,17 @@ export function AppRouteModal({
             data-app-modal=""
             className={cn(
               "relative flex size-full min-h-0 min-w-0 flex-col overflow-hidden bg-background max-sm:pt-(--app-modal-top-inset) max-sm:pb-safe text-foreground outline-none transition-[opacity,scale] duration-150 ease-out [-webkit-app-region:no-drag] data-ending-style:scale-[0.985] data-ending-style:opacity-0 data-starting-style:scale-[0.985] data-starting-style:opacity-0 sm:max-w-[80rem] sm:rounded-2xl sm:border sm:shadow-2xl/40",
-              short ? "sm:max-h-[40rem]" : "sm:max-h-[60rem]",
+              height !== undefined
+                ? "sm:max-h-(--app-modal-height)"
+                : short
+                  ? "sm:max-h-[40rem]"
+                  : "sm:max-h-[60rem]",
             )}
+            style={
+              height === undefined
+                ? undefined
+                : ({ "--app-modal-height": `${height}px` } as CSSProperties)
+            }
           >
             {/* The emptied strip still moves the window, as the titlebar it replaces does. */}
             <div
@@ -168,10 +182,82 @@ export function AppRouteModal({
             />
             {children}
             <GlobalVoiceInputIndicator />
+            {onHeightChange ? (
+              <ModalHeightHandle popupRef={popupRef} onHeightChange={onHeightChange} />
+            ) : null}
           </DialogPrimitive.Popup>
         </DialogPrimitive.Viewport>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
+  );
+}
+
+const MIN_MODAL_HEIGHT = 384;
+
+function availableModalHeight(popup: HTMLElement) {
+  const viewport = popup.parentElement;
+  if (!viewport) return Number.POSITIVE_INFINITY;
+  const style = getComputedStyle(viewport);
+  return (
+    viewport.clientHeight -
+    Number.parseFloat(style.paddingTop) -
+    Number.parseFloat(style.paddingBottom)
+  );
+}
+
+function clampModalHeight(popup: HTMLElement, height: number) {
+  return Math.round(Math.max(MIN_MODAL_HEIGHT, Math.min(height, availableModalHeight(popup))));
+}
+
+/** The popup stays centred, so its bottom edge moves half as far as its height changes. */
+function ModalHeightHandle({
+  popupRef,
+  onHeightChange,
+}: {
+  popupRef: RefObject<HTMLDivElement | null>;
+  onHeightChange: (height: number) => void;
+}) {
+  const gt = useGT();
+  const dragRef = useRef<{ startY: number; startHeight: number } | null>(null);
+  const setHeight = (height: number) => {
+    const popup = popupRef.current;
+    if (popup) onHeightChange(clampModalHeight(popup, height));
+  };
+  return (
+    <div
+      role="separator"
+      aria-orientation="horizontal"
+      aria-label={gt("Resize height")}
+      tabIndex={0}
+      className="absolute inset-x-0 bottom-0 z-10 hidden h-2 cursor-ns-resize touch-none outline-none focus-visible:bg-ring/40 sm:block"
+      onPointerDown={(event) => {
+        const popup = popupRef.current;
+        if (!popup || event.button !== 0) return;
+        event.preventDefault();
+        event.currentTarget.setPointerCapture(event.pointerId);
+        dragRef.current = {
+          startY: event.clientY,
+          startHeight: popup.getBoundingClientRect().height,
+        };
+      }}
+      onPointerMove={(event) => {
+        const drag = dragRef.current;
+        if (drag) setHeight(drag.startHeight + 2 * (event.clientY - drag.startY));
+      }}
+      onPointerUp={() => {
+        dragRef.current = null;
+      }}
+      onPointerCancel={() => {
+        dragRef.current = null;
+      }}
+      onKeyDown={(event) => {
+        const popup = popupRef.current;
+        if (!popup || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+        event.preventDefault();
+        const step = event.key === "ArrowDown" ? 32 : -32;
+        setHeight(popup.getBoundingClientRect().height + step);
+      }}
+    />
   );
 }
 
