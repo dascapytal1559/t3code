@@ -2460,6 +2460,38 @@ code {
   }
 }
 
+/* An assistant message's table may grow past the text column into the free space
+   ChatCanvas measures beside it (the gaps), up to the full message pane, before it
+   scrolls. The spacers shrink in proportion, so a table at least as wide as the
+   column grows evenly around it, and a narrower one stays on the column. */
+.chat-markdown-wide-tables > .chat-markdown-table-container {
+  --table-gap-start: var(--chat-table-gap-left, 0px);
+  --table-gap-end: var(--chat-table-gap-right, 0px);
+  display: flex;
+  margin-inline: calc(-1 * var(--table-gap-start)) calc(-1 * var(--table-gap-end));
+}
+
+.chat-markdown-wide-tables > .chat-markdown-table-container:dir(rtl) {
+  --table-gap-start: var(--chat-table-gap-right, 0px);
+  --table-gap-end: var(--chat-table-gap-left, 0px);
+}
+
+.chat-markdown-wide-tables > .chat-markdown-table-container::before {
+  content: "";
+  flex: 0 1 var(--table-gap-start);
+}
+
+.chat-markdown-wide-tables > .chat-markdown-table-container::after {
+  content: "";
+  flex: 0 1 var(--table-gap-end);
+}
+
+.chat-markdown-wide-tables > .chat-markdown-table-container > .chat-markdown-table-frame {
+  flex: none;
+  min-width: calc(100% - var(--table-gap-start) - var(--table-gap-end));
+  max-width: 100%;
+}
+
 /* Keep overflow discoverable when the edge fade falls between columns. */
 .chat-markdown
   .chat-markdown-table-container

@@ -188,6 +188,8 @@ export function ChatCanvas({
             "--chat-timeline-gutter": `${measurements.timelineGutter}px`,
             "--chat-lane-inset-start": `${layout.chat.insetStart}px`,
             "--chat-lane-inset-end": `${layout.chat.insetEnd}px`,
+            "--chat-table-gap-left": `${layout.chat.left - layout.table.left}px`,
+            "--chat-table-gap-right": `${layout.table.left + layout.table.width - layout.chat.left - layout.chat.width}px`,
             ...htmlPreviewLane,
           } as CSSProperties
         }

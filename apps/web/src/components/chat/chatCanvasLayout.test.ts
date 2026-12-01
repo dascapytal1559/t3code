@@ -373,6 +373,32 @@ describe("html preview lane", () => {
   });
 });
 
+describe("table lane", () => {
+  const layout = (
+    width: number,
+    options: Partial<Parameters<typeof resolveChatCanvasLayout>[0]> = {},
+  ) =>
+    resolveChatCanvasLayout({
+      container: { width, height: 900 },
+      preview: null,
+      maxChatWidth: 736,
+      composerHeight: 180,
+      ...options,
+    });
+  it("spans the pane between the padding and the details card whatever the preview width", () => {
+    expect(layout(1600).table).toEqual({ left: 48, width: 1504 });
+    const detailsCard = { left: 1308, right: 1588, bottom: 400 };
+    expect(layout(1600, { detailsCard }).table).toEqual({ left: 48, width: 1228 });
+  });
+  it("matches the chat column when the column already fills the pane or a mini player covers it", () => {
+    const narrow = layout(700);
+    expect(narrow.table).toEqual({ left: narrow.chat.left, width: narrow.chat.width });
+    const over = layout(1000, { preview: { ...preview, position: { x: 12, y: 700 } } });
+    expect(over.overlapsChat).toBe(true);
+    expect(over.table).toEqual({ left: over.chat.left, width: over.chat.width });
+  });
+});
+
 describe("workspace card beside chat", () => {
   const withCard = (width: number, player: ChatCanvasPreview | null = null, maxChatWidth = 736) =>
     resolveChatCanvasLayout({

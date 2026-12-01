@@ -348,6 +348,16 @@ interface MessagesTimelineProps {
   findNavigationId?: number;
 }
 
+// An HTML preview or an assistant's table can run wider than its lane, which stays the chat
+// column's width.
+function runsWiderThanLane(row: MessagesTimelineRow) {
+  return (
+    row.kind === "html-render" ||
+    row.kind === "sent-message" ||
+    (row.kind === "message" && row.message.role === "assistant")
+  );
+}
+
 export function MessagesTimeline(props: MessagesTimelineProps) {
   const find = useContext(ThreadFindTimelineContext);
   const findOpen = find?.findOpen ?? props.findOpen;
@@ -1325,8 +1335,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
       >
         <div
           ref={observeLaneWidth}
-          // An HTML preview can run wider than this lane, which stays the chat column's width.
-          className={cn("chat-content-lane", item.kind !== "html-render" && "overflow-x-clip")}
+          className={cn("chat-content-lane", !runsWiderThanLane(item) && "overflow-x-clip")}
           data-timeline-root="true"
         >
           <AudioPreviewUnmountContext value={onAudioUnmount}>

@@ -53,6 +53,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
           >
             <ChatMarkdown
               text={messageText}
+              className="chat-markdown-wide-tables"
               renderInsights
               previewMarkdownFences
               cwd={ctx.markdownCwd}
@@ -113,6 +114,7 @@ export function SentMessageTimelineRow({
       >
         <ChatMarkdown
           text={row.text}
+          className="chat-markdown-wide-tables"
           previewMarkdownFences
           cwd={ctx.markdownCwd}
           threadRef={ctx.threadRef ?? undefined}

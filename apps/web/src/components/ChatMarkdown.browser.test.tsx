@@ -1,7 +1,7 @@
 import { MISSING_FILE_ACCESS_MESSAGE } from "@t3tools/client-runtime/state/assets";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
-import { type ReactElement } from "react";
+import { type CSSProperties, type ReactElement } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { commands, page, userEvent } from "vite-plus/test/browser";
 
@@ -1472,5 +1472,85 @@ describe("ChatMarkdown copy of line breaks", () => {
     selection.addRange(range);
 
     expect(chatMarkdownClipboardPayload(selection)?.text).toBe("first line\nsecond line");
+  });
+});
+
+describe("assistant message tables", () => {
+  const row = (cells: ReadonlyArray<string>) => `| ${cells.join(" | ")} |`;
+  const table = (columns: number, cell: (column: number) => string) => {
+    const indexes = Array.from({ length: columns }, (_, column) => column);
+    return [
+      row(indexes.map((column) => `Column ${column + 1}`)),
+      row(indexes.map(() => "---")),
+      row(indexes.map(cell)),
+    ].join("\n");
+  };
+  // A 600px text column with 200px free on its left and 300px on its right.
+  const renderInPane = (text: string) =>
+    render(
+      <div style={{ width: 1100, paddingInline: "200px 300px", boxSizing: "border-box" }}>
+        <div
+          style={
+            { "--chat-table-gap-left": "200px", "--chat-table-gap-right": "300px" } as CSSProperties
+          }
+        >
+          <ChatMarkdown
+            cwd={undefined}
+            text={`Intro paragraph.\n\n${text}`}
+            className="chat-markdown-wide-tables"
+          />
+        </div>
+      </div>,
+    );
+  const bounds = (screen: Awaited<ReturnType<typeof renderInPane>>) => {
+    const markdown = screen.container.querySelector<HTMLElement>(".chat-markdown")!;
+    const left = markdown.getBoundingClientRect().left;
+    const frame = screen.container.querySelector(".chat-markdown-table-frame")!;
+    const box = frame.getBoundingClientRect();
+    const viewport = frame.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]')!;
+    return {
+      paragraph: markdown.querySelector("p")!.getBoundingClientRect().width,
+      left: box.left - left,
+      width: box.width,
+      scrolls: viewport.scrollWidth > viewport.clientWidth,
+    };
+  };
+
+  it("keeps a narrow table on the text column", async () => {
+    setup();
+    await using screen = await renderInPane(table(2, () => "x"));
+    expect(bounds(screen)).toEqual({ paragraph: 600, left: 0, width: 600, scrolls: false });
+  });
+
+  it("grows a wider table into the free space on both sides in proportion", async () => {
+    setup();
+    await using screen = await renderInPane(table(5, () => "a-fairly-long-word"));
+    const { paragraph, left, width, scrolls } = bounds(screen);
+    expect(paragraph).toBe(600);
+    expect(scrolls).toBe(false);
+    expect(width).toBeGreaterThan(600);
+    expect(width).toBeLessThan(1100);
+    expect(left).toBeCloseTo((-(width - 600) * 200) / 500, 0);
+  });
+
+  it("fills the whole pane and scrolls only when the pane is not enough", async () => {
+    setup();
+    await using screen = await renderInPane(table(30, () => "a-fairly-long-word"));
+    expect(bounds(screen)).toEqual({ paragraph: 600, left: -200, width: 1100, scrolls: true });
+  });
+
+  it("stays on the text column outside the message pane", async () => {
+    setup();
+    await using screen = await render(
+      <div style={{ width: 600 }}>
+        <ChatMarkdown
+          cwd={undefined}
+          text={table(30, () => "a-fairly-long-word")}
+          className="chat-markdown-wide-tables"
+        />
+      </div>,
+    );
+    const frame = screen.container.querySelector(".chat-markdown-table-frame")!;
+    expect(frame.getBoundingClientRect().width).toBe(600);
   });
 });

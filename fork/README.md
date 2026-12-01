@@ -2909,6 +2909,19 @@ Carry forward: `installThumbButtonGuard` in `apps/web/src/thumbButtons.ts`
 
 Upstream: none.
 
+## Wide tables
+
+A table in an assistant message may grow past the readable text column up to
+the whole message pane, clear of the details card and a mini player, and
+scrolls inside itself only when even that is not enough; a table no wider than
+the column stays on it, and everything else keeps the column's width.
+Carry forward: the `table` lane in `chatCanvasLayout.ts`, the
+`--chat-table-gap-*` properties `ChatCanvas` sets from it, the
+`.chat-markdown-wide-tables` rules in `index.css`, and `runsWiderThanLane` in
+`MessagesTimeline.tsx`, which lifts the lane's sideways clip for assistant rows.
+
+Upstream: none. It keeps every table inside the text column and scrolls it there.
+
 ## Version
 
 The fork keeps upstream's version number. The desktop app sets up an SSH or

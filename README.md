@@ -68,6 +68,7 @@ Every difference from upstream, in the order [fork/README.md](fork/README.md) de
 - [Chrome-style panel tabs](fork/README.md#chrome-style-panel-tabs): the active side-panel tab stands out from a recessed strip.
 - [Closing a tab goes back](fork/README.md#closing-a-tab-goes-back): closing a side-panel tab shows the tab you viewed before it.
 - [Mouse Back and Forward do nothing](fork/README.md#mouse-back-and-forward-do-nothing): the mouse thumb buttons take no action in the app, so they stay free for your own bindings.
+- [Wide tables](fork/README.md#wide-tables): a wide table in an assistant message uses the whole message pane instead of the text column.
 
 Details and pictures: [fork/README.md](fork/README.md).
 

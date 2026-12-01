@@ -178,19 +178,24 @@ export function resolveChatCanvasLayout({
     frame.x + frame.width > detailsCard.left &&
     frame.y < detailsCard.bottom,
   );
-  // A wider HTML preview stays centered on the chat column while that fits, and
+  // A wider HTML preview or table stays centered on the chat column while that fits, and
   // clear of the details card and a mini player the chat column sits beside.
   const laneEnd = frame ? Math.min(laneRight, frame.x - GAP) : laneRight;
-  const htmlPreviewWidth = overlapsChat ? 0 : Math.min(maxHtmlPreviewWidth, laneEnd - padding);
-  const htmlPreview =
-    htmlPreviewWidth > chat.width
+  const laneAround = (maxWidth: number) => {
+    const width = overlapsChat ? 0 : Math.min(maxWidth, laneEnd - padding);
+    return width > chat.width
       ? {
-          left: Math.max(
-            padding,
-            Math.min(chat.left + (chat.width - htmlPreviewWidth) / 2, laneEnd - htmlPreviewWidth),
-          ),
-          width: htmlPreviewWidth,
+          left: Math.max(padding, Math.min(chat.left + (chat.width - width) / 2, laneEnd - width)),
+          width,
         }
       : { left: chat.left, width: chat.width };
-  return { chat, htmlPreview, frame, overlapsChat, overlapsDetailsCard };
+  };
+  return {
+    chat,
+    htmlPreview: laneAround(maxHtmlPreviewWidth),
+    table: laneAround(Number.POSITIVE_INFINITY),
+    frame,
+    overlapsChat,
+    overlapsDetailsCard,
+  };
 }

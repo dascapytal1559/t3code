@@ -72,49 +72,51 @@ export function MarkdownTable({ children, ...props }: ComponentProps<"table">) {
 
   return (
     <div ref={containerRef} className="chat-markdown-table-container">
-      <ScrollArea radius="none" chainVerticalScroll scrollFade className="w-full max-w-full">
-        <table {...props}>{children}</table>
-      </ScrollArea>
-      {/* Stays within the row's px-1: the chat lane clips sideways overflow. */}
-      <div className="mt-0.5 -mx-1 flex items-center justify-end select-none">
-        <Menu>
-          <SharedTooltipTrigger
-            render={
-              <MenuTrigger
-                render={
-                  <Button
-                    type="button"
-                    variant="ghost-muted"
-                    size="icon-xs"
-                    aria-label={copyLabel}
-                  />
-                }
-              />
-            }
-            label={copyLabel}
-          >
-            {copied ? <CheckIcon className="size-3" /> : <CopyIcon className="size-3" />}
-          </SharedTooltipTrigger>
-          <MenuPopup align="end">
-            <MenuItem onClick={() => handleCopy("markdown")}>
-              <T>Copy as Markdown</T>
-            </MenuItem>
-            <MenuItem onClick={() => handleCopy("csv")}>
-              <T>Copy as CSV</T>
-            </MenuItem>
-            <MenuItem onClick={() => handleCopy("html")}>
-              <T>Copy as HTML</T>
-            </MenuItem>
-            <MenuItem onClick={handleCopyForChat}>
-              <T>Copy for chat apps</T>
-            </MenuItem>
-            {canCopyPng ? (
-              <MenuItem onClick={handleCopyPng}>
-                <T>Copy as PNG</T>
+      <div className="chat-markdown-table-frame">
+        <ScrollArea radius="none" chainVerticalScroll scrollFade className="w-full max-w-full">
+          <table {...props}>{children}</table>
+        </ScrollArea>
+        {/* Stays within the row's px-1: the chat lane clips sideways overflow. */}
+        <div className="mt-0.5 -mx-1 flex items-center justify-end select-none">
+          <Menu>
+            <SharedTooltipTrigger
+              render={
+                <MenuTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="ghost-muted"
+                      size="icon-xs"
+                      aria-label={copyLabel}
+                    />
+                  }
+                />
+              }
+              label={copyLabel}
+            >
+              {copied ? <CheckIcon className="size-3" /> : <CopyIcon className="size-3" />}
+            </SharedTooltipTrigger>
+            <MenuPopup align="end">
+              <MenuItem onClick={() => handleCopy("markdown")}>
+                <T>Copy as Markdown</T>
               </MenuItem>
-            ) : null}
-          </MenuPopup>
-        </Menu>
+              <MenuItem onClick={() => handleCopy("csv")}>
+                <T>Copy as CSV</T>
+              </MenuItem>
+              <MenuItem onClick={() => handleCopy("html")}>
+                <T>Copy as HTML</T>
+              </MenuItem>
+              <MenuItem onClick={handleCopyForChat}>
+                <T>Copy for chat apps</T>
+              </MenuItem>
+              {canCopyPng ? (
+                <MenuItem onClick={handleCopyPng}>
+                  <T>Copy as PNG</T>
+                </MenuItem>
+              ) : null}
+            </MenuPopup>
+          </Menu>
+        </div>
       </div>
     </div>
   );
