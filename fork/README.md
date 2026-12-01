@@ -1187,15 +1187,24 @@ phone share.
 On the phone (T3 Fork) the thread list does the same: FirstMate and any other
 coordinator, such as a pinned standing agent, lead the list above Pinned, each
 with its own crew hanging under it on a guide line, newest first, and none of
-them reach Working. A secondmate's workers hang beside it under FirstMate. A row
-under each coordinator folds its crew away or brings it back ("4 workers"); the
-phone remembers that per coordinator, and a crew is open until folded. Folded,
-the row still says how many workers read "Waiting for captain", in orange
-("1 needs you"), and the open thread stays listed. Unlike the desktop's single
-crew toggle, each coordinator folds on its own, so FirstMate's crew can stay
-folded while another coordinator's is open. The cards use FirstMate's two-line layout, crew labels and
-the coordinator's "started 1d ago" as on the desktop; tapping a worker opens its
-thread as before, and the group cannot be rearranged. Search lists matches flat.
+them reach Working. A secondmate's workers hang beside it under FirstMate.
+
+<img src="media/phone-workers-section.png" width="256" alt="The phone's thread list: a one-line Firstmate card, under it a Workers (3) section header with a rule and a chevron, then a one-line ordinary thread">
+
+Under each coordinator sits a Workers section drawn by upstream's own section
+header, the one its Working, Snoozed and Settled shelves use: "Workers (4)", a
+rule and a chevron. It opens and closes as those do: closed until opened, the
+count shown while closed, the open thread still listed, and the phone
+remembers it per coordinator (`threadListExpandedCrew`). The captain asked for
+T3's native section in place of the fork's own fold row, and for no orange
+"needs you" count on it; a worker waiting for him still reads orange on its own
+card. Upstream's shelves sit at the end of the list; this one sits under its
+coordinator, because each coordinator has its own crew and opens on its own,
+unlike the desktop's single crew toggle. Worker cards use FirstMate's two-line
+layout and crew labels as on the desktop; FirstMate's own card is one line like
+every top-level card ([One-line cards](#one-line-cards)) and shows "started 1d
+ago" when idle. Tapping a worker opens its thread as before, and the group
+cannot be rearranged. Search lists matches flat.
 A snoozed coordinator or worker goes to the Snoozed shelf, and a crew whose
 coordinator is snoozed lists as ordinary threads. The App Store app keeps
 upstream's flat list. Code: `buildThreadListV2Items` in
@@ -2058,8 +2067,9 @@ Upstream: none.
 
 ## One-line cards
 
-Each sidebar thread is one line: project icon, title, status; account badges
-read 1, 2, 3 instead of the account's initials.
+Each sidebar thread, and each top-level card on the phone, is one line: project
+icon, title, status; account badges read 1, 2, 3 instead of the account's
+initials.
 
 <img src="media/one-line-cards.png" width="256" alt="Five one-line sidebar cards: each starts with its project's icon (a dashed speech bubble for No project, letter tiles for the others), then the title, then its age">
 
@@ -2078,7 +2088,7 @@ card is now only the fork's default arrangement (`DEFAULT_STORED_LAYOUT` in
 upstream's does and resetting returns to one line. Upstream's default is its
 two-line card: project line, title line, environment line. FirstMate's
 coordinator card and its crew always use a fixed two-line arrangement
-(`FIRSTMATE_SIDEBAR_ROW_LAYOUT`), whatever is arranged in Settings: the project
+(`FIRSTMATE_SIDEBAR_ROW_LAYOUT`) on web and desktop, whatever is arranged in Settings: the project
 line over the title, the model at the title's end, nothing below; a project with
 an agent name follows the arranged card instead. The coordinator's own card
 (`FIRSTMATE_COORDINATOR_ROW_LAYOUT`) leaves out the pull request badge, on the
@@ -2090,6 +2100,17 @@ branch or diff also kept a line naming its environment. Upstream's arranged
 rows have no diff item, and an item placed on a line always shows when it has
 something to show, so that rule is gone: place Environment or Branch on a lower
 line to see them.
+
+T3 Fork's thread list is one line too by default (`MOBILE_DEFAULT_STORED_LAYOUT`,
+also in `threadRowLayout.ts`): the project icon or agent badge, the title cut to
+one line, then the pin and the status or age. Upstream's phone card wraps the
+title and adds a second line with the environment (shown only with more than
+one), the pull request badge and the model icons; all three are hidden here.
+Settings → Thread rows still arranges the card as upstream's does, and Reset
+returns to one line. On the phone FirstMate's own card follows that arranged
+card, since it is a top-level card (the desktop keeps it two-line); its workers
+keep the two-line FirstMate arrangement, model included. A failed or limited
+run still shows its error on a line under the title, as upstream's does.
 
 Every row draws only the account the thread runs on now. Upstream draws up to
 two greyed earlier accounts in front of it from `providerInstanceHistory`, to

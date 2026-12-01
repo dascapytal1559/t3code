@@ -82,7 +82,7 @@ export function useThreadListV2(input: {
   readonly workingShelfExpanded: boolean;
   readonly snoozedShelfExpanded: boolean;
   readonly selectedThreadKey: string | null;
-  readonly collapsedCrewKeys: ReadonlySet<string>;
+  readonly expandedCrewKeys: ReadonlySet<string>;
 }) {
   const { threads, workingShelfEnabled } = input;
   const layoutTime = useMemo(
@@ -145,7 +145,7 @@ export function useThreadListV2(input: {
         isWorking: inbox.isWorking,
         snoozedShelfExpanded: input.snoozedShelfExpanded,
         selectedThreadKey: input.selectedThreadKey,
-        collapsedCrewKeys: input.collapsedCrewKeys,
+        expandedCrewKeys: input.expandedCrewKeys,
       }),
     [
       input.pendingOrder,
@@ -162,7 +162,7 @@ export function useThreadListV2(input: {
       inbox.isWorking,
       input.snoozedShelfExpanded,
       input.selectedThreadKey,
-      input.collapsedCrewKeys,
+      input.expandedCrewKeys,
     ],
   );
   const contentOnlyThreadKeys = useKeySet([...layout.contentOnlyThreadKeys].sort().join("\n"));

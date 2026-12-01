@@ -14,8 +14,8 @@ export function useThreadListV2ShelfPreferences() {
   const workingShelfEnabled = loaded && preferencesResult.value.workingShelfEnabled !== false;
   const workingShelfExpanded =
     loaded && preferencesResult.value.threadListWorkingShelfExpanded === true;
-  const collapsedCrew = loaded ? preferencesResult.value.threadListCollapsedCrew : undefined;
-  const collapsedCrewKeys = useMemo(() => new Set(collapsedCrew), [collapsedCrew]);
+  const expandedCrew = loaded ? preferencesResult.value.threadListExpandedCrew : undefined;
+  const expandedCrewKeys = useMemo(() => new Set(expandedCrew), [expandedCrew]);
 
   // Transforms read optimistic state so same-frame presses toggle twice.
   const toggleSnoozedShelf = () => {
@@ -39,11 +39,11 @@ export function useThreadListV2ShelfPreferences() {
     if (!loaded) return;
     void savePreferences({
       transform: (current) => {
-        const collapsed = current.threadListCollapsedCrew ?? [];
+        const expanded = current.threadListExpandedCrew ?? [];
         return {
-          threadListCollapsedCrew: collapsed.includes(coordinatorKey)
-            ? collapsed.filter((key) => key !== coordinatorKey)
-            : [...collapsed, coordinatorKey],
+          threadListExpandedCrew: expanded.includes(coordinatorKey)
+            ? expanded.filter((key) => key !== coordinatorKey)
+            : [...expanded, coordinatorKey],
         };
       },
     });
@@ -51,7 +51,7 @@ export function useThreadListV2ShelfPreferences() {
 
   return {
     loaded,
-    collapsedCrewKeys,
+    expandedCrewKeys,
     toggleCrew,
     snoozedShelfExpanded,
     workingShelfEnabled,

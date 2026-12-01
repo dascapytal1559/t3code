@@ -65,13 +65,12 @@ import { WorkspaceListHeader } from "../layout/workspace/WorkspaceListHeader";
 import { WorkspaceSidebarColumn } from "../layout/workspace/WorkspaceSidebarColumn";
 import { useThreadRowLayout } from "./thread-row-layout";
 import {
+  ThreadListV2CrewShelfHeader,
   ThreadListV2PendingRow,
   ThreadListV2Row,
   ThreadListV2SnoozedShelfHeader,
   ThreadListV2WorkingShelfHeader,
-  useThreadRowMetrics,
 } from "./thread-list-v2-items";
-import { ThreadListV2CrewToggle } from "./thread-crew-tree";
 import { useThreadRowProviderInstanceResolver } from "./thread-provider-instance";
 import type { ThreadPrPresentation } from "../../state/thread-pr-presentation";
 import { ThreadPrDemandProvider } from "../../state/thread-pr-demand";
@@ -233,10 +232,9 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     workingShelfExpanded,
     toggleSnoozedShelf,
     toggleWorkingShelf,
-    collapsedCrewKeys,
+    expandedCrewKeys,
     toggleCrew,
   } = useThreadListV2ShelfPreferences();
-  const rowMetrics = useThreadRowMetrics();
   const now = useThreadListNow(threads);
   const listEnvironments = useAtomValue(threadListEnvironmentsAtom);
   const {
@@ -271,7 +269,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     workingShelfExpanded,
     snoozedShelfExpanded,
     selectedThreadKey,
-    collapsedCrewKeys,
+    expandedCrewKeys,
   });
 
   const handleSwipeableWillOpen = (methods: SwipeableMethods) => {
@@ -445,17 +443,15 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
           />
         );
       }
-      case "v2-crew-toggle":
+      case "v2-crew-shelf":
         return (
-          <ThreadListV2CrewToggle
+          <ThreadListV2CrewShelfHeader
             coordinatorKey={item.coordinatorKey}
             count={item.count}
-            needsUser={item.needsUser}
+            disabled={item.disabled}
             expanded={item.expanded}
-            showTrailingDivider={item.showTrailingDivider}
-            pane="sidebar"
-            metrics={rowMetrics}
             onToggle={toggleCrew}
+            pane="sidebar"
           />
         );
       case "v2-working-shelf":

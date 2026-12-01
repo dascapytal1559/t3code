@@ -114,12 +114,22 @@ function parseToken(stored: string): Omit<SidebarRowToken, "key"> | null {
 }
 
 /** Mobile's thread list keeps its two-line look until someone edits the layout. */
+// Fork: a phone card is one line too: icon, title, status. Upstream's is two, with the environment,
+// pull request and model on the second.
 export const MOBILE_DEFAULT_STORED_LAYOUT: DefaultStoredLayout = {
-  top: ["projectIcon", "title:wrap", "time"],
+  top: ["projectIcon", "title", "time"],
   middle: [],
-  bottom: ["environment:wide", "spacer", "pullRequest", "agents"],
-  hidden: ["projectName", "branch:wide", "terminals", "subagents", "issues"],
-  keep: ["middle", "bottom"],
+  bottom: [],
+  hidden: [
+    "projectName",
+    "environment:wide",
+    "branch:wide",
+    "pullRequest",
+    "agents",
+    "terminals",
+    "subagents",
+    "issues",
+  ],
 };
 
 export function resolveSidebarRowLayout(

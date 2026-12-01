@@ -115,9 +115,9 @@ import { useScaledTextRole } from "../settings/appearance/useScaledTextRole";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { pullRequestStatus } from "../pull-requests/pullRequestStatus";
 import {
-  FIRSTMATE_COORDINATOR_ROW_LAYOUT,
   FIRSTMATE_SIDEBAR_ROW_LAYOUT,
   resolveSidebarRowLines,
+  withoutSidebarRowItem,
   type SidebarRowLayout,
   type SidebarRowToken,
 } from "@t3tools/client-runtime/thread-row-layout";
@@ -492,6 +492,13 @@ const SHELF_COPY = {
     collapse: msg("Collapses the snoozed threads."),
     expand: msg("Expands the snoozed threads."),
   },
+  // Fork: each coordinator's crew sits in its own Workers section, right under its card.
+  workers: {
+    label: msg("Workers", { $context: "thread list section" }),
+    count: msg("{count, plural, one {{count} worker} other {{count} workers}}"),
+    collapse: msg("Collapses these workers."),
+    expand: msg("Expands these workers."),
+  },
 } as const;
 
 function ThreadListV2ShelfHeader(
@@ -527,6 +534,19 @@ export const ThreadListV2SnoozedShelfHeader = memo(function ThreadListV2SnoozedS
   props: ThreadListV2ShelfHeaderProps,
 ) {
   return <ThreadListV2ShelfHeader {...props} kind="snoozed" />;
+});
+
+/** Fork: one coordinator's Workers section; the list keeps one per coordinator with crew. */
+export const ThreadListV2CrewShelfHeader = memo(function ThreadListV2CrewShelfHeader(
+  props: Omit<ThreadListV2ShelfHeaderProps, "onToggle"> & {
+    readonly coordinatorKey: string;
+    readonly onToggle: (coordinatorKey: string) => void;
+  },
+) {
+  const { coordinatorKey, onToggle, ...shelf } = props;
+  return (
+    <ThreadListV2ShelfHeader {...shelf} kind="workers" onToggle={() => onToggle(coordinatorKey)} />
+  );
 });
 
 const PENDING_TASK_MENU_ACTIONS: MenuAction[] = [
@@ -1429,11 +1449,12 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     <ThreadRowLines
       content={rowItemContent}
       layout={
-        // Fork: FirstMate's coordinator and crew keep their two-line card, as on the desktop.
+        // Fork: FirstMate's crew keep their two-line card, as on the desktop. Its own card is
+        // top-level, so it follows the arranged card, less the pull requests it lands for its crew.
         props.crew === undefined || cardHeading.isAgent
           ? rowLayout
           : props.crew.role === "coordinator"
-            ? FIRSTMATE_COORDINATOR_ROW_LAYOUT
+            ? withoutSidebarRowItem(rowLayout, "pullRequest")
             : FIRSTMATE_SIDEBAR_ROW_LAYOUT
       }
       error={

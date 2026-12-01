@@ -19,7 +19,6 @@ import type {
 } from "@t3tools/client-runtime/state/shell";
 import { resolveThreadCardHeading } from "@t3tools/client-runtime/thread-card-heading";
 import {
-  CREW_LABEL_WAITING_FOR_USER,
   crewTree,
   resolveAppCoordinatorGroup,
   resolveCrewStatusLabel,
@@ -436,16 +435,10 @@ export function getThreadListV2OrderedSection(input: {
 
 /**
  * Fork: a row's place in the crew group at the top of the list. A coordinator heads its crew,
- * which it can fold away; `needsUser` counts the crew waiting for the user, so a folded group
- * still says so.
+ * which sits in a Workers section under it that opens and closes like the shelves.
  */
 export type ThreadListV2CrewPlace =
-  | {
-      readonly role: "coordinator";
-      readonly count: number;
-      readonly needsUser: number;
-      readonly expanded: boolean;
-    }
+  | { readonly role: "coordinator"; readonly count: number; readonly expanded: boolean }
   | { readonly role: "member"; readonly last: boolean };
 
 export interface ThreadListV2Item {
@@ -484,15 +477,14 @@ export interface ThreadListV2ThreadListItem {
   readonly canMoveDown: boolean;
 }
 
-/** Fork: folds or unfolds a coordinator's crew; it sits right under the coordinator's row. */
-export interface ThreadListV2CrewToggleListItem {
-  readonly type: "v2-crew-toggle";
+/** Fork: a coordinator's Workers section header, right under the coordinator's row. */
+export interface ThreadListV2CrewShelfListItem {
+  readonly type: "v2-crew-shelf";
   readonly key: string;
   readonly coordinatorKey: string;
   readonly count: number;
-  readonly needsUser: number;
   readonly expanded: boolean;
-  readonly showTrailingDivider: boolean;
+  readonly disabled: boolean;
 }
 
 export interface ThreadListV2PendingListItem {
@@ -522,7 +514,7 @@ export interface ThreadListV2SnoozedShelfListItem {
 
 export type ThreadListV2ListItem =
   | ThreadListV2ThreadListItem
-  | ThreadListV2CrewToggleListItem
+  | ThreadListV2CrewShelfListItem
   | ThreadListV2PendingListItem
   | ThreadListV2WorkingShelfListItem
   | ThreadListV2SnoozedShelfListItem;
@@ -551,14 +543,13 @@ export function threadListV2ListItemsAreEqual(
         previous.canMoveUp === item.canMoveUp &&
         previous.canMoveDown === item.canMoveDown
       );
-    case "v2-crew-toggle":
+    case "v2-crew-shelf":
       return (
-        previous.type === "v2-crew-toggle" &&
+        previous.type === "v2-crew-shelf" &&
         previous.key === item.key &&
         previous.count === item.count &&
-        previous.needsUser === item.needsUser &&
         previous.expanded === item.expanded &&
-        previous.showTrailingDivider === item.showTrailingDivider
+        previous.disabled === item.disabled
       );
     case "v2-pending":
       return (
@@ -593,11 +584,7 @@ function crewPlacesAreEqual(
   if (previous.role === "member" || place.role === "member") {
     return previous.role === "member" && place.role === "member" && previous.last === place.last;
   }
-  return (
-    previous.count === place.count &&
-    previous.needsUser === place.needsUser &&
-    previous.expanded === place.expanded
-  );
+  return previous.count === place.count && previous.expanded === place.expanded;
 }
 
 /**
@@ -639,14 +626,6 @@ export function threadListV2ShowsCoordinatorAge(
     status,
     isWoke: status === "ready" && wokeAt !== null,
   });
-}
-
-function crewMemberNeedsUser(thread: EnvironmentThreadShell, now: string): boolean {
-  const status = resolveThreadListV2RowStatus(thread);
-  const woke = status === "ready" && resolveThreadListV2WokeAt(thread, { now }) !== null;
-  return (
-    resolveThreadListV2CrewStatusLabel(thread, { status, woke }) === CREW_LABEL_WAITING_FOR_USER
-  );
 }
 
 function resolveThreadListV2ItemTimeLabel(
@@ -763,7 +742,7 @@ export function buildThreadListV2ListItems(input: {
     });
     result.push(...threadItems.slice(snoozedShelfHeaderIndex));
   }
-  const withCrewToggles = result.flatMap((entry): ThreadListV2ListItem[] => {
+  const withCrewShelves = result.flatMap((entry): ThreadListV2ListItem[] => {
     const crew = entry.type === "v2-thread" ? entry.item.crew : undefined;
     if (entry.type !== "v2-thread" || crew?.role !== "coordinator" || crew.count === 0) {
       return [entry];
@@ -772,28 +751,20 @@ export function buildThreadListV2ListItems(input: {
     return [
       entry,
       {
-        type: "v2-crew-toggle",
-        key: `v2-crew-toggle:${coordinatorKey}`,
+        type: "v2-crew-shelf",
+        key: `v2-crew-shelf:${coordinatorKey}`,
         coordinatorKey,
         count: crew.count,
-        needsUser: crew.needsUser,
         expanded: crew.expanded,
-        showTrailingDivider: false,
+        disabled: shelfDisabled,
       },
     ];
   });
-  return withCrewToggles.map((entry, index) => {
-    if (
-      entry.type !== "v2-thread" &&
-      entry.type !== "v2-pending" &&
-      entry.type !== "v2-crew-toggle"
-    )
-      return entry;
-    const next = withCrewToggles[index + 1];
-    // An open crew's toggle leads into its tree, which a divider would cut.
+  return withCrewShelves.map((entry, index) => {
+    if (entry.type !== "v2-thread" && entry.type !== "v2-pending") return entry;
+    const next = withCrewShelves[index + 1];
     const showTrailingDivider =
-      !(entry.type === "v2-crew-toggle" && entry.expanded) &&
-      (next?.type === "v2-thread" || (next?.type === "v2-pending" && !next.showPendingDivider));
+      next?.type === "v2-thread" || (next?.type === "v2-pending" && !next.showPendingDivider);
     return showTrailingDivider === entry.showTrailingDivider
       ? entry
       : { ...entry, showTrailingDivider };
@@ -818,8 +789,8 @@ export function buildThreadListV2Items(input: {
   readonly inboxReturnAt?: (thread: EnvironmentThreadShell) => number | undefined;
   readonly snoozedShelfExpanded?: boolean;
   readonly selectedThreadKey?: string | null;
-  /** Fork: coordinators whose crew the user folded away, keyed `environmentId:threadId`. */
-  readonly collapsedCrewKeys?: ReadonlySet<string>;
+  /** Fork: coordinators whose Workers section the user opened, keyed `environmentId:threadId`. */
+  readonly expandedCrewKeys?: ReadonlySet<string>;
 }): ThreadListV2Layout {
   const now = input.now;
   const pending =
@@ -939,7 +910,7 @@ export function buildThreadListV2Items(input: {
   for (const branch of crew.tree) {
     const { coordinator } = branch;
     const expanded =
-      input.collapsedCrewKeys?.has(`${coordinator.environmentId}:${coordinator.id}`) !== true;
+      input.expandedCrewKeys?.has(`${coordinator.environmentId}:${coordinator.id}`) === true;
     items.push({
       thread: coordinator,
       variant: "card",
@@ -950,11 +921,10 @@ export function buildThreadListV2Items(input: {
       crew: {
         role: "coordinator",
         count: branch.crew.length,
-        needsUser: branch.crew.filter((member) => crewMemberNeedsUser(member, now)).length,
         expanded,
       },
     });
-    // A folded crew still lists the open thread, so the selection never vanishes.
+    // A closed section still lists the open thread, as the shelves do.
     const shownCrew = expanded
       ? branch.crew
       : branch.crew.filter(

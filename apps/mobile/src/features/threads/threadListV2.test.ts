@@ -1927,6 +1927,7 @@ describe("crew group", () => {
   });
   const mine = makeThread({ id: ThreadId.make("mine"), title: "mine", createdAt: at(6) });
   const threads = [docs, pinned, firstmate, login, mine, albert, tests];
+  const key = (thread: EnvironmentThreadShell) => `${thread.environmentId}:${thread.id}`;
   const build = (input: Partial<Parameters<typeof buildThreadListV2Items>[0]> = {}) =>
     buildThreadListV2Items({
       threads,
@@ -1935,17 +1936,17 @@ describe("crew group", () => {
       now: NOW,
       workingShelfEnabled: true,
       workingShelfExpanded: true,
+      expandedCrewKeys: new Set([key(firstmate)]),
       ...input,
     });
   const rows = (layout: ReturnType<typeof buildThreadListV2Items>) =>
     layout.items.map((item) => [item.thread.id, item.crew ?? null] as const);
-  const key = (thread: EnvironmentThreadShell) => `${thread.environmentId}:${thread.id}`;
 
   it("hangs workers under their coordinator above Pinned, newest first, and out of Working", () => {
     const layout = build();
     expect(rows(layout)).toEqual([
-      ["albert", { role: "coordinator", count: 0, needsUser: 0, expanded: true }],
-      ["firstmate", { role: "coordinator", count: 3, needsUser: 1, expanded: true }],
+      ["albert", { role: "coordinator", count: 0, expanded: false }],
+      ["firstmate", { role: "coordinator", count: 3, expanded: true }],
       ["login", { role: "member", last: false }],
       ["tests", { role: "member", last: false }],
       ["docs", { role: "member", last: true }],
@@ -1955,36 +1956,19 @@ describe("crew group", () => {
     expect(layout.workingCount).toBe(0);
   });
 
-  it("folds a coordinator's workers away but keeps their count and the open one", () => {
-    const folded = build({ collapsedCrewKeys: new Set([key(firstmate)]) });
-    expect(rows(folded).slice(0, 3)).toEqual([
-      ["albert", { role: "coordinator", count: 0, needsUser: 0, expanded: true }],
-      ["firstmate", { role: "coordinator", count: 3, needsUser: 1, expanded: false }],
+  it("starts a coordinator's Workers section closed, keeping their count and the open one", () => {
+    const closed = build({ expandedCrewKeys: undefined });
+    expect(rows(closed).slice(0, 3)).toEqual([
+      ["albert", { role: "coordinator", count: 0, expanded: false }],
+      ["firstmate", { role: "coordinator", count: 3, expanded: false }],
       ["pinned", null],
     ]);
 
-    const open = build({
-      collapsedCrewKeys: new Set([key(firstmate)]),
-      selectedThreadKey: key(tests),
-    });
+    const open = build({ expandedCrewKeys: undefined, selectedThreadKey: key(tests) });
     expect(rows(open).slice(1, 3)).toEqual([
-      ["firstmate", { role: "coordinator", count: 3, needsUser: 1, expanded: false }],
+      ["firstmate", { role: "coordinator", count: 3, expanded: false }],
       ["tests", { role: "member", last: true }],
     ]);
-  });
-
-  it("counts only workers whose label still says they wait for the user", () => {
-    const asking = worker("asking", 7, {
-      statusLabel: "Waiting for captain",
-      hasPendingUserInput: true,
-    });
-    const layout = build({ threads: [firstmate, asking, docs] });
-    expect(layout.items[0]?.crew).toEqual({
-      role: "coordinator",
-      count: 2,
-      needsUser: 0,
-      expanded: true,
-    });
   });
 
   it("sends a snoozed worker to its shelf, and a put-away coordinator's crew back to the list", () => {
@@ -1996,7 +1980,7 @@ describe("crew group", () => {
       snoozedShelfExpanded: true,
     });
     expect(rows(layout)).toEqual([
-      ["firstmate", { role: "coordinator", count: 2, needsUser: 1, expanded: true }],
+      ["firstmate", { role: "coordinator", count: 2, expanded: true }],
       ["login", { role: "member", last: false }],
       ["tests", { role: "member", last: true }],
       ["docs", null],
@@ -2013,7 +1997,7 @@ describe("crew group", () => {
     // A settled coordinator still heads its crew.
     const settledLead = { ...firstmate, settledOverride: "settled" as const, settledAt: at(4) };
     expect(rows(build({ threads: [settledLead, docs], workingShelfEnabled: false }))).toEqual([
-      ["firstmate", { role: "coordinator", count: 1, needsUser: 0, expanded: true }],
+      ["firstmate", { role: "coordinator", count: 1, expanded: true }],
       ["docs", { role: "member", last: true }],
     ]);
   });
@@ -2033,31 +2017,32 @@ describe("crew group", () => {
     expect(ordered("active")).toEqual(["mine"]);
   });
 
-  it("puts a fold toggle under each coordinator with crew, and no divider into an open tree", () => {
-    const listOf = (collapsedCrewKeys: ReadonlySet<string>) =>
+  it("puts a Workers section under each coordinator with crew, like the other shelves", () => {
+    const listOf = (expandedCrewKeys: ReadonlySet<string>, shelfPreferencesLoading = false) =>
       buildThreadListV2ListItems({
-        items: build({ collapsedCrewKeys }).items,
+        items: build({ expandedCrewKeys }).items,
         pendingTasks: [],
+        shelfPreferencesLoading,
       }).map((item) =>
-        item.type === "v2-crew-toggle"
-          ? `toggle ${item.count} ${item.needsUser} ${item.expanded} ${item.showTrailingDivider}`
+        item.type === "v2-crew-shelf"
+          ? `workers ${item.count} ${item.expanded} ${item.disabled}`
           : item.type === "v2-thread"
             ? `${item.item.thread.id} ${item.showTrailingDivider}`
             : item.type,
       );
-    expect(listOf(new Set())).toEqual([
+    expect(listOf(new Set([key(firstmate)]))).toEqual([
       "albert true",
       "firstmate false",
-      "toggle 3 1 true false",
+      "workers 3 true false",
       "login true",
       "tests true",
       "docs true",
       "pinned true",
       "mine false",
     ]);
-    expect(listOf(new Set([key(firstmate)])).slice(1, 4)).toEqual([
+    expect(listOf(new Set(), true).slice(1, 4)).toEqual([
       "firstmate false",
-      "toggle 3 1 false true",
+      "workers 3 false true",
       "pinned true",
     ]);
   });
@@ -2091,17 +2076,21 @@ describe("crew group", () => {
     );
   });
 
-  it("notices a fold or a change in who waits on a rebuilt row", () => {
-    const listItems = (collapsedCrewKeys: ReadonlySet<string>, lead = firstmate) =>
+  it("notices a rebuilt row whose Workers section opened or closed", () => {
+    const listItems = (expandedCrewKeys: ReadonlySet<string>, lead = firstmate) =>
       buildThreadListV2ListItems({
-        items: build({ collapsedCrewKeys, threads: [lead, docs, login] }).items,
+        items: build({ expandedCrewKeys, threads: [lead, docs, login] }).items,
         pendingTasks: [],
       });
-    const open = listItems(new Set());
-    const folded = listItems(new Set([key(firstmate)]));
-    expect(threadListV2ListItemsAreEqual(open[0]!, listItems(new Set())[0]!)).toBe(true);
-    expect(threadListV2ListItemsAreEqual(open[0]!, folded[0]!)).toBe(false);
-    expect(threadListV2ListItemsAreEqual(open[1]!, folded[1]!)).toBe(false);
-    expect(threadListV2ListItemsAreEqual(open[3]!, listItems(new Set())[3]!)).toBe(true);
+    const open = listItems(new Set([key(firstmate)]));
+    const closed = listItems(new Set());
+    expect(threadListV2ListItemsAreEqual(open[0]!, listItems(new Set([key(firstmate)]))[0]!)).toBe(
+      true,
+    );
+    expect(threadListV2ListItemsAreEqual(open[0]!, closed[0]!)).toBe(false);
+    expect(threadListV2ListItemsAreEqual(open[1]!, closed[1]!)).toBe(false);
+    expect(threadListV2ListItemsAreEqual(open[3]!, listItems(new Set([key(firstmate)]))[3]!)).toBe(
+      true,
+    );
   });
 });

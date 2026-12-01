@@ -74,13 +74,12 @@ import type { PendingNewTask } from "../../state/use-pending-new-tasks";
 import { useQueuedThreadKeys } from "../../state/use-thread-outbox";
 import { useThreadRowLayout } from "../threads/thread-row-layout";
 import {
+  ThreadListV2CrewShelfHeader,
   ThreadListV2PendingRow,
   ThreadListV2Row,
   ThreadListV2SnoozedShelfHeader,
   ThreadListV2WorkingShelfHeader,
-  useThreadRowMetrics,
 } from "../threads/thread-list-v2-items";
-import { ThreadListV2CrewToggle } from "../threads/thread-crew-tree";
 import { useThreadRowProviderInstanceResolver } from "../threads/thread-provider-instance";
 import { useOpenThreadPullRequests } from "../threads/use-open-thread-pull-requests";
 import type { ThreadPrPresentation } from "../../state/thread-pr-presentation";
@@ -375,10 +374,9 @@ export function HomeScreen(props: HomeScreenProps) {
     workingShelfExpanded,
     toggleSnoozedShelf,
     toggleWorkingShelf,
-    collapsedCrewKeys,
+    expandedCrewKeys,
     toggleCrew,
   } = useThreadListV2ShelfPreferences();
-  const rowMetrics = useThreadRowMetrics();
   const now = useThreadListNow(props.threads);
   const listEnvironments = useAtomValue(threadListEnvironmentsAtom);
   const {
@@ -413,7 +411,7 @@ export function HomeScreen(props: HomeScreenProps) {
     workingShelfExpanded,
     snoozedShelfExpanded,
     selectedThreadKey,
-    collapsedCrewKeys,
+    expandedCrewKeys,
   });
   // Called as `props.onSelectThread(...)`, the compiler would cache this handler on the whole
   // props object, which is new on every render of Home's parent.
@@ -472,17 +470,15 @@ export function HomeScreen(props: HomeScreenProps) {
         />
       );
     }
-    if (item.type === "v2-crew-toggle") {
+    if (item.type === "v2-crew-shelf") {
       return (
-        <ThreadListV2CrewToggle
+        <ThreadListV2CrewShelfHeader
           coordinatorKey={item.coordinatorKey}
           count={item.count}
-          needsUser={item.needsUser}
+          disabled={item.disabled}
           expanded={item.expanded}
-          showTrailingDivider={item.showTrailingDivider}
-          pane={sidebarSurface ? "sidebar" : "screen"}
-          metrics={rowMetrics}
           onToggle={toggleCrew}
+          pane={sidebarSurface ? "sidebar" : "screen"}
         />
       );
     }
