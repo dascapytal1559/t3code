@@ -156,6 +156,7 @@ import {
 } from "./SidebarThreadHostPressure";
 import { MiddleTruncate } from "../ui/middle-truncate";
 import {
+  FIRSTMATE_COORDINATOR_ROW_LAYOUT,
   FIRSTMATE_SIDEBAR_ROW_LAYOUT,
   resolveSidebarRowLines,
   sidebarRowItemFlexClassName,
@@ -1220,9 +1221,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   // Fork: FirstMate's coordinator and crew keep their two-line card; an agent name is one line.
   const inFirstMateGroup = props.coordinator === true || props.crewTree !== undefined;
   const layout =
-    variant === "card" && inFirstMateGroup && !hasAgentName
-      ? FIRSTMATE_SIDEBAR_ROW_LAYOUT
-      : props.layout;
+    variant !== "card" || !inFirstMateGroup || hasAgentName
+      ? props.layout
+      : props.coordinator === true
+        ? FIRSTMATE_COORDINATOR_ROW_LAYOUT
+        : FIRSTMATE_SIDEBAR_ROW_LAYOUT;
   // A spacer on the title's line takes the free space, so the title keeps its natural width.
   const titleStretches =
     variant !== "card" ||
@@ -1416,8 +1419,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       />
     )
   ) : null;
+  // Fork: a crew card offers no hover Pin, so a stray click cannot pin a worker; its menu still can.
   const pinButton =
-    !props.isPinned && props.pinningSupported && canOperateThread && !sortable?.isDragging ? (
+    !props.isPinned &&
+    props.crewTree === undefined &&
+    props.pinningSupported &&
+    canOperateThread &&
+    !sortable?.isDragging ? (
       <SharedTooltipTrigger
         holdPositionOnExit
         render={

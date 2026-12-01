@@ -94,6 +94,13 @@ const FIRSTMATE_STORED_LAYOUT: DefaultStoredLayout = {
   hidden: ["environment:wide", "branch:wide"],
 };
 
+/** Fork: the coordinator's card leaves out the pull requests it links while it lands its crew's work. */
+const FIRSTMATE_COORDINATOR_STORED_LAYOUT: DefaultStoredLayout = {
+  ...FIRSTMATE_STORED_LAYOUT,
+  middle: FIRSTMATE_STORED_LAYOUT.middle.filter((item) => item !== "pullRequest"),
+  hidden: [...FIRSTMATE_STORED_LAYOUT.hidden, "pullRequest"],
+};
+
 const ITEM_IDS = new Set<string>(SIDEBAR_ROW_ITEMS.map((item) => item.id));
 
 function parseToken(stored: string): Omit<SidebarRowToken, "key"> | null {
@@ -166,6 +173,10 @@ export function resolveSidebarRowLayout(
 
 export const DEFAULT_SIDEBAR_ROW_LAYOUT = resolveSidebarRowLayout({});
 export const FIRSTMATE_SIDEBAR_ROW_LAYOUT = resolveSidebarRowLayout({}, FIRSTMATE_STORED_LAYOUT);
+export const FIRSTMATE_COORDINATOR_ROW_LAYOUT = resolveSidebarRowLayout(
+  {},
+  FIRSTMATE_COORDINATOR_STORED_LAYOUT,
+);
 
 function storedLines(layout: SidebarRowLayout): Record<SidebarRowLine | "keep", string[]> {
   return {

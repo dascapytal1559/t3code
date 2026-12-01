@@ -115,6 +115,7 @@ import { useScaledTextRole } from "../settings/appearance/useScaledTextRole";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { pullRequestStatus } from "../pull-requests/pullRequestStatus";
 import {
+  FIRSTMATE_COORDINATOR_ROW_LAYOUT,
   FIRSTMATE_SIDEBAR_ROW_LAYOUT,
   resolveSidebarRowLines,
   type SidebarRowLayout,
@@ -1429,7 +1430,11 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       content={rowItemContent}
       layout={
         // Fork: FirstMate's coordinator and crew keep their two-line card, as on the desktop.
-        props.crew !== undefined && !cardHeading.isAgent ? FIRSTMATE_SIDEBAR_ROW_LAYOUT : rowLayout
+        props.crew === undefined || cardHeading.isAgent
+          ? rowLayout
+          : props.crew.role === "coordinator"
+            ? FIRSTMATE_COORDINATOR_ROW_LAYOUT
+            : FIRSTMATE_SIDEBAR_ROW_LAYOUT
       }
       error={
         showsError

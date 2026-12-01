@@ -539,6 +539,78 @@ describe("sidebar thread cards", () => {
     }
   });
 
+  it("keep pull requests off FirstMate's card and hover Pin off its crew", async () => {
+    using stack = new DisposableStack();
+    const environmentId = EnvironmentId.make("local");
+    using _providerState = setProviderState(
+      new Map(),
+      new Map([[environmentId, { settings: { providerInstances: {} } }]]),
+    );
+    // A server config is what lets rows show linked pull requests.
+    vi.mocked(useServerConfigs).mockReturnValue(
+      new Map([
+        [
+          environmentId,
+          { environment: { capabilities: {} } } as unknown as EnvironmentServerConfig,
+        ],
+      ]),
+    );
+    stack.defer(() => vi.mocked(useServerConfigs).mockRestore());
+    // Pin buttons need the right to operate the thread.
+    vi.mocked(useEnvironmentScope).mockReturnValue(true);
+    stack.defer(() => vi.mocked(useEnvironmentScope).mockRestore());
+    const home = project("firstmate");
+    const pullRequests = (number: number) => [
+      {
+        host: "github.com",
+        repository: "pingdotgg/t3code",
+        number,
+        url: `https://github.com/pingdotgg/t3code/pull/${number}`,
+        source: "manual" as const,
+        linkedAt: "2026-01-01T00:00:00.000Z",
+        snapshot: null,
+        stack: null,
+      },
+    ];
+    const shell = (id: string, title: string, extra: Partial<EnvironmentThreadShell> = {}) => ({
+      ...makeThreadFixture({ environmentId, id: ThreadId.make(id), projectId: home.id, title }),
+      ...extra,
+    });
+    vi.mocked(useProjects).mockReturnValue([home]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([
+      shell("firstmate", "Firstmate", {
+        coordinator: true,
+        pinnedAt: "2026-01-01T00:00:00.000Z",
+        pullRequests: pullRequests(101),
+      }),
+      shell("probe", "Media archive probe", {
+        crewOf: ThreadId.make("firstmate"),
+        pullRequests: pullRequests(102),
+      }),
+      shell("logger", "Logger"),
+    ]);
+    vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "none" } as never);
+    localStorage.setItem("t3code:sidebar:crew-expanded", "true");
+    stack.defer(() => localStorage.removeItem("t3code:sidebar:crew-expanded"));
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+
+    await expect.element(screen.getByRole("link", { name: /PR #102/ })).toBeInTheDocument();
+    const row = (id: string) =>
+      document.querySelector<HTMLElement>(`[data-sidebar-row="local:${id}"]`)!;
+    expect(screen.getByRole("link", { name: /PR #101/ }).query()).toBeNull();
+    expect(row("firstmate").querySelector('[aria-label="Unpin thread"]')).not.toBeNull();
+    await userEvent.hover(row("probe"));
+    expect(row("probe").querySelector('[aria-label="Pin thread"]')).toBeNull();
+    await userEvent.hover(row("logger"));
+    await expect
+      .element(screen.getByRole("button", { name: "Pin thread", exact: true }))
+      .toBeVisible();
+  });
+
   // regression: the guide line inside a working coordinator's card faded with the receding card
   it("draws the crew guide line inside a working coordinator's card like the line outside it", async () => {
     using stack = new DisposableStack();

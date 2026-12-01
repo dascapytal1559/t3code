@@ -1116,7 +1116,13 @@ hover so a thread is put away in one click; the captain asked for it off so a
 stray click cannot put a standing agent's thread away ("We don't need the hover
 to settle or snooze"; the fork has no Settle at all now, see
 [No Settle](#no-settle-archive-is-firstmates)). Upstream's hover Snooze code
-stays for syncs: the sidebar passes `hideHoverActions` to every row. The
+stays for syncs: the sidebar passes `hideHoverActions` to every row. A worker's
+card has no hover Pin either; its right-click menu still pins and unpins it, and
+a worker already pinned keeps its pin, which unpins on click. Upstream shows Pin
+on every unpinned card's hover; the captain asked for it off on workers ("Let's
+remove the hover to pin on the workers as well"). The fork's only change there
+is a `crewTree === undefined` check on `pinButton` in
+`apps/web/src/components/sidebar/SidebarThreadRow.tsx`. The
 crew cards drag only as chat context. A fresh
 page load on the home route opens a coordinator whatever its run status,
 the most recently updated if there are several, because a restart ends every
@@ -2074,7 +2080,12 @@ two-line card: project line, title line, environment line. FirstMate's
 coordinator card and its crew always use a fixed two-line arrangement
 (`FIRSTMATE_SIDEBAR_ROW_LAYOUT`), whatever is arranged in Settings: the project
 line over the title, the model at the title's end, nothing below; a project with
-an agent name follows the arranged card instead. Until 30 Nov a card with a
+an agent name follows the arranged card instead. The coordinator's own card
+(`FIRSTMATE_COORDINATOR_ROW_LAYOUT`) leaves out the pull request badge, on the
+desktop and on T3 Fork, because over a long-lived session it only counts up
+every pull request ever linked to the thread ("Let's drop this pull request icon
+from the firstmate card"); its crew keep theirs, and the hover card still lists
+the coordinator's. Until 30 Nov a card with a
 branch or diff also kept a line naming its environment. Upstream's arranged
 rows have no diff item, and an item placed on a line always shows when it has
 something to show, so that rule is gone: place Environment or Branch on a lower
