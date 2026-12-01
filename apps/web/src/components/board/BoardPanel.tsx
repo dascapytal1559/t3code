@@ -181,7 +181,7 @@ function isPasteForBoard(board: HTMLElement, event: ClipboardEvent) {
   return focused instanceof Node && panel.contains(focused);
 }
 
-export function BoardPanel(props: { readonly composerDraftTarget: BoardAttachTarget }) {
+export function BoardPanel(props: { readonly composerDraftTarget: BoardAttachTarget | null }) {
   const { composerDraftTarget } = props;
   const { resolvedTheme } = useTheme();
   const gt = useGT();
@@ -267,7 +267,7 @@ export function BoardPanel(props: { readonly composerDraftTarget: BoardAttachTar
   };
 
   const attachToChat = async () => {
-    if (!api || busy) return;
+    if (!api || busy || composerDraftTarget === null) return;
     const exporting = exportBoardPng(api);
     if (!exporting) return emptyBoardToast();
     setBusy(true);
@@ -305,15 +305,17 @@ export function BoardPanel(props: { readonly composerDraftTarget: BoardAttachTar
           <ClipboardCopyIcon />
           {hasSelection ? gt("Copy selection") : gt("Copy board")}
         </Button>
-        <Button
-          size="xs"
-          variant="outline"
-          disabled={!api || busy}
-          onClick={() => void attachToChat()}
-        >
-          <MessageSquarePlusIcon />
-          {hasSelection ? gt("Attach selection to chat") : gt("Attach board to chat")}
-        </Button>
+        {composerDraftTarget === null ? null : (
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={!api || busy}
+            onClick={() => void attachToChat()}
+          >
+            <MessageSquarePlusIcon />
+            {hasSelection ? gt("Attach selection to chat") : gt("Attach board to chat")}
+          </Button>
+        )}
         <Button
           size="icon-xs"
           variant="ghost-destructive"

@@ -2736,6 +2736,7 @@
   "12f01ba63247f497": "此提示词来自链接。发送前请先阅读。",
   "fa9fb00d3981d2f0": "请求的模型不可用，因此使用你的默认模型。",
   "c13987452e81a887": "无法加载 pull request #{number}，因此此任务从你的默认分支开始。",
+  "755256309c3c0484": "The box on a FirstMate worker's thread replies to FirstMate, so the prompt was not added.",
   "339ee12600085fde": "所有活动",
   "fad1bd9faf8ca63d": "评论",
   "649f2612d5164a6a": "提交",

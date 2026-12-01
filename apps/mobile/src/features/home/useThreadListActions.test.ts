@@ -162,6 +162,7 @@ vi.mock("../../state/threads", () => ({
         "unpin",
         "reorderPin",
         "reorderActive",
+        "unsettle",
         "updateMetadata",
         "regenerateTitle",
       ].map((action) => [
@@ -430,6 +431,64 @@ describe("thread reorder connection availability", () => {
       ]);
     },
   );
+});
+
+describe("moving a thread that carries a settled mark", () => {
+  const settledMove = () => {
+    const moved = makeThread({
+      settledOverride: "settled",
+      settledAt: "2026-09-03T00:00:00.000Z",
+      activeOrderKey: "m",
+    });
+    state.shells = [moved, makeThread({ id: ThreadId.make("neighbor"), activeOrderKey: "g" })];
+    return moved;
+  };
+
+  it("un-settles it before reordering it in Active", async () => {
+    const moved = settledMove();
+
+    expect(await useThreadListActions().moveThread(moved, "up")).toBe(true);
+    expect(state.requests).toEqual([
+      {
+        action: "unsettle",
+        environmentId: primaryEnvironmentId,
+        input: { threadId: moved.id, reason: "user", restoreUnsettledAt: moved.unsettledAt },
+      },
+      expect.objectContaining({
+        action: "reorderActive",
+        input: expect.objectContaining({ threadId: moved.id }),
+      }),
+    ]);
+  });
+
+  it("un-settles a settled neighbor that the move re-keys, before re-keying it", async () => {
+    const moved = makeThread({ createdAt: "2026-09-01T00:00:00.000Z", activeOrderKey: "a" });
+    const neighbor = makeThread({
+      id: ThreadId.make("neighbor"),
+      createdAt: "2026-09-02T00:00:00.000Z",
+      settledOverride: "settled",
+      settledAt: "2026-09-03T00:00:00.000Z",
+      activeOrderKey: "a",
+    });
+    const third = makeThread({ id: ThreadId.make("third"), activeOrderKey: "a" });
+    state.shells = [moved, neighbor, third];
+
+    expect(await useThreadListActions().moveThread(moved, "up")).toBe(true);
+    const steps = state.requests.map(({ action, input }) => `${action}:${input.threadId}`);
+    const unsettled = steps.indexOf("unsettle:neighbor");
+    expect(unsettled).toBeGreaterThanOrEqual(0);
+    expect(steps[unsettled + 1]).toBe("reorderActive:neighbor");
+    expect(steps.filter((step) => step.startsWith("unsettle"))).toEqual(["unsettle:neighbor"]);
+  });
+
+  it("stops before the reorder when the un-settle fails", async () => {
+    const moved = settledMove();
+    state.failedAction = "unsettle";
+
+    expect(await useThreadListActions().moveThread(moved, "up")).toBe(false);
+    expect(state.requests.map(({ action }) => action)).toEqual(["unsettle"]);
+    expect(state.alerts.at(-1)?.title).toBe("Could not move thread");
+  });
 });
 
 describe("thread action undo", () => {

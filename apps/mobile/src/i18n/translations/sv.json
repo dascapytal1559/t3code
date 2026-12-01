@@ -2739,6 +2739,7 @@
   "12f01ba63247f497": "Prompten kom från en länk. Läs den innan du skickar.",
   "fa9fb00d3981d2f0": "Den begärda modellen är inte tillgänglig, så din standard används.",
   "c13987452e81a887": "Pull request #{number} kunde inte läsas in, så uppgiften startar från din standardgren.",
+  "755256309c3c0484": "The box on a FirstMate worker's thread replies to FirstMate, so the prompt was not added.",
   "339ee12600085fde": "All aktivitet",
   "fad1bd9faf8ca63d": "Kommentarer",
   "649f2612d5164a6a": "Commits",

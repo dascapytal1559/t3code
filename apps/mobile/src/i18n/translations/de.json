@@ -2739,6 +2739,7 @@
   "12f01ba63247f497": "Dieser Prompt stammt aus einem Link. Lies ihn, bevor du ihn sendest.",
   "fa9fb00d3981d2f0": "Das angeforderte Modell ist nicht verfügbar, daher wird dein Standard verwendet.",
   "c13987452e81a887": "Pull Request #{number} konnte nicht geladen werden, daher startet diese Aufgabe von deinem Standard-Branch.",
+  "755256309c3c0484": "The box on a FirstMate worker's thread replies to FirstMate, so the prompt was not added.",
   "339ee12600085fde": "Alle Aktivitäten",
   "fad1bd9faf8ca63d": "Kommentare",
   "649f2612d5164a6a": "Commits",

@@ -65,7 +65,7 @@ interface ThreadDetailsPanelProps extends Pick<
   worktreePath: string | null;
   isServerThread: boolean;
   draftId?: DraftId;
-  composerDraftTarget: ComposerThreadTarget;
+  composerDraftTarget: ComposerThreadTarget | null;
   activeProjectName: string | undefined;
   activeProjectScripts: ReadonlyArray<ProjectScript> | undefined;
   preferredScriptId: string | null;
@@ -254,7 +254,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                   <ThreadDetailsThreadPrRows
                     threadRef={activeThreadRef}
                     project={project}
-                    composerTarget={props.composerDraftTarget}
+                    composerTarget={props.composerDraftTarget ?? undefined}
                   />
                 ) : null}
               </>

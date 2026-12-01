@@ -75,7 +75,7 @@ export function RightPanelSurfaceContent(props: {
   readonly threadRef: ScopedThreadRef;
   readonly environmentId: EnvironmentId;
   readonly visible: boolean;
-  readonly composerDraftTarget: ScopedThreadRef | DraftId;
+  readonly composerDraftTarget: ScopedThreadRef | DraftId | null;
   readonly keybindings: ResolvedKeybindingsConfig;
   readonly configuredPreviewUrls: ReadonlyArray<string>;
   readonly workspaceMutationId: string | null;
@@ -107,6 +107,7 @@ export function RightPanelSurfaceContent(props: {
             configuredUrls={props.configuredPreviewUrls}
             visible={visible}
             onSendAnnotation={props.onSendAnnotation}
+            offersAnnotations={props.composerDraftTarget !== null}
           />
         </Suspense>
       );
@@ -185,7 +186,7 @@ export function RightPanelSurfaceContent(props: {
             },
             surface,
           )}
-          composerDraftTarget={props.composerDraftTarget}
+          composerDraftTarget={props.composerDraftTarget ?? undefined}
           onBack={pullRequest.onBack}
         />
       );
@@ -257,6 +258,7 @@ export function RightPanelSurfaceContent(props: {
           key={surface.id}
           parentRef={threadRef}
           surface={surface}
+          offersAddToChat={props.composerDraftTarget !== null}
           parentPanel={props.sideChatParentPanel}
           onClose={() => onCloseSurface(surface)}
         />

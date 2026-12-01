@@ -563,6 +563,7 @@ function useSidebarThreads(input: {
   return {
     ...partition,
     threads,
+    crewThreadKeys: new Set([...coordinatorGroup.crew].map(threadShellKey)),
     workingShelfEnabled,
     searchableThreads: [
       ...coordinatorThreads,
@@ -1290,6 +1291,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   );
 
   const {
+    crewThreadKeys,
     workingShelfEnabled,
     coordinatorThreads,
     crewThreads,
@@ -3210,7 +3212,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         onHighlight={() => setActiveSearchResultIndex(index)}
                         onSelect={() => selectThreadSearchResult(thread)}
                         onContextMenu={handleSearchResultContextMenu}
-                        onFileDropThreads={handleThreadFileDrop}
+                        onFileDropThreads={
+                          crewThreadKeys.has(threadKey) ? undefined : handleThreadFileDrop
+                        }
                       />
                     );
                   })}
@@ -3417,7 +3421,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           onUnsnooze={attemptUnsnooze}
                           onUnpin={attemptUnpin}
                           onAcknowledgeWoke={acknowledgeWoke}
-                          onFileDropThreads={handleThreadFileDrop}
+                          onFileDropThreads={
+                            crewThreadKeys.has(threadKey) ? undefined : handleThreadFileDrop
+                          }
                         />
                       );
                     };

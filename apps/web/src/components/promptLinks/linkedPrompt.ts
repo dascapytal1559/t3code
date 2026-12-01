@@ -4,6 +4,7 @@ import { msg } from "gt-react";
 import { type ComposerThreadTarget, useComposerDraftStore } from "~/composerDraftStore";
 import { m } from "~/i18n/messages";
 
+import { readIsCrewThread } from "../../state/crewThread";
 import { toastManager } from "../ui/toast";
 
 export function warnAboutHiddenCharacters(prompt: LinkedPrompt): void {
@@ -26,6 +27,18 @@ export function placeLinkedPrompt(
   prompt: LinkedPrompt,
   notes: ReadonlyArray<string> = [],
 ): void {
+  if (typeof target !== "string" && readIsCrewThread(target)) {
+    toastManager.add({
+      type: "info",
+      title: m(msg("Could not open the linked prompt")),
+      description: m(
+        msg(
+          "The box on a FirstMate worker's thread replies to FirstMate, so the prompt was not added.",
+        ),
+      ),
+    });
+    return;
+  }
   warnAboutHiddenCharacters(prompt);
   const place = () => {
     useComposerDraftStore.getState().setPrompt(target, prompt.text);

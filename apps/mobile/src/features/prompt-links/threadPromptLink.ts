@@ -12,6 +12,7 @@ import { findStackRoute } from "../../lib/appLinking";
 import { rootNavigationRef } from "../../lib/rootNavigation";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { appAtomRegistry } from "../../state/atom-registry";
+import { readIsCrewThread } from "../../state/crew-thread";
 import { environmentThreadShells, environmentThreads } from "../../state/threads";
 import { applyLinkedPromptToThreadDraft } from "./prompt-link-actions";
 import {
@@ -99,6 +100,17 @@ export function resolvePendingThreadPromptLink(state: NavigationState | undefine
   if (step.pending === null) dropPendingLink();
   if (step.resolve !== null) {
     const { prompt } = step.resolve;
+    if (readIsCrewThread(ref)) {
+      Dialog.alert(
+        m(msg("Could not open link")),
+        m(
+          msg(
+            "The box on a FirstMate worker's thread replies to FirstMate, so the prompt was not added.",
+          ),
+        ),
+      );
+      return;
+    }
     void applyLinkedPromptToThreadDraft(
       scopedThreadKey(ref.environmentId, ref.threadId),
       prompt,

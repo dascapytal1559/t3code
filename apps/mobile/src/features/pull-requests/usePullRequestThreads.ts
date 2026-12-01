@@ -27,6 +27,7 @@ import { useRef, useState } from "react";
 import { pullRequestComposerContext } from "../../lib/composerContext";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { uuidv4 } from "../../lib/uuid";
+import { useCrewThreadKeys } from "../../state/crew-thread";
 import { useEnvironmentServerConfig } from "../../state/entities";
 import { useOpenThread } from "../threads/thread-inspector-navigation";
 import { composerPullRequests } from "../../state/pull-requests";
@@ -80,12 +81,16 @@ export function usePullRequestThreads(
   const loadedThreadRefs = useAtomValue(
     environmentThreadShells.environmentThreadRefsAtom(target.environmentId),
   );
+  const crewThreadKeys = useCrewThreadKeys();
   const threads = visibleLinkedThreads(
     (relations.data ?? (lastRelations.key === key ? lastRelations.data : null))?.threads ?? [],
     target.environmentId,
     loadedThreadRefs,
     hiddenKeys,
     hidingAnywhere,
+  ).filter(
+    (thread) =>
+      !crewThreadKeys.has(scopedThreadKey(target.environmentId, ThreadId.make(thread.id))),
   );
   const connected = usePullRequestConnected(params.environmentId);
   const canOperate = useEnvironmentScope(target.environmentId, AuthOrchestrationOperateScope);

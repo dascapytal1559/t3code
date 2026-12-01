@@ -8,6 +8,7 @@ import * as Result from "effect/Result";
 
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { scopedThreadKey } from "../../lib/scopedEntities";
+import { useCrewThreadKeys } from "../../state/crew-thread";
 import {
   buildReviewCommentTarget,
   clearReviewCommentTarget,
@@ -35,11 +36,13 @@ export function useReviewCommentSelectionController(input: {
   const messages = useMessages();
   const navigation = useNavigation();
   const [sheetId] = useState(nextReviewSheetId);
+  const threadKey = environmentId && threadId ? scopedThreadKey(environmentId, threadId) : null;
+  const offersComments = !useCrewThreadKeys().has(threadKey ?? "");
   // Scoping the selection to this sheet, thread, section and diff drops it when the sheet
   // reopens, either changes, or a section comes back with different lines.
   const scope = reviewCommentSelectionScope(
     sheetId,
-    environmentId && threadId ? scopedThreadKey(environmentId, threadId) : null,
+    threadKey,
     selectedSection === null
       ? null
       : {
@@ -94,7 +97,7 @@ export function useReviewCommentSelectionController(input: {
       readonly gesture?: "tap" | "longPress";
     }>,
   ) => {
-    if (!selectedSection || scope === null) {
+    if (!selectedSection || scope === null || !offersComments) {
       return;
     }
 

@@ -172,7 +172,7 @@ interface FilePreviewPanelProps {
   relativePath: string | null;
   attachment?: ChatFileAttachment;
   threadRef: ScopedThreadRef;
-  composerDraftTarget: ScopedThreadRef | DraftId;
+  composerDraftTarget: ScopedThreadRef | DraftId | null;
   keybindings: ResolvedKeybindingsConfig;
   availableEditors: ReadonlyArray<EditorId>;
   openInShortcutEnabled: boolean;
@@ -922,7 +922,7 @@ interface EditableFileSurfaceProps {
   relativePath: string;
   /** Fork: FirstMate's thread, sent with saves of a host file it may edit. */
   hostFileThreadId: ThreadId | undefined;
-  composerDraftTarget: ScopedThreadRef | DraftId;
+  composerDraftTarget: ScopedThreadRef | DraftId | null;
   contents: string;
   resolvedTheme: "light" | "dark";
   revealRequestId: number;
@@ -959,7 +959,8 @@ function EditableFileSurface({
   const promptCommentIds = new Set(
     useComposerDraftStore(
       (store) =>
-        store.getComposerDraft(composerDraftTarget)?.reviewComments ?? EMPTY_REVIEW_COMMENTS,
+        (composerDraftTarget === null ? null : store.getComposerDraft(composerDraftTarget))
+          ?.reviewComments ?? EMPTY_REVIEW_COMMENTS,
     ).map((comment) => comment.id),
   );
   const [lineAnnotations, setLineAnnotations] = useState<FileCommentLineAnnotation[]>([]);
@@ -1004,7 +1005,7 @@ function EditableFileSurface({
     setEditedContents(file.contents);
     setProjectFileQueryData(environmentId, cwd, relativePath, file.contents);
     changeFileSaveSession(saveTarget, file.contents);
-    if (!nextLineAnnotations) return;
+    if (!nextLineAnnotations || composerDraftTarget === null) return;
     const remapped = remapFileCommentAnnotations(nextLineAnnotations);
     // The editor hands back the array it was given until an edit moves an annotation.
     setLineAnnotations((current) => (current === nextLineAnnotations ? current : remapped));
@@ -1028,7 +1029,7 @@ function EditableFileSurface({
 
   const removeAnnotationEntry = (entryId: string) => {
     setSelectedRange(null);
-    removeReviewComment(composerDraftTarget, entryId);
+    if (composerDraftTarget !== null) removeReviewComment(composerDraftTarget, entryId);
     setLineAnnotations((current) => {
       return current.flatMap((annotation) => {
         const entries = annotation.metadata.entries.filter((entry) => entry.id !== entryId);
@@ -1042,7 +1043,7 @@ function EditableFileSurface({
     const entry = lineAnnotations
       .flatMap((annotation) => annotation.metadata.entries)
       .find((candidate) => candidate.id === entryId);
-    if (entry) {
+    if (entry && composerDraftTarget !== null) {
       addReviewComment(
         composerDraftTarget,
         buildFileReviewComment({
@@ -1162,8 +1163,8 @@ function EditableFileSurface({
             onEditChange={handleEditChange}
             options={{
               disableFileHeader: true,
-              enableGutterUtility: !hasOpenCommentForm,
-              enableLineSelection: !hasOpenCommentForm,
+              enableGutterUtility: composerDraftTarget !== null && !hasOpenCommentForm,
+              enableLineSelection: composerDraftTarget !== null && !hasOpenCommentForm,
               onGutterUtilityClick: setSelectedRange,
               onLineSelectionChange: setSelectedRange,
               onLineSelectionEnd: handleLineSelectionEnd,

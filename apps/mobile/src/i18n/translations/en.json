@@ -2739,6 +2739,7 @@
   "12f01ba63247f497": "This prompt came from a link. Read it before you send.",
   "fa9fb00d3981d2f0": "The requested model is not available, so your default is used.",
   "c13987452e81a887": "Pull request #{number} could not be loaded, so this task starts from your default branch.",
+  "755256309c3c0484": "The box on a FirstMate worker's thread replies to FirstMate, so the prompt was not added.",
   "339ee12600085fde": "All activity",
   "fad1bd9faf8ca63d": "Comments",
   "649f2612d5164a6a": "Commits",

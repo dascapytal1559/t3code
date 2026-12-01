@@ -1367,7 +1367,19 @@ composer, and a thread gets it back once it leaves the crew (its coordinator or
 itself archived). Since a queued message is edited in the composer, a worker's
 queue offers every action but Edit, on web, desktop and the phone, even while an
 approval shows the composer, and the phone offers no Edit on a worker's unsent
-message while the box is there. The server takes messages for crew as before, so FirstMate's
+message while the box is there.
+
+Nothing else fills a worker's hidden composer draft either, since an approval
+would later show it and send it to the worker. On web and desktop the side panel
+of a worker's thread offers no diff or file comment, no Annotate in the browser,
+no Attach board to chat and no side chat's Add to chat; its PR tab and the
+details card start a new thread as if no thread were open; messages have no Edit
+from here; its sidebar row takes no file; and a captured window opens a new
+thread. On the phone, a PR's Ask, Fix and Address feedback skip workers, and a
+worker's thread offers no diff comment, no Add to chat from a zip and no
+terminal Attach output. On both, a prompt link to a worker says why it was not
+added. The user's own unsent words still come back to the draft: a send that
+failed, or an answer to a question the worker no longer asks. The server takes messages for crew as before, so FirstMate's
 MCP messages arrive unchanged.
 
 The phone (T3 Fork) has the same box in place of its composer, under the same
@@ -1390,7 +1402,16 @@ by `ThreadDetailScreen.tsx`, for the threads `useCrewReplyCoordinator.ts` beside
 picks. No queued Edit: `ChatView.tsx` passes `QueuedRunsControl` a null
 `onEditQueuedRun`, which hides the pencil and stops the edit shortcut; on the
 phone, `editOffered` in `ThreadQueueControl.tsx` and `pendingMessageEditBlocked`
-in `ThreadDetailScreen.tsx`. For syncs: `CrewComposerGate` stands where
+in `ThreadDetailScreen.tsx`. No hidden draft: `ChatView.tsx` passes the side
+panel and the details card a null `composerDraftTarget`, which each surface in
+`RightPanelSurfaceContent.tsx` takes as nothing to add to, and turns off
+`supportsConversationRollback`; `readIsCrewThread` (`apps/web/src/state/crewThread.ts`)
+guards `linkedPrompt.ts` and `SnapShotCoordinator.tsx`; `crewThreadKeys` in
+`Sidebar.tsx` the row drops. On the phone, `apps/mobile/src/state/crew-thread.ts`,
+read by `usePullRequestThreads.ts`, `useReviewCommentSelectionController.ts`,
+`AttachmentFileScreen.tsx`, `ThreadTerminalRouteScreen.tsx` and
+`threadPromptLink.ts`. An upstream action that adds to a thread's draft needs the
+same check. For syncs: `CrewComposerGate` stands where
 upstream's `<div className="relative">` wraps the composer, so the composer's
 own lines keep upstream's indentation; on the phone, the box is one more branch
 beside upstream's `ThreadComposer`.
@@ -1441,7 +1462,10 @@ or after inactivity when Settings › Auto-settle has those on (his are off; tha
 section stays as the switch for the server's behavior). No client of ours shows
 the mark: a settled thread lists wherever it would otherwise go (pinned, the
 inbox, Working, Snoozed or the crew tree), opens from search and the command
-palette like any other, and gets the restart note like any coordinator. The
+palette like any other, drags and moves within Active (the client un-settles it
+first, keeping its place, since the server refuses to reorder a settled thread:
+`reorderActiveThread` in `useThreadActions.ts` and `moveThread` in the phone's
+`useThreadListActions.ts`), and gets the restart note like any coordinator. The
 server still gives the mark upstream's effects: settling closes the thread's
 terminals and runs its project's settle scripts, storage cleanup can count it,
 it is not resumed after a usage limit (the limit banner and the phone's card

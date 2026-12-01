@@ -562,6 +562,7 @@ export function useThreadListActions(): {
   const reorderActiveMutation = useAtomCommand(threadEnvironment.reorderActive, {
     reportFailure: false,
   });
+  const unsettleMutation = useAtomCommand(threadEnvironment.unsettle, { reportFailure: false });
   const moveThread = async (thread: EnvironmentThreadShell, direction: ThreadMoveDestination) => {
     if (!checkThreadOperationPermission(thread, m(msg("Could not move thread")))) return false;
     if (getPendingThreadOrder() !== null || appAtomRegistry.get(threadDropBusyAtom)) return false;
@@ -672,10 +673,24 @@ export function useThreadListActions(): {
         if (target === undefined) continue;
         if (!checkThreadOperationPermission(target, m(msg("Could not move thread")))) return false;
         ThreadUndo.invalidate("pin", scopedThreadKey(target.environmentId, target.id));
-        const result = await reorder({
-          environmentId: target.environmentId,
-          input: { threadId: target.id, orderKey: assignment.orderKey },
-        });
+        const unsettled =
+          section === "active" && target.settledOverride === "settled"
+            ? await unsettleMutation({
+                environmentId: target.environmentId,
+                input: {
+                  threadId: target.id,
+                  reason: "user",
+                  restoreUnsettledAt: target.unsettledAt,
+                },
+              })
+            : null;
+        const result =
+          unsettled?._tag === "Failure"
+            ? unsettled
+            : await reorder({
+                environmentId: target.environmentId,
+                input: { threadId: target.id, orderKey: assignment.orderKey },
+              });
         if (result._tag === "Failure") {
           const error = Cause.squash(result.cause);
           Dialog.alert(

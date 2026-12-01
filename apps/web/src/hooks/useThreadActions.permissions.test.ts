@@ -33,6 +33,8 @@ const state = vi.hoisted(() => ({
     projectId: ProjectId;
     title: string;
     worktreePath: string | null;
+    settledOverride?: "settled" | "active" | null;
+    unsettledAt?: string | null;
     lineage: {
       parentThreadId: ThreadId | null;
       relationshipToParent: "fork" | null;
@@ -121,6 +123,8 @@ vi.mock("../state/threads", () => ({
       "pin",
       "unpin",
       "reorderPin",
+      "reorderActive",
+      "unsettle",
       "snooze",
       "unsnooze",
       "stopSession",
@@ -306,6 +310,29 @@ describe("thread action permissions", () => {
       expect(state.requests).toEqual([
         expect.objectContaining({ action: name, environmentId: secondary }),
       ]);
+    },
+  );
+
+  it.each([
+    { settledOverride: "settled" as const, actions: ["unsettle", "reorderActive"] },
+    { settledOverride: "active" as const, actions: ["reorderActive"] },
+    { settledOverride: null, actions: ["reorderActive"] },
+  ])(
+    "reorders a thread marked $settledOverride in Active with $actions",
+    async ({ settledOverride, actions }) => {
+      state.scopes.get(secondary)!.add(AuthOrchestrationOperateScope);
+      Object.assign(state.threads[0]!, { settledOverride, unsettledAt: null });
+
+      expect((await useThreadActions().reorderActiveThread(target, "b"))._tag).toBe("Success");
+      expect(state.requests.map(({ action }) => action)).toEqual(actions);
+      expect(state.requests.at(-1)).toMatchObject({
+        input: { threadId: target.threadId, orderKey: "b" },
+      });
+      if (settledOverride === "settled") {
+        expect(state.requests[0]).toMatchObject({
+          input: { threadId: target.threadId, restoreUnsettledAt: null },
+        });
+      }
     },
   );
 

@@ -2180,7 +2180,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
     position: { x: number; y: number },
     source: ContextMenuSource,
   ) => void;
-  onFileDropThreads: (threadRef: ScopedThreadRef, files: File[]) => void;
+  onFileDropThreads: ((threadRef: ScopedThreadRef, files: File[]) => void) | undefined;
 }) {
   const messages = useMessages();
   const thread =
@@ -2247,19 +2247,21 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
   const terminalStatus = terminalStatusFromRunningIds(runningTerminalIds, messages);
   const [isFileDragOver, setIsFileDragOver] = useState(false);
   const onFileDropThreads = props.onFileDropThreads;
-  const fileDropHandlers = makeWorkspaceFileDropHandlers({
-    setDragActive: (active) => setFileDragActive(setIsFileDragOver, active),
-    addFiles: (files) => {
-      onFileDropThreads(threadRef, files);
-    },
-    addFolders: () => {},
-  });
+  const fileDropHandlers = onFileDropThreads
+    ? makeWorkspaceFileDropHandlers({
+        setDragActive: (active) => setFileDragActive(setIsFileDragOver, active),
+        addFiles: (files) => {
+          onFileDropThreads(threadRef, files);
+        },
+        addFolders: () => {},
+      })
+    : null;
   return (
     <li
       ref={props.isHighlighted ? scrollHighlightedResultIntoView : undefined}
       role="presentation"
       className="list-none"
-      {...fileDropHandlers}
+      {...(fileDropHandlers ?? {})}
     >
       <ThreadHoverCardTrigger
         card={

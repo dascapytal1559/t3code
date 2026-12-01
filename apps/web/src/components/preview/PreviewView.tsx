@@ -131,6 +131,7 @@ interface Props {
     annotation: PreviewAnnotationPayload,
     image: ComposerImageAttachment | null,
   ) => void;
+  offersAnnotations?: boolean;
 }
 
 function previewProfileName(
@@ -193,6 +194,7 @@ export function PreviewView({
   configuredUrls,
   visible,
   onSendAnnotation,
+  offersAnnotations = true,
 }: Props) {
   const gt = useGT();
   const messages = useMessages();
@@ -994,7 +996,11 @@ export function PreviewView({
         pictureInPictureDisabled={
           isUnreachable || (!isServerTab && !desktopOverlay?.hasWebContents)
         }
-        onPickElement={previewBridge && tabId && !isServerTab ? handlePickElement : undefined}
+        onPickElement={
+          offersAnnotations && previewBridge && tabId && !isServerTab
+            ? handlePickElement
+            : undefined
+        }
         pickActive={pickActive}
         pickDisabled={!tabId || isUnreachable}
         pickDisabledReason={

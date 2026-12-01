@@ -17,6 +17,7 @@ import { nativeViewerErrorMessage } from "../../lib/attachmentDownload";
 import { isFileBackedComposerAttachment } from "../../lib/composerImages";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { removeComposerDraftAttachment, useComposerDraft } from "../../state/use-composer-drafts";
+import { useCrewThreadKeys } from "../../state/crew-thread";
 import { useEnvironmentServerConfig } from "../../state/entities";
 import { useRefreshAssetUrl } from "../../state/assets";
 import { scopedThreadKey } from "../../lib/scopedEntities";
@@ -226,6 +227,7 @@ export function AttachmentFileScreen(props: AttachmentFileScreenProps) {
         : gt("Attachment");
   const refresh = useRefreshAssetUrl(environmentId, resource);
   const capabilities = useEnvironmentServerConfig(environmentId)?.environment.capabilities;
+  const crewThreadKeys = useCrewThreadKeys();
 
   if (document.kind === "archive" && isZipFile(params) && !document.error) {
     const threadDraftKey =
@@ -242,7 +244,11 @@ export function AttachmentFileScreen(props: AttachmentFileScreenProps) {
         refresh={refresh}
         environmentId={environmentId}
         // Entries go to the thread's chat composer, also from a question-answer draft.
-        draftKey={threadDraftKey ?? draftKey}
+        draftKey={
+          threadDraftKey !== null && crewThreadKeys.has(threadDraftKey)
+            ? null
+            : (threadDraftKey ?? draftKey)
+        }
         maxAttachmentBytes={
           capabilities?.attachmentUploads && capabilities.fileAttachments
             ? clampFileAttachmentUploadBytes(capabilities.fileAttachments.maxUploadBytes)

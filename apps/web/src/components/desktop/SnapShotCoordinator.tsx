@@ -28,6 +28,7 @@ import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { getClientSettings, useClientSettings } from "../../hooks/useSettings";
 import { readThreadShell } from "../../state/entities";
+import { readIsCrewThread } from "../../state/crewThread";
 import { resolveThreadActionProjectRef } from "../../lib/chatThreadActions";
 import {
   beginSnapShotAnimation,
@@ -66,6 +67,7 @@ export function resolveExistingSnapShotTarget(
     if (draftSession?.promotedTo) return draftSession.promotedTo;
     return draftSession ? target : null;
   }
+  if (readIsCrewThread(target)) return null;
   const targetIsCurrentRoute =
     routeThreadRef !== null &&
     routeThreadRef.environmentId === target.environmentId &&

@@ -2735,6 +2735,7 @@
   "12f01ba63247f497": "Ce prompt provient d’un lien. Lisez-le avant de l’envoyer.",
   "fa9fb00d3981d2f0": "Le modèle demandé n’est pas disponible, votre modèle par défaut est donc utilisé.",
   "c13987452e81a887": "La pull request #{number} n’a pas pu être chargée, cette tâche part donc de votre branche par défaut.",
+  "755256309c3c0484": "The box on a FirstMate worker's thread replies to FirstMate, so the prompt was not added.",
   "339ee12600085fde": "Toute l’activité",
   "fad1bd9faf8ca63d": "Commentaires",
   "649f2612d5164a6a": "Commits",

@@ -272,6 +272,9 @@ export function useThreadActions() {
   const reorderActiveThreadMutation = useOrchestrationCommand(threadEnvironment.reorderActive, {
     reportFailure: false,
   });
+  const unsettleThreadMutation = useOrchestrationCommand(threadEnvironment.unsettle, {
+    reportFailure: false,
+  });
   const snoozeThreadMutation = useOrchestrationCommand(
     threadEnvironment.snooze,
     { reportFailure: false },
@@ -731,6 +734,18 @@ export function useThreadActions() {
           }),
         ),
       );
+    }
+    const thread = readThreadShell(target);
+    if (thread?.settledOverride === "settled") {
+      const unsettled = await unsettleThreadMutation({
+        environmentId: target.environmentId,
+        input: {
+          threadId: target.threadId,
+          reason: "user",
+          restoreUnsettledAt: thread.unsettledAt,
+        },
+      });
+      if (unsettled._tag === "Failure") return unsettled;
     }
     return reorderActiveThreadMutation({
       environmentId: target.environmentId,

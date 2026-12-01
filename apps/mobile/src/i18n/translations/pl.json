@@ -2739,6 +2739,7 @@
   "12f01ba63247f497": "Ten prompt pochodzi z linku. Przeczytaj go przed wysłaniem.",
   "fa9fb00d3981d2f0": "Żądany model nie jest dostępny, więc używany jest Twój domyślny.",
   "c13987452e81a887": "Nie udało się wczytać pull requesta #{number}, więc to zadanie startuje z Twojej domyślnej gałęzi.",
+  "755256309c3c0484": "The box on a FirstMate worker's thread replies to FirstMate, so the prompt was not added.",
   "339ee12600085fde": "Cała aktywność",
   "fad1bd9faf8ca63d": "Komentarze",
   "649f2612d5164a6a": "Commity",

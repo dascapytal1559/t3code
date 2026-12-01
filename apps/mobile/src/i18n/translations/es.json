@@ -2735,6 +2735,7 @@
   "12f01ba63247f497": "Este prompt viene de un enlace. Léelo antes de enviarlo.",
   "fa9fb00d3981d2f0": "El modelo solicitado no está disponible, así que se usa tu modelo predeterminado.",
   "c13987452e81a887": "No se pudo cargar la pull request #{number}, así que esta tarea parte de tu rama predeterminada.",
+  "755256309c3c0484": "The box on a FirstMate worker's thread replies to FirstMate, so the prompt was not added.",
   "339ee12600085fde": "Toda la actividad",
   "fad1bd9faf8ca63d": "Comentarios",
   "649f2612d5164a6a": "Commits",

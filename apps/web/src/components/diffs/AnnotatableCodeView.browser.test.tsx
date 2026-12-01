@@ -84,6 +84,7 @@ function view(
   files: ReturnType<typeof file>[],
   codeViewKey = "initial",
   pendingFiles: FileDiffMetadata[] = [],
+  composerDraftTarget: DraftId | null = target,
 ) {
   return (
     <StrictMode>
@@ -93,7 +94,7 @@ function view(
         pendingFiles={pendingFiles}
         sectionId="unstaged"
         sectionTitle="Uncommitted"
-        composerDraftTarget={target}
+        composerDraftTarget={composerDraftTarget}
         options={{}}
         renderHeaderFilenameSuffix={() => null}
         renderHeaderPrefix={() => null}
@@ -168,6 +169,18 @@ describe("diff comment drafts", () => {
       }),
     ]);
     expect(container.querySelector("p")?.textContent).toBe("Keep this draft");
+  });
+
+  it("offers no comment without a composer draft to take it", async () => {
+    using _drafts = setup();
+    await using screen = await render(view([file("plain.ts")]), { container });
+    const comment = () =>
+      Array.from(container.querySelectorAll("button")).find(
+        (node) => node.textContent === "Comment on plain.ts",
+      );
+    expect(comment()?.disabled).toBe(false);
+    await screen.rerender(view([file("plain.ts")], "initial", [], null));
+    expect(comment()?.disabled).toBe(true);
   });
 
   it("anchors upward-dragged drafts and submitted comments below the bottom line", async () => {

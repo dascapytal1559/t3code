@@ -1522,6 +1522,7 @@ export default function ChatView(props: ChatViewProps) {
     providerStatuses.find((status) => status.instanceId === activeRuntime?.providerInstanceId) ??
     activeProviderStatus;
   const supportsConversationRollback =
+    !isCrewThread &&
     canOperateThread &&
     conversationProviderStatus !== null &&
     conversationProviderStatus.supportsConversationRollback !== false;
@@ -3577,7 +3578,7 @@ export default function ChatView(props: ChatViewProps) {
         threadRef={activeThreadRef}
         environmentId={activeThread.environmentId}
         visible={rightPanelOpen}
-        composerDraftTarget={composerDraftTarget}
+        composerDraftTarget={isCrewThread ? null : composerDraftTarget}
         keybindings={keybindings}
         configuredPreviewUrls={configuredPreviewUrls}
         workspaceMutationId={workspaceMutationId}
@@ -4321,7 +4322,7 @@ export default function ChatView(props: ChatViewProps) {
                   worktreePath={activeThread.worktreePath}
                   isServerThread={isServerThread}
                   {...(draftId ? { draftId } : {})}
-                  composerDraftTarget={composerDraftTarget}
+                  composerDraftTarget={isCrewThread ? null : composerDraftTarget}
                   activeProjectName={activeProject?.title}
                   activeProjectScripts={activeProject ? activeProjectScripts : undefined}
                   preferredScriptId={

@@ -6836,6 +6836,7 @@
   "9ec1d1c17de50baa": "Could not open the linked prompt",
   "cf59c61341f8616c": "Could not copy the prompt link",
   "5fc35a986223cdba": "This prompt had hidden characters, it may be malicious",
+  "755256309c3c0484": "The box on a FirstMate worker's thread replies to FirstMate, so the prompt was not added.",
   "22a9320dc3c097a9": "Prompt added from a link",
   "53e806c10e9fc9fc": "Read it before you send.",
   "9505688fee3e75b0": "Linked prompt ready",

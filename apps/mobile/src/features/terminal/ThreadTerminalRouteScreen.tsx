@@ -63,6 +63,8 @@ import {
   useAttachedTerminalSession,
   useKnownTerminalSessions,
 } from "../../state/use-terminal-session";
+import { scopedThreadKey } from "../../lib/scopedEntities";
+import { useCrewThreadKeys } from "../../state/crew-thread";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { useSelectedThreadProjection } from "../../state/use-thread-detail";
 import { EnvironmentConnectionNotice } from "../connection/EnvironmentConnectionNotice";
@@ -440,6 +442,14 @@ function ThreadTerminal(props: {
   const captureSequenceRef = useRef(0);
   const [captureRequest, setCaptureRequest] = useState(0);
   const [capturedOutput, setCapturedOutput] = useState<string | null>(null);
+  const crewThreadKeys = useCrewThreadKeys();
+  const offersCapture =
+    hasNativeTerminalSurface() &&
+    !(
+      routeEnvironmentId !== null &&
+      routeThreadId !== null &&
+      crewThreadKeys.has(scopedThreadKey(routeEnvironmentId, routeThreadId))
+    );
   const requestCapture = () => {
     captureSequenceRef.current += 1;
     setCaptureRequest(captureSequenceRef.current);
@@ -1025,7 +1035,7 @@ function ThreadTerminal(props: {
 
               {Platform.OS === "android" && !isKeyboardVisible ? (
                 <View className="min-h-14 flex-row items-center gap-2 bg-card-alt px-2">
-                  {hasNativeTerminalSurface() ? (
+                  {offersCapture ? (
                     <Button label={gt("Attach output")} tone="text" onPress={requestCapture} />
                   ) : null}
                   <View className="flex-1" />
@@ -1039,6 +1049,7 @@ function ThreadTerminal(props: {
               ) : Platform.OS !== "android" && hasNativeTerminalSurface() ? (
                 <Pressable
                   accessibilityRole="button"
+                  disabled={!offersCapture}
                   onPress={() => {
                     KeyboardController.dismiss();
                     requestCapture();
@@ -1052,9 +1063,11 @@ function ThreadTerminal(props: {
                         : (nativeColumnMetrics?.safeArea.bottom ?? insets.bottom)),
                   }}
                 >
-                  <Text style={{ color: terminalTheme.foreground }}>
-                    <T>Attach visible output</T>
-                  </Text>
+                  {offersCapture ? (
+                    <Text style={{ color: terminalTheme.foreground }}>
+                      <T>Attach visible output</T>
+                    </Text>
+                  ) : null}
                 </Pressable>
               ) : null}
               {isAccessoryVisible ? (
