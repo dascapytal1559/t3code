@@ -980,22 +980,24 @@ Upstream: partly: it does this for the usual app-bundled Codex.
 
 ## `~` in tool paths
 
-A provider path that starts with `~` works for every provider. Upstream's Grok,
-Pi and ACP registry drivers use a configured path such as `~/.local/bin/grok`
-as written. Processes launch without a shell, so the provider shows as not
+A provider path that starts with `~` works for every provider. Upstream's Pi
+and ACP registry drivers use a configured path such as `~/.local/bin/pi` as
+written. Processes launch without a shell, so the provider shows as not
 installed. Here each of those drivers expands a leading `~` with
 `expandHomePath` before probing, spawning, resolving maintenance or reporting
 status, as Codex, Claude, Muse, OpenCode, fx, Kiro and Antigravity do upstream
 (fx, Kiro and Antigravity since upstream #35171, which replaced the fork's own
-change there). Cursor never runs its `binaryPath`, so it is unchanged. When a
-sync finds upstream expanding `~` in these drivers, keep upstream's. Open
-upstream PR https://github.com/pingdotgg/t3code/pull/29330 does this for
-OpenCode, Grok and Pi, not the ACP registry.
+change there). Grok Build (upstream's Cursor driver, renamed in #46363) never
+runs its `binaryPath`, so it is unchanged. Upstream removed the Grok CLI driver
+in #46363, and the fork's change to it went with it. When a sync finds upstream
+expanding `~` in these drivers, keep upstream's. Open upstream PR
+https://github.com/pingdotgg/t3code/pull/29330 does this for OpenCode and Pi,
+not the ACP registry.
 
 Upstream: partly ([#35171](https://github.com/pingdotgg/t3code/pull/35171), for
 fx, Kiro and Antigravity). Open PR
 [#29330](https://github.com/pingdotgg/t3code/pull/29330) (by a maintainer, not
-merged) covers OpenCode, Grok and Pi.
+merged) covers OpenCode and Pi.
 
 ## Agents kept alive
 
@@ -1116,13 +1118,12 @@ hover so a thread is put away in one click; the captain asked for it off so a
 stray click cannot put a standing agent's thread away ("We don't need the hover
 to settle or snooze"; the fork has no Settle at all now, see
 [No Settle](#no-settle-archive-is-firstmates)). Upstream's hover Snooze code
-stays for syncs: the sidebar passes `hideHoverActions` to every row. A worker's
-card has no hover Pin either; its right-click menu still pins and unpins it, and
-a worker already pinned keeps its pin, which unpins on click. Upstream shows Pin
-on every unpinned card's hover; the captain asked for it off on workers ("Let's
-remove the hover to pin on the workers as well"). The fork's only change there
-is a `crewTree === undefined` check on `pinButton` in
-`apps/web/src/components/sidebar/SidebarThreadRow.tsx`. The
+stays for syncs: the sidebar passes `hideHoverActions` to every row. No card has
+hover Pin either; the right-click menu still pins and unpins, and a thread
+already pinned keeps its pin, which unpins on click. The captain asked for it
+off on workers ("Let's remove the hover to pin on the workers as well"), and
+upstream then removed hover Pin from every card (#46452), so the fork's own
+check went with it. The
 crew cards drag only as chat context. A fresh
 page load on the home route opens a coordinator whatever its run status,
 the most recently updated if there are several, because a restart ends every
@@ -1474,7 +1475,13 @@ and `KeybindingsSettings.logic.ts`; the settle undo plan in
 `home/useThreadListActions.ts`, `ThreadArrangementSheet.tsx`, `threadOrder.ts`,
 `HomeScreen.tsx`, `ThreadNavigationSidebar.tsx`, `ThreadDetailScreen.tsx`, the
 pull request agent menus, and `state/olderSettledShelf.ts` (deleted; its thread
-count moved to `state/project-has-threads.ts`). Left out on the server:
+count moved to `state/project-has-threads.ts`). Upstream's tests of Settle are
+dropped or trimmed to what the fork keeps: the settle-and-advance case in
+`Sidebar.browser.test.tsx` (#46745) goes, and the held-key shortcut case in
+`chat/useThreadLifecycle.browser.test.tsx` covers Pin only. Upstream's hover
+on a boring sidebar folder row pairs Snooze with Settle (#46765); the fork keeps
+the Snooze half (`variantAction === null` where upstream checks `"settle"`), and
+`hideHoverActions` still hides it. Left out on the server:
 `shellOlderSettled` in `ServerEnvironment.ts` and `ws.ts`. The fork's own parts:
 no Archive thread in the web menus (`threadActionMenu.logic.ts`, with its
 handler gone from `useThreadActionMenu.ts` and the Archive confirmation setting
@@ -2106,8 +2113,7 @@ and T3 Fork. Upstream puts it straight after the project icon, before the
 title, where it sat before rows could be arranged. To keep it beside the title
 text, the title keeps its natural width and an empty filler takes the free
 space, as upstream's own Spacer item does, so the badges after it still sit at
-the right. On the desktop the hover Pin button and the host-pressure warning
-move with it. Code: `pinFollowsTitle` in
+the right. On the desktop the host-pressure warning moves with it. Code: `pinFollowsTitle` in
 `apps/web/src/components/sidebar/SidebarThreadRow.tsx` and `afterTitle` on the
 phone's `ThreadRowLines`. Until 30 Nov a card with a
 branch or diff also kept a line naming its environment. Upstream's arranged
@@ -2388,8 +2394,9 @@ the thread so they survive idle release, restarts and forks, though not
 delegated children. Values sit in the database, so they must not be secrets. Each
 adapter applies them through the channel it already has and declares what it
 supports; a launch or later turn that binds something its provider cannot
-apply is refused. Kiro's adapter declares neither, so it refuses both. Cursor
-takes instructions only, because it runs inside the server process. The other
+apply is refused. Kiro's adapter declares neither, so it refuses both. Grok
+Build (upstream's Cursor driver) takes instructions only, because it runs inside
+the server process. The other
 providers take both. `t3_thread_configure` reads them back with the effective
 runtime mode, and `orchestrator_capabilities` reports `threadEnvironment`,
 `threadInstructions` and an ACP registry instance's `agentId`. Code:

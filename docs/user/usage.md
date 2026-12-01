@@ -8,22 +8,23 @@ On mobile, choose **Usage** in the workspace navigation.
 
 ## Understand your usage
 
-**Usage** combines Codex, Claude Code, Grok Build, OpenCode, Antigravity, Pi, Muse Code, and Cursor history
+**Usage** combines Codex, Claude Code, Grok Build, OpenCode, Antigravity, Pi, and Muse Code history
 from your connected environments. It shows token use and estimated API-equivalent cost, split by
 token type and by speed. On mobile it also shows cache savings: what cached input saved against full
 input prices. These estimates are not your subscription bill.
 **Premium** is what Fast and Ultrafast requests cost above standard rates. Cost that cannot be
 split, such as a provider-reported cost for a model without public rates, shows as **Other**.
 
-Totals depend on the history available on each server. Grok turns without a saved completed-turn
-record are missing from the totals.
+Totals depend on the history available on each server. History from the retired Grok Build ACP
+integration stays visible for instances previously granted usage access; its turns without a saved
+completed-turn record are missing from the totals.
 Text generation (thread titles, commit messages, PR text, branch names and review guides) is not in
 the totals for Codex or Claude Code 2.0.63 and newer, because those runs save no session history.
 
 T3 Code reads an agent's local history only for agents you have turned on and allowed. The first
 time you open Usage, it asks which agents to include; change your answer per agent in
 **Settings → Providers → Usage access** (web/desktop). Folders listed in `usageArchiveDirs` are
-copies you placed there, so they are read without asking. Grok and OpenCode Go limits, Claude reset
+copies you placed there, so they are read without asking. Grok Build and OpenCode Go limits, Claude reset
 credits, Claude's live limit reading, and matching Claude limits to your account read the agent's
 sign-in, so they also wait for this permission; until then Claude's limits come from the CLI alone.
 
@@ -38,7 +39,7 @@ OpenCode reads its SQLite database and older JSON history. Antigravity reads loc
 databases, including T3-managed profiles. Set `OPENCODE_DATA_DIR` or `ANTIGRAVITY_DATA_DIR` on the
 server to read a different data directory; comma-separated paths read multiple directories.
 
-Cursor reads account usage from Cursor's API for the account you signed in with in T3 or set as
+Grok Build reads account usage from Cursor's API for the account you signed in with in T3 or set as
 `CURSOR_API_KEY`. This includes headless T3 sessions and desktop usage across machines; the same
 account counts once across connected environments. T3 does not estimate missing tokens from
 conversation text.
@@ -65,7 +66,7 @@ your app understands. Update the app to include newly supported providers.
 
 On web and desktop, use the environment dropdown to filter costs, tokens, and limits. All
 environments are selected by default. The dropdown shows which environments are still scanning;
-results appear as each one responds, and figures still updating are dimmed. Cursor shows its last
+results appear as each one responds, and figures still updating are dimmed. Grok Build shows its last
 saved totals first, then updates them when Cursor's API responds.
 
 If recent work is missing or a new model shows no cost, refresh to rescan session history and
@@ -349,15 +350,11 @@ budgets for the connected workspace. A local OpenCode also reports its Go sessio
 monthly allowance from your own key. Those local limits need an OpenCode Go API key, or an OpenCode Console connected
 in OpenCode with an API key. A Console browser sign-in alone does not report them. You can also add
 your Go API key as `OPENCODE_API_KEY` in the OpenCode instance's **Environment variables**, then
-refresh provider status. Cursor reports
+refresh provider status. Grok Build reports
 its monthly allowance, including separate Auto and API usage, for `CURSOR_AUTH_TOKEN` when it is set,
 otherwise for the account you signed in with in T3 or set as `CURSOR_API_KEY`.
 Sign-in and API keys report limits only with Cursor's default API endpoint. If you configure a custom
 Cursor endpoint, use an explicit `CURSOR_AUTH_TOKEN` for limits.
-
-Grok reports the remaining subscription allowance and reset time for its current billing period
-after signing in with `grok login`. Explicit `XAI_API_KEY` connections and custom authentication
-or endpoint configurations do not report subscription limits.
 
 Muse Code reports its session and weekly windows and its tier once the Muse CLI has run in a thread.
 Until then it shows no limits. Readings are not kept across a server restart.
