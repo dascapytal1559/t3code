@@ -572,6 +572,9 @@ export const codexUsageReader: ProviderUsageReader<
         ? { ...config, homePath: environmentHome }
         : config,
     );
-    return [{ dir: path.resolve(layout.sharedHomePath, "sessions") }];
+    // `codex archive` moves a rollout from `sessions` into `archived_sessions`.
+    return ["sessions", "archived_sessions"].map((name) => ({
+      dir: path.resolve(layout.sharedHomePath, name),
+    }));
   }),
 };

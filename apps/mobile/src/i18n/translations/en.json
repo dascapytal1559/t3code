@@ -5402,6 +5402,7 @@
   "ea4beda46b22b8b0": "Processed tokens",
   "212d974007cacf3f": "* if billed at full API rate",
   "45340a7dc1f89d51": "{count, plural, one {Across {sessions} session} other {Across {sessions} sessions}}",
+  "93258fd90ff5fb18": "{share} cache reads",
   "2a57181a9d128463": "{share} of cost · {tokens} tokens",
   "d8a6a99fbdda0d3e": "{share} of tokens · {cost}",
   "19a3f4f2ba09e787": "Totals",

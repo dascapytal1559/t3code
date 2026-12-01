@@ -38,7 +38,7 @@ const MAX_DEPTH = 6;
 // Bounds a walk into an archive that also holds unrelated trees, such as worktrees.
 const MAX_VISITED_DIRS = 5_000;
 const SKIPPED_DIRS = new Set(["node_modules", ".git"]);
-const CODEX_SESSION_CHILD = /^(?:\d{4}|rollout-.*\.jsonl)$/;
+const CODEX_SESSION_CHILD = /^(?:\d{4}|rollout-.*\.jsonl(?:\.zst)?)$/;
 // Newest first: a folder can hold one file per cache version, and the newest has the most usage.
 const SCAN_CACHE_FILE_NAMES = [SCAN_CACHE_FILE_NAME, ...LEGACY_SCAN_CACHE_FILE_NAMES];
 
@@ -60,7 +60,7 @@ async function isClaudeProjects(dir: string): Promise<boolean> {
   return false;
 }
 
-/** Codex keeps `sessions/<year>/<month>/<day>/rollout-*.jsonl`. */
+/** Codex keeps `sessions/<year>/<month>/<day>/rollout-*.jsonl` and flat `archived_sessions/rollout-*.jsonl`. */
 async function isCodexSessions(dir: string): Promise<boolean> {
   return (await readDir(dir)).some((entry) => CODEX_SESSION_CHILD.test(entry.name));
 }
@@ -96,7 +96,10 @@ async function scanHost(
           dir: child,
           fileName: "updates.jsonl",
         });
-      } else if (entry.name === "sessions" && (await isCodexSessions(child))) {
+      } else if (
+        (entry.name === "sessions" || entry.name === "archived_sessions") &&
+        (await isCodexSessions(child))
+      ) {
         transcripts.push({ host, instance: instanceOf(dir), provider: "codex", dir: child });
       } else {
         await walk(child, depth + 1);

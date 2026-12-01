@@ -221,7 +221,9 @@ compare them:
   [Breakdown boxes and the chart split](#breakdown-boxes-and-the-chart-split)).
 - **The other figure rides along.** Under the headline the Tokens tab shows the
   sessions, and the Cost tab the sessions and the token total, with **API
-  estimate** beside the cost total.
+  estimate** beside the cost total. Beside the token total sits its cache-read
+  share ("91% cache reads", web and mobile): most processed tokens are the same
+  context re-read each turn, so the total reads far above billed usage.
 - **Figures fade by size.** The largest figure in a group is at full strength,
   the smallest at 70%, and the rest are placed between by order of magnitude,
   so billions stand apart from millions. On a breakdown box's rows a figure in
@@ -250,7 +252,7 @@ puts the chart beside the boxes, and the missing Totals section in
 `UsageBreakdownBox.tsx`; the legend in `UsageShareBar.tsx` and the segment
 order in `usageBreakdown.ts`; the value labels after the plot in
 `UsageProviderChart.tsx`; the scale in `usageEmphasis.ts`; and
-`formatUsdShort` in `packages/shared/src/usageFormat.ts`.
+`formatUsdShort` and `formatCacheReadShare` in `packages/shared/src/usageFormat.ts`.
 
 Upstream: none.
 
@@ -386,7 +388,8 @@ defaults to `["~/.t3-usage-archive"]` and can be changed in
 - Each folder directly under an archive folder is one host, and its name is
   the host label. Inside it, the copy keeps the original machine's layout, such
   as `<host>/home/.claude/projects`.
-- These are read: Claude `projects/`, Codex `sessions/`, Grok
+- These are read: Claude `projects/`, Codex `sessions/` and `archived_sessions/`
+  (the live Codex reader reads both too, a candidate upstream change), Grok
   `.grok/sessions/`, and a T3 server's saved usage
   (the newest `usage-scan-cache*.json` in a folder, version 3 on).
   Saved usage still has usage whose transcripts were deleted. Version 3 caches

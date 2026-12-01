@@ -19,6 +19,7 @@ import {
   enumerateDays,
   enumerateHourStarts,
   formatCount,
+  formatCacheReadShare,
   formatPercent,
   formatTokens,
   formatUsd,
@@ -613,6 +614,7 @@ function ChartCard(props: {
 function UsageSummary(props: { readonly merged: MergedUsage; readonly metric: UsageChartMetric }) {
   const { merged, metric } = props;
   const gt = useGT();
+  const cacheReadShare = formatCacheReadShare(merged);
   return (
     <View className="gap-0.5">
       <Text className="text-sm text-foreground-muted">
@@ -632,6 +634,11 @@ function UsageSummary(props: { readonly merged: MergedUsage; readonly metric: Us
               },
             )}
       </Text>
+      {metric === "tokens" && cacheReadShare !== null ? (
+        <Text className="text-sm text-foreground-muted">
+          {gt("{share} cache reads", { share: cacheReadShare })}
+        </Text>
+      ) : null}
     </View>
   );
 }

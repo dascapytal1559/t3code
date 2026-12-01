@@ -30,6 +30,7 @@ describe("discoverUsageArchive", () => {
     await write("remote-a/home/.claude/projects/app/session.jsonl");
     await write("remote-a/home/.claude-profiles/work/projects/app/session.jsonl");
     await write("remote-a/home/.codex/sessions/2026/08/01/rollout-1.jsonl");
+    await write("remote-a/home/.codex/archived_sessions/rollout-0.jsonl.zst");
     await write("remote-a/home/.grok/sessions/%2Fhome/turn-1/updates.jsonl");
     await write("remote-a/home/.t3/userdata/usage-scan-cache-v5.json");
     await write("remote-a/home/.t3/userdata/usage-scan-cache.json");
@@ -65,6 +66,12 @@ describe("discoverUsageArchive", () => {
         instance: "home/.claude",
         provider: "claude",
         dir: "remote-a/home/.claude/projects",
+      },
+      {
+        host: "remote-a",
+        instance: "home/.codex",
+        provider: "codex",
+        dir: "remote-a/home/.codex/archived_sessions",
       },
       {
         host: "remote-a",

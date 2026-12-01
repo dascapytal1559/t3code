@@ -664,6 +664,83 @@ describe("UsageService", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("counts archived Codex rollouts once, even while a copy is still in sessions", () =>
+    Effect.gen(function* () {
+      const { home, settings } = yield* setup;
+      const sessions = NodePath.join(home, "codex", "sessions", "2026", "08", "01");
+      const archived = NodePath.join(home, "codex", "archived_sessions");
+      const rollout = (id: string, output_tokens: number) =>
+        [
+          { type: "session_meta", payload: { id } },
+          { type: "turn_context", payload: { model: "gpt-6-astra" } },
+          {
+            type: "event_msg",
+            timestamp: "2026-08-01T10:00:00Z",
+            payload: {
+              type: "token_count",
+              info: { last_token_usage: { input_tokens: 10, output_tokens } },
+            },
+          },
+        ]
+          .map((line) => encodeUnknownJsonString(line))
+          .join("\n") + "\n";
+      yield* Effect.promise(async () => {
+        await NodeFSP.mkdir(sessions, { recursive: true });
+        await NodeFSP.mkdir(archived, { recursive: true });
+        await NodeFSP.writeFile(NodePath.join(sessions, "rollout-live.jsonl"), rollout("live", 3));
+        // Mid-move: the same rollout in both folders.
+        await NodeFSP.writeFile(
+          NodePath.join(sessions, "rollout-moved.jsonl"),
+          rollout("moved", 5),
+        );
+        await NodeFSP.writeFile(
+          NodePath.join(archived, "rollout-moved.jsonl"),
+          rollout("moved", 5),
+        );
+        await NodeFSP.writeFile(
+          NodePath.join(archived, "rollout-old.jsonl.zst"),
+          NodeZlib.zstdCompressSync(rollout("old", 7)),
+        );
+      });
+      yield* Effect.gen(function* () {
+        const service = yield* UsageService.make;
+        const summary = yield* service.readSummary(WINDOW);
+        assert.strictEqual(totalOutputTokens(summary), 15);
+        const codexSources = summary.sources.filter(
+          (source) => source.fingerprint.provider === "codex",
+        );
+        assert.deepStrictEqual(
+          codexSources.map((source) => [
+            NodePath.relative(home, source.fingerprint.resolvedHomePath),
+            source.distinctSessions,
+          ]),
+          [
+            [NodePath.join("codex", "sessions"), 2],
+            [NodePath.join("codex", "archived_sessions"), 1],
+          ],
+        );
+        // `codex archive` moves a rollout T3 has already read; it still counts once.
+        yield* service.awaitPersisted;
+        yield* Effect.promise(() =>
+          NodeFSP.rename(
+            NodePath.join(sessions, "rollout-live.jsonl"),
+            NodePath.join(archived, "rollout-live.jsonl"),
+          ),
+        );
+        const moved = yield* service.readSummary(WINDOW);
+        assert.strictEqual(totalOutputTokens(moved), 15);
+        assert.strictEqual(
+          moved.sources
+            .filter((source) => source.fingerprint.provider === "codex")
+            .reduce((sum, source) => sum + source.distinctSessions, 0),
+          3,
+        );
+        const restarted = yield* UsageService.make;
+        assert.strictEqual(totalOutputTokens(yield* restarted.readSummary(WINDOW)), 15);
+      }).pipe(Effect.provide(layerService({ prefix: "codex-archived", home, settings })));
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("counts compressed Codex rollouts across refresh, rewrites, and cache restarts", () =>
     Effect.gen(function* () {
       const { home, settings } = yield* setup;
