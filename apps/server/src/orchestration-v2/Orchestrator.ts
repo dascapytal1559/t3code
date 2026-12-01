@@ -649,6 +649,7 @@ function nextRunOrdinal(projection: Pick<OrchestrationV2ThreadProjection, "runs"
 /**
  * Stamp at wake start; queued prompts lack start times and delegated results jump the queue.
  * Auto-drained agent messages continue active work; explicit queue starts reset it.
+ * Fork: a run in a fresh session (a session rotation or cold clear) starts new work.
  */
 function wakeWorkStartedAt(
   projection: Pick<OrchestrationV2ThreadProjection, "runs" | "subagents">,
@@ -660,8 +661,10 @@ function wakeWorkStartedAt(
     readonly delegatedCompletion?: unknown;
     readonly restartContinuationOfRunId?: RunId | undefined;
   },
+  freshContext: boolean,
   delivery: "immediate" | "automatic-queue" | "explicit-queue" = "immediate",
 ): Pick<OrchestrationV2Run, "workStartedAt"> {
+  if (freshContext) return {};
   if (
     trigger.notification === undefined &&
     trigger.delegatedCompletion === undefined &&
@@ -3420,6 +3423,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             delegatedCompletion: queuedMessage.delegatedCompletion,
             restartContinuationOfRunId: queuedRun.restartContinuationOfRunId,
           },
+          freshContext,
           queueDelivery,
         ),
       };
@@ -9484,7 +9488,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           ? { workspacePreparation: dispatchMode.workspaceStrategy }
           : {}),
         ...(continuedTaskId === undefined ? {} : { delegatedTaskId: continuedTaskId }),
-        ...wakeWorkStartedAt(projection, command),
+        ...wakeWorkStartedAt(projection, command, freshContext),
         ...(freshContext ? { freshContext: true } : {}),
         ...output,
       };
@@ -10309,7 +10313,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ? {}
         : { usageLimitContinuationOfRunId: command.usageLimitContinuationOfRunId }),
       ...(continuedTaskId === undefined ? {} : { delegatedTaskId: continuedTaskId }),
-      ...wakeWorkStartedAt(projection, command),
+      ...wakeWorkStartedAt(projection, command, freshContext),
       ...output,
     };
     const attempt: OrchestrationV2RunAttempt = {

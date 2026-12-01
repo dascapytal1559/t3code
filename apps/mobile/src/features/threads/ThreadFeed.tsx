@@ -284,7 +284,10 @@ import {
   type ThreadFeedRow,
 } from "./pending-thread-feed";
 import type { QueuedThreadMessage } from "../../state/thread-outbox-model";
-import { resolveThreadFeedFixedItemSize } from "./thread-feed-item-size";
+import {
+  activityGroupHasCollapsedSize,
+  resolveThreadFeedFixedItemSize,
+} from "./thread-feed-item-size";
 import { htmlRenderFrameHeight } from "@t3tools/shared/htmlRender";
 import { htmlRenderRowHeight, ThreadHtmlRender } from "./HtmlRenderWebView";
 import { ThreadMcpApp } from "./McpAppWebView";
@@ -4250,23 +4253,9 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       case "thinking":
         return WORK_GROUP_TOGGLE_HEIGHT;
       case "activity-group":
-        if (entry.activities[0]?.projectedItem.item.type === "subagent") {
-          return undefined;
-        }
-        if (isContextCompactionActivityGroup(entry) || isContextHandoffActivityGroup(entry)) {
-          return undefined;
-        }
-        if (
-          entry.activities[0]?.groupedToolDetail &&
-          entry.activities.every((activity) => activity.workEntry.itemType === "reasoning")
-        ) {
-          return undefined;
-        }
-        return entry.activities.some(
-          (activity) => activity.prominent || expandedWorkRows[activity.id],
-        )
-          ? undefined
-          : collapsedWorkLogHeight(entry.activities, entry.continuesWorkLog);
+        return activityGroupHasCollapsedSize(entry, expandedWorkRows)
+          ? collapsedWorkLogHeight(entry.activities, entry.continuesWorkLog)
+          : undefined;
       default:
         return undefined;
     }

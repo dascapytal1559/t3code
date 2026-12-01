@@ -5689,6 +5689,8 @@ describe("orchestration v2 provider switching", () => {
           }
           assert.equal(run?.status, "completed");
           assert.equal(run?.freshContext, true);
+          // regression: the new session's Working timer counted from the old session's turn.
+          assert.isUndefined(run?.workStartedAt);
           const item = projection.turnItems.find(
             (candidate) => candidate.type === "notification" && candidate.runId === run?.id,
           );
