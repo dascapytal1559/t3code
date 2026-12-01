@@ -6,6 +6,7 @@ import {
   type PartialState,
   type StackActionType,
 } from "@react-navigation/native";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { availableScratchWorkspaceRoot } from "@t3tools/client-runtime/operations/projects";
 import {
   findPromptLinkProjects,
@@ -32,7 +33,6 @@ import { msg } from "gt-react-native";
 import { m } from "../../i18n/messages";
 import { findLinkedRoute, findStackRoute, updateLinkedRoute } from "../../lib/appLinking";
 import { rootNavigationRef } from "../../lib/rootNavigation";
-import { scopedThreadKey } from "../../lib/scopedEntities";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentProjects, projectEnvironment } from "../../state/projects";
 import { composerPullRequests } from "../../state/pull-requests";
@@ -178,7 +178,7 @@ function openThread(
   );
   if (prompt) {
     void applyLinkedPromptToThreadDraft(
-      scopedThreadKey(thread.environmentId, thread.id),
+      scopeThreadRef(thread.environmentId, thread.id),
       prompt,
       promptLinkNotice({ hiddenCharacters: prompt.hiddenCharacters }),
     );

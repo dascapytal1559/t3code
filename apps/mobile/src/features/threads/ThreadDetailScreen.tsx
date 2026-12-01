@@ -21,6 +21,7 @@ import {
 } from "../../state/entities";
 import { UsageLimitRecoveryCard } from "./UsageLimitRecoveryCard";
 import { CrewReplyComposer } from "./CrewReplyComposer";
+import { useArtifactTemplateInsertion } from "./useArtifactTemplateInsertion";
 import { useCrewReplyCoordinator } from "./useCrewReplyCoordinator";
 import { crewReplyDraftKey } from "../../state/crew-reply-draft-key";
 import { threadHandoffClosesComposer } from "@t3tools/client-runtime/state/peerLinks";
@@ -61,10 +62,6 @@ import type {
   UsageLimitsReport,
   RunId,
 } from "@t3tools/contracts";
-import {
-  appendCodexArtifactTemplateUsePrompt,
-  type CodexArtifactTemplate,
-} from "@t3tools/shared/codexArtifactTemplates";
 import {
   declinePendingApprovals,
   sendApprovalFeedback,
@@ -146,7 +143,6 @@ import type { ComposerEditorHandle } from "../../components/ComposerEditor";
 import type { StatusTone } from "../../components/StatusPill";
 import {
   captureComposerDraftInsertion,
-  getComposerDraftSnapshot,
   setFreshSessionPending,
   insertComposerDraftText,
 } from "../../state/use-composer-drafts";
@@ -1487,16 +1483,12 @@ function ThreadDetailBody(
     composerEditorRef.current?.focus();
   };
 
-  const handleUseArtifactTemplate = (template: CodexArtifactTemplate) => {
-    const draftMessage =
-      props.composerDraftKey === null ? "" : getComposerDraftSnapshot(props.composerDraftKey).text;
-    const nextDraft = appendCodexArtifactTemplateUsePrompt(draftMessage, template);
-    if (nextDraft !== draftMessage) props.onChangeDraftMessage(nextDraft);
-    requestAnimationFrame(() => {
-      composerEditorRef.current?.focus();
-      composerEditorRef.current?.setSelection({ start: nextDraft.length, end: nextDraft.length });
-    });
-  };
+  const handleUseArtifactTemplate = useArtifactTemplateInsertion({
+    repliesToCoordinator: crewCoordinator !== null,
+    composerDraftKey: props.composerDraftKey,
+    editorRef: composerEditorRef,
+    onChangeDraftMessage: props.onChangeDraftMessage,
+  });
 
   const handleScrollToEnd = () => {
     void Haptics.selectionAsync();

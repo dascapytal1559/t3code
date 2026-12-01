@@ -1376,11 +1376,12 @@ no Attach board to chat and no side chat's Add to chat; its PR tab and the
 details card start a new thread as if no thread were open; messages have no Edit
 from here; its sidebar row takes no file; and a captured window opens a new
 thread. On the phone, a PR's Ask, Fix and Address feedback skip workers, and a
-worker's thread offers no diff comment, no Add to chat from a zip and no
-terminal Attach output. On both, a prompt link to a worker says why it was not
-added. The user's own unsent words still come back to the draft: a send that
-failed, or an answer to a question the worker no longer asks. The server takes messages for crew as before, so FirstMate's
-MCP messages arrive unchanged.
+worker's thread offers no diff comment, no Add to chat from a zip, no terminal
+Attach output and no Use template on an artifact template card while the box is
+there. On both, a prompt link to a worker, named directly or through its PR, says
+why it was not added. The user's own unsent words still come back to the draft: a send that
+failed, or an answer to a question the worker no longer asks. The server takes
+messages for crew as before, so FirstMate's MCP messages arrive unchanged.
 
 The phone (T3 Fork) has the same box in place of its composer, under the same
 rules, sending the same message. It differs in three ways. It keeps its draft,
@@ -1410,7 +1411,9 @@ guards `linkedPrompt.ts` and `SnapShotCoordinator.tsx`; `crewThreadKeys` in
 `Sidebar.tsx` the row drops. On the phone, `apps/mobile/src/state/crew-thread.ts`,
 read by `usePullRequestThreads.ts`, `useReviewCommentSelectionController.ts`,
 `AttachmentFileScreen.tsx`, `ThreadTerminalRouteScreen.tsx` and
-`threadPromptLink.ts`. An upstream action that adds to a thread's draft needs the
+`applyLinkedPromptToThreadDraft` (`prompt-link-actions.ts`, for every prompt
+link), and `useArtifactTemplateInsertion.ts`, which `ThreadDetailScreen.tsx`
+turns off while the box is there. An upstream action that adds to a thread's draft needs the
 same check. For syncs: `CrewComposerGate` stands where
 upstream's `<div className="relative">` wraps the composer, so the composer's
 own lines keep upstream's indentation; on the phone, the box is one more branch

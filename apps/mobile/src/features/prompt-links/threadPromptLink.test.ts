@@ -4,18 +4,15 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 const fixture = vi.hoisted(() => ({
-  alerts: [] as string[],
-  applied: [] as { draftKey: string; text: string }[],
+  applied: [] as { threadId: string; text: string }[],
   root: undefined as NavigationState | undefined,
   detailOpens: 0,
 }));
 
-vi.mock("../../components/ui/Dialog", () => ({
-  alert: (title: string) => fixture.alerts.push(title),
-}));
+vi.mock("../../components/ui/Dialog", () => ({ alert: () => {} }));
 vi.mock("./prompt-link-actions", () => ({
-  applyLinkedPromptToThreadDraft: async (draftKey: string, prompt: { text: string }) => {
-    fixture.applied.push({ draftKey, text: prompt.text });
+  applyLinkedPromptToThreadDraft: async (ref: { threadId: string }, prompt: { text: string }) => {
+    fixture.applied.push({ threadId: ref.threadId, text: prompt.text });
   },
 }));
 vi.mock("../../lib/rootNavigation", () => ({
@@ -29,7 +26,6 @@ vi.mock("../../state/threads", async () => {
   const { AsyncResult, Atom } = await import("effect/reactivity");
   const Option = await import("effect/Option");
   const shell = Atom.make<object | null>(null);
-  const shells = Atom.make<ReadonlyArray<object>>([]);
   const detailSource = Atom.make(AsyncResult.success({ data: Option.none() }));
   // Computing the real detail atom opens the thread's server stream.
   const detail = Atom.make((get) => {
@@ -37,20 +33,18 @@ vi.mock("../../state/threads", async () => {
     return get(detailSource);
   });
   return {
-    environmentThreadShells: { threadShellAtom: () => shell, threadShellsAtom: shells },
+    environmentThreadShells: { threadShellAtom: () => shell },
     environmentThreads: { stateAtom: () => detail },
     fixtureShell: shell,
-    fixtureShells: shells,
     fixtureDetail: detail,
     fixtureDetailSource: detailSource,
   };
 });
 
 const { appAtomRegistry } = await import("../../state/atom-registry");
-const { fixtureDetail, fixtureDetailSource, fixtureShell, fixtureShells } =
+const { fixtureDetail, fixtureDetailSource, fixtureShell } =
   (await import("../../state/threads")) as unknown as {
     fixtureShell: Atom.Writable<object | null>;
-    fixtureShells: Atom.Writable<ReadonlyArray<object>>;
     fixtureDetail: Atom.Atom<unknown>;
     fixtureDetailSource: Atom.Writable<AsyncResult.AsyncResult<{ data: Option.Option<object> }>>;
   };
@@ -58,7 +52,6 @@ const { resolvePendingThreadPromptLink, takeThreadPromptLink } = await import(".
 
 function setup() {
   fixture.applied.length = 0;
-  fixture.alerts.length = 0;
   fixture.root = undefined;
   appAtomRegistry.reset();
   appAtomRegistry.set(fixtureShell, null);
@@ -110,22 +103,9 @@ describe("takeThreadPromptLink", () => {
     expect(fixture.applied).toEqual([]);
 
     appAtomRegistry.set(fixtureShell, { id: "thread-1" });
-    expect(fixture.applied).toEqual([{ draftKey: expect.any(String), text: "Fix the bug" }]);
+    expect(fixture.applied).toEqual([{ threadId: "thread-1", text: "Fix the bug" }]);
     appAtomRegistry.set(fixtureShell, { id: "thread-1", title: "renamed" });
     expect(fixture.applied).toHaveLength(1);
-  });
-
-  it("leaves a FirstMate worker's draft alone and says so", () => {
-    setup();
-    const worker = { environmentId: "env-1", id: "thread-1", archivedAt: null, crewOf: "mate" };
-    const firstMate = { environmentId: "env-1", id: "mate", archivedAt: null, coordinator: true };
-    appAtomRegistry.set(fixtureShells, [worker, firstMate]);
-    appAtomRegistry.set(fixtureShell, worker);
-    takeThreadPromptLink(linkedState());
-    resolvePendingThreadPromptLink(threadRoute);
-
-    expect(fixture.applied).toEqual([]);
-    expect(fixture.alerts).toEqual(["Could not open link"]);
   });
 
   it("fills the draft of an archived thread its screen shows from detail", () => {
@@ -138,7 +118,7 @@ describe("takeThreadPromptLink", () => {
     expect(fixture.applied).toEqual([]);
 
     appAtomRegistry.set(fixtureDetailSource, loadedDetail);
-    expect(fixture.applied).toEqual([{ draftKey: expect.any(String), text: "Fix the bug" }]);
+    expect(fixture.applied).toEqual([{ threadId: "thread-1", text: "Fix the bug" }]);
   });
 
   it("opens no detail for a thread no screen has loaded", () => {

@@ -438,7 +438,7 @@ export interface ThreadFeedProps {
   readonly onHeaderMaterialVisibilityChange?: (visible: boolean) => void;
   readonly onIsAtEndChange?: (isAtEnd: boolean) => void;
   readonly skills?: ReadonlyArray<SelectableMarkdownSkill>;
-  readonly onUseArtifactTemplate?: (template: CodexArtifactTemplate) => void;
+  readonly onUseArtifactTemplate?: ((template: CodexArtifactTemplate) => void) | undefined;
   readonly onCiteAssistantText?: (citation: AssistantCitation) => void;
 }
 

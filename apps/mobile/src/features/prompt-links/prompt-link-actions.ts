@@ -1,10 +1,13 @@
 import * as Dialog from "../../components/ui/Dialog";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import type { ScopedThreadRef } from "@t3tools/contracts";
 import { buildNewThreadLink, type LinkedPrompt } from "@t3tools/shared/promptLinks";
 import { msg } from "gt-react-native";
 
 import { m } from "../../i18n/messages";
 
 import { tryCopyTextWithHaptic } from "../../lib/copyTextWithHaptic";
+import { readIsCrewThread } from "../../state/crew-thread";
 import {
   getComposerDraftSnapshot,
   setComposerDraftText,
@@ -17,7 +20,7 @@ export function showPromptLinkNotice(notice: string): void {
 }
 
 export async function applyLinkedPromptToThreadDraft(
-  draftKey: string,
+  threadRef: ScopedThreadRef,
   prompt: LinkedPrompt,
   notice: string,
 ): Promise<void> {
@@ -30,6 +33,18 @@ export async function applyLinkedPromptToThreadDraft(
     );
     return;
   }
+  if (readIsCrewThread(threadRef)) {
+    Dialog.alert(
+      m(msg("Could not open link")),
+      m(
+        msg(
+          "The box on a FirstMate worker's thread replies to FirstMate, so the prompt was not added.",
+        ),
+      ),
+    );
+    return;
+  }
+  const draftKey = scopedThreadKey(threadRef);
   const action = linkedThreadDraftAction(getComposerDraftSnapshot(draftKey).text, prompt.text);
   if (action !== "ask") {
     if (action === "fill") setComposerDraftText(draftKey, prompt.text);
