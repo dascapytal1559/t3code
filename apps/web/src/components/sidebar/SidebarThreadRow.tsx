@@ -138,6 +138,8 @@ import {
   type CrewTreePlace,
 } from "./SidebarCrewTree";
 import {
+  crewStatusLabelShowsElapsed,
+  formatCrewLabelElapsed,
   resolveCrewStatusLabel,
   showsCoordinatorAge,
 } from "@t3tools/client-runtime/coordinator-group";
@@ -253,6 +255,25 @@ function WorkingDurationLabel(props: { environmentId: EnvironmentId; startedMs: 
   return (
     <span className="tabular-nums">
       {formatWorkingDurationLabel(
+        toServerClock(props.environmentId, nowMs) - props.startedMs,
+        messages,
+      )}
+    </span>
+  );
+}
+
+function CrewLabelElapsed(props: { environmentId: EnvironmentId; startedAt: string | null }) {
+  const startedMs = props.startedAt !== null ? Date.parse(props.startedAt) : Number.NaN;
+  if (Number.isNaN(startedMs)) return null;
+  return <CrewLabelElapsedText environmentId={props.environmentId} startedMs={startedMs} />;
+}
+
+function CrewLabelElapsedText(props: { environmentId: EnvironmentId; startedMs: number }) {
+  const nowMs = useNowSecond();
+  const messages = useMessages();
+  return (
+    <span aria-hidden className="shrink-0 tabular-nums">
+      {formatCrewLabelElapsed(
         toServerClock(props.environmentId, nowMs) - props.startedMs,
         messages,
       )}
@@ -1545,19 +1566,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   ) : crewStatusLabel !== null ? (
     <span
       className={cn(
-        "inline-flex max-w-32 items-center gap-1 font-medium",
+        "inline-flex max-w-40 items-center gap-1 font-medium",
         crewStatusLabelColorClass(crewStatusLabel),
       )}
     >
       <span className="min-w-0 truncate">{crewStatusLabel}</span>
-      {/* FirstMate's validation run can take a while, so it counts like Working. */}
-      {crewStatusLabel === "Testing" ? (
-        <span aria-hidden>
-          <WorkingDuration
-            environmentId={thread.environmentId}
-            startedAt={thread.statusLabelSince ?? null}
-          />
-        </span>
+      {crewStatusLabelShowsElapsed(crewStatusLabel) ? (
+        <CrewLabelElapsed
+          environmentId={thread.environmentId}
+          startedAt={thread.statusLabelSince ?? null}
+        />
       ) : null}
     </span>
   ) : coordinatorShowsAge ? (

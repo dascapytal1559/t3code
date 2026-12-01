@@ -2780,6 +2780,15 @@ it.effect("a status label sets and clears without counting as activity or upsett
         DateTime.isGreaterThan(changed.shell.statusLabelSince, labeled.shell.statusLabelSince),
     );
 
+    // A hand-over can stand queued for hours; its card counts from when it was first queued.
+    const queued = yield* label("Queued");
+    assert.ok(
+      queued.shell.statusLabelSince != null &&
+        DateTime.isGreaterThan(queued.shell.statusLabelSince, changed.shell.statusLabelSince),
+    );
+    const requeued = yield* label("Queued");
+    assert.deepEqual(requeued.shell.statusLabelSince, queued.shell.statusLabelSince);
+
     const cleared = yield* label(null);
     assert.equal(cleared.shell.statusLabel ?? null, null);
     assert.equal(cleared.shell.statusLabelSince ?? null, null);

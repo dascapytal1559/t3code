@@ -1,4 +1,6 @@
 import type { ThreadId } from "@t3tools/contracts";
+import { mFallback, msg } from "gt-i18n";
+import type { MFunctionType } from "gt-i18n/types";
 
 import type { EnvironmentThreadShell } from "./state/models.ts";
 
@@ -122,8 +124,39 @@ export function crewTree<T extends CrewThread & Pick<EnvironmentThreadShell, "cr
 
 /** The label FirstMate puts on a crewmate that is waiting for the user. */
 export const CREW_LABEL_WAITING_FOR_USER = "Waiting for captain";
-/** The label FirstMate puts on a crewmate in a validation run; its card times it like Working. */
-export const CREW_LABEL_TESTING = "Testing";
+/** The label FirstMate puts on a crewmate in a validation run. */
+const CREW_LABEL_TESTING = "Testing";
+/** The label FirstMate puts on a crewmate whose run broke; it reads red like T3's own Failed. */
+export const CREW_LABEL_FAILED = "Failed";
+
+// Labels that name whose move it is but not when it ends. A dated or scheduled label
+// ("Waiting · 2 Dec", "Snoozed", "☾︎ Scheduled") already says when, so it gets no timer.
+const ELAPSED_CREW_LABELS: ReadonlySet<string> = new Set([
+  CREW_LABEL_WAITING_FOR_USER,
+  CREW_LABEL_TESTING,
+  CREW_LABEL_FAILED,
+  "Waiting",
+  "Queued",
+]);
+
+/** Whether a crew card shows how long its label has stood, counted from `statusLabelSince`. */
+export function crewStatusLabelShowsElapsed(label: string): boolean {
+  return ELAPSED_CREW_LABELS.has(label);
+}
+
+/**
+ * How long a crew label has stood, in one compact unit ("45s", "12m", "4h", "2d"): a label can
+ * stand for days, and "48h 0m" would crowd the card's title.
+ */
+export function formatCrewLabelElapsed(elapsedMs: number, resolve: MFunctionType = mFallback) {
+  const seconds = Number.isFinite(elapsedMs) ? Math.max(0, Math.floor(elapsedMs / 1000)) : 0;
+  if (seconds < 60) return resolve(msg("{count}s", { count: seconds }));
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return resolve(msg("{count}m", { count: minutes }));
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return resolve(msg("{count}h", { count: hours }));
+  return resolve(msg("{count}d", { count: Math.floor(hours / 24) }));
+}
 
 const CALM_STATUSES: ReadonlySet<string> = new Set(["working", "waiting", "ready"]);
 

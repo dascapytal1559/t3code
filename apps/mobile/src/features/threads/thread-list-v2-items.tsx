@@ -122,8 +122,10 @@ import {
   type SidebarRowToken,
 } from "@t3tools/client-runtime/thread-row-layout";
 import {
-  CREW_LABEL_TESTING,
+  CREW_LABEL_FAILED,
   CREW_LABEL_WAITING_FOR_USER,
+  crewStatusLabelShowsElapsed,
+  formatCrewLabelElapsed,
 } from "@t3tools/client-runtime/coordinator-group";
 
 interface StatusLabel {
@@ -213,7 +215,9 @@ function ThreadListV2Duration(props: {
   readonly environmentId: EnvironmentId;
   readonly startedAt: string | null;
   readonly leadingSpace: boolean;
+  readonly format?: typeof formatWorkingDurationLabel;
 }) {
+  const format = props.format ?? formatWorkingDurationLabel;
   const messages = useMessages();
   const startedAtMs = Date.parse(props.startedAt ?? "");
   const nowMs = useVisibleSecondClock(Number.isFinite(startedAtMs));
@@ -222,10 +226,7 @@ function ThreadListV2Duration(props: {
     <>
       {props.leadingSpace ? " " : null}
       <RNText style={TABULAR_DURATION_STYLE}>
-        {formatWorkingDurationLabel(
-          toServerClock(props.environmentId, nowMs) - startedAtMs,
-          messages,
-        )}
+        {format(toServerClock(props.environmentId, nowMs) - startedAtMs, messages)}
       </RNText>
     </>
   );
@@ -298,27 +299,33 @@ export function ThreadRowStatus(props: {
     );
   }
   if (value.kind === "crew") {
+    const textClassName = cn(
+      "text-xs font-t3-bold",
+      selected
+        ? selectedThreadRowColors.foregroundClassName
+        : value.label === CREW_LABEL_WAITING_FOR_USER
+          ? "text-adaptive-orange-600-400"
+          : value.label === CREW_LABEL_FAILED
+            ? "text-danger-foreground"
+            : "text-foreground-muted",
+    );
+    // The label truncates on its own so the timer after it always shows.
     return (
-      <Text
-        className={cn(
-          "max-w-36 text-xs font-t3-bold",
-          selected
-            ? selectedThreadRowColors.foregroundClassName
-            : value.label === CREW_LABEL_WAITING_FOR_USER
-              ? "text-adaptive-orange-600-400"
-              : "text-foreground-muted",
-        )}
-        numberOfLines={1}
-      >
-        {value.label}
+      <View className="max-w-52 flex-row items-center">
+        <Text className={cn("shrink", textClassName)} numberOfLines={1}>
+          {value.label}
+        </Text>
         {value.timerStartedAt === null ? null : (
-          <ThreadListV2Duration
-            environmentId={props.environmentId}
-            startedAt={value.timerStartedAt}
-            leadingSpace
-          />
+          <Text className={textClassName}>
+            <ThreadListV2Duration
+              environmentId={props.environmentId}
+              startedAt={value.timerStartedAt}
+              leadingSpace
+              format={formatCrewLabelElapsed}
+            />
+          </Text>
         )}
-      </Text>
+      </View>
     );
   }
   const { label } = value;
@@ -1677,9 +1684,9 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
             value={{
               kind: "crew",
               label: crewStatusLabel,
-              // FirstMate's validation run can take a while, so it counts like Working.
-              timerStartedAt:
-                crewStatusLabel === CREW_LABEL_TESTING ? (thread.statusLabelSince ?? null) : null,
+              timerStartedAt: crewStatusLabelShowsElapsed(crewStatusLabel)
+                ? (thread.statusLabelSince ?? null)
+                : null,
             }}
           />
         ) : coordinatorShowsAge ? undefined : statusEntry ? (

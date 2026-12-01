@@ -4,7 +4,9 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   coordinatorGroupSlot,
   crewCoordinatorOf,
+  crewStatusLabelShowsElapsed,
   crewTree,
+  formatCrewLabelElapsed,
   isCrewOf,
   resolveAppCoordinatorGroup,
   resolveCoordinatorGroup,
@@ -290,6 +292,47 @@ describe("resolveCrewStatusLabel", () => {
 
   it("never hides a woke card", () => {
     expect(resolveCrewStatusLabel({ ...card, isWoke: true })).toBeNull();
+  });
+});
+
+describe("crewStatusLabelShowsElapsed", () => {
+  it.each(["Waiting for captain", "Testing", "Failed", "Waiting", "Queued"])(
+    "times %s",
+    (label) => {
+      expect(crewStatusLabelShowsElapsed(label)).toBe(true);
+    },
+  );
+
+  it.each([
+    "Waiting · 2 Dec",
+    "☾︎ Scheduled",
+    "Scheduled · 2 Dec",
+    "Scheduled",
+    "Snoozed",
+    "Snoozed · 2 Dec",
+    "queued",
+    "Reviewing PR",
+  ])("leaves %s, which says when or is not FirstMate's, untimed", (label) => {
+    expect(crewStatusLabelShowsElapsed(label)).toBe(false);
+  });
+});
+
+describe("formatCrewLabelElapsed", () => {
+  const second = 1000;
+  const minute = 60 * second;
+  const hour = 60 * minute;
+  const day = 24 * hour;
+
+  it.each([
+    [-5 * second, "0s"],
+    [45 * second, "45s"],
+    [12 * minute + 30 * second, "12m"],
+    [4 * hour + 12 * minute, "4h"],
+    [23 * hour + 59 * minute, "23h"],
+    [2 * day + 3 * hour, "2d"],
+    [Number.NaN, "0s"],
+  ])("reads %d ms as %s", (elapsedMs, expected) => {
+    expect(formatCrewLabelElapsed(elapsedMs)).toBe(expected);
   });
 });
 

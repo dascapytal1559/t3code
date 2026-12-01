@@ -7,10 +7,19 @@ describe("crewStatusLabelColorClass", () => {
     expect(crewStatusLabelColorClass("Waiting for captain")).toContain("text-orange-");
   });
 
-  it.each(["Waiting", "Queued", "Testing", "waiting for captain", "Waiting for captain soon"])(
-    "keeps %s gray",
-    (label) => {
-      expect(crewStatusLabelColorClass(label)).toBeNull();
-    },
-  );
+  it("colours the exact Failed label red, like T3's own Failed", () => {
+    expect(crewStatusLabelColorClass("Failed")).toBe("text-red-600 dark:text-red-300/90");
+  });
+
+  it.each([
+    "Waiting",
+    "Queued",
+    "Testing",
+    "failed",
+    "Failed again",
+    "waiting for captain",
+    "Waiting for captain soon",
+  ])("keeps %s gray", (label) => {
+    expect(crewStatusLabelColorClass(label)).toBeNull();
+  });
 });

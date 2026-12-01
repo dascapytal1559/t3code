@@ -1120,7 +1120,8 @@ page load on the home route opens a coordinator whatever its run status,
 the most recently updated if there are several, because a restart ends every
 run. A thread's Lineage panel lists its Crew or Coordinator.
 
-A coordinator can put a short status on a crewmate's card, such as "Testing":
+A coordinator can put a short status on a crewmate's card, such as "Testing" or
+"Queued":
 `t3_thread_update` with `action:'set_status_label'` and
 `statusLabel` (32 characters at most), and `action:'clear_status_label'` to take
 it off. The label sits where Working, Done or the age would, so the title stays plain.
@@ -1128,8 +1129,11 @@ Approval, Input, Request, Limited, Failed and Woke still show over it, because a
 label can lag behind a thread that needs the user. A label is stored with the
 thread (`statusLabel`), thread reads report it, forks drop it, and changing it
 does not count as activity. Upstream decoders ignore the field; web, desktop and
-T3 Fork show it. "Waiting for captain" reads orange, and every other label stays
-gray. Code: `resolveCrewStatusLabel` in
+T3 Fork show it. FirstMate's labels say whose move it is: "Waiting for captain",
+"Testing", "Failed", "Waiting" and "Queued", and dated ones such as
+"Waiting · 2 Dec", "Scheduled · 2 Dec" or "Snoozed · 2 Dec". "Waiting for
+captain" reads orange, "Failed" reads red like T3's own Failed, and every other
+label stays gray. Code: `resolveCrewStatusLabel` in
 `packages/client-runtime/src/coordinatorGroup.ts` and, on web and desktop,
 `crewStatusLabelColorClass` in
 `apps/web/src/components/sidebar/coordinatorGroup.logic.ts`.
@@ -1142,15 +1146,20 @@ a validation run carries FirstMate's "Testing", and every other wait FirstMate
 knows of has its own label, so an unlabelled worker between turns reads as
 finished.
 
-A crew card reading "Testing" also shows how long it has read that, with the
-same running timer Working uses. Upstream only times a thread's own run, so a
-card has no clock for anything else; a FirstMate worker in a validation run is
-usually idle while it waits, so without one the card cannot say how long the
-run has taken. The thread stores when its label was first set
-(`statusLabelSince`). Setting the same label again keeps its time, and only a
-new label or clearing it resets it.
-Other labels show no timer. Code: the crew
-label slot in `apps/web/src/components/sidebar/SidebarThreadRow.tsx`.
+Five labels also show how long they have stood: "Waiting for captain",
+"Testing", "Failed", "Waiting" and "Queued", matched exactly, such as "Queued
+4h". Upstream only times a thread's own run, so a card has no clock for anything
+else; a FirstMate worker is usually idle while it waits, so without one the card
+cannot say how long a hand-over has sat queued or a run has taken. The timer
+reads in one unit ("45s", "12m", "4h", "2d"), since a label can stand for days.
+A label with a date, and any "Scheduled" or "Snoozed" label, shows no timer,
+because it already says when, and neither does any other label. The thread
+stores when its label was first set (`statusLabelSince`). Setting the same
+label again keeps its time, and only a new label or clearing it resets it.
+Code: `crewStatusLabelShowsElapsed` and `formatCrewLabelElapsed` in
+`packages/client-runtime/src/coordinatorGroup.ts`, used by the crew label slot
+in `apps/web/src/components/sidebar/SidebarThreadRow.tsx` and the phone's
+`apps/mobile/src/features/threads/thread-list-v2-items.tsx`.
 
 A crew thread names its coordinator at launch: `t3_thread_launch` takes an
 optional `parentThreadId`, stored as the thread's `crewOf`. MCP thread reads
