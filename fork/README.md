@@ -347,8 +347,8 @@ Upstream: none.
 
 ## Limits in the sidebar
 
-The sidebar shows one small bar per account with what is left of its week and a
-pace mark, so you see your limits without opening the Usage page.
+The sidebar shows today's tokens and one small bar per account with what is left
+of its week and a pace mark, so you see your usage without opening the Usage page.
 
 The captain wants usage visible without opening the Usage page, so the web and
 desktop sidebar shows a small readout between the thread list and the bottom
@@ -362,10 +362,13 @@ the page. Each bar carries the Usage page's pace mark: a small line, in a gap
 cut from the bar, where the bar would end if usage kept pace with the time
 elapsed in that account's window. The tooltip names each account (its display
 name, else the provider) with its figure, how much of the window is left and
-its reset time, and says what the line means; a click opens the Usage page. It reads the same provider
-statuses as the Limits view and fetches nothing, shows nothing until limits
-arrive, and leaves out providers muted on the page. The phone web sidebar shows
-it too; the mobile app does not.
+its reset time, and says what the line means; a click opens the Usage page. The
+bars read the same provider statuses as the Limits view and fetch nothing. Above
+them a Today line shows the tokens the Usage page counts for the local calendar
+day, reread every five minutes without its price refresh, and hidden while the
+page would ask for permission instead of showing a number. The readout shows
+nothing until either arrives, and leaves out providers muted on the page. The
+phone web sidebar shows it too; the mobile app does not.
 
 Upstream code it touches, for syncs: `useLimitPresentations` is the Limits
 view's environment and muted-provider filter, moved out of
@@ -373,7 +376,8 @@ view's environment and muted-provider filter, moved out of
 `saveUsagePagePreferences` now writes through `writeLocalStorageValue` so the
 sidebar hears a mute in the same tab (`usagePagePreferences.ts`). The mount is
 one line in `SidebarChromeFooter`. Code:
-`apps/web/src/components/sidebar/SidebarUsageMini.tsx`.
+`apps/web/src/components/sidebar/SidebarUsageMini.tsx`, and `useTodayUsageTokens`
+in `apps/web/src/state/usage.ts`.
 
 Upstream: none. Open PR [#31597](https://github.com/pingdotgg/t3code/pull/31597)
 (by an outside contributor, not merged) adds a different, opt-in usage popover
@@ -594,7 +598,7 @@ and what agents claim.
   (`UsageLabels.ts`, stage 1 of replacing the close; nothing reads them yet,
   so the page reads exactly as above). A reactor wakes on the events that
   decide a label (a thread created, a prompt, a run or provider turn starting
-  or ending), at most every 5 seconds, and every 5 minutes for sessions that
+  or ending), at most once a minute, and every 5 minutes for sessions that
   registered since. Each pass relabels the threads where something happened
   since the last, by the rules above on the evidence there is: no session or
   folder claim, no folder guess, and a run claim only if it was made while the
@@ -1093,10 +1097,9 @@ every other ([One-line cards](#one-line-cards)). While it is idle, the status sl
 "started 1d ago" instead of the last activity time, because age is what says a
 long session is due for a fresh one; Working, Waiting and anything that needs
 the user show as usual. The age is the thread's, since a `/clear` keeps the
-thread. Neither it nor anything in its tree shows a branch line, since a worker's
-branch matters little inside FirstMate; other threads and the hover card keep it
-(`isThreadMetaLineEmpty` in `apps/web/src/components/Sidebar.logic.ts`). Its crewmates hang below it as a
-tree that collapses to a count.
+thread. Its crewmates' cards never show a branch, since a worker's branch matters
+little inside FirstMate; the hover card keeps it. They hang below it as a tree
+that collapses to a count.
 A pinned coordinator (see below) gets this card even with
 no crew; without any coordinator the sidebar is unchanged.
 
