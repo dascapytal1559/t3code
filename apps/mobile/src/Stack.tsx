@@ -74,6 +74,7 @@ import { LinkedThreadSheet } from "./features/threads/LinkedThreadSheet";
 import { ThreadGuestShareSheet } from "./features/threads/ThreadGuestShareSheet";
 import { ThreadHandoffSheet } from "./features/threads/ThreadHandoffSheet";
 import { ThreadBackgroundWorkSheet } from "./features/threads/ThreadBackgroundWorkSheet";
+import { ThreadContextSheet } from "./features/threads/ThreadContextSheet";
 import { ThreadQueueSheet } from "./features/threads/ThreadQueueControl";
 import {
   FullscreenThreadRouteScreen,
@@ -808,6 +809,10 @@ const RootStackConfig = createWorkspaceStackNavigator({
     ThreadBackgroundWork: createNativeStackScreen({
       screen: ThreadBackgroundWorkSheet,
       options: sheetRoute({ detent: 0.5, androidMaxDetent: 0.9 }),
+    }),
+    ThreadContext: createNativeStackScreen({
+      screen: ThreadContextSheet,
+      options: sheetRoute({ detent: 0.45, androidFit: true }),
     }),
     ThreadAgents: createNativeStackScreen({
       screen: ThreadAgentsSheet,

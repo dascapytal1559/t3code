@@ -3,6 +3,9 @@ import * as Dialog from "../../components/ui/Dialog";
 import type { ComposerTextPaste } from "../../native/T3ComposerEditor.types";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
+import { ContextWindowRing } from "../../components/ContextWindowRing";
+import { formatContextWindowPercentage } from "../../lib/threadContextWindow";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { AsyncResult } from "effect/reactivity";
 import { isSkillReloadCommand } from "@t3tools/client-runtime/providerSkills";
@@ -155,6 +158,8 @@ export interface ThreadComposerProps {
     readonly keepFullHistory: boolean;
     readonly toggleKeepFullHistory: () => void;
   } | null;
+  /** Fork: how full the context window is; the ring opens the context window sheet. */
+  readonly contextWindow?: ContextWindowSnapshot | null;
   /** Arms a fresh session for the next message; absent where `/clear` is unavailable. */
   readonly onFreshSession?: () => void;
   readonly offersSideChat?: boolean;
@@ -748,6 +753,34 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       />
     ) : null;
 
+  const contextWindow = props.isDraft ? null : (props.contextWindow ?? null);
+  const contextPercentage = contextWindow
+    ? formatContextWindowPercentage(contextWindow.usedPercentage)
+    : null;
+  const contextControl = contextWindow ? (
+    <ComposerInlineControl
+      size={usesLargeControls ? "large" : "regular"}
+      label={
+        contextPercentage === null
+          ? gt("Context window {tokens} tokens used", {
+              tokens: formatTokens(contextWindow.usedTokens),
+            })
+          : gt("Context window {used} used", { used: contextPercentage })
+      }
+      iconOnly
+      showChevron={false}
+      renderIcon={(size) => (
+        <ContextWindowRing usedPercentage={contextWindow.usedPercentage} size={size} />
+      )}
+      onPress={() =>
+        navigation.navigate("ThreadContext", {
+          environmentId: props.selectedThread.environmentId,
+          threadId: props.selectedThread.id,
+        })
+      }
+    />
+  ) : null;
+
   return (
     <Animated.View
       onLayout={(event) => props.onHeightChange?.(event.nativeEvent.layout.height)}
@@ -1060,6 +1093,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   className="min-w-0 shrink flex-row items-center"
                   entering={compactEditor.toolbarControlsEntering}
                 >
+                  {contextControl}
                   {compactControl}
                   {modelControl}
                 </Animated.View>

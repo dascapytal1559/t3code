@@ -138,6 +138,8 @@ import {
 } from "./use-thread-detail";
 import { useThreadSelection } from "./use-thread-selection";
 import { enqueueThreadOutboxMessage } from "./thread-outbox";
+import { queueThreadCommand } from "./queue-thread-command";
+import { deriveThreadContextWindow } from "../lib/threadContextWindow";
 import { dispatchingQueuedMessageIdsAtom, useThreadOutboxMessages } from "./use-thread-outbox";
 import { threadEnvironment } from "./threads";
 import { useAtomCommand } from "./use-atom-command";
@@ -978,49 +980,14 @@ export function useThreadComposerState(input: {
     return null;
   })();
 
-  /** Queues a standalone text command such as `/goal clear` and leaves the composer draft alone. */
-  const onSendCommand = async (text: string) => {
-    if (
-      !selectedThreadShell ||
-      selectedThreadCreation !== null ||
-      (selectedEnvironmentRuntime?.connectionState === "connected" &&
-        !readEnvironmentScope(selectedThreadShell.environmentId, AuthOrchestrationOperateScope))
-    ) {
-      return null;
-    }
-    const thread = selectedThreadShell;
-    // Goal commands belong to the thread itself, not the model or modes picked in the draft.
-    const modelSelection = thread.modelSelection;
-    const serverConfig = selectedEnvironmentRuntime?.serverConfig;
-    if (
-      selectedEnvironmentRuntime?.connectionState === "connected" &&
-      isModelSelectionUnavailable(serverConfig, modelSelection, thread.projectId)
-    ) {
-      const { title, detail } = describeUnavailableModelSelection(
-        serverConfig,
-        modelSelection,
-        thread.projectId,
-      );
-      Dialog.alert(title, detail);
-      return null;
-    }
-    const metadata = makeQueuedMessageMetadata();
-    const messageId = MessageId.make(metadata.messageId);
-    await enqueueThreadOutboxMessage({
-      environmentId: thread.environmentId,
-      threadId: thread.id,
-      messageId,
-      commandId: CommandId.make(metadata.commandId),
-      text,
-      restoreToDraft: false,
-      attachments: [],
-      modelSelection,
-      runtimeMode: thread.runtimeMode,
-      interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
-      createdAt: metadata.createdAt,
-    });
-    return messageId;
-  };
+  const onSendCommand = async (text: string) =>
+    !selectedThreadShell || selectedThreadCreation !== null
+      ? null
+      : queueThreadCommand({
+          thread: selectedThreadShell,
+          runtime: selectedEnvironmentRuntime,
+          text,
+        });
 
   const onChangeDraftMessage = (value: string) => {
     if (!selectedThreadShell) {
@@ -1063,6 +1030,10 @@ export function useThreadComposerState(input: {
     ),
     providerSubagentStatus,
     isCompacting,
+    contextWindow: deriveThreadContextWindow(
+      selectedThreadProjection?.projection,
+      selectedThreadVisibleTurnItems,
+    ),
     compactBeforeSend:
       compactTokens === null || selectedThreadKey === null
         ? null
