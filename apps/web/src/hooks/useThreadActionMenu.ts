@@ -18,7 +18,6 @@ import {
 import { useRouter } from "@tanstack/react-router";
 import { msg } from "gt-react";
 
-import { SIDEBAR_SETTLED_SHELF } from "../components/sidebar/settledShelf";
 import { pickSnoozePreset, resolveSnoozePresets } from "../components/Sidebar.snooze";
 import {
   buildThreadActionMenuItems,
@@ -82,8 +81,6 @@ export function useThreadActionMenu(input: {
     primaryEnvironmentId,
   });
   const {
-    settleThread,
-    unsettleThread,
     snoozeThread,
     unsnoozeThread,
     pinThread,
@@ -121,7 +118,6 @@ export function useThreadActionMenu(input: {
     const now = new Date();
     const configLoaded = readEnvironmentServerConfigLoaded(threadRef.environmentId);
     const supports = {
-      settlement: SIDEBAR_SETTLED_SHELF && configLoaded,
       snooze: configLoaded,
       pinning: configLoaded,
       titleRegeneration: configLoaded,
@@ -136,7 +132,6 @@ export function useThreadActionMenu(input: {
       branch: thread.branch ?? null,
       projectFilter: null,
       isPinned: thread.pinnedAt != null,
-      isSettled: supports.settlement && thread.settledOverride === "settled",
       isSnoozed: supports.snooze && effectiveSnoozed(thread, { now: now.toISOString() }),
       canSnoozeNow: canSnooze(thread, { now: now.toISOString() }),
       isRegeneratingTitle,
@@ -223,14 +218,6 @@ export function useThreadActionMenu(input: {
           }
           return;
         }
-        case "settle":
-          await reportFailure(m(msg("Failed to settle thread")), () => settleThread(threadRef));
-          return;
-        case "unsettle":
-          await reportFailure(m(msg("Failed to un-settle thread")), () =>
-            unsettleThread(threadRef),
-          );
-          return;
         case "unsnooze":
           await reportFailure(m(msg("Failed to wake thread")), () => unsnoozeThread(threadRef));
           return;

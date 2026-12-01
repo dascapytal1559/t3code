@@ -29,26 +29,21 @@ describe("PR agent tasks", () => {
     };
     expect(pullRequestAgentThread([thread, archived])).toBeUndefined();
     expect(pullRequestAgentThread([archived])).toBeUndefined();
-    const settled = { ...thread, settled: true };
-    expect(pullRequestAgentThread([settled])).toBeUndefined();
-    expect(pullRequestAgentThread([settled], settled.id)).toBe(settled);
-    expect(pullRequestAgentThread([thread, { ...settled, id: archived.id }])).toBeUndefined();
     expect(pullRequestAgentThread([thread, archived], archived.id)).toBe(archived);
+    // A thread the server still marks settled is an ordinary linked thread.
+    const settled = { ...thread, settled: true };
+    expect(pullRequestAgentThread([settled])).toBe(settled);
     const actions = pullRequestAgentThreadActions([settled, archived], "ask", true);
     expect(actions.map((action) => action.title)).toEqual([
       "Start a new thread",
       "Existing work",
-      "Settled threads",
+      "Existing work",
     ]);
-    expect(actions[2]?.subactions).toMatchObject([
-      { id: `ask:${settled.id}`, subtitle: "Settled thread" },
-    ]);
+    expect(actions[1]).toMatchObject({ id: `ask:${settled.id}`, subtitle: "Continue thread" });
+    expect(actions.some((action) => action.subactions !== undefined)).toBe(false);
     expect(pullRequestAgentThreadActions([thread], "ask", false)).toMatchObject([
       { id: `ask:${thread.id}`, subtitle: "Continue thread" },
     ]);
-    expect(
-      pullRequestAgentThreadActions([settled], "feedback", false)[0]?.subactions,
-    ).toMatchObject([{ id: `feedback:${settled.id}`, attributes: { disabled: false } }]);
     expect(pullRequestAgentThreadActions([archived], "feedback", true)[1]).toMatchObject({
       attributes: { disabled: true },
     });

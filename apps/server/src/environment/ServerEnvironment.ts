@@ -309,7 +309,8 @@ export const make = Effect.gen(function* () {
       peerLinkPairingCodes: true,
       mcpHostedApproval: true,
       shellThreadFamilies: true,
-      shellOlderSettled: true,
+      // Fork: no `shellOlderSettled`. No client of ours shows a Settled section to page older
+      // settled threads into, so snapshots keep every unarchived thread.
       htmlPreviewTheme: true,
       agentFeedback: true,
     },

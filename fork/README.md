@@ -455,7 +455,7 @@ and what agents claim.
   scheduled run's bound origin), else a run claim on it, else the work's
   origin when it started, else the recorded-cause rule above; a move that
   lands mid-turn splits the turn there. A coordinator's turn keeps the rules
-  above. The captain's settle, un-settle, snooze and un-snooze notes are clicks
+  above. The captain's snooze and un-snooze notes are clicks
   (`crewNote.kind` `action`): one never counts as typed, and its turn counts
   where the crew thread's work counted then. Approvals send no message.
 - T3 binds by value, through `UsageOrigins.originAt`: where a thread's work
@@ -1110,12 +1110,13 @@ every other thread. Upstream code it touches, for syncs: two guards in
 `apps/server/src/orchestration-v2/Orchestrator.ts`, on `thread.metadata.update`
 and on the initial title in `message.dispatch` (`isPrimaryCoordinator`).
 
-No card in the sidebar, crew or not, has hover Snooze or Settle; the context
-menu still has both, and snoozing or settling takes a thread out of the group. Upstream
-shows both on hover so a thread is put away in one click; the captain asked
-for them off so a stray click cannot put a standing agent's thread away
-("We don't need the hover to settle or snooze"). Upstream's hover
-code stays for syncs: the sidebar passes `hideHoverActions` to every row. The
+No card in the sidebar, crew or not, has hover Snooze; the context menu still
+has it, and snoozing takes a thread out of the group. Upstream shows Snooze on
+hover so a thread is put away in one click; the captain asked for it off so a
+stray click cannot put a standing agent's thread away ("We don't need the hover
+to settle or snooze"; the fork has no Settle at all now, see
+[No Settle](#no-settle-archive-is-firstmates)). Upstream's hover Snooze code
+stays for syncs: the sidebar passes `hideHoverActions` to every row. The
 crew cards drag only as chat context. A fresh
 page load on the home route opens a coordinator whatever its run status,
 the most recently updated if there are several, because a restart ends every
@@ -1189,8 +1190,8 @@ crew toggle, each coordinator folds on its own, so FirstMate's crew can stay
 folded while another coordinator's is open. The cards use FirstMate's two-line layout, crew labels and
 the coordinator's "started 1d ago" as on the desktop; tapping a worker opens its
 thread as before, and the group cannot be rearranged. Search lists matches flat.
-A snoozed or settled coordinator or worker goes to its shelf, and a crew whose
-coordinator is put away lists as ordinary threads. The App Store app keeps
+A snoozed coordinator or worker goes to the Snoozed shelf, and a crew whose
+coordinator is snoozed lists as ordinary threads. The App Store app keeps
 upstream's flat list. Code: `buildThreadListV2Items` in
 `apps/mobile/src/features/threads/threadListV2.ts` and
 `apps/mobile/src/features/threads/thread-crew-tree.tsx`.
@@ -1208,8 +1209,9 @@ steps again, check what is still running, and report. A thread pinned with
 `false` unpins) gets the note after every start, even with no crew or while
 busy, in which case it queues behind the running turn. An unpinned coordinator
 gets it only while idle with unarchived crew, and once its project has a pinned
-coordinator, only when the restart cut one of its crew's runs. Archived,
-settled or snoozed coordinators get none, and the project's continue-after-update
+coordinator, only when the restart cut one of its crew's runs. Archived or
+snoozed coordinators get none (an old settled mark changes nothing, as no
+client shows it), and the project's continue-after-update
 setting (`continueThreadsAfterServerUpdate`) turns notes off together with
 restart continuation.
 
@@ -1314,7 +1316,7 @@ the worker, and shows how full the worker's context is.
 Upstream treats every thread as a conversation the user can join. FirstMate
 steers its workers through its own inbox and a message it sends over MCP, so a
 message typed into a worker cuts across that. A crew thread (the sidebar's crew
-membership, snoozed or settled too) has no composer: no model picker or branch
+membership, snoozed too) has no composer: no model picker or branch
 row, no way to type to the worker, and no way to unlock one.
 
 In its place is a plain box whose words go to FirstMate, because the captain
@@ -1375,94 +1377,125 @@ FirstMate half, in the FirstMate fork:
 
 Upstream: none.
 
-## Settle, never archive
+## No Settle; Archive is FirstMate's
 
-Thread menus offer Settle instead of Archive, Snoozed stays pinned at the bottom
-of the sidebar, and settling or snoozing a worker tells FirstMate.
+The captain has no Settle: threads stay in the list until FirstMate archives a
+finished worker's. Snoozed stays pinned at the bottom of the sidebar, and
+snoozing a worker tells FirstMate.
 
-<img src="media/snoozed-pinned.jpg" width="256" alt="The sidebar: FirstMate with a worker, the active threads, then the Snoozed row and the Settled section with their counts at the bottom">
-<img src="media/settle-menu.jpg" width="272" alt="A worker card's right-click menu with Settle thread and Snooze, and no Archive">
+<img src="media/snoozed-pinned.jpg" width="256" alt="The sidebar: the threads, then the Snoozed row pinned at the bottom above the usage readout, opened on its one snoozed thread, with no Settled section">
+<img src="media/thread-menu.jpg" width="330" alt="A thread card's right-click menu: Pin thread, Snooze, Rename thread and the rest down to Delete, with no Settle or Archive">
 
-The captain puts a thread away by settling it, because settling can be undone
-and archiving is something done to a thread rather than by him: "Archive is
-something you do, and what I do is I settle." FirstMate archives a worker's
-thread when it cleans the worker up. So on web and desktop the thread menus
-(the card's context menu, a multi-selection's menu, the chat header's, and the
-current thread's actions in the command palette) offer
-Settle and Un-settle and no Archive thread, and the sidebar keeps upstream's
-Settled section at its end, where settled threads wait to be found and
-un-settled. Archive stays on MCP (`t3_thread_organize`) and wherever upstream
-uses it internally; Settings › Archived threads still lists and restores them.
-The menus also leave out upstream's per-thread Auto-settle behavior, since
-settling is his own act; the server's auto-settle settings still apply if
-turned on, and his are off. This reverses the 11/14 choice to drop Settled and
-archive instead ("we're still not gonna need settled").
+Upstream T3 Code puts a thread away by settling it into a Settled section at
+the end of the sidebar ([#4026](https://github.com/pingdotgg/t3code/pull/4026)),
+or by archiving it. The captain uses neither: "lets remove settled from t3code.
+this means ios too". Asked by FirstMate what should replace Settle, he picked
+nothing ("Yeah, this one."): "Remove Settle and give you nothing in its place.
+Threads stay in the list until I archive a finished worker's. You'd lose your
+own way to put a thread away." So on web, desktop and the phone (T3 Fork) no menu offers Settle,
+Un-settle or Auto-settle behavior: not a card's context menu, a
+multi-selection's menu, the chat header's, the command palette's thread
+actions, or the phone's long-press menu, swipe and Arrange threads sheet; and
+no web or desktop menu offers Archive thread. There
+is no Settled section, shelf or settle undo notice, the chat shows no
+"Settled · Un-settle" line, and the `thread.settle` shortcut (`Mod+Shift+S`)
+is gone. A phone row whose thread can be snoozed swipes to Snooze, which opens
+the snooze times, and a full swipe does nothing; a snoozed row swipes to Wake.
+FirstMate archives a worker's thread through MCP (`t3_thread_organize`) when it
+cleans the worker up; Settings › Archived threads still lists and restores
+archived threads. One exception remains from before: the phone still offers
+upstream's Archive, beside Delete, under a card's More menu.
 
-Settle, Un-settle and the Settled section are upstream's
-(https://github.com/pingdotgg/t3code/pull/4026). The fork's parts are no
-Archive in the captain's menus, Indefinitely first in the snooze menu (see
-[Indefinite snooze](#indefinite-snooze)), Snoozed pinned to the bottom, and
-[settling telling FirstMate](#settling-or-snoozing-a-worker-tells-firstmate).
+This reverses the 11/16 choice ("Settle, never archive": "Archive is something
+you do, and what I do is I settle."), which itself reversed the 11/14 choice to
+drop Settled and archive instead ("we're still not gonna need settled").
+
+Upstream's settle state and API stay on the server. A thread can still carry a
+settled mark: the five top-level threads the captain had settled, those MCP
+settles (`t3_thread_organize` still offers it), and the server's own
+auto-settle, which settles a thread when its pull request closes, and on merge
+or after inactivity when Settings › Auto-settle has those on (his are off; that
+section stays as the switch for the server's behavior). No client of ours shows
+the mark: a settled thread lists wherever it would otherwise go (pinned, the
+inbox, Working, Snoozed or the crew tree), opens from search and the command
+palette like any other, and gets the restart note like any coordinator. The
+server still gives the mark upstream's effects: settling closes the thread's
+terminals and runs its project's settle scripts, storage cleanup can count it,
+it is not resumed after a usage limit (the limit banner and the phone's card
+say so), it takes no new pull request watch, and new activity clears it.
+
+The server does not advertise `shellOlderSettled`, so snapshots keep every
+unarchived thread; with it, clients that opt in leave older settled threads out
+of the list, to page them into a Settled shelf that no longer exists. Upstream's
+older-settled search and reads stay and go quiet.
 
 The Snoozed row, with its count and chevron, is pinned to the bottom of the
 thread list, just above the usage readout, so a long list scrolls under it
-instead of pushing it out of sight. Opening it scrolls its last row into view,
-which leaves the Settled section just below. It pins to the bottom only, so
-scrolling down through Settled carries it away like any section header.
+instead of pushing it out of sight. Opening it scrolls its rows into view.
 
 The sidebar's shift guard, which drops a press on a row that just moved or
 appeared without the user's input, leaves the pinned header alone: it never
 slides under the pointer, and its position as the guard reads it follows the
 scroll, so a press on it after a scroll was dropped.
 
-Code it touches, for syncs: the fork's own `SIDEBAR_SETTLED_SHELF` switch
-(`apps/web/src/components/sidebar/settledShelf.ts`, now a constant `true`;
-upstream has no such switch, so removing it returns these files to upstream's
-code), read by
-`partitionSidebarThreads`, `getFallbackThreadIdAfterDelete`, the older-settled
-scopes, the list items and the multi-selection menu in `Sidebar.tsx`,
-`settledOutOfSight` in `CommandPalette.logic.ts`, and both single-thread menus
-(the command palette's thread actions reuse the header menu's `readMenu`);
-the Archive thread and Auto-settle behavior items left out of
-`buildThreadActionMenuItems` (`threadActionMenu.logic.ts`), with their menu
-handlers in `useThreadActionMenu.ts` and `Sidebar.tsx`, `archiveThread` and
-`setThreadAutoSettle` in `useThreadActions.ts`, and the Archive confirmation
-setting in `SettingsPanels.tsx` removed (mobile keeps its Archive and
-Auto-settle); the Snoozed header's sticky classes and
+Code it touches, for syncs. Removed outright: upstream's Settle UI in
+`Sidebar.tsx` (the Settled section, its older-settled paging, the
+multi-selection Settle, settle drops and sweeps), `Sidebar.logic.ts` (the
+`settled` section, settle drop plans and verbs), `Sidebar.drag.ts`,
+`sidebar/SidebarListMarkers.tsx`, `sidebar/SidebarThreadRow.tsx` (hover Settle
+and Un-settle, settled row and search-row styling), `threadActionMenu.logic.ts`,
+`useThreadActionMenu.ts`, `useThreadActions.ts` (settle, un-settle and their
+undo), `chat/useThreadLifecycle.tsx` (the Settled line and the shortcut),
+`CommandPalette.tsx`, `CommandPaletteThreadActions.tsx`,
+`ThreadStatusIndicators.tsx`, `showThreadUndoNotice.ts`,
+`sidebar/SidebarThreadUndoNotice.tsx` and `settleAndAdvance.ts` (deleted) in
+`apps/web/src`; the `thread.settle` keybinding in
+`packages/contracts/src/keybindings.ts`, `packages/shared/src/keybindings.ts`
+and `KeybindingsSettings.logic.ts`; the settle undo plan in
+`packages/client-runtime/src/state/threadUndo.ts` and the settled inputs of
+`isThreadWokeUnseen` and `coordinatorGroupSlot`; on the phone,
+`threadListV2.ts`, `thread-list-v2-items.tsx`, `home/thread-swipe-actions.tsx`
+(a row may have no swipe, and the main swipe button can open a menu),
+`home/useThreadListActions.ts`, `ThreadArrangementSheet.tsx`, `threadOrder.ts`,
+`HomeScreen.tsx`, `ThreadNavigationSidebar.tsx`, `ThreadDetailScreen.tsx`, the
+pull request agent menus, and `state/olderSettledShelf.ts` (deleted; its thread
+count moved to `state/project-has-threads.ts`). Left out on the server:
+`shellOlderSettled` in `ServerEnvironment.ts` and `ws.ts`. The fork's own parts:
+no Archive thread in the web menus (`threadActionMenu.logic.ts`, with its
+handler gone from `useThreadActionMenu.ts` and the Archive confirmation setting
+from `SettingsPanels.tsx`); the Snoozed header's sticky classes and
 `toggleSnoozedShelfAndReveal` in `Sidebar.tsx`; the drag projection in
 `Sidebar.drag.ts`, which leaves the pinned header where the browser put it;
 and `readTops` in `Sidebar.shiftGuard.ts`, which skips sticky rows.
 
-### Settling or snoozing a worker tells FirstMate
+### Snoozing a worker tells FirstMate
 
-When the captain settles, un-settles, snoozes or wakes a crew thread (the
-membership the [message box](#reply-box-goes-to-firstmate)
-uses), the server posts one ordinary user message to its coordinator once the
-client's command commits, sent the way that box sends: queued behind a running
-turn, or starting one when the coordinator is idle; the worker gets nothing.
-FirstMate keeps its records of the workers in step that way. The message reads:
+When the captain snoozes or wakes a crew thread (the membership the
+[message box](#reply-box-goes-to-firstmate) uses), the server posts one
+ordinary user message to its coordinator once the client's command commits,
+sent the way that box sends: queued behind a running turn, or starting one when
+the coordinator is idle; the worker gets nothing. FirstMate keeps its records
+of the workers in step that way. The message reads:
 
 ```
-**Settled · <worker thread title>**
+**Snoozed · <worker thread title>**
 kept-thread: <worker thread id>
-thread-action: settled
+thread-action: snoozed until <ISO 8601 UTC, seconds>
 ```
 
-The other headings and action lines are `**Un-settled · …**` with
-`unsettled`, `**Snoozed · …**` with `snoozed until <ISO 8601 UTC, seconds>`
-(just `snoozed` when indefinite), and `**Un-snoozed · …**` with `unsnoozed`.
-Every client command sends it, from any client, the phone's included: settle,
-un-settle, snooze and wake, and a pin, which un-settles or wakes the thread it
-promotes. So the menus, a multi-selection (one message per thread, as
-FirstMate's reader takes one worker per message), `Mod+Shift+S`, the chat's
-Un-settle and Wake now, dragging a thread out of Settled or Snoozed, and Undo
-all send it. Only client commands send it, so a settle, snooze or archive made
-over MCP (FirstMate's own) or by the server's sweeps (auto-settle, a snooze
-waking on time or on new activity) never echoes back, and neither does waking
-a snooze that usage-limit recovery set, whose start sent nothing either.
-Threads that are not crew, and FirstMate's own thread, send nothing. A failed
-send is only logged; the settle or snooze itself stands, and a retried command
-sends no second note.
+The action line is just `snoozed` when the snooze is indefinite, and a wake
+sends `**Un-snoozed · …**` with `unsnoozed`. Every client command sends it,
+from any client, the phone's included: snooze and wake, and a pin, which wakes
+the thread it promotes. So the menus, a multi-selection (one message per
+thread, as FirstMate's reader takes one worker per message), the chat's Wake
+now, dragging a thread out of Snoozed, and Undo all send it. Only client
+commands send it, so a snooze or archive made over MCP (FirstMate's own) or by
+the server's sweeps (a snooze waking on time or on new activity) never echoes
+back, and neither does waking a snooze that usage-limit recovery set, whose
+start sent nothing either. Threads that are not crew, and FirstMate's own
+thread, send nothing. A failed send is only logged; the snooze itself stands,
+and a retried command sends no second note. Settling sent the same kind of
+message (`**Settled · …**`, `**Un-settled · …**`) until Settle was removed.
 
 Code: `dispatchWithCrewActionNote` in
 `apps/server/src/orchestration-v2/CrewActionNote.ts`, called from the client
@@ -1471,8 +1504,9 @@ intake (`ThreadMessageIntake.dispatchCommand`).
 FirstMate half, in the FirstMate fork:
 [Reply on a worker's thread](https://github.com/dascapytal1559/firstmate/blob/main/FORK.md#reply-on-a-workers-thread).
 
-Upstream: partly ([#4026](https://github.com/pingdotgg/t3code/pull/4026)):
-Settle, Un-settle and the Settled section are upstream's.
+Upstream: partly. Settle, Un-settle and the Settled section are upstream's
+([#4026](https://github.com/pingdotgg/t3code/pull/4026)), and the fork takes
+them out.
 
 ## Indefinite snooze
 
@@ -1527,7 +1561,7 @@ crew, subagent or side chat.
 
 A thread launched as crew (it has a `crewOf`) raises no alert of any kind and
 is not published to the phone, in any project and however it is grouped:
-snoozed, settled, or after its coordinator is archived or gone. That covers its
+snoozed, or after its coordinator is archived or gone. That covers its
 approval, input and failed states as well as its turn ends, because its
 coordinator answers for it: FirstMate watches its workers for a pending
 question or approval and brings what needs the user to its own thread. A
@@ -2094,8 +2128,8 @@ as a life log. Its thread cards on web, desktop and the fork's phone app (T3
 Fork; the App Store's T3 Code is upstream's) then show the agent name as their heading in place of the thread title, with no project line,
 and screen readers hear the agent name followed by the real title. On web and
 desktop the hover card keeps the real title and project, and folder rows keep the
-thread title. The phone shows it on every thread row (arranged, settled and
-snoozed rows) and on drafts and queued tasks in that project; it has no setting
+thread title. The phone shows it on every thread row (arranged and snoozed
+rows) and on drafts and queued tasks in that project; it has no setting
 for the name. The column (`agent_name`) is added by
 `apps/server/src/persistence/forkSchema.ts` after upstream's migrations rather
 than by a numbered migration, which would collide with upstream's next id. Code:

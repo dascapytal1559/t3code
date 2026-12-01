@@ -179,11 +179,6 @@ const DEFAULT_BINDINGS = compile([
     command: "thread.copyReference",
     whenAst: whenNot(whenIdentifier("terminalFocus")),
   },
-  {
-    shortcut: modShortcut("s", { shiftKey: true }),
-    command: "thread.settle",
-    whenAst: whenNot(whenIdentifier("terminalFocus")),
-  },
   { shortcut: modShortcut("1"), command: "thread.jump.1" },
   { shortcut: modShortcut("2"), command: "thread.jump.2" },
   { shortcut: modShortcut("3"), command: "thread.jump.3" },

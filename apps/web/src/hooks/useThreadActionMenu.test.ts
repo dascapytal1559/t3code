@@ -128,8 +128,6 @@ vi.mock("./useThreadActions", () => ({
     Object.fromEntries(
       [
         "markThreadUnread",
-        "settleThread",
-        "unsettleThread",
         "snoozeThread",
         "unsnoozeThread",
         "pinThread",
@@ -170,7 +168,7 @@ beforeEach(() => {
 });
 
 describe("thread menu permissions", () => {
-  it.each(["rename", "regenerate-title", "delete", "pin", "settle"] as const)(
+  it.each(["rename", "regenerate-title", "delete", "pin", "unsnooze"] as const)(
     "%s rechecks after the native menu closes",
     async (action) => {
       state.granted.add("secondary");

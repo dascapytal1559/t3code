@@ -12,15 +12,15 @@ import * as Effect from "effect/Effect";
 
 import * as ThreadManagement from "./ThreadManagementService.ts";
 
-/** Fork: a captain's settle or snooze of a crew thread, or the undoing of either. */
+/** Fork: a captain's snooze of a crew thread, or its undoing. */
 type CrewThreadAction =
-  | { readonly kind: "settled" | "unsettled" | "unsnoozed" }
+  | { readonly kind: "unsnoozed" }
   | { readonly kind: "snoozed"; readonly snoozedUntil: string };
 
 type CrewActionCommand = Extract<
   OrchestrationV2Command,
   {
-    readonly type: "thread.settle" | "thread.unsettle" | "thread.snooze" | "thread.unsnooze";
+    readonly type: "thread.snooze" | "thread.unsnooze";
   }
 >;
 type PinCommand = Extract<OrchestrationV2Command, { readonly type: "thread.pin" }>;
@@ -28,29 +28,22 @@ type PinCommand = Extract<OrchestrationV2Command, { readonly type: "thread.pin" 
 export const isCrewActionCommand = (
   command: OrchestrationV2Command,
 ): command is CrewActionCommand | PinCommand =>
-  command.type === "thread.settle" ||
-  command.type === "thread.unsettle" ||
   command.type === "thread.snooze" ||
   command.type === "thread.unsnooze" ||
   command.type === "thread.pin";
 
-/** What the command did to the thread as it was, for FirstMate; pinning promotes a settled or snoozed one. */
+/** What the command did to the thread as it was, for FirstMate; pinning wakes a snoozed one. */
 function crewThreadActionOf(
   command: CrewActionCommand | PinCommand,
-  before: Pick<OrchestrationV2ThreadShell, "settledOverride" | "snoozedUntil">,
+  before: Pick<OrchestrationV2ThreadShell, "snoozedUntil">,
   nowMs: number,
 ): CrewThreadAction | null {
   switch (command.type) {
-    case "thread.settle":
-      return { kind: "settled" };
-    case "thread.unsettle":
-      return { kind: "unsettled" };
     case "thread.snooze":
       return { kind: "snoozed", snoozedUntil: command.snoozedUntil };
     case "thread.unsnooze":
       return { kind: "unsnoozed" };
     case "thread.pin":
-      if (before.settledOverride === "settled") return { kind: "unsettled" };
       return before.snoozedUntil != null && DateTime.toEpochMillis(before.snoozedUntil) > nowMs
         ? { kind: "unsnoozed" }
         : null;
@@ -58,14 +51,12 @@ function crewThreadActionOf(
 }
 
 const CREW_THREAD_ACTION_HEADINGS = {
-  settled: "Settled",
-  unsettled: "Un-settled",
   snoozed: "Snoozed",
   unsnoozed: "Un-snoozed",
 } as const;
 
 /**
- * The note a captain's settle, snooze or their undoing puts in the worker's coordinator chat, so
+ * The note a captain's snooze or its undoing puts in the worker's coordinator chat, so
  * FirstMate's records follow. Laid out like a crew reply, with the action on its own line.
  */
 function formatCrewThreadAction(input: {
@@ -87,7 +78,7 @@ function formatCrewThreadAction(input: {
 }
 
 /**
- * Fork: dispatches a client's settle, snooze, pin or undo, then tells the crew thread's coordinator
+ * Fork: dispatches a client's snooze, pin or wake, then tells the crew thread's coordinator
  * in one queued note, as the crew reply box sends. Only client commands come here, so FirstMate's
  * own MCP changes and the server's automatic ones never echo back to it; a wake of a snooze that
  * limit recovery owns goes through its metadata, so it sends nothing, as its snooze did not.

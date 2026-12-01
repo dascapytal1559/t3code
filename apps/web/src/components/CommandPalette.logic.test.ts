@@ -15,51 +15,8 @@ import {
   resolveAddProjectEntry,
   createCommandPaletteSearchState,
   reduceCommandPaletteSearchState,
-  latestOpenableProjectThread,
   type CommandPaletteUiState,
 } from "./CommandPalette.logic";
-
-describe("opening a project's latest thread", () => {
-  const environmentId = EnvironmentId.make("local");
-  const projectId = ProjectId.make("project");
-  const thread = (id: string, at: string, overrides: Record<string, unknown> = {}) => ({
-    id,
-    environmentId,
-    projectId,
-    archivedAt: null,
-    createdAt: at,
-    updatedAt: at,
-    hasPendingApprovals: false,
-    hasPendingUserInput: false,
-    ...overrides,
-  });
-  const latest = (
-    threads: ReadonlyArray<ReturnType<typeof thread>>,
-    groupedProjectKeys: ReadonlySet<string> | null = null,
-  ) =>
-    latestOpenableProjectThread({
-      threads,
-      project: { environmentId, id: projectId },
-      groupedProjectKeys,
-      sortOrder: "updated_at",
-      now: "2026-06-01T00:00:00.000Z",
-    })?.id;
-
-  it("passes over a settled thread, which the sidebar puts on its Settled shelf", () => {
-    const older = thread("older", "2026-05-01T00:00:00.000Z");
-    const settled = thread("settled", "2026-05-02T00:00:00.000Z", { settledOverride: "settled" });
-    expect(latest([older, settled])).toBe("older");
-    expect(latest([older, settled], new Set([`${environmentId}:${projectId}`]))).toBe("older");
-  });
-
-  it("passes over a thread snoozed into the future", () => {
-    const older = thread("older", "2026-05-01T00:00:00.000Z");
-    const snoozed = thread("snoozed", "2026-05-02T00:00:00.000Z", {
-      snoozedUntil: "2026-07-01T00:00:00.000Z",
-    });
-    expect(latest([older, snoozed])).toBe("older");
-  });
-});
 
 describe("linked pull request thread navigation", () => {
   it("keeps archived relations searchable and routes them through the PR environment", async () => {

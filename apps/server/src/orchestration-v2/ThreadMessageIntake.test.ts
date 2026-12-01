@@ -731,11 +731,11 @@ it.effect.each<
   ]
 >([
   [
-    "a settle",
+    "a settle (none: only snoozing is the captain's)",
     { type: "thread.settle", commandId: CommandId.make("cmd"), threadId: ThreadId.make("worker") },
     {},
     {},
-    "**Settled · worker**\nkept-thread: worker\nthread-action: settled",
+    null,
   ],
   [
     "a snooze",
@@ -762,18 +762,6 @@ it.effect.each<
     "**Snoozed · worker**\nkept-thread: worker\nthread-action: snoozed",
   ],
   [
-    "an un-settle",
-    {
-      type: "thread.unsettle",
-      commandId: CommandId.make("cmd"),
-      threadId: ThreadId.make("worker"),
-      reason: "user",
-    },
-    {},
-    {},
-    "**Un-settled · worker**\nkept-thread: worker\nthread-action: unsettled",
-  ],
-  [
     "a pin of a snoozed thread",
     { type: "thread.pin", commandId: CommandId.make("cmd"), threadId: ThreadId.make("worker") },
     { snoozedUntil: DateTime.makeUnsafe("2026-11-17T00:00:00.000Z") },
@@ -788,15 +776,32 @@ it.effect.each<
     null,
   ],
   [
-    "a retried settle",
-    { type: "thread.settle", commandId: CommandId.make("cmd"), threadId: ThreadId.make("worker") },
+    "a pin of a settled thread (none)",
+    { type: "thread.pin", commandId: CommandId.make("cmd"), threadId: ThreadId.make("worker") },
+    { settledOverride: "settled", settledAt: DateTime.makeUnsafe("2026-11-16T00:00:00.000Z") },
+    {},
+    null,
+  ],
+  [
+    "a retried wake",
+    {
+      type: "thread.unsnooze",
+      commandId: CommandId.make("cmd"),
+      threadId: ThreadId.make("worker"),
+      reason: "user",
+    },
     {},
     { replayed: true },
     null,
   ],
   [
-    "a settle of a thread that is not crew",
-    { type: "thread.settle", commandId: CommandId.make("cmd"), threadId: ThreadId.make("worker") },
+    "a wake of a thread that is not crew",
+    {
+      type: "thread.unsnooze",
+      commandId: CommandId.make("cmd"),
+      threadId: ThreadId.make("worker"),
+      reason: "user",
+    },
     { crewOf: undefined },
     {},
     null,

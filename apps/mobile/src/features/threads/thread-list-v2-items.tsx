@@ -86,7 +86,6 @@ import { useCanShareWithGuest } from "./useCanShareWithGuest";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
 import { useCanMoveThreads } from "../../state/threadHandoff";
 import {
-  threadListV2ShowMoreAccessibilityLabel,
   resolveThreadListV2SnoozeGateExpiryMs,
   resolveThreadListV2SnoozeMenuSelection,
   resolveThreadListV2SnoozePresets,
@@ -97,7 +96,7 @@ import {
   resolveThreadListV2CrewStatusLabel,
   threadListV2ShowsCoordinatorAge,
   resolveThreadListV2ProviderStack,
-  resolveThreadListV2SwipeActions,
+  resolveThreadListV2SwipeAction,
   layoutThreadListV2RowMenuActions,
   threadListV2RowAccessibilityLabel,
   type ThreadListV2CrewPlace,
@@ -359,30 +358,6 @@ export function ThreadRowStatus(props: {
   );
 }
 
-const CARD_MENU_ACTIONS: MenuAction[] = [
-  { id: "settle", title: msg("Settle", { $context: "verb, thread action" }), image: "checkmark" },
-  {
-    id: "delete",
-    title: msg("Delete", { $context: "verb, thread action" }),
-    image: "trash",
-    attributes: { destructive: true },
-  },
-];
-
-const SLIM_MENU_ACTIONS: MenuAction[] = [
-  {
-    id: "unsettle",
-    title: msg("Un-settle", { $context: "verb, thread action" }),
-    image: "arrow.uturn.backward",
-  },
-  {
-    id: "delete",
-    title: msg("Delete", { $context: "verb, thread action" }),
-    image: "trash",
-    attributes: { destructive: true },
-  },
-];
-
 const SNOOZED_MENU_ACTIONS: MenuAction[] = [
   { id: "unsnooze", title: msg("Wake thread"), image: "clock" },
   {
@@ -393,7 +368,11 @@ const SNOOZED_MENU_ACTIONS: MenuAction[] = [
   },
 ];
 
-const LEGACY_MENU_ACTIONS: MenuAction[] = [
+type ThreadListV2SwipePrimaryAction = NonNullable<
+  ComponentProps<typeof ThreadSwipeable>["primaryAction"]
+> & { readonly swipeHint: string };
+
+const ARCHIVE_DELETE_MENU_ACTIONS: MenuAction[] = [
   {
     id: "archive",
     title: msg("Archive", { $context: "verb, thread action" }),
@@ -499,8 +478,6 @@ type ThreadListV2ShelfHeaderProps = {
   readonly pane?: "screen" | "sidebar";
 };
 
-const TRIAGE_MENU_ACTION_IDS = new Set(["settle", "snooze", "unsettle", "unsnooze"]);
-
 const SHELF_COPY = {
   working: {
     label: msg("Working", { $context: "thread list section" }),
@@ -513,12 +490,6 @@ const SHELF_COPY = {
     count: msg("{count, plural, one {{count} snoozed thread} other {{count} snoozed threads}}"),
     collapse: msg("Collapses the snoozed threads."),
     expand: msg("Expands the snoozed threads."),
-  },
-  settled: {
-    label: msg("Settled", { $context: "thread list section" }),
-    count: msg("{count, plural, one {{count} settled thread} other {{count} settled threads}}"),
-    collapse: msg("Collapses the settled threads."),
-    expand: msg("Expands the settled threads."),
   },
 } as const;
 
@@ -555,56 +526,6 @@ export const ThreadListV2SnoozedShelfHeader = memo(function ThreadListV2SnoozedS
   props: ThreadListV2ShelfHeaderProps,
 ) {
   return <ThreadListV2ShelfHeader {...props} kind="snoozed" />;
-});
-
-export const ThreadListV2SettledShelfHeader = memo(function ThreadListV2SettledShelfHeader(
-  props: ThreadListV2ShelfHeaderProps,
-) {
-  return <ThreadListV2ShelfHeader {...props} kind="settled" />;
-});
-
-export const ThreadListV2ShowMoreRow = memo(function ThreadListV2ShowMoreRow(props: {
-  readonly pane?: "screen" | "sidebar";
-  readonly hiddenCount: number;
-  /** Older settled threads are loading, or their last read failed. */
-  readonly state?: "loading" | "failed";
-  readonly onPress: () => void;
-}) {
-  const gt = useGT();
-  const messages = useMessages();
-  const label =
-    props.state === "loading"
-      ? gt("Loading", { $context: "older threads are loading" })
-      : props.state === "failed"
-        ? gt("Could not load older threads. Retry")
-        : gt(
-            "{count, plural, one {Show more ({count} settled hidden)} other {Show more ({count} settled hidden)}}",
-            { count: props.hiddenCount },
-          );
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={
-        props.state === undefined
-          ? threadListV2ShowMoreAccessibilityLabel(props.hiddenCount, messages)
-          : label
-      }
-      disabled={props.state === "loading"}
-      onPress={props.onPress}
-      className="mx-4 mt-2 items-center rounded-lg border border-dashed border-border py-2.5"
-      style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
-    >
-      <Text
-        className={
-          props.pane === "sidebar"
-            ? "text-xs font-t3-medium text-drawer-foreground-muted"
-            : "text-xs font-t3-medium text-foreground-muted"
-        }
-      >
-        {label}
-      </Text>
-    </Pressable>
-  );
 });
 
 const PENDING_TASK_MENU_ACTIONS: MenuAction[] = [
@@ -945,19 +866,14 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   readonly onNewThreadOnBranch: (thread: EnvironmentThreadShell) => void;
   readonly onRenameThread: (thread: EnvironmentThreadShell) => void;
   readonly onRegenerateThreadTitle: (thread: EnvironmentThreadShell) => void;
-  readonly onSettleThread: (thread: EnvironmentThreadShell) => Promise<boolean>;
   readonly onSnoozeThread: (thread: EnvironmentThreadShell, snoozedUntil: string) => void;
   readonly onUnsnoozeThread: (thread: EnvironmentThreadShell) => void;
-  readonly onUnsettleThread: (thread: EnvironmentThreadShell) => void;
   readonly onArchiveThread: (thread: EnvironmentThreadShell) => void;
   readonly onPinThread: (thread: EnvironmentThreadShell) => void;
   readonly onUnpinThread: (thread: EnvironmentThreadShell) => void;
-  readonly onSetThreadAutoSettle: (thread: EnvironmentThreadShell, enabled: boolean) => void;
-  readonly settlementSupported: boolean;
   readonly snoozeSupported: boolean;
   readonly snoozePresets: ReadonlyArray<SnoozePresetSetting> | undefined;
   readonly pinningSupported: boolean;
-  readonly autoSettleOptOutSupported: boolean;
   readonly titleRegenerationSupported: boolean;
   readonly reorderSupported?: boolean;
   readonly onMoveThread?: (
@@ -989,14 +905,11 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     onRenameThread,
     onRegenerateThreadTitle,
     onNewThreadOnBranch,
-    onSettleThread,
     onSnoozeThread,
     onUnsnoozeThread,
-    onUnsettleThread,
     onArchiveThread,
     onPinThread,
     onUnpinThread,
-    onSetThreadAutoSettle,
     onMoveThread,
   } = props;
   const snoozedRow = props.snoozed === true;
@@ -1117,7 +1030,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   const handleDelete = useCallback(() => onDeleteThread(thread), [onDeleteThread, thread]);
   const handleRename = useCallback(() => onRenameThread(thread), [onRenameThread, thread]);
   const canOperateThread = useEnvironmentScope(thread.environmentId, AuthOrchestrationOperateScope);
-  // Until the host answers, only settle, snooze and their undo are offered: they can queue.
+  // Until the host answers, only snooze and its undo are offered: they can queue.
   const triageOnly =
     !useEnvironmentScopeDenied(thread.environmentId, AuthOrchestrationOperateScope) &&
     !canOperateThread;
@@ -1129,7 +1042,6 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     () => onRegenerateThreadTitle(thread),
     [onRegenerateThreadTitle, thread],
   );
-  const handleSettle = useCallback(() => onSettleThread(thread), [onSettleThread, thread]);
   const [customSnoozeOpen, setCustomSnoozeOpen] = useState(false);
   // Recycling changes identity without remounting; clear local UI directly because equality may skip the render closure.
   const rowIdentity = `${thread.environmentId}:${thread.id}`;
@@ -1143,18 +1055,12 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     [onSnoozeThread, thread],
   );
   const handleUnsnooze = useCallback(() => onUnsnoozeThread(thread), [onUnsnoozeThread, thread]);
-  const handleUnsettle = useCallback(() => onUnsettleThread(thread), [onUnsettleThread, thread]);
   const handlePin = useCallback(() => onPinThread(thread), [onPinThread, thread]);
   const handleUnpin = useCallback(() => onUnpinThread(thread), [onUnpinThread, thread]);
-  const handleSetAutoSettle = useCallback(
-    (enabled: boolean) => onSetThreadAutoSettle(thread, enabled),
-    [onSetThreadAutoSettle, thread],
-  );
   const handleMoveUp = useCallback(() => onMoveThread?.(thread, "up"), [onMoveThread, thread]);
   const handleMoveDown = useCallback(() => onMoveThread?.(thread, "down"), [onMoveThread, thread]);
   const handleArchive = useCallback(() => onArchiveThread(thread), [onArchiveThread, thread]);
 
-  const canUnsettle = variant === "slim";
   // The gate's only time-dependent edge is the queued-turn grace window, so its
   // expiry is known without a clock: evaluate at the message's own timestamp.
   // A gate held by runtime status has no expiry, and no clock tick opens it.
@@ -1164,19 +1070,18 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   // The window is inclusive, so wake just past it.
   const snoozeGateNowMs = useNowAfter(snoozeGateExpiryMs === null ? null : snoozeGateExpiryMs + 1);
   const snoozeGateNow = new Date(snoozeGateNowMs).toISOString();
-  const swipeActions = resolveThreadListV2SwipeActions({
-    variant,
-    settlementSupported: props.settlementSupported,
+  const swipeAction = resolveThreadListV2SwipeAction({
     snoozeSupported: props.snoozeSupported,
     snoozable: canSnooze(thread, { now: snoozeGateNow }),
     snoozed: snoozedRow,
   });
+  const canSnoozeRow = swipeAction === "snooze";
   const snoozePresets =
-    swipeActions.secondary === "snooze" && props.snoozePresetMinute && props.resolvedSnoozePresets
+    canSnoozeRow && props.snoozePresetMinute && props.resolvedSnoozePresets
       ? props.resolvedSnoozePresets
       : resolveThreadListV2SnoozePresets(
           {
-            secondary: swipeActions.secondary,
+            secondary: canSnoozeRow ? "snooze" : null,
             now: props.snoozePresetMinute ?? snoozeGateNow,
             presets: props.snoozePresets,
           },
@@ -1228,31 +1133,6 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
           ]
         : [],
     [gt, props.pinningSupported, thread.pinnedAt],
-  );
-  const autoSettleMenuItems = useMemo<MenuAction[]>(
-    () =>
-      props.autoSettleOptOutSupported
-        ? [
-            {
-              id: "auto-settle",
-              title: gt("Auto-settle behavior"),
-              image: "timer",
-              subactions: [
-                {
-                  id: "auto-settle:enabled",
-                  title: gt("Follow settings"),
-                  state: thread.autoSettleDisabledAt == null ? "on" : "off",
-                },
-                {
-                  id: "auto-settle:disabled",
-                  title: gt("Never", { $context: "never auto-settle this thread" }),
-                  state: thread.autoSettleDisabledAt == null ? "off" : "on",
-                },
-              ],
-            } satisfies MenuAction,
-          ]
-        : [],
-    [gt, props.autoSettleOptOutSupported, thread.autoSettleDisabledAt],
   );
   const canTurnIntoProject = canTurnThreadIntoProject(thread);
   const titleMenuItems = useMemo<MenuAction[]>(
@@ -1332,40 +1212,8 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
           pin: [],
           secondary: [
             ...titleMenuItems,
-            ...autoSettleMenuItems,
-            localized(LEGACY_MENU_ACTIONS[0]!),
+            localized(ARCHIVE_DELETE_MENU_ACTIONS[0]!),
             localized(SNOOZED_MENU_ACTIONS[1]!),
-          ],
-        },
-        m,
-      );
-    }
-    if (!props.settlementSupported) {
-      return layoutThreadListV2RowMenuActions(
-        {
-          nested,
-          direct: [...direct, localized(LEGACY_MENU_ACTIONS[0]!)],
-          reorder: reorderMenuItems,
-          pin: pinMenuItems,
-          secondary: [...titleMenuItems, localized(LEGACY_MENU_ACTIONS[1]!)],
-        },
-        m,
-      );
-    }
-    if (canUnsettle) {
-      return layoutThreadListV2RowMenuActions(
-        {
-          nested,
-          direct: [...direct, localized(SLIM_MENU_ACTIONS[0]!)],
-          reorder: reorderMenuItems.filter(
-            (action) => action.id !== "move-up" && action.id !== "move-down",
-          ),
-          pin: pinMenuItems,
-          secondary: [
-            ...titleMenuItems,
-            ...autoSettleMenuItems,
-            localized(LEGACY_MENU_ACTIONS[0]!),
-            localized(SLIM_MENU_ACTIONS[1]!),
           ],
         },
         m,
@@ -1376,8 +1224,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         nested,
         direct: [
           ...direct,
-          localized(CARD_MENU_ACTIONS[0]!),
-          ...(swipeActions.secondary === "snooze"
+          ...(canSnoozeRow
             ? [
                 {
                   id: "snooze",
@@ -1392,40 +1239,32 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         pin: pinMenuItems,
         secondary: [
           ...titleMenuItems,
-          ...autoSettleMenuItems,
-          localized(LEGACY_MENU_ACTIONS[0]!),
-          localized(CARD_MENU_ACTIONS[1]!),
+          localized(ARCHIVE_DELETE_MENU_ACTIONS[0]!),
+          localized(ARCHIVE_DELETE_MENU_ACTIONS[1]!),
         ],
       },
       m,
     );
   }, [
-    autoSettleMenuItems,
     canShareWithGuest,
     canContinueElsewhere,
+    canSnoozeRow,
     thread.runtime,
-    canUnsettle,
     pinMenuItems,
-    props.settlementSupported,
     reorderMenuItems,
     snoozePresetActions,
     snoozedRow,
     gt,
     m,
-    swipeActions.secondary,
     thread.branch,
     titleMenuItems,
   ]);
   const handleMenuAction = useCallback(
     ({ nativeEvent }: { readonly nativeEvent: { readonly event: string } }) => {
       if (nativeEvent.event === "new-thread-on-branch") onNewThreadOnBranch(thread);
-      if (nativeEvent.event === "settle") handleSettle();
-      if (nativeEvent.event === "unsettle") handleUnsettle();
       if (nativeEvent.event === "unsnooze") handleUnsnooze();
       if (nativeEvent.event === "pin") handlePin();
       if (nativeEvent.event === "unpin") handleUnpin();
-      if (nativeEvent.event === "auto-settle:enabled") handleSetAutoSettle(true);
-      if (nativeEvent.event === "auto-settle:disabled") handleSetAutoSettle(false);
       if (nativeEvent.event === "arrange") appAtomRegistry.set(threadArrangementOpenAtom, true);
       if (nativeEvent.event === "move-up") handleMoveUp();
       if (nativeEvent.event === "move-down") handleMoveDown();
@@ -1498,11 +1337,8 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       handleMoveDown,
       handleMoveUp,
       handlePin,
-      handleSettle,
       handleSnooze,
-      handleSetAutoSettle,
       handleUnpin,
-      handleUnsettle,
       handleUnsnooze,
       markThreadUnread,
       setCustomSnoozeOpen,
@@ -1510,77 +1346,35 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       props.snoozePresets,
     ],
   );
-  const primaryAction = useMemo(() => {
-    if (swipeActions.primary === "archive") {
-      return {
-        accessibilityLabel: gt("Archive {title}", { title: thread.title }),
-        icon: "archivebox" as const,
-        label: gt("Archive", { $context: "verb, thread action" }),
-        swipeHint: gt("Opens the thread. Swipe left to archive."),
-        swipeSnoozeHint: gt("Opens the thread. Swipe left for archive and snooze actions."),
-        onPress: handleArchive,
-      };
-    }
-    if (swipeActions.primary === "unsnooze") {
+  const primaryAction = useMemo((): ThreadListV2SwipePrimaryAction | null => {
+    if (swipeAction === "unsnooze") {
       return {
         accessibilityLabel: gt("Wake {title} now", { title: thread.title }),
         icon: "clock" as const,
         label: gt("Wake", { $context: "verb, thread action" }),
         swipeHint: gt("Opens the thread. Swipe left to wake."),
-        swipeSnoozeHint: gt("Opens the thread. Swipe left for wake and snooze actions."),
         onPress: handleUnsnooze,
       };
     }
-    return swipeActions.primary === "unsettle"
-      ? {
-          accessibilityLabel: gt("Un-settle {title}", { title: thread.title }),
-          icon: "arrow.uturn.backward" as const,
-          label: gt("Un-settle", { $context: "verb, thread action" }),
-          swipeHint: gt("Opens the thread. Swipe left to un-settle."),
-          swipeSnoozeHint: gt("Opens the thread. Swipe left for un-settle and snooze actions."),
-          onPress: handleUnsettle,
-        }
-      : {
-          accessibilityLabel: gt("Settle {title}", { title: thread.title }),
-          icon: "checkmark" as const,
-          label: gt("Settle", { $context: "verb, thread action" }),
-          swipeHint: gt("Opens the thread. Swipe left to settle."),
-          swipeSnoozeHint: gt("Opens the thread. Swipe left for settle and snooze actions."),
-          onPress: handleSettle,
-        };
-  }, [
-    gt,
-    handleArchive,
-    handleSettle,
-    handleUnsettle,
-    handleUnsnooze,
-    swipeActions.primary,
-    thread.title,
-  ]);
-  const secondaryAction = useMemo(
-    () =>
-      swipeActions.secondary === "snooze"
-        ? {
-            accessibilityLabel: gt("Choose when to snooze {title}", { title: thread.title }),
-            icon: "clock" as const,
-            label: gt("Snooze", { $context: "verb, thread action" }),
-            menu: {
-              actions: snoozePresetActions,
-              onPressAction: handleMenuAction,
-              title: gt("Snooze until"),
-            },
-            onPress: () => undefined,
-          }
-        : null,
-    [gt, handleMenuAction, snoozePresetActions, swipeActions.secondary, thread.title],
-  );
-  const canSwipe =
-    canOperateThread || (triageOnly && TRIAGE_MENU_ACTION_IDS.has(swipeActions.primary));
-  const swipeAccessibilityHint = !canSwipe
-    ? gt("Opens the thread")
-    : secondaryAction === null
-      ? primaryAction.swipeHint
-      : primaryAction.swipeSnoozeHint;
+    if (swipeAction === "snooze") {
+      return {
+        accessibilityLabel: gt("Choose when to snooze {title}", { title: thread.title }),
+        icon: "clock" as const,
+        label: gt("Snooze", { $context: "verb, thread action" }),
+        swipeHint: gt("Opens the thread. Swipe left to snooze."),
+        menu: {
+          actions: snoozePresetActions,
+          onPressAction: handleMenuAction,
+          title: gt("Snooze until"),
+        },
+        onPress: () => undefined,
+      };
+    }
+    return null;
+  }, [gt, handleMenuAction, handleUnsnooze, snoozePresetActions, swipeAction, thread.title]);
+  const canAct = canOperateThread || (triageOnly && swipeAction !== null);
+  const swipeAccessibilityHint =
+    canAct && primaryAction !== null ? primaryAction.swipeHint : gt("Opens the thread");
 
   const rowItemContent: ThreadRowItemContent = {
     environmentId: thread.environmentId,
@@ -1851,7 +1645,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       </RowPressable>
     );
 
-  const row = !canSwipe ? (
+  const row = !canAct ? (
     <View style={rowAppearance.swipeContainerStyle}>{rowContent(() => {})}</View>
   ) : (
     <View collapsable={false}>
@@ -1872,8 +1666,8 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         onSwipeableClose={props.onSwipeableClose}
         onSwipeableWillOpen={props.onSwipeableWillOpen}
         primaryAction={primaryAction}
-        secondaryAction={secondaryAction}
-        resetKey={`${thread.environmentId}:${thread.id}:${variant}:${snoozedRow}:${thread.settledAt}:${thread.unsettledAt}:${thread.snoozedUntil}:${thread.pinnedAt}`}
+        secondaryAction={null}
+        resetKey={`${thread.environmentId}:${thread.id}:${variant}:${snoozedRow}:${thread.snoozedUntil}:${thread.pinnedAt}`}
         simultaneousWith={props.simultaneousSwipeGesture}
         threadTitle={thread.title}
       >
@@ -1882,7 +1676,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
             accessibilityLabel={rowAccessibilityLabel}
             actions={
               triageOnly
-                ? menuActions.filter((action) => TRIAGE_MENU_ACTION_IDS.has(action.id ?? ""))
+                ? menuActions.filter((action) => action.id === "snooze" || action.id === "unsnooze")
                 : menuActions
             }
             onPressAction={handleMenuAction}

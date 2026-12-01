@@ -601,7 +601,6 @@ function ThreadDetailBody(
     reportFailure: false,
   });
   const unsnoozeThread = useAtomCommand(threadEnvironment.unsnooze, { reportFailure: false });
-  const unsettleThread = useAtomCommand(threadEnvironment.unsettle, { reportFailure: false });
   const canTriageThread = !useEnvironmentScopeDenied(
     props.environmentId,
     AuthOrchestrationOperateScope,
@@ -696,17 +695,14 @@ function ThreadDetailBody(
       recovery: props.selectedThread.limitRecovery,
       snoozedUntil,
     });
-  const settled = configLoaded && props.selectedThread.settledOverride === "settled";
   const wokeAt = configLoaded ? threadWokeAt(props.selectedThread, { now: lifecycleNow }) : null;
   const woke = isThreadWokeUnseen({
     wokeAt,
-    settled,
     lastVisitedAt: props.selectedThread.lastVisitedAt,
     latestRunCompletedAt: props.selectedThread.latestRun?.completedAt ?? null,
   });
-  const runStatusAction = async (action: "stop" | "wake" | "unsettle" | "dismiss") => {
-    const permitted =
-      action === "wake" || action === "unsettle" ? canTriageThread : props.canOperateThread;
+  const runStatusAction = async (action: "stop" | "wake" | "dismiss") => {
+    const permitted = action === "wake" ? canTriageThread : props.canOperateThread;
     if (statusPending || !permitted) return;
     const request: BackgroundWorkStopRequest = {
       threadKey: selectedThreadKey,
@@ -744,12 +740,10 @@ function ThreadDetailBody(
                 },
               })
             : await unsnoozeThread({ ...target, input: { ...target.input, reason: "user" } })
-          : action === "unsettle"
-            ? await unsettleThread({ ...target, input: { ...target.input, reason: "user" } })
-            : await visitThread({
-                ...target,
-                input: { ...target.input, visitedAt: wokeAt ?? lifecycleNow },
-              });
+          : await visitThread({
+              ...target,
+              input: { ...target.input, visitedAt: wokeAt ?? lifecycleNow },
+            });
     props.setStatusRequests((current) =>
       current[request.threadKey] !== request
         ? current
@@ -820,12 +814,8 @@ function ThreadDetailBody(
     };
   })();
   const lifecycleLine = ((): ThreadStatusLineModel | null => {
-    if (contentPresentationKind !== "ready" || !(lifecycleSnoozed || settled || woke)) return null;
-    const actionLabel = lifecycleSnoozed
-      ? gt("Wake now")
-      : settled
-        ? gt("Un-settle", { $context: "verb, thread action" })
-        : gt("Dismiss");
+    if (contentPresentationKind !== "ready" || !(lifecycleSnoozed || woke)) return null;
+    const actionLabel = lifecycleSnoozed ? gt("Wake now") : gt("Dismiss");
     const wake =
       lifecycleSnoozed &&
       snoozedUntil !== null &&
@@ -835,30 +825,23 @@ function ThreadDetailBody(
         : null;
     return {
       key: "lifecycle",
-      icon: settled && !lifecycleSnoozed ? "checkmark.circle" : "alarm",
+      icon: "alarm",
       label: lifecycleSnoozed
         ? snoozedUntil !== null && isIndefiniteSnooze(snoozedUntil)
           ? gt("Snoozed until you wake it")
           : wake === null
             ? gt("Snoozed", { $context: "thread state" })
             : gt("Snoozed, {time} left", { time: wake })
-        : settled
-          ? gt("Settled", { $context: "thread state" })
-          : gt("Woke from snooze"),
+        : gt("Woke from snooze"),
       action: {
         label: statusPending
           ? lifecycleSnoozed
             ? gt("Waking...")
-            : settled
-              ? gt("Un-settling...")
-              : gt("Dismissing...")
+            : gt("Dismissing...")
           : actionLabel,
         accessibilityLabel: actionLabel,
-        disabled:
-          !(lifecycleSnoozed || settled ? canTriageThread : props.canOperateThread) ||
-          statusPending,
-        onPress: () =>
-          void runStatusAction(lifecycleSnoozed ? "wake" : settled ? "unsettle" : "dismiss"),
+        disabled: !(lifecycleSnoozed ? canTriageThread : props.canOperateThread) || statusPending,
+        onPress: () => void runStatusAction(lifecycleSnoozed ? "wake" : "dismiss"),
       },
     };
   })();

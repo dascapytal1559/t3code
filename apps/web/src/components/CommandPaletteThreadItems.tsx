@@ -77,11 +77,7 @@ export const CommandPaletteThreadQueryContext = createContext("");
 
 function PaletteThreadPullRequestNumber({ thread }: { thread: SidebarThreadSummary }) {
   return (
-    <ThreadSearchPullRequestNumber
-      thread={thread}
-      query={use(CommandPaletteThreadQueryContext)}
-      settled={thread.settledOverride === "settled"}
-    />
+    <ThreadSearchPullRequestNumber thread={thread} query={use(CommandPaletteThreadQueryContext)} />
   );
 }
 

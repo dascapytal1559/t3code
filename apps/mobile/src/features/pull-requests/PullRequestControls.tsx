@@ -366,41 +366,26 @@ function appBarThreadMenuItems(
   items: MenuAction[],
   select: (id: string) => void,
 ): ReadonlyArray<AppBarMenuItem> {
-  return items.map((item) =>
-    item.subactions
-      ? {
-          id: item.id ?? item.title,
-          title: item.title,
-          icon: item.image,
-          items: appBarThreadMenuItems(item.subactions, select),
-        }
-      : {
-          id: item.id ?? item.title,
-          title: item.title,
-          icon: item.image,
-          subtitle: item.subtitle,
-          disabled: item.attributes?.disabled,
-          onPress: () => item.id && select(item.id),
-        },
-  );
+  return items.map((item) => ({
+    id: item.id ?? item.title,
+    title: item.title,
+    icon: item.image,
+    subtitle: item.subtitle,
+    disabled: item.attributes?.disabled,
+    onPress: () => item.id && select(item.id),
+  }));
 }
 
 function renderThreadMenuItems(items: MenuAction[], select: (id: string) => void): ReactNode {
-  return items.map((item) =>
-    item.subactions ? (
-      <Toolbar.Menu key={item.id} title={item.title} icon={item.image}>
-        {renderThreadMenuItems(item.subactions, select)}
-      </Toolbar.Menu>
-    ) : (
-      <Toolbar.MenuAction
-        key={item.id}
-        icon={item.image}
-        subtitle={item.subtitle}
-        disabled={item.attributes?.disabled}
-        onPress={() => item.id && select(item.id)}
-      >
-        <Toolbar.Label>{item.title}</Toolbar.Label>
-      </Toolbar.MenuAction>
-    ),
-  );
+  return items.map((item) => (
+    <Toolbar.MenuAction
+      key={item.id}
+      icon={item.image}
+      subtitle={item.subtitle}
+      disabled={item.attributes?.disabled}
+      onPress={() => item.id && select(item.id)}
+    >
+      <Toolbar.Label>{item.title}</Toolbar.Label>
+    </Toolbar.MenuAction>
+  ));
 }

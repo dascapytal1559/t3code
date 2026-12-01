@@ -5,8 +5,6 @@ import {
   scopeProjectRef,
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
-import * as shelfHooks from "../state/olderSettledShelf";
-import { createWorkspaceFocusController, workspaceAreaProps } from "../lib/workspaceFocus";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
   DEFAULT_CLIENT_SETTINGS,
@@ -56,10 +54,6 @@ const providerState = vi.hoisted(() => ({
   providers: new Map<string, unknown>(),
   serverConfigs: new Map<string, unknown>(),
 }));
-vi.mock(import("../state/olderSettledShelf"), async (original) => {
-  const actual = await original();
-  return { ...actual, useOlderSettledShelf: vi.fn(actual.useOlderSettledShelf) };
-});
 vi.mock("../state/entities", { spy: true });
 vi.mock(import("../state/presentation"), async (original) => {
   const { Atom } = await import("effect/reactivity");
@@ -847,8 +841,9 @@ describe("sidebar thread menu on a phone", () => {
   });
 });
 
-describe("sidebar selection menu", () => {
-  it("counts only the selected threads Settle will settle", async () => {
+// Fork: the captain has no Settle (fork/README.md), so an old settled mark changes nothing he sees.
+describe("sidebar without Settle", () => {
+  it("lists a settled thread as an ordinary card, with no Settled section or Settle item", async () => {
     const activeProject = project("active");
     const activeThread = threadShell(activeProject.id, 0);
     const settledThread = makeThreadFixture({
@@ -889,106 +884,16 @@ describe("sidebar selection menu", () => {
       scopedThreadKey(scopeThreadRef(activeProject.environmentId, activeThread.id)),
     );
     selection.toggleThread(scopedThreadKey(settledRef));
+    const settledRow = document.querySelector<HTMLElement>('[data-sidebar-row="local:thread-1"]');
+    expect(settledRow?.closest("[data-thread-item]")).not.toBeNull();
+    expect(document.querySelector('[data-sidebar-row="shelf:settled"]')).toBeNull();
+    expect(screen.getByText("Settled", { exact: true }).query()).toBeNull();
     await userEvent.click(screen.getByText("Thread 0").first(), { button: "right" });
     await vi.waitFor(() => expect(show).toHaveBeenCalledTimes(1));
-    const settleItem = show.mock.lastCall?.[0].find((item: { id: string }) => item.id === "settle");
-    expect(settleItem?.label).toBe("Settle (1)");
+    const ids = show.mock.lastCall?.[0].map((item: { id: string }) => item.id);
+    expect(ids).toContain("delete");
+    expect(ids.filter((id: string) => /settle|archive/.test(id))).toEqual([]);
     selection.clearSelection();
-  });
-});
-
-describe("sidebar settled pagination", () => {
-  it("keeps the viewport in place when showing more settled threads", async () => {
-    using stack = new DisposableStack();
-    const style = document.createElement("style");
-    style.textContent = appCss;
-    document.head.append(style);
-    stack.defer(() => style.remove());
-    const focusController = createWorkspaceFocusController(document);
-    stack.defer(() => focusController.dispose());
-    let loading = false;
-    const originalShelf = vi.mocked(shelfHooks.useOlderSettledShelf).getMockImplementation()!;
-    using _shelf = vi.spyOn(shelfHooks, "useOlderSettledShelf").mockImplementation((input) => ({
-      ...originalShelf(input),
-      loading,
-      retry: () => {
-        loading = true;
-      },
-    }));
-    const activeProject = project("active");
-    const threads = Array.from({ length: 70 }, (_, index) =>
-      makeThreadFixture({
-        environmentId: activeProject.environmentId,
-        projectId: activeProject.id,
-        id: ThreadId.make(`settled-${index}`),
-        title: `Settled thread ${index}`,
-        settledOverride: "settled",
-        settledAt: "2026-01-01T00:00:00.000Z",
-      }),
-    );
-    threads.unshift(threadShell(activeProject.id, 100));
-    vi.mocked(useProjects).mockReturnValue([activeProject]);
-    vi.mocked(useQuietThreadShells).mockReturnValue(threads);
-    vi.mocked(useThreadRouteTarget).mockReturnValue({
-      kind: "server",
-      threadRef: { environmentId: activeProject.environmentId, threadId: threads[0]!.id },
-    });
-    vi.mocked(useHandleNewThread).mockReturnValue({
-      activeDraftThread: null,
-      activeThread: null,
-      defaultProjectRef: {
-        environmentId: activeProject.environmentId,
-        projectId: activeProject.id,
-      },
-      defaultProjectFallbackReady: true,
-      handleNewThread: vi.fn().mockResolvedValue(null),
-      routeDraftId: null,
-      routeThreadRef: { environmentId: activeProject.environmentId, threadId: threads[0]!.id },
-    });
-    vi.mocked(useServerConfigs).mockReturnValue(
-      new Map([
-        [
-          activeProject.environmentId,
-          {
-            scratchWorkspaceRoot: null,
-            shellThreadFamilies: false,
-          } as unknown as EnvironmentServerConfig,
-        ],
-      ]),
-    );
-    await using screen = await render(
-      <SidebarProvider
-        {...workspaceAreaProps("sidebar", 0, "Threads")}
-        style={{ height: 400, minHeight: 400 }}
-      >
-        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
-      </SidebarProvider>,
-    );
-    const shelf = screen.container.querySelector<HTMLElement>(
-      '[data-sidebar-row="shelf:settled"]',
-    )!;
-    if (shelf.getAttribute("aria-expanded") === "false") await act(() => shelf.click());
-    const more = screen.getByRole("button", { name: "Show 25 more", exact: true });
-    await expect.element(more).toBeInTheDocument();
-    const moreButton = more.element() as HTMLButtonElement;
-    const viewport = moreButton.closest<HTMLElement>('[data-slot="scroll-area-viewport"]')!;
-    viewport.style.height = "300px";
-    viewport.style.maxHeight = "300px";
-    moreButton.scrollIntoView({ block: "nearest" });
-    const before = viewport.scrollTop;
-    expect(before).toBeGreaterThan(0);
-    moreButton.focus({ preventScroll: true });
-    await act(() => moreButton.click());
-    await expect
-      .element(screen.getByRole("button", { name: "Loading", exact: true }))
-      .toBeInTheDocument();
-    await expect
-      .element(screen.getByRole("button", { name: "Loading", exact: true }))
-      .toHaveFocus();
-    expect(viewport.scrollTop).toBe(before);
-    const loadedRows = screen.container.querySelectorAll("[data-thread-item]").length;
-    await act(() => moreButton.click());
-    expect(screen.container.querySelectorAll("[data-thread-item]")).toHaveLength(loadedRows);
   });
 });
 

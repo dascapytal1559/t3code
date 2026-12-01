@@ -1,7 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { unloadedOlderSettledCount } from "@t3tools/client-runtime/state/threads";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
+import { appAtomRegistry } from "./atom-registry";
 import { environmentThreadShells, olderSettledThreads } from "./threads";
 
 /**
@@ -45,4 +48,29 @@ export function useProjectHasThreads(
       ? NO_PROJECT_HAS_THREADS
       : projectHasThreadsAtom(project.environmentId)(project.id),
   );
+}
+
+/**
+ * Threads of these projects that this client does not hold (older settled threads a server
+ * leaves out of its snapshot), for counts such as a removal confirm.
+ */
+export function readUnloadedThreadCount(
+  members: ReadonlyArray<{ readonly environmentId: EnvironmentId; readonly id: ProjectId }>,
+  threads: ReadonlyArray<EnvironmentThreadShell>,
+): number {
+  return unloadedOlderSettledCount({
+    olderSettled: (environmentId) =>
+      appAtomRegistry.get(olderSettledThreads.olderSettledAtom(environmentId)),
+    scopes: [...new Set(members.map((member) => member.environmentId))].map((environmentId) => ({
+      environmentId,
+      projectIds: members.flatMap((member) =>
+        member.environmentId === environmentId ? [member.id] : [],
+      ),
+    })),
+    threads: threads.filter((thread) =>
+      members.some(
+        (member) => member.environmentId === thread.environmentId && member.id === thread.projectId,
+      ),
+    ),
+  });
 }

@@ -23,7 +23,7 @@ const thread = (key: string, section: SidebarSection): SidebarListItem => ({
 const marker = (marker: SidebarListMarker): SidebarListItem => ({ kind: "marker", marker });
 const pinnedHeader = marker("pinned-header");
 const divider = marker("pinned-divider");
-const settledHeader = marker("settled-header");
+const snoozedHeader = marker("snoozed-header");
 const stationary = { x: 0, y: 0, scaleX: 1, scaleY: 1 };
 
 function layout(
@@ -75,8 +75,7 @@ describe("sidebar collision detection", () => {
       pinnedHeader,
       divider,
       ...(blockedAboveSource ? rows.toReversed() : rows),
-      settledHeader,
-      marker("settled-placeholder"),
+      snoozedHeader,
     ];
     const { rects, activeIndex, overIndex } = layout(items, "source", "blocked");
     const collisionRect = rects[overIndex]!;
@@ -101,7 +100,7 @@ describe("sidebar collision detection", () => {
   }
 
   it.each([
-    [false, sidebarMarkerId("settled-header")],
+    [false, sidebarMarkerId("snoozed-header")],
     [true, sidebarMarkerId("pinned-divider")],
   ] as const)(
     "rejects unsupported Active instead of selecting %s / %s",
@@ -123,7 +122,7 @@ describe("sidebar collision detection", () => {
     { sourceSection: "active", pins: 0 },
     { sourceSection: "active", pins: 1 },
     { sourceSection: "pinned", pins: 1 },
-    { sourceSection: "settled", pins: 1 },
+    { sourceSection: "snoozed", pins: 1 },
   ] as const)(
     "switches on crossing the divider row from $sourceSection with $pins pins",
     ({ sourceSection, pins }) => {
@@ -134,8 +133,8 @@ describe("sidebar collision detection", () => {
         divider,
         thread("a", "active"),
         ...(sourceSection === "active" ? [thread("source", "active")] : []),
-        settledHeader,
-        ...(sourceSection === "settled" ? [thread("source", "settled")] : []),
+        snoozedHeader,
+        ...(sourceSection === "snoozed" ? [thread("source", "snoozed")] : []),
       ];
       const { rects, activeIndex } = layout(items, "source", "a");
       const sourceRect = rects[activeIndex]!;
@@ -181,7 +180,7 @@ describe("sidebar collision detection", () => {
               current:
                 item === divider
                   ? boundaryNode
-                  : item === settledHeader
+                  : item === snoozedHeader
                     ? ({ getBoundingClientRect: () => ({ top: 600 }) } as unknown as HTMLElement)
                     : null,
             },
@@ -223,8 +222,8 @@ describe("sidebar drag projection", () => {
   it.each([
     ["a2", "a1"],
     ["p", "a1"],
-    ["s", sidebarMarkerId("pinned-header")],
-    ["z", sidebarMarkerId("settled-header")],
+    ["z", sidebarMarkerId("pinned-header")],
+    ["z", "a1"],
   ])("restores every row and marker when dragging %s out after hovering %s", (active, over) => {
     const items = [
       pinnedHeader,
@@ -233,16 +232,11 @@ describe("sidebar drag projection", () => {
       marker("active-placeholder"),
       thread("a1", "active"),
       thread("a2", "active"),
-      marker("snoozed-header"),
+      snoozedHeader,
       thread("z", "snoozed"),
-      settledHeader,
-      marker("settled-placeholder"),
-      thread("s", "settled"),
     ];
     const input = {
       items,
-      settledOrder: ["z", "s"],
-      settledExpanded: true,
       boundaryLabelHeight: 24,
       snoozedThreadCount: 1,
     };
@@ -257,7 +251,6 @@ describe("sidebar drag projection", () => {
 
   it.each([
     ["a1", "a2"],
-    ["a1", sidebarMarkerId("settled-header")],
     ["z", "a2"],
   ])("keeps sparse shelves at the bottom when dragging %s over %s", (active, over) => {
     const items = [
@@ -265,15 +258,11 @@ describe("sidebar drag projection", () => {
       divider,
       thread("a1", "active"),
       thread("a2", "active"),
-      marker("snoozed-header"),
+      snoozedHeader,
       thread("z", "snoozed"),
-      settledHeader,
-      thread("s", "settled"),
     ];
     const strategy = createSidebarSortingStrategy({
       items,
-      settledOrder: over === sidebarMarkerId("settled-header") ? ["a1", "s"] : ["s"],
-      settledExpanded: true,
       boundaryLabelHeight: 24,
       snoozedThreadCount: 1,
     });
@@ -292,16 +281,12 @@ describe("sidebar drag projection", () => {
     thread("p2", "pinned"),
     divider,
     thread("a1", "active"),
-    settledHeader,
-    thread("s1", "settled"),
   ];
 
   it("keeps the crew rows above Pinned in place while an inbox row moves", () => {
     const result = preview(
       {
         items: [thread("lead", "crew"), marker("crew-toggle"), thread("c1", "crew"), ...pinned],
-        settledOrder: [],
-        settledExpanded: true,
       },
       "a1",
       "p1",
@@ -313,35 +298,11 @@ describe("sidebar drag projection", () => {
   });
 
   it("keeps the pinned header above the gap when a lower pin moves to the top", () => {
-    const result = preview(
-      { items: pinned, settledOrder: [], settledExpanded: true },
-      "p2",
-      sidebarMarkerId("pinned-header"),
-    );
+    const result = preview({ items: pinned }, "p2", sidebarMarkerId("pinned-header"));
     expect(result.get(sidebarMarkerId("pinned-header"))).toEqual(stationary);
     expect(result.get("p1")).toEqual({ ...stationary, y: 83 });
     expect(result.get(sidebarMarkerId("pinned-divider"))).toEqual(stationary);
     expect(result.get("a1")).toEqual(stationary);
-  });
-
-  it("preserves settled order while opening the zero-height Active target", () => {
-    const items = [
-      pinnedHeader,
-      divider,
-      marker("active-placeholder"),
-      settledHeader,
-      thread("first", "settled"),
-      thread("second", "settled"),
-    ];
-    const result = preview(
-      { items, settledOrder: ["first", "second"], settledExpanded: true },
-      "second",
-      "first",
-    );
-    expect(result.get(sidebarMarkerId("active-placeholder"))).toEqual(stationary);
-    expect(result.get(sidebarMarkerId("settled-header"))).toEqual({ ...stationary, y: 36 });
-    expect(result.get("first")).toEqual({ ...stationary, y: 36 });
-    expect(result.get("second")).toEqual(stationary);
   });
 
   it.each([
@@ -357,15 +318,12 @@ describe("sidebar drag projection", () => {
         divider,
         thread("a1", "active"),
         thread("a2", "active"),
-        settledHeader,
-        thread("s", "settled"),
       ];
-      const result = preview({ items, settledOrder: [], settledExpanded: true }, "p", over);
+      const result = preview({ items }, "p", over);
       expect(result.get(sidebarMarkerId("pinned-header"))).toEqual(stationary);
       expect(result.get(sidebarMarkerId("pinned-divider"))?.y).toBe(-83);
       expect(result.get("a1")?.y).toBe(a1Offset);
       expect(result.get("a2")?.y).toBe(a2Offset);
-      expect(result.get(sidebarMarkerId("settled-header"))?.y).toBe(0);
     },
   );
 
@@ -376,96 +334,20 @@ describe("sidebar drag projection", () => {
       divider,
       thread("a1", "active"),
       thread("a2", "active"),
-      settledHeader,
-      thread("s", "settled"),
     ];
-    const result = preview(
-      { items, settledOrder: [], settledExpanded: true, boundaryLabelHeight: 16 },
-      "a2",
-      "a1",
-    );
+    const result = preview({ items, boundaryLabelHeight: 16 }, "a2", "a1");
     expect(result.get(sidebarMarkerId("pinned-header"))).toEqual(stationary);
     expect(result.get("p")?.y).toBe(16);
     expect(result.get(sidebarMarkerId("pinned-divider"))?.y).toBe(16);
     expect(result.get("a2")).toEqual(stationary);
     expect(result.get("a1")?.y).toBe(32 + 83);
-    expect(result.get(sidebarMarkerId("settled-header"))?.y).toBe(32);
-    expect(result.get("s")?.y).toBe(32);
   });
 
-  it.each(["s1", "missing-target"])(
-    "keeps label clearance when a settled drag is over %s",
-    (over) => {
-      const items = [
-        pinnedHeader,
-        thread("p", "pinned"),
-        divider,
-        thread("a", "active"),
-        settledHeader,
-        thread("s1", "settled"),
-        thread("s2", "settled"),
-      ];
-      const result = preview(
-        {
-          items,
-          settledOrder: ["s1", "s2"],
-          settledExpanded: true,
-          boundaryLabelHeight: 24,
-        },
-        "s2",
-        over,
-      );
-      expect(result.get("p")?.y).toBe(24);
-      expect(result.get(sidebarMarkerId("pinned-divider"))?.y).toBe(24);
-      expect(result.get("a")?.y).toBe(48);
-      expect(result.get("s1")?.y).toBe(48);
-      expect(result.get("s2")).toEqual(stationary);
-    },
-  );
-
-  it.each([
-    ["p", -83, -1],
-    ["s", 0, 82],
-  ] as const)(
-    "replaces the empty Active target when %s enters",
-    (active, dividerOffset, settledOffset) => {
-      const items = [
-        pinnedHeader,
-        thread("p", "pinned"),
-        divider,
-        marker("active-placeholder"),
-        settledHeader,
-        thread("s", "settled"),
-      ];
-      const result = preview(
-        { items, settledOrder: [], settledExpanded: true },
-        active,
-        sidebarMarkerId("active-placeholder"),
-      );
-      expect(result.get(sidebarMarkerId("active-placeholder"))?.scaleY).toBe(0);
-      expect(result.get(sidebarMarkerId("pinned-divider"))?.y).toBe(dividerOffset);
-      expect(result.get(sidebarMarkerId("settled-header"))?.y).toBe(settledOffset);
-    },
-  );
-
-  it("uses the canonical settled rank and the destination's slim height", () => {
-    const items = [
-      pinnedHeader,
-      thread("p", "pinned"),
-      divider,
-      thread("a", "active"),
-      settledHeader,
-      thread("s1", "settled"),
-      thread("s2", "settled"),
-    ];
-    const result = preview(
-      { items, settledOrder: ["s1", "a", "s2"], settledExpanded: true },
-      "a",
-      "s2",
-    );
-    expect(result.get(sidebarMarkerId("settled-header"))?.y).toBe(-46);
-    expect(result.get("s1")?.y).toBe(-46);
-    expect(result.get("s2")?.y).toBe(-9);
+  it("replaces the empty Active target when a pin enters", () => {
+    const items = [pinnedHeader, thread("p", "pinned"), divider, marker("active-placeholder")];
+    const result = preview({ items }, "p", sidebarMarkerId("active-placeholder"));
+    expect(result.get(sidebarMarkerId("active-placeholder"))?.scaleY).toBe(0);
+    expect(result.get(sidebarMarkerId("pinned-divider"))?.y).toBe(-83);
   });
 
   it.each([
@@ -480,13 +362,12 @@ describe("sidebar drag projection", () => {
         divider,
         thread("a1", "active"),
         thread("a2", "active"),
-        settledHeader,
-        thread("s", "settled"),
+        snoozedHeader,
+        thread("z", "snoozed"),
       ];
-      const result = preview({ items, settledOrder: [], settledExpanded: true }, "s", over);
+      const result = preview({ items }, "z", over);
       expect(result.get("a1")?.y).toBe(firstOffset);
       expect(result.get("a2")?.y).toBe(83);
-      expect(result.get(sidebarMarkerId("settled-header"))?.y).toBe(83);
     },
   );
 
@@ -496,34 +377,11 @@ describe("sidebar drag projection", () => {
       thread("p", "pinned"),
       divider,
       thread("a", "active"),
-      marker("snoozed-header"),
+      snoozedHeader,
       thread("z", "snoozed"),
-      settledHeader,
-      thread("s", "settled"),
     ];
-    const result = preview({ items, settledOrder: [], settledExpanded: true }, "z", "a");
+    const result = preview({ items }, "z", "a");
     expect(result.get(sidebarMarkerId("snoozed-header"))?.scaleY).toBe(0);
-    expect(result.get(sidebarMarkerId("settled-header"))?.y).toBe(13);
-    expect(result.get("s")?.y).toBe(13);
-  });
-
-  it("keeps a collapsed settled target without inserting a hidden row", () => {
-    const items = [
-      pinnedHeader,
-      thread("p", "pinned"),
-      divider,
-      thread("a1", "active"),
-      thread("a2", "active"),
-      settledHeader,
-      marker("settled-placeholder"),
-    ];
-    const result = preview(
-      { items, settledOrder: [], settledExpanded: false },
-      "a2",
-      sidebarMarkerId("settled-placeholder"),
-    );
-    expect(result.get(sidebarMarkerId("settled-header"))?.y).toBe(-83);
-    expect(result.get(sidebarMarkerId("settled-placeholder"))).toEqual({ ...stationary, y: -83 });
   });
 
   it("previews a time-ordered inbox drop at its time slot, above the Working shelf", () => {
@@ -535,10 +393,8 @@ describe("sidebar drag projection", () => {
       thread("a2", "active"),
       marker("working-header"),
       thread("w", "working"),
-      settledHeader,
-      marker("settled-placeholder"),
     ];
-    const input = { items, settledOrder: [], settledExpanded: false };
+    const input = { items };
     expect(preview(input, "p", "a1").get("a2")?.y).toBe(0);
     const byTime = preview({ ...input, activeOrder: ["a1", "a2", "p"] }, "p", "a1");
     expect(byTime.get("a2")?.y).toBe(-83);
@@ -547,11 +403,7 @@ describe("sidebar drag projection", () => {
   });
 
   it("updates the projection when the target or measured geometry changes", () => {
-    const strategy = createSidebarSortingStrategy({
-      items: pinned,
-      settledOrder: [],
-      settledExpanded: true,
-    });
+    const strategy = createSidebarSortingStrategy({ items: pinned });
     const args = layout(pinned, "p1", "p1");
     expect(strategy({ ...args, index: 2 })?.y).toBe(0);
     expect(strategy({ ...args, index: 2, overIndex: 4 })?.y).toBe(-83);
@@ -559,117 +411,22 @@ describe("sidebar drag projection", () => {
     expect(strategy({ ...smaller, index: 2 })?.y).toBe(-62.5);
   });
 
-  it.each(["active", "settled"] as const)(
-    "reveals the mounted empty %s target when its last row leaves and hides it on return",
-    (section) => {
-      const items = [
-        pinnedHeader,
-        thread("p", "pinned"),
-        divider,
-        marker("active-placeholder"),
-        thread("a", "active"),
-        settledHeader,
-        marker("settled-placeholder"),
-        thread("s", "settled"),
-      ];
-      const active = section === "active" ? "a" : "s";
-      const input = { items, settledOrder: ["s"], settledExpanded: true };
-      const placeholderId = sidebarMarkerId(`${section}-placeholder`);
-      const resting = preview(input, active, active);
-      expect(resting.get(placeholderId)?.scaleY).toBe(0);
-      const leaving = preview(input, active, sidebarMarkerId("pinned-header"));
-      expect(leaving.get(placeholderId)?.scaleY).toBe(1);
-      const returning = preview(input, active, active);
-      expect(returning.get(placeholderId)?.scaleY).toBe(0);
-    },
-  );
-
-  it("uses shelf height for empty target sizing when card height differs from its default", () => {
+  it("reveals the mounted empty Active target when its last row leaves and hides it on return", () => {
     const items = [
       pinnedHeader,
       thread("p", "pinned"),
       divider,
+      marker("active-placeholder"),
       thread("a", "active"),
-      settledHeader,
-      marker("settled-placeholder"),
     ];
-    const strategy = createSidebarSortingStrategy({
-      items,
-      settledOrder: [],
-      settledExpanded: false,
-    });
-    const args = layout(items, "a", sidebarMarkerId("settled-placeholder"), 1, 78);
-    expect(strategy({ ...args, index: 4 })?.y).toBe(-42);
-  });
-
-  it("keeps the route row visible after a settled drop pushes it beyond the page", () => {
-    const items = [
-      pinnedHeader,
-      thread("p", "pinned"),
-      divider,
-      thread("a", "active"),
-      settledHeader,
-      thread("s", "settled"),
-    ];
-    const input = {
-      items,
-      settledOrder: ["a", "s", "hidden"],
-      settledExpanded: true,
-      settledVisibleCount: 1,
-    };
-    const withRoute = preview({ ...input, routeThreadKey: "s" }, "a", "s");
-    const withoutRoute = preview(input, "a", "s");
-    expect(withRoute.get("s")).toEqual({ ...stationary, y: -9 });
-    expect(withoutRoute.get("s")?.scaleY).toBe(0);
-  });
-
-  it("reserves the next page row when a visible settled thread leaves", () => {
-    const items = [
-      pinnedHeader,
-      thread("p", "pinned"),
-      divider,
-      thread("a", "active"),
-      settledHeader,
-      thread("s1", "settled"),
-      thread("route", "settled"),
-    ];
-    const result = preview(
-      {
-        items,
-        settledOrder: ["s1", "hidden", "route"],
-        settledExpanded: true,
-        settledVisibleCount: 1,
-        routeThreadKey: "route",
-      },
-      "s1",
-      "a",
-    );
-    expect(result.get(sidebarMarkerId("settled-header"))?.y).toBe(83);
-    expect(result.get("route")?.y).toBe(83);
-  });
-
-  it("keeps the dropped route thread visible in a collapsed settled shelf", () => {
-    const items = [
-      pinnedHeader,
-      thread("p", "pinned"),
-      divider,
-      thread("a", "active"),
-      settledHeader,
-      marker("settled-placeholder"),
-    ];
-    const result = preview(
-      {
-        items,
-        settledOrder: ["a", "hidden"],
-        settledExpanded: false,
-        settledVisibleCount: 1,
-        routeThreadKey: "a",
-      },
-      "a",
-      sidebarMarkerId("settled-placeholder"),
-    );
-    expect(result.get(sidebarMarkerId("settled-placeholder"))?.scaleY).toBe(0);
-    expect(result.get(sidebarMarkerId("settled-header"))?.y).toBe(-46);
+    const input = { items };
+    const placeholderId = sidebarMarkerId("active-placeholder");
+    const resting = preview(input, "a", "a");
+    expect(resting.get(placeholderId)?.scaleY).toBe(0);
+    const leaving = preview(input, "a", sidebarMarkerId("pinned-header"));
+    expect(leaving.get(placeholderId)?.scaleY).toBe(1);
+    const returning = preview(input, "a", "a");
+    expect(returning.get(placeholderId)?.scaleY).toBe(0);
   });
 
   it("preserves hidden snoozed membership when the only rendered route row leaves", () => {
@@ -678,24 +435,12 @@ describe("sidebar drag projection", () => {
       thread("p", "pinned"),
       divider,
       thread("a", "active"),
-      marker("snoozed-header"),
+      snoozedHeader,
       thread("z", "snoozed"),
-      settledHeader,
-      thread("s", "settled"),
     ];
-    const result = preview(
-      {
-        items,
-        settledOrder: ["s"],
-        settledExpanded: true,
-        snoozedThreadCount: 2,
-      },
-      "z",
-      "a",
-    );
+    const result = preview({ items, snoozedThreadCount: 2 }, "z", "a");
     // Fork: the sticky Snoozed header stays where the browser pinned it.
     expect(result.get(sidebarMarkerId("snoozed-header"))).toEqual(stationary);
-    expect(result.get(sidebarMarkerId("settled-header"))?.y).toBe(46);
   });
 });
 

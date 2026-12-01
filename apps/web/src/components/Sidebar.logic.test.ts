@@ -775,7 +775,6 @@ describe("getFallbackThreadIdAfterDelete", () => {
       { snoozedUntil: "2099-01-01T00:00:00.000Z", snoozedAt: "2026-03-09T10:06:00.000Z" },
     ],
     ["delegated", { id: ThreadId.make("thread-delegated") }],
-    ["settled", { settledOverride: "settled", settledAt: "2026-03-09T10:06:00.000Z" }],
     [
       "side chat",
       {
@@ -829,6 +828,27 @@ describe("getFallbackThreadIdAfterDelete", () => {
     });
 
     expect(fallbackThreadId).toBe(ThreadId.make("thread-visible"));
+  });
+
+  it("falls back to a thread carrying a settled mark, which the sidebar lists as any other", () => {
+    const fallbackThreadId = getFallbackThreadIdAfterDelete({
+      threads: [
+        makeThread({ id: ThreadId.make("thread-visible"), createdAt: "2026-03-09T10:01:00.000Z" }),
+        makeThread({
+          id: ThreadId.make("thread-settled"),
+          createdAt: "2026-03-09T10:02:00.000Z",
+          settledOverride: "settled",
+          settledAt: "2026-03-09T10:06:00.000Z",
+        }),
+        makeThread({ id: ThreadId.make("thread-active"), createdAt: "2026-03-09T10:03:00.000Z" }),
+      ],
+      deletedThreadId: ThreadId.make("thread-active"),
+      sortOrder: "created_at",
+      now: "2026-03-09T10:10:00.000Z",
+      delegatedUnderParent: new Set(),
+    });
+
+    expect(fallbackThreadId).toBe(ThreadId.make("thread-settled"));
   });
 });
 
@@ -1018,42 +1038,30 @@ describe("sortPinnedThreadsForSidebar", () => {
 
 describe("resolveSidebarSweepKeys", () => {
   const ordered = ["a", "b", "c", "d", "blocked"];
-  const canSettle = (key: string) => key !== "blocked";
+  const canWake = (key: string) => key !== "blocked";
 
-  it("leaves out rows that cannot settle and rows that left the list", () => {
-    expect(resolveSidebarSweepKeys(ordered, "c", "blocked", canSettle)).toEqual(["c", "d"]);
-    expect(resolveSidebarSweepKeys(ordered, "gone", "a", canSettle)).toEqual([]);
+  it("leaves out rows that cannot wake and rows that left the list", () => {
+    expect(resolveSidebarSweepKeys(ordered, "c", "blocked", canWake)).toEqual(["c", "d"]);
+    expect(resolveSidebarSweepKeys(ordered, "gone", "a", canWake)).toEqual([]);
   });
 });
 
 describe("navigation after parking a thread", () => {
   it.each([
-    ["settle", "settled", null, "thread", true],
-    ["settle", "active", null, "thread", false],
-    ["settle", "settled", null, "other-thread", false],
-    ["snooze", null, "2099-01-01T00:00:00.000Z", "thread", true],
-    ["snooze", null, null, "thread", false],
-    ["snooze", null, "2026-09-12T09:00:00.000Z", "thread", false],
-    ["snooze", null, "2099-01-01T00:00:00.000Z", "thread", false, true],
-    ["snooze", null, "2099-01-01T00:00:00.000Z", "other-thread", false],
+    ["2099-01-01T00:00:00.000Z", "thread", true],
+    [null, "thread", false],
+    ["2026-09-12T09:00:00.000Z", "thread", false],
+    ["2099-01-01T00:00:00.000Z", "thread", false, true],
+    ["2099-01-01T00:00:00.000Z", "other-thread", false],
   ] as const)(
-    "%s with state %s / %s on %s navigates: %s",
-    (
-      action,
-      settledOverride,
-      snoozedUntil,
-      currentThreadKey,
-      expected,
-      hasPendingApprovals: boolean = false,
-    ) => {
+    "a snooze until %s on %s navigates: %s",
+    (snoozedUntil, currentThreadKey, expected, hasPendingApprovals: boolean = false) => {
       expect(
         shouldNavigateAfterThreadPark({
           threadKey: "thread",
           currentThreadKey,
-          action,
           now: "2026-09-12T10:00:00.000Z",
           thread: {
-            settledOverride,
             snoozedUntil,
             snoozedAt: null,
             session: null,
@@ -1271,8 +1279,6 @@ describe("Working shelf (beta)", () => {
       row("a2", "active"),
       marker("working-header"),
       row("w1", "working"),
-      marker("settled-header"),
-      row("s1", "settled"),
     ];
 
     it("never drops into the Working shelf, and keeps it out of the inbox order", () => {
@@ -1312,7 +1318,6 @@ describe("Working shelf (beta)", () => {
     it.each([
       ["pinned", "p1"],
       ["active", "a2"],
-      ["settled", "s1"],
     ] as const)(
       "does not move a Working thread into %s when its reference drag ends in the sidebar",
       (section, overKey) => {
@@ -1665,7 +1670,6 @@ describe("Working shelf (beta)", () => {
         order: null,
         assignments: [],
         unpin: true,
-        unsettle: false,
         unsnooze: false,
       });
     });

@@ -41,7 +41,7 @@ import {
   layoutThreadListV2RowMenuActions,
   resolveThreadListV2CardHeading,
   resolveThreadListV2SnoozeMenuSelection,
-  resolveThreadListV2SwipeActions,
+  resolveThreadListV2SwipeAction,
   resolveThreadListV2SnoozePresets,
   resolveThreadListV2SnoozePresetsByEnvironment,
   resolveThreadListV2RowStatus,
@@ -49,7 +49,6 @@ import {
   resolveThreadListV2WokeAt,
   threadListV2ListItemsAreEqual,
   threadListV2RowAccessibilityLabel,
-  threadListV2ShowMoreAccessibilityLabel,
   threadHasUnseenCompletion,
   type ThreadListV2ListItem,
 } from "./threadListV2";
@@ -134,7 +133,7 @@ describe("layoutThreadListV2RowMenuActions", () => {
 
   it("keeps every action once while nesting iOS secondary actions under More", () => {
     const full = {
-      direct: actions("new-thread-on-branch", "copy-thread", "copy-thread-id", "settle", "snooze"),
+      direct: actions("new-thread-on-branch", "copy-thread", "copy-thread-id", "snooze"),
       reorder: actions("arrange", "move-up", "move-down"),
       pin: actions("unpin"),
       secondary: actions("rename", "regenerate-title", "turn-into-project", "archive", "delete"),
@@ -149,7 +148,6 @@ describe("layoutThreadListV2RowMenuActions", () => {
       "new-thread-on-branch",
       "copy-thread",
       "copy-thread-id",
-      "settle",
       "snooze",
       "unpin",
       "more",
@@ -350,16 +348,6 @@ describe("resolveThreadListV2Status", () => {
   );
 });
 
-describe("threadListV2ShowMoreAccessibilityLabel", () => {
-  it.each([
-    [1, "Show 1 more settled thread"],
-    [2, "Show 2 more settled threads"],
-    [26, "Show 25 more settled threads"],
-  ])("announces the next page for %i hidden settled threads", (hiddenCount, expected) => {
-    expect(threadListV2ShowMoreAccessibilityLabel(hiddenCount)).toBe(expected);
-  });
-});
-
 describe("resolveThreadListV2CardHeading", () => {
   it("heads the card with the project's agent name and drops the project line", () => {
     expect(
@@ -422,7 +410,7 @@ describe("threadListV2RowAccessibilityLabel", () => {
   });
 });
 
-describe("resolveThreadListV2SwipeActions", () => {
+describe("resolveThreadListV2SwipeAction", () => {
   it("offers snooze for a presented input request and moves it onto the snoozed shelf", () => {
     const raw = makeRawThreadShell({
       pendingRuntimeRequest: {
@@ -434,12 +422,10 @@ describe("resolveThreadListV2SwipeActions", () => {
     const thread = presentThreadShell(environmentId, raw);
     expect(thread.pendingUserInputAt).toBe(NOW);
     expect(
-      resolveThreadListV2SwipeActions({
-        variant: "card",
-        settlementSupported: true,
+      resolveThreadListV2SwipeAction({
         snoozeSupported: true,
         snoozable: canSnooze(thread, { now: NOW }),
-      }).secondary,
+      }),
     ).toBe("snooze");
 
     const layout = buildThreadListV2Items({
@@ -451,6 +437,14 @@ describe("resolveThreadListV2SwipeActions", () => {
       snoozeEnvironmentIds: new Set([environmentId]),
     });
     expect(layout.snoozedCount).toBe(1);
+  });
+
+  it("offers Wake on a snoozed row and nothing on a row that cannot snooze", () => {
+    expect(
+      resolveThreadListV2SwipeAction({ snoozeSupported: true, snoozable: true, snoozed: true }),
+    ).toBe("unsnooze");
+    expect(resolveThreadListV2SwipeAction({ snoozeSupported: true, snoozable: false })).toBeNull();
+    expect(resolveThreadListV2SwipeAction({ snoozeSupported: false, snoozable: true })).toBeNull();
   });
 });
 
@@ -468,12 +462,11 @@ describe("search lists ranked matches", () => {
       environmentId: null,
       searchQuery: "deploy",
       matchedThreadKeys: new Set([matchKey("mentioned"), matchKey("notes")]),
-      settledShelfExpanded: false,
       now: NOW,
     });
-    // The exact title leads even from a collapsed Settled shelf, and keeps its look.
+    // A settled mark no longer changes how a match lists.
     expect(layout.items.map((item) => [item.thread.id, item.variant])).toEqual([
-      ["exact", "slim"],
+      ["exact", "card"],
       ["notes", "card"],
       ["mentioned", "card"],
     ]);
@@ -482,7 +475,7 @@ describe("search lists ranked matches", () => {
 });
 
 describe("getThreadListV2OrderedSection", () => {
-  it("uses each saved order and excludes settled, snoozed, and archived rows", () => {
+  it("uses each saved order, lists settled rows, and excludes snoozed and archived rows", () => {
     const threads = [
       makeThread({ id: ThreadId.make("active-later"), title: "Later", activeOrderKey: "t" }),
       makeThread({ id: ThreadId.make("active-first"), title: "First", activeOrderKey: "f" }),
@@ -521,7 +514,7 @@ describe("getThreadListV2OrderedSection", () => {
       getThreadListV2OrderedSection({ threads, section: "active", now: NOW }).map(
         (thread) => thread.id,
       ),
-    ).toEqual(["active-new", "active-first", "active-later"]);
+    ).toEqual(["active-new", "settled", "active-first", "active-later"]);
     expect(
       getThreadListV2OrderedSection({ threads, section: "pinned", now: NOW }).map(
         (thread) => thread.id,
@@ -557,7 +550,7 @@ describe("buildThreadListV2Items", () => {
     expect(layout.snoozedCount).toBe(1);
   });
 
-  it("moves a settled pinned thread into the settled shelf — parity with web (#7969)", () => {
+  it("keeps a settled pinned thread in the pinned block", () => {
     const layout = buildThreadListV2Items({
       threads: [
         makeThread({ id: ThreadId.make("active"), title: "Active" }),
@@ -574,9 +567,8 @@ describe("buildThreadListV2Items", () => {
       now: NOW,
     });
 
-    expect(layout.items.map((item) => item.thread.id)).toEqual(["active", "pinned-settled"]);
-    expect(layout.items.map((item) => item.pinned)).toEqual([false, false]);
-    expect(layout.settledCount).toBe(1);
+    expect(layout.items.map((item) => item.thread.id)).toEqual(["pinned-settled", "active"]);
+    expect(layout.items.map((item) => item.pinned)).toEqual([true, false]);
   });
 
   it("snooze hides a pinned thread and wake restores it to the pinned block", () => {
@@ -605,7 +597,7 @@ describe("buildThreadListV2Items", () => {
     expect(afterWake.snoozedCount).toBe(0);
   });
 
-  it("builds snoozed rows between active and settled when the shelf is expanded", () => {
+  it("builds snoozed rows after active ones, settled among them, when the shelf is expanded", () => {
     const layout = buildThreadListV2Items({
       threads: [
         makeThread({ id: ThreadId.make("active"), title: "Active" }),
@@ -636,12 +628,12 @@ describe("buildThreadListV2Items", () => {
 
     expect(layout.items.map((item) => item.thread.id)).toEqual([
       "active",
+      "settled",
       "sooner",
       "later",
-      "settled",
     ]);
-    expect(layout.items.map((item) => item.snoozed)).toEqual([false, true, true, false]);
-    expect(layout.snoozedShelfHeaderIndex).toBe(1);
+    expect(layout.items.map((item) => item.snoozed)).toEqual([false, false, true, true]);
+    expect(layout.snoozedShelfHeaderIndex).toBe(2);
     expect(layout.snoozedCount).toBe(2);
   });
 
@@ -692,7 +684,7 @@ describe("buildThreadListV2Items", () => {
     expect(layout.snoozedCount).toBe(0);
   });
 
-  it("partitions settled threads into a slim shelf", () => {
+  it("lists threads with a settled mark as ordinary cards, with no Settled section", () => {
     const layout = buildThreadListV2Items({
       threads: [
         makeThread({ id: ThreadId.make("active"), title: "Active" }),
@@ -716,15 +708,20 @@ describe("buildThreadListV2Items", () => {
 
     expect(layout.items.map((item) => [item.thread.id, item.variant])).toEqual([
       ["active", "card"],
-      ["settled", "slim"],
-      ["settled-2", "slim"],
+      ["settled", "card"],
+      ["settled-2", "card"],
     ]);
     expect(layout.items.map((item) => item.isLast)).toEqual([false, false, true]);
-    expect(layout.settledCount).toBe(2);
-    expect(layout.settledShelfHeaderIndex).toBe(1);
+    expect(layout.items.map((item) => item.snoozed)).toEqual([false, false, false]);
+    expect(layout.snoozedShelfHeaderIndex).toBeNull();
+    expect(
+      buildThreadListV2ListItems({ items: layout.items, pendingTasks: [] }).map(
+        (item) => item.type,
+      ),
+    ).toEqual(["v2-thread", "v2-thread", "v2-thread"]);
   });
 
-  it("keeps settled threads in the tail and filters by search query", () => {
+  it("filters a thread with a settled mark by search like any other", () => {
     const { items } = buildThreadListV2Items({
       threads: [
         makeThread({ id: ThreadId.make("match"), title: "Fix login bug" }),
@@ -743,7 +740,7 @@ describe("buildThreadListV2Items", () => {
 
     expect(items.map((item) => [item.thread.id, item.variant])).toEqual([
       ["match", "card"],
-      ["settled", "slim"],
+      ["settled", "card"],
     ]);
   });
 
@@ -784,166 +781,6 @@ describe("buildThreadListV2Items", () => {
     });
 
     expect(items.map((item) => item.thread.id)).toEqual(["local", "remote"]);
-  });
-});
-
-describe("buildThreadListV2Items settled paging", () => {
-  it("caps the settled tail at settledLimit and reports the hidden count", () => {
-    const threads = [
-      makeThread({ id: ThreadId.make("active"), title: "Active" }),
-      ...Array.from({ length: 4 }, (_, index) =>
-        makeThread({
-          id: ThreadId.make(`settled-${index}`),
-          title: `Settled ${index}`,
-          settledOverride: "settled",
-          settledAt: `2026-06-01T0${index}:10:00.000Z`,
-          latestUserMessageAt: `2026-06-01T0${index}:00:00.000Z`,
-          latestRun: {
-            runId: RunId.make(`run-${index}`),
-            status: "completed",
-            requestedAt: `2026-06-01T0${index}:00:00.000Z`,
-            startedAt: `2026-06-01T0${index}:00:00.000Z`,
-            completedAt: `2026-06-01T0${index}:10:00.000Z`,
-            assistantMessageId: null,
-          },
-        }),
-      ),
-    ];
-
-    const layout = buildThreadListV2Items({
-      threads,
-      environmentId: null,
-      searchQuery: "",
-      settledLimit: 2,
-      now: NOW,
-    });
-
-    expect(layout.hiddenSettledCount).toBe(2);
-    expect(layout.items.filter((item) => item.variant === "slim")).toHaveLength(2);
-    expect(layout.items.map((item) => item.thread.id)).toEqual([
-      "active",
-      "settled-3",
-      "settled-2",
-    ]);
-  });
-
-  it("lists only loaded settled rows and counts the threads the shell left out", () => {
-    const settled = (index: number) =>
-      makeThread({
-        id: ThreadId.make(`settled-${index}`),
-        title: `Settled ${index}`,
-        settledOverride: "settled",
-        settledAt: `2026-06-0${index}T00:00:00.000Z`,
-      });
-    const threads = [settled(1), settled(2), settled(3)];
-    const layout = buildThreadListV2Items({
-      threads,
-      environmentId: null,
-      searchQuery: "",
-      settledLimit: 10,
-      now: NOW,
-      // settled-1 came back mid-session, below the loaded range; the route keeps it visible.
-      isListedSettled: (thread) => thread.id !== "settled-1",
-      unloadedSettledCount: 40,
-      selectedThreadKey: `${threads[0]!.environmentId}:settled-1`,
-    });
-    expect(layout.items.map((item) => item.thread.id)).toEqual([
-      "settled-3",
-      "settled-2",
-      "settled-1",
-    ]);
-    expect(layout.settledCount).toBe(43);
-    expect(layout.hiddenSettledCount).toBe(40);
-
-    // A scope whose settled threads are all older still shows its Settled header.
-    const unloadedOnly = buildThreadListV2Items({
-      threads: [],
-      environmentId: null,
-      searchQuery: "",
-      settledLimit: 10,
-      now: NOW,
-      unloadedSettledCount: 5,
-    });
-    expect(unloadedOnly.settledCount).toBe(5);
-    expect(unloadedOnly.settledShelfHeaderIndex).toBe(0);
-  });
-});
-
-describe("buildThreadListV2Items settled sort reuse", () => {
-  const otherEnvironmentId = EnvironmentId.make("environment-2");
-
-  function makeSettled(
-    id: string,
-    settledAt: string,
-    overrides: Partial<EnvironmentThreadShell> = {},
-  ): EnvironmentThreadShell {
-    return makeThread({
-      id: ThreadId.make(id),
-      title: id,
-      settledOverride: "settled",
-      settledAt,
-      ...overrides,
-    });
-  }
-
-  function settledOrder(
-    threads: ReadonlyArray<EnvironmentThreadShell>,
-    scope: EnvironmentId | null = null,
-  ) {
-    return buildThreadListV2Items({
-      threads,
-      environmentId: scope,
-      searchQuery: "",
-      now: NOW,
-    })
-      .items.filter((item) => item.variant === "slim")
-      .map((item) => `${item.thread.environmentId}:${item.thread.id}`);
-  }
-
-  const older = makeSettled("older", "2026-06-01T01:00:00.000Z");
-  const newer = makeSettled("newer", "2026-06-01T03:00:00.000Z");
-  const middle = makeSettled("middle", "2026-06-01T02:00:00.000Z");
-
-  it("re-sorts when a settled row is replaced, added, or removed", () => {
-    expect(settledOrder([older, newer])).toEqual([
-      `${environmentId}:newer`,
-      `${environmentId}:older`,
-    ]);
-    const resettledOlder = makeSettled("older", "2026-06-01T04:00:00.000Z");
-    expect(settledOrder([resettledOlder, newer])).toEqual([
-      `${environmentId}:older`,
-      `${environmentId}:newer`,
-    ]);
-    expect(settledOrder([resettledOlder, newer, middle])).toEqual([
-      `${environmentId}:older`,
-      `${environmentId}:newer`,
-      `${environmentId}:middle`,
-    ]);
-    expect(settledOrder([newer, middle])).toEqual([
-      `${environmentId}:newer`,
-      `${environmentId}:middle`,
-    ]);
-  });
-
-  it("recomputes when builds alternate between environments", () => {
-    const remoteOlder = makeSettled("remote-older", "2026-06-01T01:30:00.000Z", {
-      environmentId: otherEnvironmentId,
-    });
-    const remoteNewer = makeSettled("remote-newer", "2026-06-01T05:00:00.000Z", {
-      environmentId: otherEnvironmentId,
-    });
-    const threads = [older, newer, remoteOlder, remoteNewer];
-
-    for (let round = 0; round < 2; round += 1) {
-      expect(settledOrder(threads, environmentId)).toEqual([
-        `${environmentId}:newer`,
-        `${environmentId}:older`,
-      ]);
-      expect(settledOrder(threads, otherEnvironmentId)).toEqual([
-        `${otherEnvironmentId}:remote-newer`,
-        `${otherEnvironmentId}:remote-older`,
-      ]);
-    }
   });
 });
 
@@ -1017,8 +854,6 @@ describe("buildThreadListV2ListItems", () => {
         makePendingTask("queued-1"),
         makePendingTask("queued-2"),
       ],
-      settledCount: layout.settledCount,
-      settledShelfHeaderIndex: layout.settledShelfHeaderIndex,
     });
 
     expect(
@@ -1027,11 +862,9 @@ describe("buildThreadListV2ListItems", () => {
           ? item.pendingTask.title
           : item.type === "v2-thread"
             ? item.item.thread.id
-            : item.type === "v2-snoozed-shelf"
-              ? "snoozed-shelf"
-              : "settled-shelf",
+            : item.type,
       ),
-    ).toEqual(["unsent", "queued-1", "queued-2", "active", "settled-shelf", "settled"]);
+    ).toEqual(["unsent", "queued-1", "queued-2", "active", "settled"]);
     expect(threadJumpTarget(items, "thread.jump.1")).toMatchObject({
       pendingTask: { draftKey: "new-task:unsent" },
     });
@@ -1042,7 +875,7 @@ describe("buildThreadListV2ListItems", () => {
       items.map((item) =>
         item.type === "v2-thread" || item.type === "v2-pending" ? item.showTrailingDivider : null,
       ),
-    ).toEqual([true, true, true, false, null, false]);
+    ).toEqual([true, true, true, true, false]);
   });
 
   it("places queued tasks above active rows and a collapsed snoozed shelf", () => {
@@ -1072,16 +905,13 @@ describe("buildThreadListV2ListItems", () => {
       snoozedCount: snoozedLayout.snoozedCount,
       snoozedShelfExpanded: false,
       snoozedShelfHeaderIndex: snoozedLayout.snoozedShelfHeaderIndex,
-      settledCount: snoozedLayout.settledCount,
-      settledShelfHeaderIndex: snoozedLayout.settledShelfHeaderIndex,
     });
 
     expect(items.map((item) => item.type)).toEqual([
       "v2-pending",
       "v2-thread",
-      "v2-snoozed-shelf",
-      "v2-settled-shelf",
       "v2-thread",
+      "v2-snoozed-shelf",
     ]);
     expect(threadJumpTarget(items, "thread.jump.1")).toMatchObject({
       type: "v2-pending",
@@ -1194,10 +1024,10 @@ describe("pending mobile thread moves", () => {
         rows.map((row, index) => (index === 0 ? { ...row, activeOrderKey: "zz" } : row)),
       ),
     ).toBeNull();
-    const settled = rows.map((row, index) =>
-      index === 0 ? { ...row, settledOverride: "settled" as const } : row,
+    const snoozed = rows.map((row, index) =>
+      index === 0 ? { ...row, snoozedAt: NOW, snoozedUntil: "2099-01-01T00:00:00.000Z" } : row,
     );
-    expect(layout(settled, pending)).toEqual(layout(settled, null));
+    expect(layout(snoozed, pending)).toEqual(layout(snoozed, null));
   });
 
   it("does not hide a concurrent return to a previously confirmed key", () => {
@@ -1458,25 +1288,22 @@ describe("cross-section thread drops", () => {
       })(`${environmentId}:source`, { section: "active", targetId: null, placement: "before" }),
     ).toBeNull();
   });
-  it("clears pinning, settlement and snooze when returning a parked thread to Active", () => {
+  it("clears pinning and snooze when returning a parked thread to Active", () => {
     const thread = makeThread({
       id: ThreadId.make("parked"),
       title: "parked",
       pinnedAt: NOW,
-      settledOverride: "settled",
       snoozedAt: NOW,
       snoozedUntil: "2099-01-01T00:00:00.000Z",
     });
     expect(threadDropLifecycle(thread, "active", NOW)).toEqual({
       pin: false,
       unpin: true,
-      unsettle: true,
       unsnooze: true,
     });
     expect(threadDropLifecycle(thread, "pinned", NOW)).toEqual({
       pin: true,
       unpin: false,
-      unsettle: false,
       unsnooze: false,
     });
   });
@@ -1539,8 +1366,6 @@ function buildTickList(
     snoozedCount: layout.snoozedCount,
     snoozedShelfExpanded: true,
     snoozedShelfHeaderIndex: layout.snoozedShelfHeaderIndex,
-    settledCount: layout.settledCount,
-    settledShelfHeaderIndex: layout.settledShelfHeaderIndex,
     snoozeLabelNow: now,
     ...(options?.snoozeEnvironmentIds
       ? { snoozeEnvironmentIds: options.snoozeEnvironmentIds }
@@ -1678,26 +1503,28 @@ describe("threadListV2ListItemsAreEqual", () => {
       pendingTasks: [],
       snoozeLabelNow: NOW,
     });
-    const settledB = makeThread({
+    const snoozedB = makeThread({
       id: ThreadId.make("flip-b"),
       title: "flip b",
-      settledOverride: "settled",
-      settledAt: NOW,
+      snoozedAt: NOW,
+      snoozedUntil: "2099-01-01T00:00:00.000Z",
     });
-    const withSettled = buildThreadListV2ListItems({
+    const withSnoozed = buildThreadListV2ListItems({
       items: buildThreadListV2Items({
-        threads: [threadA, settledB],
+        threads: [threadA, snoozedB],
         environmentId: null,
         searchQuery: "",
         now: NOW,
+        snoozedShelfExpanded: true,
       }).items,
       pendingTasks: [],
-      settledCount: 1,
-      settledShelfHeaderIndex: 1,
+      snoozedCount: 1,
+      snoozedShelfExpanded: true,
+      snoozedShelfHeaderIndex: 1,
       snoozeLabelNow: NOW,
     });
     const firstA = bare[0]!;
-    const secondA = withSettled[0]!;
+    const secondA = withSnoozed[0]!;
     expect(firstA.type === "v2-thread" && firstA.showTrailingDivider).toBe(true);
     expect(secondA.type === "v2-thread" && secondA.showTrailingDivider).toBe(false);
     expect(threadListV2ListItemsAreEqual(firstA, secondA)).toBe(false);
@@ -1731,11 +1558,12 @@ describe("thread list Woke marker", () => {
     );
   });
 
-  it("stays hidden while snoozed, after settling, and on servers without visited tracking", () => {
+  it("stays hidden while snoozed and on servers without visited tracking", () => {
     expect(resolveThreadListV2WokeAt(thread, { now: isoAt(BASE_MS - 2 * MINUTE_MS) })).toBeNull();
-    expect(
-      resolveThreadListV2WokeAt({ ...thread, settledOverride: "settled" }, { now: NOW }),
-    ).toBeNull();
+    // A settled mark no longer hides the marker.
+    expect(resolveThreadListV2WokeAt({ ...thread, settledOverride: "settled" }, { now: NOW })).toBe(
+      resolveThreadListV2WokeAt(thread, { now: NOW }),
+    );
     expect(
       resolveThreadListV2WokeAt({ ...thread, lastVisitedAt: undefined }, { now: NOW }),
     ).toBeNull();
@@ -1804,11 +1632,11 @@ describe("buildThreadListV2ListItems row-state stamps", () => {
     title: "stamp ready",
     latestUserMessageAt: isoAt(BASE_MS - 5 * MINUTE_MS),
   });
-  const settledThread = makeThread({
-    id: ThreadId.make("stamp-settled"),
-    title: "stamp settled",
-    settledOverride: "settled",
-    settledAt: isoAt(BASE_MS - 3 * 24 * 60 * MINUTE_MS),
+  const snoozedThread = makeThread({
+    id: ThreadId.make("stamp-snoozed"),
+    title: "stamp snoozed",
+    snoozedAt: isoAt(BASE_MS - 3 * 24 * 60 * MINUTE_MS),
+    snoozedUntil: "2099-01-01T00:00:00.000Z",
   });
   const allEnvironments = new Set<EnvironmentId>([environmentId]);
 
@@ -1837,38 +1665,38 @@ describe("buildThreadListV2ListItems row-state stamps", () => {
   });
 
   it("stamps queued outbox messages onto the matching row and notices removal", () => {
-    const queued = buildTickList([readyThread, settledThread], BASE_MS, [], {
+    const queued = buildTickList([readyThread, snoozedThread], BASE_MS, [], {
       queuedThreadKeys: new Set([`${environmentId}:stamp-ready`]),
       snoozeEnvironmentIds: allEnvironments,
     });
-    const plain = buildTickList([readyThread, settledThread], BASE_MS, [], {
+    const plain = buildTickList([readyThread, snoozedThread], BASE_MS, [], {
       queuedThreadKeys: new Set<string>(),
       snoozeEnvironmentIds: allEnvironments,
     });
     const byKey = (items: ThreadListV2ListItem[]) => itemsByThreadKey(items);
     const readyQueued = byKey(queued).get(`v2-thread:${environmentId}:stamp-ready`)!;
     const readyPlain = byKey(plain).get(`v2-thread:${environmentId}:stamp-ready`)!;
-    const settledQueued = byKey(queued).get(`v2-thread:${environmentId}:stamp-settled`)!;
-    const settledPlain = byKey(plain).get(`v2-thread:${environmentId}:stamp-settled`)!;
+    const snoozedQueued = byKey(queued).get(`v2-thread:${environmentId}:stamp-snoozed`)!;
+    const snoozedPlain = byKey(plain).get(`v2-thread:${environmentId}:stamp-snoozed`)!;
     expect(readyQueued.type === "v2-thread" && readyQueued.hasQueuedMessages).toBe(true);
     expect(readyPlain.type === "v2-thread" && readyPlain.hasQueuedMessages).toBe(false);
     expect(threadListV2ListItemsAreEqual(readyQueued, readyPlain)).toBe(false);
-    expect(threadListV2ListItemsAreEqual(settledQueued, settledPlain)).toBe(true);
+    expect(threadListV2ListItemsAreEqual(snoozedQueued, snoozedPlain)).toBe(true);
   });
 
   it("notices move-availability changes on card rows without a shell update", () => {
     const permissive = new Map([
       [`${environmentId}:stamp-ready`, { canMoveUp: true, canMoveDown: true }],
-      [`${environmentId}:stamp-settled`, { canMoveUp: true, canMoveDown: true }],
+      [`${environmentId}:stamp-snoozed`, { canMoveUp: true, canMoveDown: true }],
     ]);
     const blocked = new Map([
-      [`${environmentId}:stamp-settled`, { canMoveUp: true, canMoveDown: true }],
+      [`${environmentId}:stamp-snoozed`, { canMoveUp: true, canMoveDown: true }],
     ]);
-    const open = buildTickList([readyThread, settledThread], BASE_MS, [], {
+    const open = buildTickList([readyThread, snoozedThread], BASE_MS, [], {
       moveAvailability: permissive,
       snoozeEnvironmentIds: allEnvironments,
     });
-    const closed = buildTickList([readyThread, settledThread], BASE_MS, [], {
+    const closed = buildTickList([readyThread, snoozedThread], BASE_MS, [], {
       moveAvailability: blocked,
       snoozeEnvironmentIds: allEnvironments,
     });
@@ -1877,10 +1705,10 @@ describe("buildThreadListV2ListItems row-state stamps", () => {
     expect(readyOpen.type === "v2-thread" && readyOpen.canMoveUp).toBe(true);
     expect(readyClosed.type === "v2-thread" && readyClosed.canMoveUp).toBe(false);
     expect(threadListV2ListItemsAreEqual(readyOpen, readyClosed)).toBe(false);
-    const settledOpen = itemsByThreadKey(open).get(`v2-thread:${environmentId}:stamp-settled`)!;
-    const settledClosed = itemsByThreadKey(closed).get(`v2-thread:${environmentId}:stamp-settled`)!;
-    expect(settledOpen.type === "v2-thread" && settledOpen.canMoveUp).toBe(false);
-    expect(threadListV2ListItemsAreEqual(settledOpen, settledClosed)).toBe(true);
+    const snoozedOpen = itemsByThreadKey(open).get(`v2-thread:${environmentId}:stamp-snoozed`)!;
+    const snoozedClosed = itemsByThreadKey(closed).get(`v2-thread:${environmentId}:stamp-snoozed`)!;
+    expect(snoozedOpen.type === "v2-thread" && snoozedOpen.canMoveUp).toBe(false);
+    expect(threadListV2ListItemsAreEqual(snoozedOpen, snoozedClosed)).toBe(true);
   });
 });
 
@@ -2003,7 +1831,7 @@ describe("Working section beta", () => {
     expect(ids(layout).slice(1)).toEqual(["finished-early", "finished-late", "asks-approval"]);
   });
 
-  it("places the shelf after queued tasks and before snoozed and settled threads", () => {
+  it("places the shelf after queued tasks and before snoozed threads", () => {
     const layout = buildThreadListV2Items({
       threads: [
         makeThread({ id: ThreadId.make("active"), title: "active" }),
@@ -2038,8 +1866,6 @@ describe("Working section beta", () => {
       snoozedCount: layout.snoozedCount,
       snoozedShelfExpanded: true,
       snoozedShelfHeaderIndex: layout.snoozedShelfHeaderIndex,
-      settledCount: layout.settledCount,
-      settledShelfHeaderIndex: layout.settledShelfHeaderIndex,
     });
     expect(
       items.map((item) =>
@@ -2052,42 +1878,12 @@ describe("Working section beta", () => {
     ).toEqual([
       "queued",
       "active",
+      "settled",
       "v2-working-shelf",
       "working",
       "v2-snoozed-shelf",
       "snoozed",
-      "v2-settled-shelf",
-      "settled",
     ]);
-  });
-});
-
-describe("queued messages keep a settled thread active", () => {
-  const threads = [
-    makeThread({ id: ThreadId.make("active"), title: "Active" }),
-    makeThread({ id: ThreadId.make("settled"), title: "Settled", settledOverride: "settled" }),
-    makeThread({
-      id: ThreadId.make("settled-queued"),
-      title: "Settled with outbox",
-      settledOverride: "settled",
-    }),
-  ];
-  const queuedThreadKeys = new Set([`${environmentId}:settled-queued`]);
-
-  it("lists the thread in the active block instead of the settled shelf", () => {
-    const layout = buildThreadListV2Items({
-      threads,
-      environmentId: null,
-      searchQuery: "",
-      now: NOW,
-      queuedThreadKeys,
-    });
-    expect(layout.items.map((item) => [item.thread.id, item.variant] as const)).toEqual([
-      ["active", "card"],
-      ["settled-queued", "card"],
-      ["settled", "slim"],
-    ]);
-    expect(layout.settledCount).toBe(1);
   });
 });
 
@@ -2191,19 +1987,19 @@ describe("crew group", () => {
     });
   });
 
-  it("sends a snoozed or settled worker to its shelf, and a put-away coordinator's crew back to the list", () => {
+  it("sends a snoozed worker to its shelf, and a put-away coordinator's crew back to the list", () => {
     const snoozedDocs = { ...docs, snoozedAt: at(1), snoozedUntil: "2026-06-03T09:00:00.000Z" };
+    // A settled mark no longer puts a worker away: it stays in its crew.
     const settledTests = { ...tests, settledOverride: "settled" as const, settledAt: at(4) };
     const layout = build({
       threads: [firstmate, login, snoozedDocs, settledTests],
       snoozedShelfExpanded: true,
-      settledShelfExpanded: true,
     });
     expect(rows(layout)).toEqual([
-      ["firstmate", { role: "coordinator", count: 1, needsUser: 1, expanded: true }],
-      ["login", { role: "member", last: true }],
+      ["firstmate", { role: "coordinator", count: 2, needsUser: 1, expanded: true }],
+      ["login", { role: "member", last: false }],
+      ["tests", { role: "member", last: true }],
       ["docs", null],
-      ["tests", null],
     ]);
 
     const snoozedLead = {
@@ -2213,6 +2009,13 @@ describe("crew group", () => {
     };
     const orphaned = build({ threads: [snoozedLead, docs], workingShelfEnabled: false });
     expect(rows(orphaned)).toEqual([["docs", null]]);
+
+    // A settled coordinator still heads its crew.
+    const settledLead = { ...firstmate, settledOverride: "settled" as const, settledAt: at(4) };
+    expect(rows(build({ threads: [settledLead, docs], workingShelfEnabled: false }))).toEqual([
+      ["firstmate", { role: "coordinator", count: 1, needsUser: 0, expanded: true }],
+      ["docs", { role: "member", last: true }],
+    ]);
   });
 
   it("lists search results flat, as the rest of the list does", () => {

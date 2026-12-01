@@ -118,8 +118,6 @@ vi.mock("../state/threads", () => ({
       "archive",
       "unarchive",
       "delete",
-      "settle",
-      "unsettle",
       "pin",
       "unpin",
       "reorderPin",
@@ -230,14 +228,6 @@ const operations = [
   {
     name: "unarchive",
     run: (actions: ThreadActions, ref: ScopedThreadRef) => actions.unarchiveThread(ref),
-  },
-  {
-    name: "settle",
-    run: (actions: ThreadActions, ref: ScopedThreadRef) => actions.settleThread(ref),
-  },
-  {
-    name: "unsettle",
-    run: (actions: ThreadActions, ref: ScopedThreadRef) => actions.unsettleThread(ref),
   },
   {
     name: "snooze",

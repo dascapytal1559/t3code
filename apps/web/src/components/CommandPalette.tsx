@@ -188,7 +188,8 @@ import {
   selectActiveRightPanel,
   useRightPanelStore,
 } from "../rightPanelStore";
-import { getLatestThreadForProject } from "@t3tools/client-runtime/state/thread-sort";
+import { getLatestThreadForProject, sortThreads } from "@t3tools/client-runtime/state/thread-sort";
+import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import {
   cn,
   getLocalFileManagerName,
@@ -238,8 +239,6 @@ import {
   remoteProjectInputPlaceholder,
   reduceCommandPaletteSearchState,
   type SearchOverlayMode,
-  latestOpenableProjectThread,
-  settledOutOfSight,
 } from "./CommandPalette.logic";
 import { resolveEnvironmentOptionLabel } from "./BranchToolbar.logic";
 import { CommandPaletteContent, type PendingInputSelection } from "./CommandPaletteContent";
@@ -932,13 +931,21 @@ function OpenCommandPaletteDialog(props: {
         )
       : null;
     const now = new Date().toISOString();
-    const latestThread = latestOpenableProjectThread({
-      threads,
-      project,
-      groupedProjectKeys,
-      sortOrder: clientSettings.sidebarThreadSortOrder,
-      now,
-    });
+    const openableThreads = threads.filter((thread) => !effectiveSnoozed(thread, { now }));
+    const latestThread = groupedProjectKeys
+      ? (sortThreads(
+          openableThreads.filter(
+            (thread) =>
+              thread.archivedAt === null &&
+              groupedProjectKeys.has(`${thread.environmentId}:${thread.projectId}`),
+          ),
+          clientSettings.sidebarThreadSortOrder,
+        )[0] ?? null)
+      : getLatestThreadForProject(
+          openableThreads.filter((thread) => thread.environmentId === project.environmentId),
+          project.id,
+          clientSettings.sidebarThreadSortOrder,
+        );
     if (latestThread) {
       await navigate({
         to: "/$environmentId/$threadId",
@@ -2148,7 +2155,7 @@ function OpenCommandPaletteDialog(props: {
         existing.id,
         clientSettings.sidebarThreadSortOrder,
       );
-      if (latestThread && !settledOutOfSight(latestThread)) {
+      if (latestThread) {
         await navigate({
           to: "/$environmentId/$threadId",
           params: buildThreadRouteParams(

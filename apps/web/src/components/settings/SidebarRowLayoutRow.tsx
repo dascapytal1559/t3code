@@ -756,7 +756,7 @@ function PreviewSidebar(props: { layout: SidebarRowLayout }) {
           style={{ width }}
         >
           {/* Rows hover like the sidebar's, but a click only selects one: caught here before
-              any row control (Settle, Snooze, a pull request link) can act on a sample thread. */}
+              any row control (Snooze, a pull request link) can act on a sample thread. */}
           <ul
             role="presentation"
             className="flex flex-col p-1"
@@ -783,8 +783,7 @@ function PreviewSidebar(props: { layout: SidebarRowLayout }) {
                 thread={sample.thread}
                 variant="card"
                 layout={layout}
-                variantAction="settle"
-                settlementSupported
+                variantAction={null}
                 snoozeSupported
                 pinningSupported
                 isPinned={sample.pinned}
@@ -820,9 +819,7 @@ function PreviewSidebar(props: { layout: SidebarRowLayout }) {
                 isRenaming={false}
                 renamingTitle=""
                 onContextMenu={noop}
-                onSettle={noop}
                 onActionSweepStart={noop}
-                onUnsettle={noop}
                 onSnooze={noop}
                 onUnsnooze={noop}
                 onPin={noop}

@@ -12,8 +12,6 @@ export type ThreadActionMenuId =
   | "project-settings"
   | "pin"
   | "unpin"
-  | "settle"
-  | "unsettle"
   | "snooze"
   | `snooze:${string}`
   | "unsnooze"
@@ -92,7 +90,7 @@ export function buildDraftActionMenuItems(
 
 export interface ThreadActionMenuState {
   readonly canOperate: boolean;
-  /** Settle, snooze and their undo stay available until the host denies the operate scope. */
+  /** Snooze and its undo stay available until the host denies the operate scope. */
   readonly canTriage?: boolean;
   readonly canFind?: boolean;
   /** False where no inline title editor is rendered, such as sidebar search results. */
@@ -103,7 +101,6 @@ export interface ThreadActionMenuState {
     readonly isActive: boolean;
   } | null;
   readonly isPinned: boolean;
-  readonly isSettled: boolean;
   readonly isSnoozed: boolean;
   readonly canSnoozeNow: boolean;
   readonly isRegeneratingTitle: boolean;
@@ -112,7 +109,6 @@ export interface ThreadActionMenuState {
   /** The server marks unread against the latest run's completion, so in-flight runs cannot be. */
   readonly hasCompletedRun: boolean;
   readonly supports: {
-    readonly settlement: boolean;
     readonly snooze: boolean;
     readonly pinning: boolean;
     readonly titleRegeneration: boolean;
@@ -153,13 +149,7 @@ export function canMarkLatestRunUnread(
 }
 
 export function isThreadTriageAction(action: string): boolean {
-  return (
-    action === "settle" ||
-    action === "unsettle" ||
-    action === "snooze" ||
-    action === "unsnooze" ||
-    action.startsWith("snooze:")
-  );
+  return action === "snooze" || action === "unsnooze" || action.startsWith("snooze:");
 }
 
 export function buildThreadActionMenuItems(
@@ -186,17 +176,7 @@ export function buildThreadActionMenuItems(
             : { id: "pin" as const, label: resolve(msg("Pin thread")), icon: "pin" },
         ]
       : []),
-    ...(state.supports.settlement
-      ? [
-          state.isSettled
-            ? {
-                id: "unsettle" as const,
-                label: resolve(msg("Un-settle thread")),
-                icon: "circle-check",
-              }
-            : { id: "settle" as const, label: resolve(msg("Settle thread")), icon: "circle-check" },
-        ]
-      : []),
+    // Fork: no Settle or Un-settle; the fork has no Settle (fork/README.md).
     ...(state.supports.snooze
       ? [
           state.isSnoozed
@@ -278,7 +258,7 @@ export function buildThreadActionMenuItems(
           },
         ]
       : []),
-    // Fork: no "Auto-settle behavior" here; settling is the captain's own action (fork/README.md).
+    // Fork: no "Auto-settle behavior" here either.
     {
       id: "copy",
       label: resolve(msg("Copy", { $context: "submenu of things to copy" })),
@@ -308,7 +288,7 @@ export function buildThreadActionMenuItems(
       ],
     },
     { id: "project-settings", label: resolve(msg("Project settings")), icon: "settings" },
-    // Fork: no "Archive thread" here; archiving is FirstMate's, and the captain settles.
+    // Fork: no "Archive thread" here; archiving is FirstMate's alone, through MCP.
     {
       id: "delete",
       label: resolve(msg("Delete", { $context: "verb, delete the thread" })),

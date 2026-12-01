@@ -13,11 +13,8 @@ const commands = vi.hoisted(() => ({
   unpin: vi.fn(),
   unarchive: vi.fn(),
   delete: vi.fn(),
-  settle: vi.fn(),
-  unsettle: vi.fn(),
   snooze: vi.fn(),
   unsnooze: vi.fn(),
-  reorderActive: vi.fn(),
 }));
 const router = vi.hoisted(() => {
   const listeners = new Set<(event: { action: { type: string } }) => void>();
@@ -63,11 +60,8 @@ const threadShell = vi.hoisted(() => ({
   title: "Thread",
   pinOrderKey: "a0",
   pinnedAt: null as string | null,
-  activeOrderKey: null as string | null,
-  unsettledAt: null as string | null,
   snoozedUntil: null as string | null,
   hasPendingApprovals: false,
-  settledOverride: null as "settled" | "active" | null,
   projectId: "project",
   environmentId: "undo-env",
   session: null,
@@ -90,16 +84,10 @@ vi.mock("../state/use-atom-command", () => ({
         return commands.unarchive;
       case threadEnvironment.delete:
         return commands.delete;
-      case threadEnvironment.settle:
-        return commands.settle;
-      case threadEnvironment.unsettle:
-        return commands.unsettle;
       case threadEnvironment.snooze:
         return commands.snooze;
       case threadEnvironment.unsnooze:
         return commands.unsnooze;
-      case threadEnvironment.reorderActive:
-        return commands.reorderActive;
       default:
         return vi.fn();
     }
@@ -125,11 +113,8 @@ beforeEach(() => {
   router.state.location.href = "/";
   router.state.matches[0]!.params = {};
   threadShell.pinnedAt = null;
-  threadShell.activeOrderKey = null;
-  threadShell.unsettledAt = null;
   threadShell.snoozedUntil = null;
   threadShell.hasPendingApprovals = false;
-  threadShell.settledOverride = null;
   shellLoaded.current = true;
 });
 afterEach(() => {
@@ -140,7 +125,6 @@ afterEach(() => {
 
 describe("concurrent thread action Undo", () => {
   it.each([
-    ["settleThread", "settle", "unsettle", "Settled"],
     ["snoozeThread", "snooze", "unsnooze", "Snoozed"],
     ["unpinThread", "unpin", "pin", "Unpinned"],
   ] as const)(
@@ -238,118 +222,7 @@ describe("delete navigation", () => {
   });
 });
 
-describe("settle and snooze Undo", () => {
-  it("un-settles from the notice and expires the Undo after a manual un-settle", async () => {
-    const add = vi.spyOn(toastManager, "add").mockReturnValue("toast");
-    const actions = useThreadActions();
-    await actions.settleThread(target);
-    expect(useThreadUndoNotice.getState().notice).toMatchObject({ action: "Settled", count: 1 });
-    expect(add).not.toHaveBeenCalled();
-    const undo = currentUndo();
-    await actions.unsettleThread(target);
-    await undo();
-    expect(commands.unsettle).toHaveBeenCalledOnce();
-  });
-
-  it("re-pins and re-snoozes a thread that settling had cleared", async () => {
-    const snoozedUntil = "2030-01-01T09:00:00.000Z";
-    threadShell.pinnedAt = "2026-01-01T00:00:00.000Z";
-    threadShell.snoozedUntil = snoozedUntil;
-    const actions = useThreadActions();
-    await actions.settleThread(target);
-    await currentUndo()();
-    expect(commands.unsettle).toHaveBeenCalledOnce();
-    expect(commands.pin).toHaveBeenCalledExactlyOnceWith({
-      environmentId: target.environmentId,
-      input: { threadId: target.threadId, orderKey: "a0" },
-    });
-    expect(commands.snooze).toHaveBeenCalledExactlyOnceWith({
-      environmentId: target.environmentId,
-      input: { threadId: target.threadId, snoozedUntil },
-    });
-  });
-
-  it("puts a manually ordered thread back in its active position", async () => {
-    threadShell.activeOrderKey = "b5";
-    await useThreadActions().settleThread(target);
-    await currentUndo()();
-    expect(commands.unsettle).toHaveBeenCalledOnce();
-    expect(commands.reorderActive).toHaveBeenCalledExactlyOnceWith({
-      environmentId: target.environmentId,
-      input: { threadId: target.threadId, orderKey: "b5" },
-    });
-    expect(commands.unsettle.mock.invocationCallOrder[0]).toBeLessThan(
-      commands.reorderActive.mock.invocationCallOrder[0]!,
-    );
-  });
-
-  it("puts an automatically ordered thread back at its Active anchor", async () => {
-    threadShell.unsettledAt = "2026-01-02T00:00:00.000Z";
-    await useThreadActions().settleThread(target);
-    await currentUndo()();
-    expect(commands.unsettle).toHaveBeenCalledExactlyOnceWith({
-      environmentId: target.environmentId,
-      input: {
-        threadId: target.threadId,
-        reason: "user",
-        restoreUnsettledAt: "2026-01-02T00:00:00.000Z",
-      },
-    });
-    expect(commands.reorderActive).not.toHaveBeenCalled();
-  });
-
-  it("stops settle restoration if restoring the pin fails", async () => {
-    threadShell.pinnedAt = "2026-01-01T00:00:00.000Z";
-    threadShell.snoozedUntil = "2030-01-01T09:00:00.000Z";
-    commands.pin.mockResolvedValue({ _tag: "Failure", cause: Cause.fail(new Error("Pin failed")) });
-    vi.spyOn(toastManager, "add").mockReturnValue("toast");
-    await useThreadActions().settleThread(target);
-    await currentUndo()();
-    expect(commands.unsettle).toHaveBeenCalledOnce();
-    expect(commands.pin).toHaveBeenCalledOnce();
-    expect(commands.snooze).not.toHaveBeenCalled();
-  });
-
-  describe("a settle still waiting to sync", () => {
-    const snoozedUntil = "2030-01-01T09:00:00.000Z";
-    const cancelledOnDevice = { _tag: "Success", value: { sequence: 0, cancelledOnDevice: true } };
-
-    it("re-snoozes a thread whose queued snooze the settle replaced", async () => {
-      // Snoozed offline: the queued snooze shows the thread snoozed.
-      threadShell.pinnedAt = "2026-01-01T00:00:00.000Z";
-      threadShell.snoozedUntil = snoozedUntil;
-      await useThreadActions().settleThread(target);
-      // The settle replaced the queued snooze; cancelling it leaves the thread unsnoozed.
-      threadShell.snoozedUntil = null;
-      commands.unsettle.mockResolvedValue(cancelledOnDevice);
-      await currentUndo()();
-      expect(commands.pin).not.toHaveBeenCalled();
-      expect(commands.snooze).toHaveBeenCalledExactlyOnceWith({
-        environmentId: target.environmentId,
-        input: { threadId: target.threadId, snoozedUntil },
-      });
-    });
-
-    it("leaves a snooze the environment still holds alone", async () => {
-      threadShell.pinnedAt = "2026-01-01T00:00:00.000Z";
-      threadShell.snoozedUntil = snoozedUntil;
-      await useThreadActions().settleThread(target);
-      commands.unsettle.mockResolvedValue(cancelledOnDevice);
-      await currentUndo()();
-      expect(commands.pin).not.toHaveBeenCalled();
-      expect(commands.snooze).not.toHaveBeenCalled();
-    });
-  });
-
-  it("expires an older unpin Undo when the thread is settled", async () => {
-    const actions = useThreadActions();
-    await actions.unpinThread(target);
-    const staleUnpinUndo = currentUndo();
-    await actions.settleThread(target);
-    await staleUnpinUndo();
-    expect(commands.pin).not.toHaveBeenCalled();
-  });
-
+describe("snooze Undo", () => {
   // regression: #12972 the sidebar undo notice must reverse a snooze
   it("wakes the thread from the snooze notice", async () => {
     const add = vi.spyOn(toastManager, "add").mockReturnValue("toast");
@@ -375,7 +248,6 @@ describe("delete Undo expiry", () => {
 
   describe("deleteThread", () => {
     it.each([
-      ["settleThread", "unsettle"],
       ["snoozeThread", "unsnooze"],
       ["unpinThread", "pin"],
     ] as const)(
@@ -403,12 +275,12 @@ describe("delete Undo expiry", () => {
 
     it("keeps the earlier Undo when the request fails", async () => {
       const actions = useThreadActions();
-      await actions.settleThread(target);
+      await actions.snoozeThread(target, "2099-01-01T09:00:00.000Z");
       commands.delete.mockResolvedValue(failure);
       await actions.deleteThread(target);
-      expect(useThreadUndoNotice.getState().notice).toMatchObject({ action: "Settled" });
+      expect(useThreadUndoNotice.getState().notice).toMatchObject({ action: "Snoozed" });
       await currentUndo()();
-      expect(commands.unsettle).toHaveBeenCalledOnce();
+      expect(commands.unsnooze).toHaveBeenCalledOnce();
     });
   });
 });

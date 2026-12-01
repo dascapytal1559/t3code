@@ -120,7 +120,7 @@ describe("coordinatorGroupSlot", () => {
     ["a crewmate", worker, "active", "crew"],
     ["a pinned crewmate", worker, "pinned", "crew"],
     ["a snoozed coordinator", lead, "snoozed", null],
-    ["a settled crewmate", worker, "settled", null],
+    ["a snoozed crewmate", worker, "snoozed", null],
     ["any other thread", other, "active", null],
   ] as const)("places %s", (_name, subject, section, slot) => {
     expect(coordinatorGroupSlot(group, subject, section)).toBe(slot);

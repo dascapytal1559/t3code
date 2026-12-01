@@ -140,6 +140,11 @@ it.effect.each([
     "had its own run cut, which T3 is not resuming",
     [shellThread("thread:coordinator", { coordinator: true, status: "cancelled" })],
   ],
+  // No client shows a settled mark any more, so an old one puts nothing away.
+  [
+    "still carries an old settled mark",
+    [shellThread("thread:coordinator", { coordinator: true, settledOverride: "settled" })],
+  ],
 ] as const)("tells a pinned coordinator that %s about the restart once", ([, shells]) =>
   Effect.gen(function* () {
     const commands = yield* restartNotes(shells, { passes: 2 });
@@ -214,19 +219,6 @@ it.effect.each([
       }),
       crewThread("thread:crew"),
     ],
-    {},
-  ],
-  [
-    "it is settled, even with a cut crew run",
-    [
-      shellThread("thread:coordinator", { settledOverride: "settled" }),
-      crewThread("thread:crew", { status: "cancelled" }),
-    ],
-    {},
-  ],
-  [
-    "it is pinned but settled",
-    [shellThread("thread:coordinator", { coordinator: true, settledOverride: "settled" })],
     {},
   ],
   [

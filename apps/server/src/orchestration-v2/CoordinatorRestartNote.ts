@@ -77,7 +77,6 @@ function owedNote(roster: Roster, coordinator: OrchestrationV2ThreadShell): stri
       ((roster.pinnedProjects.has(coordinator.projectId) ? cutCrew : crew).length === 0 ||
         coordinator.activeRunId !== null ||
         coordinator.status === "queued")) ||
-    coordinator.settledOverride === "settled" ||
     (coordinator.snoozedUntil != null &&
       DateTime.toEpochMillis(coordinator.snoozedUntil) > roster.nowMs) ||
     !resolveProjectSettings(roster.settings, coordinator.projectId).settings

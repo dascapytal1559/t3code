@@ -7,14 +7,12 @@ const baseState: ThreadActionMenuState = {
   branch: null,
   projectFilter: null,
   isPinned: false,
-  isSettled: false,
   isSnoozed: false,
   canSnoozeNow: true,
   isRegeneratingTitle: false,
   isRunning: false,
   hasCompletedRun: true,
   supports: {
-    settlement: true,
     snooze: true,
     pinning: true,
     titleRegeneration: true,
@@ -32,12 +30,11 @@ describe("buildThreadActionMenuItems", () => {
         ...baseState,
         canOperate: false,
         isPinned: reversed,
-        isSettled: reversed,
         isSnoozed: reversed,
       });
       const expected = reversed
-        ? ["unpin", "unsettle", "unsnooze", "rename", "regenerate-title", "delete"]
-        : ["pin", "settle", "snooze", "rename", "regenerate-title", "delete"];
+        ? ["unpin", "unsnooze", "rename", "regenerate-title", "delete"]
+        : ["pin", "snooze", "rename", "regenerate-title", "delete"];
       expect(items.filter((item) => item.disabled).map((item) => item.id)).toEqual(expected);
       expect(
         items.find((item) => item.id === "snooze")?.children?.every((child) => child.disabled) ??
@@ -45,6 +42,18 @@ describe("buildThreadActionMenuItems", () => {
       ).toBe(true);
     },
   );
+
+  // Fork: the captain has no way to settle, un-settle or archive a thread (fork/README.md).
+  it("offers no Settle, Un-settle, Auto-settle or Archive", () => {
+    const ids = (items: ReturnType<typeof buildThreadActionMenuItems>): string[] =>
+      items.flatMap((item) => [item.id, ...(item.children ?? []).map((child) => child.id)]);
+    for (const isPinned of [false, true]) {
+      for (const isSnoozed of [false, true]) {
+        const menu = ids(buildThreadActionMenuItems({ ...baseState, isPinned, isSnoozed }));
+        expect(menu.filter((id) => /settle|archive/.test(id))).toEqual([]);
+      }
+    }
+  });
 
   it("disables moving and turning into a project while the thread is running", () => {
     const items = buildThreadActionMenuItems({

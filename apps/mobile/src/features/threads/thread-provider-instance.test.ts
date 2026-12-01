@@ -268,7 +268,7 @@ describe("thread list reorder availability", () => {
 
         expectMoveDown(false);
         expect(registry.get(environments).pinningEnvironmentIds.has(offlineId)).toBe(true);
-        expect(registry.get(environments).settlementEnvironmentIds.has(offlineId)).toBe(true);
+        expect(registry.get(environments).snoozeEnvironmentIds.has(offlineId)).toBe(true);
         expect(registry.get(environments).providersByEnvironmentId.get(offlineId)).toBe(
           before.providersByEnvironmentId.get(offlineId),
         );

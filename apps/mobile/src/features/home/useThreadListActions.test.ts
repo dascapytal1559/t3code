@@ -35,7 +35,6 @@ const state = vi.hoisted(() => ({
     buttons?: { text: string; onPress?: () => void }[];
   }[],
   afterRequest: undefined as (() => void) | undefined,
-  unsettleValue: undefined as unknown,
   heldActions: new Map<string, Promise<void>>(),
 }));
 
@@ -102,7 +101,6 @@ vi.mock("../../state/atom-registry", async () => {
                       {
                         environment: {
                           capabilities: {
-                            threadSettlement: true,
                             threadSnooze: true,
                             threadPinning: true,
                             threadPinReorder: true,
@@ -158,8 +156,6 @@ vi.mock("../../state/threads", () => ({
         "archive",
         "unarchive",
         "delete",
-        "settle",
-        "unsettle",
         "snooze",
         "unsnooze",
         "pin",
@@ -182,13 +178,7 @@ vi.mock("../../state/threads", () => ({
           if (action === state.failedAction)
             return AsyncResult.failure(Cause.fail(new Error("Server rejected action")));
           state.afterRequest?.();
-          return AsyncResult.success(
-            action === "regenerateTitle"
-              ? state.titleOutcome
-              : action === "unsettle"
-                ? state.unsettleValue
-                : undefined,
-          );
+          return AsyncResult.success(action === "regenerateTitle" ? state.titleOutcome : undefined);
         },
       ]),
     ),
@@ -216,8 +206,6 @@ function makeThread(input: Partial<EnvironmentThreadShell> = {}): EnvironmentThr
 
 const mutationCases = [
   ["archiveThread", "archive"],
-  ["settleThread", "settle"],
-  ["unsettleThread", "unsettle"],
   ["snoozeThread", "snooze"],
   ["unsnoozeThread", "unsnooze"],
   ["pinThread", "pin"],
@@ -243,7 +231,6 @@ beforeEach(() => {
   state.dialogs = [];
   state.alerts = [];
   state.afterRequest = undefined;
-  state.unsettleValue = undefined;
   state.heldActions = new Map();
 });
 
@@ -446,36 +433,17 @@ describe("thread reorder connection availability", () => {
 });
 
 describe("thread action undo", () => {
-  it.each([
-    ["settleThread", "settle", "Settled", "unsettle"],
-    ["snoozeThread", "snooze", "Snoozed", "unsnooze"],
-  ] as const)(
-    "%s keeps the successful request's undo when a duplicate is rejected",
-    async (handler, action, notice, inverse) => {
-      const actions = useThreadListActions();
-      const thread = makeThread();
-      const first = actions[handler](thread, "2099-01-01T09:00:00.000Z");
+  it("keeps the successful snooze's undo when a duplicate is rejected", async () => {
+    const actions = useThreadListActions();
+    const thread = makeThread();
+    const first = actions.snoozeThread(thread, "2099-01-01T09:00:00.000Z");
 
-      expect(await actions[handler](thread, "2099-01-01T09:00:00.000Z")).toBe(false);
-      expect(await first).toBe(true);
-      expect(state.requests.map(({ action }) => action)).toEqual([action]);
-      expect(readThreadUndoNotice()?.action).toBe(notice);
-      await readThreadUndoNotice()!.undo();
-      expect(state.requests.map(({ action }) => action)).toEqual([action, inverse]);
-    },
-  );
-
-  it("re-snoozes a thread whose queued snooze an offline settle replaced", async () => {
-    const snoozedUntil = "2099-01-01T09:00:00.000Z";
-    const thread = makeThread({ pinnedAt: "2026-01-01T00:00:00.000Z", snoozedUntil });
-    state.shells = [thread];
-    await useThreadListActions().settleThread(thread);
-    // Cancelling the queued settle also drops the snooze it replaced on the device.
-    state.shells = [{ ...thread, snoozedUntil: null }];
-    state.unsettleValue = { sequence: 0, cancelledOnDevice: true };
+    expect(await actions.snoozeThread(thread, "2099-01-01T09:00:00.000Z")).toBe(false);
+    expect(await first).toBe(true);
+    expect(state.requests.map(({ action }) => action)).toEqual(["snooze"]);
+    expect(readThreadUndoNotice()?.action).toBe("Snoozed");
     await readThreadUndoNotice()!.undo();
-    expect(state.requests.map(({ action }) => action)).toEqual(["settle", "unsettle", "snooze"]);
-    expect(state.requests[2]?.input.snoozedUntil).toBe(snoozedUntil);
+    expect(state.requests.map(({ action }) => action)).toEqual(["snooze", "unsnooze"]);
   });
 
   it("keeps the latest unpin undo after concurrent unpin requests", async () => {
@@ -498,48 +466,6 @@ describe("thread action undo", () => {
     expect(await first).toBe(true);
     expect(state.requests.map(({ action }) => action)).toEqual(["archive"]);
     expect(state.archivedRefreshes).toEqual([primaryEnvironmentId]);
-  });
-
-  it("sends a different action while one is pending for the same thread", async () => {
-    const actions = useThreadListActions();
-    const thread = makeThread();
-    const settleResponse = Promise.withResolvers<void>();
-    state.heldActions.set("settle", settleResponse.promise);
-
-    const pending = [
-      actions.settleThread(thread),
-      actions.unsettleThread(thread),
-      actions.settleThread(thread),
-    ];
-    settleResponse.resolve();
-
-    expect(await Promise.all(pending)).toEqual([true, true, true]);
-    expect(state.requests.map(({ action }) => action)).toEqual(["settle", "unsettle", "settle"]);
-  });
-
-  it("restores pin placement and snooze after settling, only once", async () => {
-    const thread = makeThread({
-      pinnedAt: "2026-09-02T00:00:00.000Z",
-      pinOrderKey: "m",
-      snoozedUntil: "2099-01-01T09:00:00.000Z",
-    });
-    expect(await useThreadListActions().settleThread(thread)).toBe(true);
-    const undo = readThreadUndoNotice()!.undo;
-    expect(readThreadUndoNotice()?.action).toBe("Settled");
-    await undo();
-    await undo();
-    expect(state.requests.map(({ action }) => action)).toEqual([
-      "settle",
-      "unsettle",
-      "pin",
-      "snooze",
-    ]);
-    expect(state.requests[2]?.input).toEqual({ threadId: thread.id, orderKey: "m" });
-    expect(state.requests[3]?.input).toEqual({
-      threadId: thread.id,
-      snoozedUntil: thread.snoozedUntil,
-    });
-    expect(readThreadUndoNotice()).toBeNull();
   });
 
   // regression: #21401 restore archive and thread action undo
@@ -585,24 +511,21 @@ describe("thread action undo", () => {
     },
   );
 
-  it.each(["settleThread", "unpinThread"] as const)(
-    "%s plans its undo from the live row when the list holds an older one",
-    async (handler) => {
-      const held = makeThread({ pinnedAt: "2026-09-02T00:00:00.000Z", pinOrderKey: "m" });
-      const live = makeThread({
-        pinnedAt: "2026-09-02T00:00:00.000Z",
-        pinOrderKey: "t",
-        snoozedUntil: "2099-01-01T09:00:00.000Z",
-      });
-      state.shells = [live];
-      await useThreadListActions()[handler](held);
-      await readThreadUndoNotice()!.undo();
-      expect(state.requests.slice(-2)).toMatchObject([
-        { action: "pin", input: { threadId: live.id, orderKey: "t" } },
-        { action: "snooze", input: { threadId: live.id, snoozedUntil: live.snoozedUntil } },
-      ]);
-    },
-  );
+  it("plans an unpin's undo from the live row when the list holds an older one", async () => {
+    const held = makeThread({ pinnedAt: "2026-09-02T00:00:00.000Z", pinOrderKey: "m" });
+    const live = makeThread({
+      pinnedAt: "2026-09-02T00:00:00.000Z",
+      pinOrderKey: "t",
+      snoozedUntil: "2099-01-01T09:00:00.000Z",
+    });
+    state.shells = [live];
+    await useThreadListActions().unpinThread(held);
+    await readThreadUndoNotice()!.undo();
+    expect(state.requests.slice(-2)).toMatchObject([
+      { action: "pin", input: { threadId: live.id, orderKey: "t" } },
+      { action: "snooze", input: { threadId: live.id, snoozedUntil: live.snoozedUntil } },
+    ]);
+  });
 
   // regression: #21401 restore archive and thread action undo
   it("does not restore snooze if undoing an unpin fails", async () => {
@@ -628,21 +551,11 @@ describe("thread action undo", () => {
 
   // regression: #21401 restore archive and thread action undo
   it("does not offer undo for a failed action", async () => {
-    state.failedAction = "settle";
-    expect(await useThreadListActions().settleThread(makeThread())).toBe(false);
+    state.failedAction = "snooze";
+    expect(
+      await useThreadListActions().snoozeThread(makeThread(), "2099-01-01T09:00:00.000Z"),
+    ).toBe(false);
     expect(readThreadUndoNotice()).toBeNull();
-  });
-
-  it("stops restoring after a failed inverse command", async () => {
-    const thread = makeThread({
-      pinnedAt: "2026-09-02T00:00:00.000Z",
-      snoozedUntil: "2099-01-01T09:00:00.000Z",
-    });
-    await useThreadListActions().settleThread(thread);
-    state.failedAction = "unsettle";
-    await readThreadUndoNotice()!.undo();
-    expect(state.requests.map(({ action }) => action)).toEqual(["settle", "unsettle"]);
-    expect(state.alerts.at(-1)?.title).toBe("Could not un-settle thread");
   });
 
   it("rechecks the destination permission before undoing", async () => {
@@ -666,10 +579,10 @@ describe("thread action undo", () => {
   it("keeps the earlier Undo until archiving succeeds", async () => {
     const actions = useThreadListActions();
     const thread = makeThread();
-    await actions.settleThread(thread);
+    await actions.snoozeThread(thread, "2099-01-01T09:00:00.000Z");
     state.failedAction = "archive";
     expect(await actions.archiveThread(thread)).toBe(false);
-    expect(readThreadUndoNotice()?.action).toBe("Settled");
+    expect(readThreadUndoNotice()?.action).toBe("Snoozed");
 
     state.failedAction = null;
     expect(await actions.archiveThread(thread)).toBe(true);

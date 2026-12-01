@@ -114,7 +114,6 @@ it("keeps focus in the search box when a click picks a search result", async () 
       <input aria-label="Search threads" />
       <ul role="listbox">
         <SidebarSearchResultRow
-          isSettled={false}
           thread={makeThreadFixture({ title: "Invoice export" })}
           project={null}
           projectDisplayName={null}

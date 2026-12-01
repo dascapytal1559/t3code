@@ -559,7 +559,6 @@ it("dismisses a wake at its timestamp without hiding a later wake", () => {
   const firstWake = "2026-04-10T10:00:00.000Z";
   const state = {
     wokeAt: firstWake,
-    settled: false,
     lastVisitedAt: null,
     latestRunCompletedAt: null,
   };

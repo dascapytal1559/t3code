@@ -11,8 +11,6 @@ export function useThreadListV2ShelfPreferences() {
   const loaded = AsyncResult.isSuccess(preferencesResult);
   const snoozedShelfExpanded =
     loaded && preferencesResult.value.threadListSnoozedShelfExpanded === true;
-  const settledShelfExpanded =
-    loaded && preferencesResult.value.threadListSettledShelfExpanded === true;
   const workingShelfEnabled = loaded && preferencesResult.value.workingShelfEnabled !== false;
   const workingShelfExpanded =
     loaded && preferencesResult.value.threadListWorkingShelfExpanded === true;
@@ -25,14 +23,6 @@ export function useThreadListV2ShelfPreferences() {
     void savePreferences({
       transform: (current) => ({
         threadListSnoozedShelfExpanded: current.threadListSnoozedShelfExpanded !== true,
-      }),
-    });
-  };
-  const toggleSettledShelf = () => {
-    if (!loaded) return;
-    void savePreferences({
-      transform: (current) => ({
-        threadListSettledShelfExpanded: current.threadListSettledShelfExpanded !== true,
       }),
     });
   };
@@ -63,11 +53,9 @@ export function useThreadListV2ShelfPreferences() {
     loaded,
     collapsedCrewKeys,
     toggleCrew,
-    settledShelfExpanded,
     snoozedShelfExpanded,
     workingShelfEnabled,
     workingShelfExpanded,
-    toggleSettledShelf,
     toggleSnoozedShelf,
     toggleWorkingShelf,
   } as const;
