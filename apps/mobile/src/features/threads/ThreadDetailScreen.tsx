@@ -20,6 +20,8 @@ import {
   useThreadReportedModelSelection,
 } from "../../state/entities";
 import { UsageLimitRecoveryCard } from "./UsageLimitRecoveryCard";
+import { CrewReplyComposer, useCrewReplyCoordinator } from "./CrewReplyComposer";
+import { crewReplyDraftKey } from "../../state/crew-reply-draft-key";
 import { threadHandoffClosesComposer } from "@t3tools/client-runtime/state/peerLinks";
 import { ThreadHandoffCard } from "./ThreadHandoffCard";
 import { useFocusEffect, useIsFocused, useNavigation } from "@react-navigation/native";
@@ -551,6 +553,15 @@ function ThreadDetailBody(
   const defaultComposerEditorRef = useRef<ComposerEditorHandle>(null);
   const composerEditorRef = props.draftMode?.editorRef ?? defaultComposerEditorRef;
   const isProviderSubagent = isProviderNativeSubagentThread(props.selectedThread.source);
+  // Fork: a FirstMate worker's thread replies to FirstMate, and quotes land in that reply.
+  const crewCoordinator = useCrewReplyCoordinator(
+    props.selectedThread,
+    Boolean(props.draftMode) ||
+      props.activePendingApproval !== null ||
+      props.activePendingUserInput !== null,
+  );
+  const citeDraftKey =
+    crewCoordinator === null ? props.composerDraftKey : crewReplyDraftKey(selectedThreadKey);
   const editingRunId = props.queuedRunEdit?.runId ?? null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- focuses the composer editor on the next animation frame when a queued run edit starts
   useEffect(() => {
@@ -1459,18 +1470,18 @@ function ThreadDetailBody(
   };
 
   const canCiteAssistantText =
-    props.composerDraftKey !== null &&
+    citeDraftKey !== null &&
     !isProviderSubagent &&
     !composerSlotHidden &&
     !props.isSavingQueuedEdit &&
     !props.draftMode?.interactionLocked &&
     !(
-      voiceInputSession.ownerKey === props.composerDraftKey &&
+      voiceInputSession.ownerKey === citeDraftKey &&
       voiceInputBlocksSubmission(voiceInputSession.controller.currentState)
     );
   const handleCiteAssistantText = (citation: AssistantCitation) => {
-    if (!canCiteAssistantText || props.composerDraftKey === null) return;
-    const target = captureComposerDraftInsertion(props.composerDraftKey);
+    if (!canCiteAssistantText || citeDraftKey === null) return;
+    const target = captureComposerDraftInsertion(citeDraftKey);
     const prefix = target.start > 0 && !/\s/.test(target.text[target.start - 1]!) ? " " : "";
     const value = `${prefix}${serializeAssistantCitation(citation)} `;
     const text = target.text.slice(0, target.start) + value + target.text.slice(target.end);
@@ -1483,7 +1494,7 @@ function ThreadDetailBody(
       );
       return;
     }
-    insertComposerDraftText(props.composerDraftKey, value, target);
+    insertComposerDraftText(citeDraftKey, value, target);
     composerEditorRef.current?.focus();
   };
 
@@ -1970,6 +1981,22 @@ function ThreadDetailBody(
                         }
                       />
                     </View>
+                  ) : crewCoordinator !== null ? (
+                    <CrewReplyComposer
+                      thread={props.selectedThread}
+                      coordinator={crewCoordinator}
+                      contextWindow={props.contextWindow ?? null}
+                      canOperateThread={props.canOperateThread}
+                      canStopThread={props.canStopThread}
+                      onStopThread={props.onStopThread}
+                      onResumeQueue={props.onResumeQueue}
+                      editorRef={composerEditorRef}
+                      hidden={composerSlotHidden}
+                      bottomInset={composerBottomInset}
+                      contentMaxWidth={contentMaxWidth}
+                      onHeightChange={handleComposerHeightChange}
+                      onEditorFocusChange={handleOwnedInputFocusChange}
+                    />
                   ) : (
                     <>
                       <ThreadComposer

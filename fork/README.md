@@ -90,8 +90,9 @@ the App Store app keeps that scheme on the phone. A pairing QR code scanned with
 the Camera app therefore opens the App Store app; scan it inside T3 Fork.
 
 Only T3 Fork carries the fork's phone-side changes, such as a project's agent
-name heading its thread cards ([Agent names on cards](#agent-names-on-cards))
-and FirstMate's workers listed under it ([Crew in the sidebar](#crew-in-the-sidebar)).
+name heading its thread cards ([Agent names on cards](#agent-names-on-cards)),
+FirstMate's workers listed under it ([Crew in the sidebar](#crew-in-the-sidebar)),
+and a worker's thread answering FirstMate ([Reply box goes to FirstMate](#reply-box-goes-to-firstmate)).
 
 ### Release to TestFlight
 
@@ -1345,15 +1346,29 @@ When the worker asks for an approval or asks a question, the full composer
 comes back in place of the box until it is answered, because feedback and
 custom answers use it. FirstMate's own thread and ordinary threads keep their
 composer, and a thread gets it back once it leaves the crew (its coordinator or
-itself archived). This is web and desktop only: the server takes messages for
-crew as before, so FirstMate's MCP messages arrive unchanged, and mobile still
-shows upstream's composer, which types to the worker.
+itself archived). The server takes messages for crew as before, so FirstMate's
+MCP messages arrive unchanged.
+
+The phone (T3 Fork) has the same box in place of its composer, under the same
+rules, sending the same message. It differs in three ways. It keeps its draft,
+apart from the worker's composer draft, until it is sent. A quote cited from the
+thread (select assistant text, then Cite) lands in it as a chip, with its
+optional comment, and travels as the same quote link the composer sends, so
+FirstMate reads it as it would a quote from the desktop. And as the phone
+composer does, an empty box's button stops a running worker, or resumes it,
+instead of sitting above the box.
+
+<img src="media/crew-reply-phone.png" width="300" alt="The phone at the foot of a worker's thread: a quote chip showing its comment, then a typed reply, in the box with its send button">
 
 Code: `crewComposerHidden` in `apps/web/src/components/ChatView.tsx`;
 `CrewReply` and `CrewComposerGate` in `apps/web/src/components/chat/CrewReply.tsx`,
-the message in `CrewReply.logic.ts`, and `CrewRunControls.tsx` beside them. For
-syncs: `CrewComposerGate` stands where upstream's `<div className="relative">`
-wraps the composer, so the composer's own lines keep upstream's indentation.
+and `CrewRunControls.tsx` beside them; the message, shared with the phone, in
+`packages/client-runtime/src/crewReply.ts`. Phone: `CrewReplyComposer` in
+`apps/mobile/src/features/threads/CrewReplyComposer.tsx`, placed and given quotes
+by `ThreadDetailScreen.tsx`. For syncs: `CrewComposerGate` stands where
+upstream's `<div className="relative">` wraps the composer, so the composer's
+own lines keep upstream's indentation; on the phone, the box is one more branch
+beside upstream's `ThreadComposer`.
 
 FirstMate half, in the FirstMate fork:
 [Reply on a worker's thread](https://github.com/dascapytal1559/firstmate/blob/main/FORK.md#reply-on-a-workers-thread).

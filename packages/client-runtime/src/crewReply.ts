@@ -1,4 +1,4 @@
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import type { EnvironmentThreadShell } from "./state/models.ts";
 import type { MessageId, OrchestrationV2CrewNote, ThreadId } from "@t3tools/contracts";
 
 /**

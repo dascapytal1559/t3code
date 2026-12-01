@@ -1,5 +1,6 @@
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { coordinatorMessageInput, formatCrewReply } from "@t3tools/client-runtime/crew-reply";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -14,7 +15,6 @@ import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
 import { ContextWindowMeter } from "./ContextWindowMeter";
-import { coordinatorMessageInput, formatCrewReply } from "./CrewReply.logic";
 
 /**
  * Upstream's composer wrapper, left out on a FirstMate worker's thread. A component, not a

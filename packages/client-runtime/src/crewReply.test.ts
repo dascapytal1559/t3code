@@ -1,7 +1,7 @@
 import { ThreadId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
-import { formatCrewReply } from "./CrewReply.logic";
+import { formatCrewReply } from "./crewReply.ts";
 
 const thread = { id: ThreadId.make("thread:garden-shed"), title: "Garden shed paint" };
 

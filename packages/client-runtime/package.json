@@ -47,6 +47,10 @@
       "types": "./src/threadCardHeading.ts",
       "default": "./src/threadCardHeading.ts"
     },
+    "./crew-reply": {
+      "types": "./src/crewReply.ts",
+      "default": "./src/crewReply.ts"
+    },
     "./saved-views": {
       "types": "./src/savedViews.ts",
       "default": "./src/savedViews.ts"
