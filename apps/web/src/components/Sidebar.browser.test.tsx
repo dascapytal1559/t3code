@@ -116,6 +116,21 @@ function project(id: string): Project {
   };
 }
 
+/** Later tests read these too: the thread menu asks the server config whether threads can move. */
+function setProviderState(
+  providers: Map<string, unknown>,
+  serverConfigs: Map<string, unknown>,
+): Disposable {
+  providerState.providers = providers;
+  providerState.serverConfigs = serverConfigs;
+  return {
+    [Symbol.dispose]: () => {
+      providerState.providers = new Map();
+      providerState.serverConfigs = new Map();
+    },
+  };
+}
+
 describe("sidebar header new thread", () => {
   it.each([
     { mode: "normal", count: 2, shift: false, picker: true },
@@ -297,6 +312,58 @@ function threadShell(projectId: ProjectId, index: number): EnvironmentThreadShel
   });
 }
 
+describe("sidebar project labels for older records", () => {
+  it.each(["repository", "repository_path", "separate"] as const)(
+    "keeps names on pinned and unpinned threads when grouping by %s",
+    async (mode) => {
+      using stack = new DisposableStack();
+      const previousSettings = getClientSettings();
+      stack.defer(() => __setClientSettingsForTests(previousSettings));
+      __setClientSettingsForTests({
+        ...DEFAULT_CLIENT_SETTINGS,
+        sidebarProjectGroupingMode: mode,
+      });
+      const older = { ...project("older"), title: "Desktop", workspaceRoot: "/projects/Desktop" };
+      const newer = {
+        ...older,
+        id: ProjectId.make("newer"),
+        updatedAt: "2026-01-02T00:00:00.000Z",
+      };
+      const pinned = {
+        ...threadShell(older.id, 0),
+        pinnedAt: "2026-01-03T00:00:00.000Z",
+      };
+      const unpinned = threadShell(older.id, 1);
+      const current = threadShell(newer.id, 2);
+      const threadRef = scopeThreadRef(older.environmentId, unpinned.id);
+      vi.mocked(useProjects).mockReturnValue([older, newer]);
+      vi.mocked(useQuietThreadShells).mockReturnValue([pinned, unpinned, current]);
+      vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef });
+      vi.mocked(useHandleNewThread).mockReturnValue({
+        activeDraftThread: null,
+        activeThread: null,
+        defaultProjectRef: scopeProjectRef(newer.environmentId, newer.id),
+        defaultProjectFallbackReady: true,
+        handleNewThread: vi.fn(),
+        routeDraftId: null,
+        routeThreadRef: threadRef,
+      });
+
+      await using screen = await render(
+        <SidebarProvider>
+          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+        </SidebarProvider>,
+      );
+      // Fork: one-line cards show no project line, so the name reaches the row's label.
+      for (const thread of [pinned, unpinned, current]) {
+        await expect
+          .element(screen.getByRole("button", { name: `${thread.title}, Desktop`, exact: true }))
+          .toBeInTheDocument();
+      }
+    },
+  );
+});
+
 describe("sidebar render isolation", () => {
   // regression: #33100 Cmd+J re-rendered every sidebar row, which took hundreds of ms with many threads
   it("does not re-render thread rows when a quick Mod shortcut opens and focuses the terminal", async () => {
@@ -388,12 +455,10 @@ describe("sidebar thread cards", () => {
       skills: [],
     });
     // Two Claude accounts, so the thread on the second would have drawn an account badge.
-    providerState.providers = new Map([
-      [environmentId, [provider("claudeAgent"), provider("claude2")]],
-    ]);
-    providerState.serverConfigs = new Map([
-      [environmentId, { settings: { providerInstances: {} } }],
-    ]);
+    using _providerState = setProviderState(
+      new Map([[environmentId, [provider("claudeAgent"), provider("claude2")]]]),
+      new Map([[environmentId, { settings: { providerInstances: {} } }]]),
+    );
     const withIcon = {
       ...project("persistent-agents"),
       title: "Persistent agents",
@@ -445,10 +510,10 @@ describe("sidebar thread cards", () => {
 
   it("offer no hover Snooze or Settle, on FirstMate's crew or any other thread", async () => {
     const environmentId = EnvironmentId.make("local");
-    providerState.providers = new Map();
-    providerState.serverConfigs = new Map([
-      [environmentId, { settings: { providerInstances: {} } }],
-    ]);
+    using _providerState = setProviderState(
+      new Map(),
+      new Map([[environmentId, { settings: { providerInstances: {} } }]]),
+    );
     const home = project("firstmate");
     const shell = (id: string, title: string, extra: Partial<EnvironmentThreadShell> = {}) => ({
       ...makeThreadFixture({ environmentId, id: ThreadId.make(id), projectId: home.id, title }),
@@ -488,10 +553,10 @@ describe("sidebar thread cards", () => {
     document.head.append(style);
     stack.defer(() => style.remove());
     const environmentId = EnvironmentId.make("local");
-    providerState.providers = new Map();
-    providerState.serverConfigs = new Map([
-      [environmentId, { settings: { providerInstances: {} } }],
-    ]);
+    using _providerState = setProviderState(
+      new Map(),
+      new Map([[environmentId, { settings: { providerInstances: {} } }]]),
+    );
     const home = project("firstmate");
     vi.mocked(useProjects).mockReturnValue([home]);
     vi.mocked(useQuietThreadShells).mockReturnValue([
@@ -974,6 +1039,19 @@ describe("sidebar thread card layout", () => {
   it.each([
     { name: "default", layout: {}, heights: [40, 40, 40, 40, 40] },
     { name: "upstream's default", layout: UPSTREAM_DEFAULT_LAYOUT, heights: [82, 82, 82, 82, 82] },
+    // Heights are measured back at the 16px default, so the card must scale with its contents.
+    {
+      name: "default, 20px interface font",
+      layout: {},
+      fontSize: 20,
+      heights: [40, 40, 40, 40, 40],
+    },
+    {
+      name: "upstream's default, 20px interface font",
+      layout: UPSTREAM_DEFAULT_LAYOUT,
+      fontSize: 20,
+      heights: [82, 82, 82, 82, 82],
+    },
     {
       name: "title beside the project icon",
       layout: {
@@ -1194,8 +1272,15 @@ describe("sidebar thread card layout", () => {
   ])("$name: every card fits the height it reserves", async (row) => {
     const { layout, heights } = row;
     const environments = "environments" in row ? row.environments : 1;
+    const scale = ("fontSize" in row ? row.fontSize : 16) / 16;
     await using _viewport = await useDesktopViewport();
     using stack = new DisposableStack();
+    const root = document.documentElement;
+    const previousFontSize = root.style.fontSize;
+    root.style.fontSize = `${16 * scale}px`;
+    stack.defer(() => {
+      root.style.fontSize = previousFontSize;
+    });
     const style = document.createElement("style");
     style.textContent = appCss;
     document.head.append(style);
@@ -1320,8 +1405,9 @@ describe("sidebar thread card layout", () => {
         `[data-thread-item$="thread-${state}"]`,
       )!;
       const card = item.querySelector<HTMLElement>("[data-testid=sidebar-row-card] > div")!;
-      const reserved = Number.parseFloat(item.style.containIntrinsicSize.replace("auto ", ""));
-      expect(Math.round(item.getBoundingClientRect().height), state).toBe(heights[index]);
+      const reserved =
+        Number.parseFloat(getComputedStyle(item).containIntrinsicSize.replace("auto ", "")) / scale;
+      expect(Math.round(item.getBoundingClientRect().height / scale), state).toBe(heights[index]);
       expect(reserved + 4, `${state} reserved`).toBe(
         ("reserved" in row ? row.reserved : heights)[index],
       );

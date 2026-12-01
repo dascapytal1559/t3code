@@ -52,7 +52,7 @@ describe("buildPeriodColumns", () => {
       { key: "claude", label: "claude", color: "red", below: true },
     ];
     // Day one stacks to 30, but its sides are 10 above and 20 below.
-    expect(chartScale(buildPeriodColumns(days, mirror, valueAt), mirror)).toEqual({
+    expect(chartScale(buildPeriodColumns(days, mirror, valueAt), mirror, 1)).toEqual({
       max: 20,
       ticks: [0, 10, 20],
       labeled: true,
@@ -89,5 +89,19 @@ describe("barGeometry", () => {
 
     const year = barGeometry(365);
     expect(year.width).toBe(year.step);
+  });
+});
+
+describe("chartScale ticks", () => {
+  const claude = [{ key: "claude", label: "claude", color: "red" }];
+  const columnsOf = (value: number) => buildPeriodColumns(["2026-08-01"], claude, () => value);
+
+  it("keeps token ticks on whole counts for low-volume periods", () => {
+    expect(chartScale(columnsOf(2), claude, 1).ticks).toEqual([0, 1, 2]);
+    expect(chartScale(columnsOf(2), claude, 0.01).ticks).toEqual([0, 0.5, 1, 1.5, 2]);
+  });
+
+  it("keeps cost ticks on whole cents so labels stay distinct", () => {
+    expect(chartScale(columnsOf(0.01), claude, 0.01).ticks).toEqual([0, 0.01]);
   });
 });

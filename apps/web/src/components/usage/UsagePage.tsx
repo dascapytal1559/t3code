@@ -30,7 +30,7 @@ import {
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Cause from "effect/Cause";
-import { refreshUsageLimits } from "@t3tools/client-runtime/state/usage";
+import { environmentIdsKey, refreshUsageLimits } from "@t3tools/client-runtime/state/usage";
 import {
   updatingProvidersLabel,
   usageEnvironmentProgress,
@@ -404,16 +404,16 @@ export function UsagePage() {
       setIsRefreshing(false);
     });
   };
-  const connectedLimitsEnvironments = [...presentations]
-    .filter(
-      ([environmentId, presentation]) =>
-        presentation.connection.phase === "connected" &&
-        presentation.serverConfig !== null &&
-        (selectedEnvironmentIds === null || selectedEnvironmentIds.has(environmentId)),
-    )
-    .map(([environmentId]) => environmentId)
-    .sort()
-    .join(",");
+  const connectedLimitsEnvironments = environmentIdsKey(
+    [...presentations]
+      .filter(
+        ([environmentId, presentation]) =>
+          presentation.connection.phase === "connected" &&
+          presentation.serverConfig !== null &&
+          (selectedEnvironmentIds === null || selectedEnvironmentIds.has(environmentId)),
+      )
+      .map(([environmentId]) => environmentId),
+  );
   const autoRefreshLimits = useEffectEvent(() => {
     void refreshLimits(true);
   });
@@ -674,7 +674,7 @@ export function UsagePage() {
       {showingLimits ? null : (
         <UsageModelDialogHost
           models={merged.models}
-          environments={selectedEnvironments}
+          environments={shown?.environments ?? selectedEnvironments}
           metric={metric === "tokens" ? "tokens" : "cost"}
           chartWindow={{
             days,

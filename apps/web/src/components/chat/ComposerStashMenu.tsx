@@ -13,6 +13,7 @@ import { readStashMedia } from "../../promptStashMedia";
 import { ComposerBanner } from "./ComposerBanner";
 
 const SNIPPET_MAX_CHARS = 90;
+const snippetGraphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 const THUMBNAIL_COUNT = 3;
 
@@ -40,12 +41,8 @@ export function stashEntrySnippet(entry: PromptStashEntry, resolve: MessageResol
     .replace(/\s+/g, " ");
   if (trimmed.length > 0) {
     if (trimmed.length <= SNIPPET_MAX_CHARS) return trimmed;
-    // Never cut a combining mark off its letter.
-    let end = SNIPPET_MAX_CHARS;
-    while (end > 0 && /\p{M}/u.test(trimmed.charAt(end))) end -= 1;
-    // Never end on a lone high surrogate, the first half of an emoji.
-    const last = trimmed.charCodeAt(end - 1);
-    if (last >= 0xd800 && last <= 0xdbff) end -= 1;
+    const end =
+      snippetGraphemes.segment(trimmed).containing(SNIPPET_MAX_CHARS)?.index ?? SNIPPET_MAX_CHARS;
     return `${trimmed.slice(0, end).trimEnd()}…`;
   }
   const imageCount =

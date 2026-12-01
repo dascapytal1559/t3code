@@ -154,6 +154,11 @@ its default: 367 days instead of upstream's 92, in `ServerSettings` in
 `packages/contracts/src/settings.ts`. Upstream's views still stop at 90 days and
 draw lines; the 6- and 12-month views and the bars stay the fork's.
 
+Upstream's fixes to its line chart are carried into the bar chart by hand on
+syncs, since `UsageProviderChart.tsx` is the fork's own: ticks stay on whole
+tokens or whole cents (`niceScale`'s `minStep`), and an hour that a
+spring-forward day repeats is dated (`breakdownHourLabel` in `usageBreakdown.ts`).
+
 Upstream's "N malformed or inconsistent usage record(s) were skipped" sentence
 is not shown on the Usage page, web or mobile; the server still counts the
 skipped records (`usageSourceMessages` in `packages/shared/src/usageFormatCopy.ts`).
@@ -2011,7 +2016,9 @@ Upstream code it touches, for syncs: the two default arrangements above; in
 `apps/web/src/components/sidebar/SidebarThreadRow.tsx` the `layout` choice
 before `titleStretches`, the project name item (which shows `projectLabel`),
 the coordinator and crew labels at the top of `statusNode`, and
-`SidebarModelIcon`, which replaces upstream's `SidebarProviderIcon`; `accountNumber` on
+`SidebarModelIcon`, which replaces upstream's `SidebarProviderStack` (upstream
+draws earlier providers as an overlapped icon stack; the fork's rows draw only
+the current account); `accountNumber` on
 `ProviderInstanceIcon`, which replaces upstream's `badgeContent`, and on
 `ProviderInstanceEntry`, set by the entry helpers in
 `apps/web/src/providerInstances.ts` (`numberProviderAccounts`); and each badge

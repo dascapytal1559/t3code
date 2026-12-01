@@ -4,15 +4,11 @@ import { msg, T, useGT, useLocale, useMessages } from "gt-react";
 import { useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import type { DailyTotals, HourlyTotals } from "@t3tools/shared/usageMerge";
-import {
-  formatDayShort,
-  formatHourShort,
-  formatTokens,
-  formatUsd,
-} from "@t3tools/shared/usageFormat";
+import { formatDayShort, formatTokens, formatUsd } from "@t3tools/shared/usageFormat";
 import { formatRelativeHourShort } from "@t3tools/shared/usageFormatCopy";
 import { cn } from "~/lib/utils";
 import { PROVIDER_PRESENTATION } from "./usageProviders";
+import { breakdownHourLabel } from "./usageBreakdown";
 import { observeResize } from "~/lib/observeResize";
 import { T3Wordmark } from "../T3Wordmark";
 import { layoutAnnotationChips, type PlacedUsageAnnotation } from "./usageAnnotations";
@@ -68,13 +64,20 @@ export function buildPeriodColumns(
   });
 }
 
-function niceScale(peak: number, count: number): { max: number; ticks: readonly number[] } {
+function niceScale(
+  peak: number,
+  count: number,
+  minStep: number,
+): { max: number; ticks: readonly number[] } {
   if (peak <= 0) return { max: 0, ticks: [0] };
 
   const rawStep = peak / count;
   const magnitude = 10 ** Math.floor(Math.log10(rawStep));
   const normalized = rawStep / magnitude;
-  const step = (normalized > 5 ? 10 : normalized > 2 ? 5 : normalized > 1 ? 2 : 1) * magnitude;
+  const step = Math.max(
+    (normalized > 5 ? 10 : normalized > 2 ? 5 : normalized > 1 ? 2 : 1) * magnitude,
+    minStep,
+  );
 
   const max = Math.ceil(peak / step) * step;
   const ticks: number[] = [];
@@ -99,7 +102,11 @@ function sideTotals(column: DayColumn, series: readonly ChartSeries[]) {
   return { up, down };
 }
 
-export function chartScale(columns: readonly DayColumn[], series: readonly ChartSeries[]) {
+export function chartScale(
+  columns: readonly DayColumn[],
+  series: readonly ChartSeries[],
+  minStep: number,
+) {
   const mirrored = series.some((entry) => entry.below === true);
   // A mirror chart scales both halves alike, to the larger side's peak, with half the ticks each.
   const peak = mirrored
@@ -111,7 +118,7 @@ export function chartScale(columns: readonly DayColumn[], series: readonly Chart
   const count = mirrored ? TICK_COUNT / 2 : TICK_COUNT;
   return peak === 0 && series.some((entry) => entry.loading === true)
     ? { max: count, ticks: PLACEHOLDER_TICKS.slice(0, count + 1), labeled: false, mirrored }
-    : { ...niceScale(peak, count), labeled: true, mirrored };
+    : { ...niceScale(peak, count, minStep), labeled: true, mirrored };
 }
 
 const MIRROR_HALF = (VIEW_HEIGHT - PLOT_TOP) / 2;
@@ -745,7 +752,8 @@ export function UsageStackedChart({
   const m = useMessages();
   const periods = resolution === "hour" ? hours : days;
   const columns = buildPeriodColumns(periods, series, valueAt);
-  const scale = chartScale(columns, series);
+  // Labels show whole tokens or whole cents, so finer steps would repeat a label.
+  const scale = chartScale(columns, series, metric === "tokens" ? 1 : 0.01);
   const bars = buildBars(columns, series, scale.max);
   const outgoing =
     transition === null
@@ -805,7 +813,7 @@ export function UsageStackedChart({
   const format = metric === "tokens" ? formatTokens : (value: number) => formatUsd(value, locale);
   const formatPeriod = (period: string) =>
     resolution === "hour"
-      ? formatHourShort(period, timeZone, hour12, locale)
+      ? breakdownHourLabel(period, periods, timeZone, hour12, locale)
       : formatDayShort(period, locale);
   const formatTooltipPeriod = (period: string) =>
     resolution === "hour" && referenceTime !== undefined
