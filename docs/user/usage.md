@@ -79,7 +79,7 @@ the message that started it, until you type again while it runs. Work an agent l
 scheduled task it creates, counts where the agent's turn counted at that moment. That work then
 counts there until you type about it again: a message you type that reaches it, such as
 a reply on a worker's box or a FirstMate message sent from a turn you typed, moves it to the
-device you typed on. Settling, snoozing and approving are clicks and move nothing. Phone includes
+device you typed on. Snoozing and approving are clicks and move nothing. Phone includes
 tablets. Sessions an agent runs outside T3, such as a CLI run in its worktree, count with the
 agent's turn. A coordinator's own turns that nobody typed, such as FirstMate's wakes and
 background checks, count to the computer as upkeep unless FirstMate says what they were about.

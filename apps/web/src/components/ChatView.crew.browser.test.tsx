@@ -154,9 +154,29 @@ it("a FirstMate worker shows no composer: a box that sends to FirstMate, Stop an
   await expect.element(stop).not.toBeInTheDocument();
   await expect.element(editor).not.toBeInTheDocument();
 
+  // An edit needs the hidden composer, so the worker's queue offers every action but Edit.
+  const editQueued = page.getByRole("button", { name: "Edit queued message", exact: true });
+  const stashQueued = page.getByRole("button", { name: "Stash queued message", exact: true });
+  const removeQueued = page.getByRole("button", { name: "Remove queued message", exact: true });
+  await expect.element(stashQueued).toBeEnabled();
+  await expect.element(removeQueued).toBeEnabled();
+  await expect.element(editQueued).not.toBeInTheDocument();
+
   // FirstMate's own thread and an ordinary thread keep their composer.
   for (const other of [coordinator.id, plain.id]) {
     await open(other);
     await expect.element(editor).toHaveAttribute("contenteditable", "true");
   }
+  await act(() =>
+    emitThreadEvent(plain.id, {
+      type: "run.created",
+      payload: {
+        ...runningRun(plain.id, "plain-held", 2, "plain-held-user"),
+        status: "queued",
+        queueHeld: true,
+        startedAt: null,
+      },
+    }),
+  );
+  await expect.element(editQueued).toBeEnabled();
 });

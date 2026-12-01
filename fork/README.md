@@ -1364,7 +1364,10 @@ When the worker asks for an approval or asks a question, the full composer
 comes back in place of the box until it is answered, because feedback and
 custom answers use it. FirstMate's own thread and ordinary threads keep their
 composer, and a thread gets it back once it leaves the crew (its coordinator or
-itself archived). The server takes messages for crew as before, so FirstMate's
+itself archived). Since a queued message is edited in the composer, a worker's
+queue offers every action but Edit, on web, desktop and the phone, even while an
+approval shows the composer, and the phone offers no Edit on a worker's unsent
+message while the box is there. The server takes messages for crew as before, so FirstMate's
 MCP messages arrive unchanged.
 
 The phone (T3 Fork) has the same box in place of its composer, under the same
@@ -1383,7 +1386,11 @@ Code: `crewComposerHidden` in `apps/web/src/components/ChatView.tsx`;
 and `CrewRunControls.tsx` beside them; the message, shared with the phone, in
 `packages/client-runtime/src/crewReply.ts`. Phone: `CrewReplyComposer` in
 `apps/mobile/src/features/threads/CrewReplyComposer.tsx`, placed and given quotes
-by `ThreadDetailScreen.tsx`. For syncs: `CrewComposerGate` stands where
+by `ThreadDetailScreen.tsx`, for the threads `useCrewReplyCoordinator.ts` beside it
+picks. No queued Edit: `ChatView.tsx` passes `QueuedRunsControl` a null
+`onEditQueuedRun`, which hides the pencil and stops the edit shortcut; on the
+phone, `editOffered` in `ThreadQueueControl.tsx` and `pendingMessageEditBlocked`
+in `ThreadDetailScreen.tsx`. For syncs: `CrewComposerGate` stands where
 upstream's `<div className="relative">` wraps the composer, so the composer's
 own lines keep upstream's indentation; on the phone, the box is one more branch
 beside upstream's `ThreadComposer`.
@@ -2667,6 +2674,51 @@ the edited text to the stash and removes the queued message, but only when it
 has no attachments or context records; the bookmark, which carries them, is the
 fork's.
 
+## Photo originals for agents
+
+When a photo is downscaled or converted before sending, agents also get the file
+as it was picked, with its EXIF.
+
+Upstream's clients shrink a photo to at most 2000 px, or turn a HEIC into a
+JPEG, before uploading, and the server stores only that copy, so an agent cannot
+tell when or where a photo was taken, and archives the copy. Here the client
+uploads the picked file too, right after the image and under the same pending
+upload id, whenever it changed the bytes. The server keeps it beside the copy as
+`<id>.original.<ext>`. An agent's attachment line gives its path next to the
+copy's, on every provider and for question answers. Only the copy goes to the
+model. The file name on disk comes from the id; the line names the copy.
+
+An original lives exactly as long as its attachment, and is never served to
+clients or guests, since it can hold where a photo was taken. A server that
+refuses originals, or a photo that cannot be kept, still sends the image alone;
+nothing on screen changes. Web and desktop keep one for every image the composer
+changed; T3 Fork for photo library and Files picks, not yet for shares or pastes.
+
+Carry forward, on the server:
+
+- Storage: the `original` upload type in `packages/contracts/src/assets.ts` and
+  its error in `rpc.ts`, `AttachmentUpload.ts`, and the `.original` names in
+  `attachmentStore.ts`. Agents' own uploads through MCP take
+  `MessageAttachmentCreateUploadUrlInput`, which leaves `original` out.
+- Claim: `AttachmentClaims.ts` copies the original to the claimed id, and undoes
+  it with the rest of a failed claim.
+- Removal: every path that deletes an attachment's file deletes its original:
+  `deletePendingAttachment`, `sweepStalePendingAttachments`,
+  `ResourceCleanupService.ts` and the rejected-send cleanup in
+  `ThreadMessageIntake.ts`. A new deletion path upstream needs it too.
+- Agents: `resolveAttachmentOriginalPath` on `ProviderHost`, passed to
+  `attachmentPrompt.ts` by every adapter (a new provider's must pass it), and
+  `userInputAttachments.ts` for question answers.
+
+On the clients: the second upload in
+`packages/client-runtime/src/state/attachments.ts`; on the web,
+`imageCompression.ts`, `useComposerAttachmentIntake.ts`, `attachmentUploadQueue.ts`
+and the draft image in `composerDraftStore.ts`; on the phone, `composerImages.ts`
+(the original sits beside its copy, so removing the copy removes both),
+`composer-image-schema.ts` and `attachmentUpload.ts`.
+
+Upstream: none.
+
 ## Telemetry off
 
 The fork sends no product analytics and no T3 Connect relay traces unless you
@@ -3053,6 +3105,35 @@ Carry forward: the `table` lane in `chatCanvasLayout.ts`, the
 `MessagesTimeline.tsx`, which lifts the lane's sideways clip for assistant rows.
 
 Upstream: none. It keeps every table inside the text column and scrolls it there.
+
+## Recording across app switches
+
+On the iPhone, a voice recording in T3 Fork keeps going when you switch apps or
+lock the screen.
+
+Upstream ends a dictation and throws its audio away when the app leaves the
+screen. The app already declares the iOS audio background mode; the recording's
+audio session now asks expo-audio not to pause the recorder there. A system
+interruption (a call, Siri, another app's audio) pauses the recorder without an
+event, so the metering tick looks for it and finishes with what was recorded, as
+the stop button would. A recording that ends while the app is away is transcribed
+when the app returns, because iOS may suspend the app once the microphone is
+released. Leaving before the recording has started still cancels it.
+
+Android is unchanged: recording in the background there needs a microphone
+foreground service, which the app does not declare.
+
+Carry forward, in `apps/mobile/src/features/voice-input/` unless named:
+`RECORDS_IN_BACKGROUND` and the `"interrupted"` sample in
+`VoiceInputProvider.tsx`, which also routes the app leaving through
+`VoiceInputSession.appMovedToBackground` and wraps every transcriber in
+`transcribeInForeground`; that method and the interruption stop in
+`voiceInputSession.ts`; `foregroundTranscription.ts` (a fork file);
+`allowsBackgroundRecording` in `apps/mobile/src/lib/audioSession.ts`, set for
+recordings only; and the test in `apps/mobile/app.config.test.ts` that the app
+keeps the background mode.
+
+Upstream: none.
 
 ## Version
 

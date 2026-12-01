@@ -529,6 +529,39 @@ it("keeps the send shortcut from the composer while Stop blocks the queued messa
   expect(state.commandCalls).toBe(0);
 });
 
+it.each([true, false])(
+  "offers editing only where the thread takes edits, offered=%s",
+  async (offered) => {
+    setup();
+    state.workflow = {
+      queuedRuns: [
+        {
+          run: { id: "run:queued", userMessageId: "message:queued" },
+          text: "Follow up",
+          attachments: [],
+        },
+      ],
+    };
+    const onEditQueuedRun = vi.fn();
+    const ref = createRef<QueuedRunsControlHandle>();
+    await using _screen = await renderQueue({
+      ref,
+      onEditQueuedRun: offered ? onEditQueuedRun : null,
+    });
+
+    await expect
+      .element(page.getByRole("button", { name: "Remove queued message", exact: true }))
+      .toBeEnabled();
+    expect(
+      page.getByRole("button", { name: "Edit queued message", exact: true }).elements(),
+    ).toHaveLength(offered ? 1 : 0);
+    await act(() => {
+      expect(ref.current?.editLatest(false)).toBe(offered);
+    });
+    expect(onEditQueuedRun).toHaveBeenCalledTimes(offered ? 1 : 0);
+  },
+);
+
 it("shares the hover tooltip between Remove and Edit and keeps it when Edit is disabled", async () => {
   setup();
   const reason = "Answer the question to edit queued messages";

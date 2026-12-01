@@ -58,6 +58,7 @@ Every difference from upstream, in the order [fork/README.md](fork/README.md) de
 - [Which device sent it](fork/README.md#which-device-sent-it): every message records whether it came from the phone, the computer or an agent.
 - [Work records its cause](fork/README.md#work-records-its-cause): each worker records which of your prompts started it.
 - [Stash a queued message](fork/README.md#stash-a-queued-message): move a queued message into the stash with its images and files.
+- [Photo originals for agents](fork/README.md#photo-originals-for-agents): agents can read a photo exactly as you picked it, EXIF included, beside its downscaled copy.
 - [Telemetry off](fork/README.md#telemetry-off): nothing is sent unless you opt in.
 - [Links that work](fork/README.md#links-that-work): a path in a Markdown file opens from that file's folder; headings and lines open; media plays.
 - [FirstMate edits any file](fork/README.md#firstmate-edits-any-file): FirstMate's thread edits files outside its own project.
@@ -69,6 +70,7 @@ Every difference from upstream, in the order [fork/README.md](fork/README.md) de
 - [Closing a tab goes back](fork/README.md#closing-a-tab-goes-back): closing a side-panel tab shows the tab you viewed before it.
 - [Mouse Back and Forward do nothing](fork/README.md#mouse-back-and-forward-do-nothing): the mouse thumb buttons take no action in the app, so they stay free for your own bindings.
 - [Wide tables](fork/README.md#wide-tables): a wide table in an assistant message uses the whole message pane instead of the text column.
+- [Recording across app switches](fork/README.md#recording-across-app-switches): a voice recording on the iPhone keeps going when you switch apps or lock the screen.
 
 Details and pictures: [fork/README.md](fork/README.md).
 

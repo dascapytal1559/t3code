@@ -1,8 +1,6 @@
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { isCrewOf } from "@t3tools/client-runtime/coordinator-group";
 import { coordinatorMessageInput, formatCrewReply } from "@t3tools/client-runtime/crew-reply";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
   isAtomCommandInterrupted,
@@ -37,7 +35,6 @@ import { m } from "../../i18n/messages";
 import { formatContextWindowPercentage } from "../../lib/threadContextWindow";
 import { uuidv4 } from "../../lib/uuid";
 import { crewReplyDraftKey } from "../../state/crew-reply-draft-key";
-import { useQuietThreadShell } from "../../state/entities";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import {
@@ -61,22 +58,6 @@ import {
 import { useVoiceInputController } from "../voice-input/useVoiceInputController";
 import { resolveVoiceComposerPresentation } from "../voice-input/voiceInputPresentation";
 import { resolveComposerMenuSelection } from "./use-composer-command-menu";
-
-/**
- * The coordinator a worker's thread replies to, or null when the thread keeps its composer: it is
- * not crew, or an approval or question needs the composer, as on the desktop.
- */
-export function useCrewReplyCoordinator(
-  thread: EnvironmentThreadShell,
-  composerNeeded: boolean,
-): EnvironmentThreadShell | null {
-  const coordinator = useQuietThreadShell(
-    thread.crewOf === undefined ? null : scopeThreadRef(thread.environmentId, thread.crewOf),
-  );
-  return !composerNeeded && coordinator !== null && isCrewOf(thread, coordinator)
-    ? coordinator
-    : null;
-}
 
 // The thread composer's editor starts after its attachment button; this keeps the same text inset.
 const EDITOR_LEADING_INSET = 14;

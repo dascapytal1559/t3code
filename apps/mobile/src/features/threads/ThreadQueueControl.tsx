@@ -51,6 +51,7 @@ import {
   buildCancelQueuedRunCommand,
   resolveThreadQueueRowControls,
 } from "./threadQueueControlPresentation";
+import { useCrewReplyCoordinator } from "./useCrewReplyCoordinator";
 
 const REMOVE_ACTION_WIDTH = 76;
 const THUMBNAIL_LIMIT = 3;
@@ -146,12 +147,19 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
   const threadKey = scopedThreadKey(target.environmentId, target.threadId);
   const editing = useQueuedRunEdit(threadKey);
   const pendingRequests = useAtomValue(environmentThreadDetails.pendingRequestsAtom(target));
-  const editBlockedReason = queuedRunEditBlockedReason(
-    {
-      openQuestionCount: pendingRequests?.userInputs.length ?? 0,
-    },
-    m,
-  );
+  const editOffered =
+    useCrewReplyCoordinator(
+      useQuietThreadShell(scopeThreadRef(target.environmentId, target.threadId)),
+      false,
+    ) === null;
+  const editBlockedReason = editOffered
+    ? queuedRunEditBlockedReason(
+        {
+          openQuestionCount: pendingRequests?.userInputs.length ?? 0,
+        },
+        m,
+      )
+    : null;
   const promote = useAtomCommand(threadEnvironment.promoteQueuedRun, "promote queued message");
   const cancel = useAtomCommand(threadEnvironment.cancelQueuedRun, "remove queued message");
   const resume = useAtomCommand(threadEnvironment.resumeThreadQueue, "resume queue");
@@ -180,7 +188,7 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
     const index = queuedRuns.findIndex(({ run }) => run.id === runId);
     if (index < 0) return;
     if (action === "edit") {
-      if (editBlockedReason !== null) return;
+      if (!editOffered || editBlockedReason !== null) return;
       const entry = queuedRuns[index]!;
       void Haptics.selectionAsync();
       beginQueuedRunEdit(
@@ -301,7 +309,7 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
             !queuedRuns[index]!.stopBlocksPromotion &&
             (run.freshContext !== true || workflow?.promoteSkipsCompaction === true),
           canSendNow: workflow?.canSendNow ?? false,
-          editBlocked: editBlockedReason !== null,
+          editBlocked: !editOffered || editBlockedReason !== null,
           isEditing: editing?.runId === run.id,
           isGuestMessage: context?.guest !== undefined,
           text,
@@ -334,12 +342,16 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
                           },
                         ]
                       : []),
-                    {
-                      id: "edit",
-                      title: gt("Edit", { $context: "verb, menu action" }),
-                      attributes: { disabled: !controls.canEdit },
-                      image: "pencil",
-                    },
+                    ...(editOffered
+                      ? [
+                          {
+                            id: "edit",
+                            title: gt("Edit", { $context: "verb, menu action" }),
+                            attributes: { disabled: !controls.canEdit },
+                            image: "pencil",
+                          },
+                        ]
+                      : []),
                     {
                       id: "remove",
                       title: gt("Remove", { $context: "verb, menu action" }),

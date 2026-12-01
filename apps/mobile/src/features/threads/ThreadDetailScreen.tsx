@@ -20,7 +20,8 @@ import {
   useThreadReportedModelSelection,
 } from "../../state/entities";
 import { UsageLimitRecoveryCard } from "./UsageLimitRecoveryCard";
-import { CrewReplyComposer, useCrewReplyCoordinator } from "./CrewReplyComposer";
+import { CrewReplyComposer } from "./CrewReplyComposer";
+import { useCrewReplyCoordinator } from "./useCrewReplyCoordinator";
 import { crewReplyDraftKey } from "../../state/crew-reply-draft-key";
 import { threadHandoffClosesComposer } from "@t3tools/client-runtime/state/peerLinks";
 import { ThreadHandoffCard } from "./ThreadHandoffCard";
@@ -1033,6 +1034,7 @@ function ThreadDetailBody(
     threadHandoffClosesComposer(props.selectedThread.handoff);
   const pendingMessageEditBlocked =
     composerSlotHidden ||
+    crewCoordinator !== null ||
     queuedRunEditBlockedReason(
       { openQuestionCount: activeUserInputRequestId === null ? 0 : 1 },
       messages,

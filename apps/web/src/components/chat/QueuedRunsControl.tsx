@@ -109,7 +109,7 @@ export function QueuedRunsControl({
   readonly editingRunId: RunId | null;
   /** Set while something else holds the composer, such as an open question. */
   readonly editBlockedReason: string | null;
-  readonly onEditQueuedRun: (request: EditQueuedRunRequest) => void;
+  readonly onEditQueuedRun: ((request: EditQueuedRunRequest) => void) | null;
   readonly onCancelEdit: () => void;
   readonly timestampFormat: TimestampFormat;
   readonly onOpenThread: (threadId: ThreadId, environmentId?: EnvironmentId) => void;
@@ -245,6 +245,7 @@ export function QueuedRunsControl({
       const latest = queued.at(-1);
       if (
         !latest ||
+        props.onEditQueuedRun === null ||
         latest.context?.guest !== undefined ||
         props.editingRunId !== null ||
         props.editBlockedReason !== null ||
@@ -328,6 +329,7 @@ export function QueuedRunsControl({
     }
   };
 
+  const { onEditQueuedRun } = props;
   const collapsible = items.length > QUEUE_VISIBLE_ROWS;
   const visibleItems = collapsible && !showAll ? items.slice(0, QUEUE_VISIBLE_ROWS - 1) : items;
 
@@ -448,41 +450,43 @@ export function QueuedRunsControl({
                 ) : (
                   <>
                     {/* The span keeps the tooltip, and its reason, on a disabled button. */}
-                    <SharedTooltipTrigger
-                      render={<span className="flex shrink-0" />}
-                      label={
-                        props.editBlockedReason ??
-                        (item.serverIndex === queued.length - 1 && props.editShortcutLabel
-                          ? gt("Edit in the composer ({shortcut})", {
-                              shortcut: props.editShortcutLabel,
-                            })
-                          : gt("Edit in the composer"))
-                      }
-                    >
-                      <Button
-                        size="icon-xs"
-                        variant="ghost-muted"
-                        aria-label={gt("Edit queued message")}
-                        disabled={
-                          item.runId === null ||
-                          !item.editable ||
-                          busyRunId !== null ||
-                          props.editBlockedReason !== null
+                    {onEditQueuedRun === null ? null : (
+                      <SharedTooltipTrigger
+                        render={<span className="flex shrink-0" />}
+                        label={
+                          props.editBlockedReason ??
+                          (item.serverIndex === queued.length - 1 && props.editShortcutLabel
+                            ? gt("Edit in the composer ({shortcut})", {
+                                shortcut: props.editShortcutLabel,
+                              })
+                            : gt("Edit in the composer"))
                         }
-                        onClick={() => {
-                          if (item.runId !== null && item.messageId !== null) {
-                            props.onEditQueuedRun({
-                              runId: item.runId,
-                              messageId: item.messageId,
-                              text: item.text,
-                              attachments: item.attachments,
-                            });
-                          }
-                        }}
                       >
-                        <PencilIcon />
-                      </Button>
-                    </SharedTooltipTrigger>
+                        <Button
+                          size="icon-xs"
+                          variant="ghost-muted"
+                          aria-label={gt("Edit queued message")}
+                          disabled={
+                            item.runId === null ||
+                            !item.editable ||
+                            busyRunId !== null ||
+                            props.editBlockedReason !== null
+                          }
+                          onClick={() => {
+                            if (item.runId !== null && item.messageId !== null) {
+                              onEditQueuedRun({
+                                runId: item.runId,
+                                messageId: item.messageId,
+                                text: item.text,
+                                attachments: item.attachments,
+                              });
+                            }
+                          }}
+                        >
+                          <PencilIcon />
+                        </Button>
+                      </SharedTooltipTrigger>
+                    )}
                     <SharedTooltipTrigger
                       render={<span className="flex shrink-0" />}
                       label={

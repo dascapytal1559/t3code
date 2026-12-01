@@ -3403,7 +3403,7 @@ export default function ChatView(props: ChatViewProps) {
             { openQuestionCount: pendingUserInputs.length },
             messages,
           )}
-          onEditQueuedRun={queuedRunEdit.beginEdit}
+          onEditQueuedRun={isCrewThread ? null : queuedRunEdit.beginEdit}
           onCancelEdit={queuedRunEdit.cancelEdit}
           timestampFormat={timestampFormat}
           onOpenThread={onOpenRelatedThreadStable}

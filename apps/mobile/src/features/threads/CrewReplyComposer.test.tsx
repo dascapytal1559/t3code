@@ -134,7 +134,8 @@ vi.mock("../../state/use-composer-drafts", () => {
   };
 });
 
-import { CrewReplyComposer, useCrewReplyCoordinator } from "./CrewReplyComposer";
+import { CrewReplyComposer } from "./CrewReplyComposer";
+import { useCrewReplyCoordinator } from "./useCrewReplyCoordinator";
 
 const worker = {
   environmentId: "env-1",
