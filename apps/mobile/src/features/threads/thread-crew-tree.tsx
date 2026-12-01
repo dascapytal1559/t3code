@@ -20,6 +20,7 @@ type Metrics = Pick<ThreadRowMetrics, "projectIconSize" | "titleLineHeight">;
 const TOGGLE_HEIGHT = 30;
 const CHEVRON_BOX = 12;
 const ELBOW_GAP = 4;
+const ELBOW_RADIUS = 6;
 
 function crewTreeGeometry(pane: Pane, metrics: Metrics) {
   const origin = THREAD_LIST_V2_ROW_CONTENT_ORIGIN[pane];
@@ -58,23 +59,28 @@ export function ThreadListV2CrewBranch(props: {
           width: indent + origin.x - ELBOW_GAP,
         }}
       >
-        {props.last ? null : (
-          <View
-            className={lineClassName(props.pane)}
-            style={{ position: "absolute", left: lineX, top: 0, bottom: 0, width: 1 }}
-          />
-        )}
+        {/* Trunk and curve never overlap: the line is translucent, so a doubled stretch darkens. */}
+        <View
+          className={lineClassName(props.pane)}
+          style={{
+            position: "absolute",
+            left: lineX,
+            top: 0,
+            width: 1,
+            ...(props.last ? { height: elbowY - ELBOW_RADIUS } : { bottom: 0 }),
+          }}
+        />
         <View
           className={elbowClassName(props.pane)}
           style={{
             position: "absolute",
             left: lineX,
             right: 0,
-            top: 0,
-            height: elbowY,
+            top: elbowY - ELBOW_RADIUS,
+            height: ELBOW_RADIUS,
             borderLeftWidth: 1,
             borderBottomWidth: 1,
-            borderBottomLeftRadius: 6,
+            borderBottomLeftRadius: ELBOW_RADIUS,
           }}
         />
       </View>

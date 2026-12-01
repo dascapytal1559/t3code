@@ -30,7 +30,7 @@ import {
 import type { MenuAction } from "@react-native-menu/menu";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { m } from "../../i18n/messages";
+import { keepMarked, m } from "../../i18n/messages";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
 import { makeRawThreadShell, makeThreadShellFixture } from "../../test-fixtures";
 import { threadJumpTarget } from "../keyboard/threadKeyboardShortcuts";
@@ -2273,6 +2273,19 @@ describe("crew group", () => {
       ["firstmate", "started 23h ago"],
       ["docs", expect.not.stringContaining("started")],
     ]);
+  });
+
+  it("fills a coordinator's age when the list keeps labels marked until display", () => {
+    using _timers = { [Symbol.dispose]: () => vi.useRealTimers() };
+    vi.useFakeTimers({ now: new Date(NOW) });
+    const coordinatorRow = buildThreadListV2ListItems({
+      items: build({ threads: [firstmate] }).items,
+      pendingTasks: [],
+      resolve: keepMarked,
+    }).find((item) => item.type === "v2-thread" && item.item.thread.id === "firstmate");
+    expect(coordinatorRow?.type === "v2-thread" && m(coordinatorRow.timeLabel)).toBe(
+      "started 23h ago",
+    );
   });
 
   it("notices a fold or a change in who waits on a rebuilt row", () => {

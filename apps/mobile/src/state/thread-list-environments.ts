@@ -7,26 +7,37 @@ import {
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
+import {
+  resolveProviderInstanceBadges,
+  type ProviderInstanceBadge,
+} from "../lib/providerInstanceBadges";
+
 export type ThreadListProvider = Pick<
   ServerProvider,
   "instanceId" | "driver" | "enabled" | "displayName" | "accentColor" | "iconUrl"
->;
+> & { readonly badge: ProviderInstanceBadge | undefined };
 
 const capabilityKeys = ["threadAutoSettleOptOut"] as const;
+
+export function selectThreadListProviders(config: ServerConfig): ThreadListProvider[] {
+  const badges = resolveProviderInstanceBadges(config);
+  return config.providers.map(
+    ({ instanceId, driver, enabled, displayName, accentColor, iconUrl }) => ({
+      instanceId,
+      driver,
+      enabled,
+      displayName,
+      accentColor,
+      iconUrl,
+      badge: badges.get(instanceId),
+    }),
+  );
+}
 
 function selectEnvironment(config: ServerConfig, isConnected: boolean) {
   return {
     isConnected,
-    providers: config.providers.map(
-      ({ instanceId, driver, enabled, displayName, accentColor, iconUrl }) => ({
-        instanceId,
-        driver,
-        enabled,
-        displayName,
-        accentColor,
-        iconUrl,
-      }),
-    ),
+    providers: selectThreadListProviders(config),
     machineKind: resolveEnvironmentMachineKind(config),
     capabilities: config.environment.capabilities,
     snoozePresets: config.settings.snoozePresets,
@@ -49,7 +60,9 @@ function sameProviders(
         provider.enabled === other.enabled &&
         provider.displayName === other.displayName &&
         provider.accentColor === other.accentColor &&
-        provider.iconUrl === other.iconUrl
+        provider.iconUrl === other.iconUrl &&
+        provider.badge?.showBadge === other.badge?.showBadge &&
+        provider.badge?.accountNumber === other.badge?.accountNumber
       );
     })
   );

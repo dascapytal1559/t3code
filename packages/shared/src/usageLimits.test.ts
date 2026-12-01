@@ -379,10 +379,12 @@ describe("pools", () => {
       provider({ driver: acp, instanceId: ProviderInstanceId.make("gemini") }),
       provider({ driver: acp, instanceId: ProviderInstanceId.make("kiro_b") }),
     ];
-    const agentOf: Record<string, string> = { kiro_a: "kiro", kiro_b: "kiro", gemini: "gemini" };
-    const numbers = providerAccountNumbers(providers, undefined, (entry) =>
-      entry.driver === acp ? `acp:${agentOf[entry.instanceId]}` : entry.driver,
-    );
+    const agent = (agentId: string) => ({ driver: acp, config: { agentId } });
+    const numbers = providerAccountNumbers(providers, {
+      kiro_a: agent("kiro"),
+      gemini: agent("gemini"),
+      kiro_b: agent("kiro"),
+    } as ServerSettings["providerInstances"]);
     expect(Object.fromEntries(numbers)).toEqual({
       codex: { number: 1, of: 1 },
       claudeAgent: { number: 1, of: 3 },

@@ -24,6 +24,11 @@ import {
 } from "@t3tools/shared/model";
 import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
 import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
+import {
+  providerAccountBadgeNumber,
+  providerAccountNumbers,
+  providerInstanceRegistryAgentId,
+} from "@t3tools/shared/usageLimits";
 
 /** The contracts `disallowedProviderMessage` English, as translatable sentences. */
 function disallowedProviderText(organization: string | undefined, label: string): string {
@@ -50,6 +55,7 @@ export type ModelOption = {
     readonly displayName: string;
     readonly accentColor?: string;
     readonly showBadge: boolean;
+    readonly accountNumber: number | null;
   };
   readonly isDefault: boolean;
   readonly isLegacy: boolean;
@@ -343,16 +349,12 @@ export function buildModelOptions(
     if (groupKey) return provider.continuation?.groupKey === groupKey;
     return provider.driver !== "antigravity";
   };
-  const registryAgentId = (instanceId: ModelSelection["instanceId"]) => {
-    const configValue = config?.settings?.providerInstances[instanceId]?.config;
-    if (configValue === null || typeof configValue !== "object") return undefined;
-    const agentId = "agentId" in configValue ? configValue.agentId : undefined;
-    return "source" in configValue && configValue.source === "local"
-      ? undefined
-      : typeof agentId === "string"
-        ? agentId.trim() || undefined
-        : undefined;
-  };
+  const registryAgentId = (instanceId: ModelSelection["instanceId"]) =>
+    providerInstanceRegistryAgentId(config?.settings?.providerInstances, instanceId);
+  const accountNumbers = providerAccountNumbers(
+    config?.providers ?? [],
+    config?.settings?.providerInstances,
+  );
   const badgeEntries = (config?.providers ?? []).map((provider) => ({
     driverKind: provider.driver,
     enabled: provider.enabled,
@@ -382,6 +384,7 @@ export function buildModelOptions(
         },
         badgeEntries,
       ),
+      accountNumber: providerAccountBadgeNumber(accountNumbers.get(instanceId)),
     };
   };
 

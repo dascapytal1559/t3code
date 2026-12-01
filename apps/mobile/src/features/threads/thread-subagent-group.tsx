@@ -2,10 +2,6 @@ import { useAtomValue } from "@effect/atom-react";
 import { useGT, useMessages } from "gt-react-native";
 import { StackActions, useNavigation } from "@react-navigation/native";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import {
-  resolveProviderInstanceDisplayName,
-  shouldShowInstanceBadge,
-} from "@t3tools/client-runtime/state/provider-instance-display";
 import { summarizeSubagentStatuses } from "@t3tools/client-runtime/state/subagent-display";
 import { isActiveSubagentStatus } from "@t3tools/client-runtime/state/subagentRuntime";
 import type {
@@ -20,6 +16,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { ProviderIcon, ProviderInstanceIcon } from "../../components/ProviderIcon";
 import { cn } from "../../lib/cn";
+import { resolveProviderInstanceBadges } from "../../lib/providerInstanceBadges";
 import type { ThreadFeedActivity } from "../../lib/threadActivity";
 import { serverEnvironment } from "../../state/server";
 import { environmentThreadDetails } from "../../state/threads";
@@ -58,26 +55,8 @@ function SubagentAvatar(props: {
   // A remote task's own driver is only a "remote" label.
   const driver =
     provider?.driver ?? (props.item.remoteChild === undefined ? props.item.driver : undefined);
-  const badgeEntries = providers.map((candidate) => {
-    const rawConfig = props.config?.settings.providerInstances[candidate.instanceId]?.config;
-    const instanceConfig =
-      rawConfig !== null && typeof rawConfig === "object"
-        ? (rawConfig as Readonly<Record<string, unknown>>)
-        : null;
-    const agentId = instanceConfig?.source === "local" ? undefined : instanceConfig?.agentId;
-    return {
-      ...candidate,
-      driverKind: candidate.driver,
-      acpRegistryAgentId: typeof agentId === "string" ? agentId.trim() || undefined : undefined,
-    };
-  });
-  const badgeEntry = badgeEntries.find(
-    (candidate) => candidate.instanceId === props.item.providerInstanceId,
-  );
-  const showBadge =
-    provider !== undefined &&
-    badgeEntry !== undefined &&
-    shouldShowInstanceBadge(badgeEntry, badgeEntries);
+  const badge = resolveProviderInstanceBadges(props.config).get(props.item.providerInstanceId);
+  const showBadge = provider !== undefined && badge?.showBadge === true;
   return (
     <View
       accessible={false}
@@ -88,9 +67,9 @@ function SubagentAvatar(props: {
           provider={provider.driver}
           iconUrl={provider.iconUrl}
           size={15}
-          displayName={resolveProviderInstanceDisplayName(provider)}
           accentColor={provider.accentColor}
           showBadge
+          accountNumber={badge?.accountNumber}
         />
       ) : driver === undefined ? (
         <SymbolView name="robot" size={13} tintColorClassName="accent-icon-muted" />

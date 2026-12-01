@@ -4,7 +4,6 @@ import { View } from "react-native";
 import {
   normalizeProviderAccentColor,
   providerAccentForegroundColor,
-  providerInstanceInitials,
 } from "@t3tools/client-runtime/state/provider-instance-display";
 import { useId, useState } from "react";
 import { resolveOfficialAcpRegistryIconUrl } from "@t3tools/contracts";
@@ -171,9 +170,10 @@ export function ProviderInstanceIcon(props: {
   readonly iconUrl?: string | null;
   readonly provider: string | null | undefined;
   readonly size?: number;
-  readonly displayName: string;
   readonly accentColor?: string;
   readonly showBadge?: boolean;
+  /** Fork: the badge's text, as on the desktop; a lone account's badge is a plain dot. */
+  readonly accountNumber?: number | null;
   readonly surfaceColor?: string;
   readonly surfaceClassName?: string;
 }) {
@@ -184,7 +184,7 @@ export function ProviderInstanceIcon(props: {
         <ProviderIcon iconUrl={props.iconUrl} provider={props.provider} size={props.size} />
       </View>
       {props.showBadge ? (
-        // An absolute badge alone is capped at icon width and clips initials.
+        // An absolute badge alone is capped at icon width and clips a wide number.
         <View
           pointerEvents="none"
           style={{ position: "absolute", right: -3, bottom: -3, width: 32, alignItems: "flex-end" }}
@@ -216,7 +216,7 @@ export function ProviderInstanceIcon(props: {
                 ...(accentColor ? { color: providerAccentForegroundColor(accentColor) } : {}),
               }}
             >
-              {providerInstanceInitials(props.displayName)}
+              {props.accountNumber ?? null}
             </Text>
           </View>
         </View>

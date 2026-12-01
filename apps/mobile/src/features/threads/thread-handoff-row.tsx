@@ -10,7 +10,6 @@ import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients"
 import {
   normalizeProviderAccentColor,
   resolveProviderInstanceDisplayName,
-  shouldShowInstanceBadge,
 } from "@t3tools/client-runtime/state/provider-instance-display";
 import { resolveEnvironmentMachineKind } from "@t3tools/contracts";
 import type {
@@ -28,6 +27,10 @@ import { Pressable, View, type ColorValue } from "react-native";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { ProviderIcon, ProviderInstanceIcon } from "../../components/ProviderIcon";
+import {
+  resolveProviderInstanceBadges,
+  type ProviderInstanceBadge,
+} from "../../lib/providerInstanceBadges";
 import { environmentThreadDetails } from "../../state/threads";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { useEnvironments } from "../../state/environments";
@@ -35,8 +38,7 @@ import { serverEnvironment } from "../../state/server";
 import { ThreadContextDivider } from "./thread-context-divider";
 
 type HandoffProvider = ServerProvider & {
-  readonly driverKind: ServerProvider["driver"];
-  readonly acpRegistryAgentId: string | undefined;
+  readonly badge: ProviderInstanceBadge | undefined;
 };
 
 function handoffEndpointsAtom(
@@ -175,21 +177,13 @@ export function ThreadHandoffDivider(props: {
 }) {
   const config = useAtomValue(serverEnvironment.configValueAtom(props.environmentId));
   const { endpoints } = props;
+  const badges = resolveProviderInstanceBadges(config);
   const endpointProps = {
-    providers: (config?.providers ?? []).map((provider) => {
-      const rawConfig = config?.settings.providerInstances[provider.instanceId]?.config;
-      const instanceConfig =
-        rawConfig !== null && typeof rawConfig === "object"
-          ? (rawConfig as Readonly<Record<string, unknown>>)
-          : null;
-      const agentId = instanceConfig?.source === "local" ? undefined : instanceConfig?.agentId;
-      return {
-        ...provider,
-        driverKind: provider.driver,
-        accentColor: normalizeProviderAccentColor(provider.accentColor),
-        acpRegistryAgentId: typeof agentId === "string" ? agentId.trim() || undefined : undefined,
-      };
-    }),
+    providers: (config?.providers ?? []).map((provider) => ({
+      ...provider,
+      accentColor: normalizeProviderAccentColor(provider.accentColor),
+      badge: badges.get(provider.instanceId),
+    })),
     surfaceColor: props.surfaceColor,
   };
   return (
@@ -236,7 +230,7 @@ function HandoffEndpoint(props: {
     model?.name ??
     props.model ??
     (provider ? resolveProviderInstanceDisplayName(provider) : props.instanceId);
-  const showBadge = provider !== undefined && shouldShowInstanceBadge(provider, props.providers);
+  const showBadge = provider?.badge?.showBadge === true;
   return (
     <Pressable
       accessibilityRole="button"
@@ -256,9 +250,9 @@ function HandoffEndpoint(props: {
           provider={provider.driver}
           iconUrl={provider.iconUrl}
           size={14}
-          displayName={resolveProviderInstanceDisplayName(provider)}
           accentColor={provider.accentColor}
           showBadge
+          accountNumber={provider.badge?.accountNumber}
           surfaceColor={props.surfaceColor}
         />
       ) : (

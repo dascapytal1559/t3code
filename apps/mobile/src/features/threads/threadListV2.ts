@@ -733,9 +733,13 @@ function resolveThreadListV2ItemTimeLabel(
   const { thread, variant, snoozed } = item;
   if (showSnoozeWakeLabel) return "";
   if (item.crew?.role === "coordinator" && threadListV2ShowsCoordinatorAge(thread, item.wokeAt)) {
-    return resolve(msg("started {time} ago", { $context: "how long ago a session started" }), {
-      time: relativeTime(thread.createdAt, undefined, resolve),
-    });
+    return resolve(
+      msg("started {time} ago", {
+        // Resolved now: a marked label carries plain variables, and display resolves only the outer.
+        time: relativeTime(thread.createdAt, undefined, m),
+        $context: "how long ago a session started",
+      }),
+    );
   }
   if (
     variant === "card" &&

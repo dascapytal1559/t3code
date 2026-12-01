@@ -94,6 +94,7 @@ function useSampleContent() {
         driverKind: ProviderDriverKind.make("codex"),
         displayName: "Codex",
         showBadge: false,
+        accountNumber: null,
       },
       iconUrl: null,
       nameLabel: null,

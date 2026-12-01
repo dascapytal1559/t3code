@@ -11,7 +11,10 @@ import { Atom, AtomRegistry } from "effect/reactivity";
 
 import { computeThreadMoveAvailability, createThreadMovePlanner } from "./threadOrder";
 import { makeThreadShellFixture } from "../../test-fixtures";
-import { createThreadListEnvironmentsAtom } from "../../state/thread-list-environments";
+import {
+  createThreadListEnvironmentsAtom,
+  selectThreadListProviders,
+} from "../../state/thread-list-environments";
 
 import {
   createThreadRowProviderInstanceResolver,
@@ -74,12 +77,16 @@ describe("resolveThreadProviderInstance", () => {
     const threadB = makeThread(environmentB, "codex");
 
     expect(
-      resolveThreadProviderInstance(serverConfigs.get(environmentA)?.providers, threadA)
-        ?.accentColor,
+      resolveThreadProviderInstance(
+        selectThreadListProviders(serverConfigs.get(environmentA)!),
+        threadA,
+      )?.accentColor,
     ).toBe("#ff8800");
     expect(
-      resolveThreadProviderInstance(serverConfigs.get(environmentB)?.providers, threadB)
-        ?.accentColor,
+      resolveThreadProviderInstance(
+        selectThreadListProviders(serverConfigs.get(environmentB)!),
+        threadB,
+      )?.accentColor,
     ).toBeUndefined();
   });
 
@@ -108,12 +115,48 @@ describe("resolveThreadProviderInstance", () => {
     };
 
     expect(
-      resolveThreadProviderInstance(serverConfigs.get(environmentId)?.providers, thread),
+      resolveThreadProviderInstance(
+        selectThreadListProviders(serverConfigs.get(environmentId)!),
+        thread,
+      ),
     ).toMatchObject({
       driverKind: "codex",
       displayName: "Codex Work",
       showBadge: true,
+      accountNumber: 2,
     });
+  });
+
+  it("numbers a provider's accounts as Settings › Providers lists them, and not a lone one", () => {
+    const environmentId = EnvironmentId.make("environment-a");
+    const config = {
+      ...makeConfig([
+        { instanceId: "claude_3", driver: "claudeAgent", displayName: "Claude3" },
+        { instanceId: "claudeAgent", driver: "claudeAgent", displayName: "Claude" },
+        { instanceId: "claude_2", driver: "claudeAgent", displayName: "Claude2" },
+        { instanceId: "codex", driver: "codex" },
+      ]),
+      settings: {
+        providerInstances: {
+          claude_2: { driver: "claudeAgent" },
+          claude_3: { driver: "claudeAgent" },
+        },
+      },
+    } as unknown as ServerConfig;
+    const providers = selectThreadListProviders(config);
+    const badge = (instanceId: string) => {
+      const instance = resolveThreadProviderInstance(
+        providers,
+        makeThread(environmentId, instanceId),
+      );
+      return instance && [instance.showBadge, instance.accountNumber];
+    };
+    expect(["claudeAgent", "claude_2", "claude_3", "codex"].map(badge)).toEqual([
+      [true, 1],
+      [true, 2],
+      [true, 3],
+      [false, null],
+    ]);
   });
 });
 

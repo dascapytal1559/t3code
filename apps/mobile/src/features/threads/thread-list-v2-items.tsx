@@ -2114,9 +2114,9 @@ export function threadRowItemNode(
             iconUrl={agents.iconUrl}
             provider={agents.instance.driverKind}
             size={14}
-            displayName={agents.instance.displayName}
             accentColor={agents.instance.accentColor}
             showBadge={agents.instance.showBadge}
+            accountNumber={agents.instance.accountNumber}
             surfaceColor={tone.providerSurfaceColor}
           />
           {agents.nameLabel ? (

@@ -296,11 +296,16 @@ describe("mobile model options", () => {
     } as unknown as ServerConfig;
     const selection = { instanceId: ProviderInstanceId.make("codex_work"), model: "saved" };
     const options = buildModelOptions(config, selection, undefined, null);
-    expect(options[0]?.providerBadge).toEqual({ displayName: "Personal", showBadge: true });
+    expect(options[0]?.providerBadge).toEqual({
+      displayName: "Personal",
+      showBadge: true,
+      accountNumber: 1,
+    });
     expect(options[1]?.providerBadge).toEqual({
       displayName: "Work",
       accentColor: "#123456",
       showBadge: true,
+      accountNumber: 2,
     });
     expect(options[2]?.providerBadge).toEqual(options[1]?.providerBadge);
     expect(
@@ -309,8 +314,8 @@ describe("mobile model options", () => {
         null,
         undefined,
         null,
-      )[0]?.providerBadge?.showBadge,
-    ).toBe(false);
+      )[0]?.providerBadge,
+    ).toMatchObject({ showBadge: false, accountNumber: null });
   });
 
   it("only badges ACP accounts that share the same agent", () => {

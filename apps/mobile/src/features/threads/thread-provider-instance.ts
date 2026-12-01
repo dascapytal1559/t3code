@@ -4,7 +4,6 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell
 import {
   normalizeProviderAccentColor,
   resolveProviderInstanceDisplayName,
-  shouldShowInstanceBadge,
 } from "@t3tools/client-runtime/state/provider-instance-display";
 import type { EnvironmentId, ProviderDriverKind } from "@t3tools/contracts";
 
@@ -14,6 +13,7 @@ export interface ThreadRowProviderInstance {
   readonly displayName: string;
   readonly accentColor?: string | undefined;
   readonly showBadge: boolean;
+  readonly accountNumber: number | null;
 }
 
 /** Scope by environment; default instance ids name different accounts on different servers. */
@@ -25,17 +25,12 @@ export function resolveThreadProviderInstance(
   const instanceId = thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId;
   const snapshot = providers.find((provider) => provider.instanceId === instanceId);
   if (!snapshot) return null;
-  const entry = {
+  return {
     driverKind: snapshot.driver,
     displayName: resolveProviderInstanceDisplayName(snapshot),
     accentColor: normalizeProviderAccentColor(snapshot.accentColor),
-  };
-  return {
-    ...entry,
-    showBadge: shouldShowInstanceBadge(
-      { ...entry, enabled: snapshot.enabled },
-      providers.map((provider) => ({ driverKind: provider.driver, enabled: provider.enabled })),
-    ),
+    showBadge: snapshot.badge?.showBadge === true,
+    accountNumber: snapshot.badge?.accountNumber ?? null,
   };
 }
 

@@ -70,9 +70,9 @@ export function ComposerModelControl(props: {
           <ProviderInstanceIcon
             iconUrl={props.modelOption?.providerIconUrl}
             provider={props.modelOption?.providerDriver}
-            displayName={badge.displayName}
             accentColor={badge.accentColor}
             showBadge
+            accountNumber={badge.accountNumber}
             surfaceColor={props.surfaceColor}
             size={size}
           />

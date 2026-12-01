@@ -17,7 +17,7 @@ import {
   resolveProviderInstanceDisplayName,
   shouldShowInstanceBadge,
 } from "@t3tools/client-runtime/state/provider-instance-display";
-import { providerAccountNumbers } from "@t3tools/shared/usageLimits";
+import { providerAccountBadgeNumber, providerAccountNumbers } from "@t3tools/shared/usageLimits";
 
 export { normalizeProviderAccentColor, shouldShowInstanceBadge };
 
@@ -127,20 +127,12 @@ function numberProviderAccounts(
   entries: ReadonlyArray<ProviderInstanceEntry>,
   providerInstances: ServerSettings["providerInstances"] | undefined,
 ): ReadonlyArray<ProviderInstanceEntry> {
-  const byInstanceId = new Map(entries.map((entry) => [entry.instanceId as string, entry]));
   const numbers = providerAccountNumbers(
     entries.map((entry) => entry.snapshot),
     providerInstances,
-    (snapshot) => {
-      const entry = byInstanceId.get(snapshot.instanceId);
-      return entry?.driverKind === "acpRegistry"
-        ? `acpRegistry:${entry.acpRegistryAgentId ?? ""}`
-        : snapshot.driver;
-    },
   );
   return entries.map((entry) => {
-    const account = numbers.get(entry.instanceId);
-    const accountNumber = account && account.of > 1 ? account.number : null;
+    const accountNumber = providerAccountBadgeNumber(numbers.get(entry.instanceId));
     return accountNumber === entry.accountNumber ? entry : { ...entry, accountNumber };
   });
 }

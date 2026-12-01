@@ -210,20 +210,46 @@ export interface ProviderAccountNumber {
   readonly of: number;
 }
 
+/** What an account badge reads: its number, or null for a provider's lone account. */
+export function providerAccountBadgeNumber(
+  account: ProviderAccountNumber | undefined,
+): number | null {
+  return account && account.of > 1 ? account.number : null;
+}
+
+/** The registry agent an instance's saved settings name; a local agent has none. */
+export function providerInstanceRegistryAgentId(
+  providerInstances: ServerSettings["providerInstances"] | undefined,
+  instanceId: string,
+): string | undefined {
+  const saved =
+    providerInstances && Object.hasOwn(providerInstances, instanceId)
+      ? providerInstances[instanceId as ProviderInstanceId]?.config
+      : undefined;
+  if (saved === null || typeof saved !== "object") return undefined;
+  const { source, agentId } = saved as Readonly<Record<string, unknown>>;
+  return source === "local" || typeof agentId !== "string"
+    ? undefined
+    : agentId.trim() || undefined;
+}
+
 /**
- * Each instance's 1-based place among its account group's instances, in providers tab order.
- * Disabled instances count, so turning an account off never renumbers the others.
+ * Each instance's 1-based place among its provider's accounts, in providers tab order. Disabled
+ * instances count, so turning an account off never renumbers the others. Registry agents share a
+ * driver, so each agent numbers its own accounts.
  */
 export function providerAccountNumbers<
   T extends Pick<ServerProvider, "driver" | "instanceId" | "displayName">,
 >(
   providers: readonly T[],
   providerInstances: ServerSettings["providerInstances"] | undefined,
-  accountGroup: (provider: T) => string = (provider) => provider.driver,
 ): ReadonlyMap<string, ProviderAccountNumber> {
   const groups = new Map<string, T[]>();
   for (const provider of sortByProvidersTab(providers, providerInstances)) {
-    const key = accountGroup(provider);
+    const key =
+      provider.driver === "acpRegistry"
+        ? `acpRegistry:${providerInstanceRegistryAgentId(providerInstances, provider.instanceId) ?? ""}`
+        : provider.driver;
     const group = groups.get(key);
     if (group) group.push(provider);
     else groups.set(key, [provider]);

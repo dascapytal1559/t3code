@@ -83,9 +83,9 @@ export function ModelRowContent(
               <ProviderInstanceIcon
                 iconUrl={props.option.providerIconUrl}
                 provider={props.option.providerDriver}
-                displayName={badge.displayName}
                 accentColor={badge.accentColor}
                 showBadge
+                accountNumber={badge.accountNumber}
                 surfaceClassName={surfaceClassName}
                 size={16}
               />
