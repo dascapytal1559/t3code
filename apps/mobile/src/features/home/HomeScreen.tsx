@@ -80,7 +80,9 @@ import {
   ThreadListV2ShowMoreRow,
   ThreadListV2SnoozedShelfHeader,
   ThreadListV2WorkingShelfHeader,
+  useThreadRowMetrics,
 } from "../threads/thread-list-v2-items";
+import { ThreadListV2CrewToggle } from "../threads/thread-crew-tree";
 import { useThreadRowProviderInstanceResolver } from "../threads/thread-provider-instance";
 import { useOpenThreadPullRequests } from "../threads/use-open-thread-pull-requests";
 import type { ThreadPrPresentation } from "../../state/thread-pr-presentation";
@@ -402,7 +404,10 @@ export function HomeScreen(props: HomeScreenProps) {
     toggleSettledShelf,
     toggleSnoozedShelf,
     toggleWorkingShelf,
+    collapsedCrewKeys,
+    toggleCrew,
   } = useThreadListV2ShelfPreferences();
+  const rowMetrics = useThreadRowMetrics();
   const now = useThreadListNow(props.threads);
   const listEnvironments = useAtomValue(threadListEnvironmentsAtom);
   const {
@@ -447,6 +452,7 @@ export function HomeScreen(props: HomeScreenProps) {
     snoozedShelfExpanded,
     settledShelfExpanded,
     selectedThreadKey,
+    collapsedCrewKeys,
   });
   // Called as `props.onSelectThread(...)`, the compiler would cache this handler on the whole
   // props object, which is new on every render of Home's parent.
@@ -502,6 +508,20 @@ export function HomeScreen(props: HomeScreenProps) {
           onSwipeableWillOpen={handleSwipeableWillOpen}
           simultaneousSwipeGesture={homeScrollGesture}
           activationKey={item.key}
+        />
+      );
+    }
+    if (item.type === "v2-crew-toggle") {
+      return (
+        <ThreadListV2CrewToggle
+          coordinatorKey={item.coordinatorKey}
+          count={item.count}
+          needsUser={item.needsUser}
+          expanded={item.expanded}
+          showTrailingDivider={item.showTrailingDivider}
+          pane={sidebarSurface ? "sidebar" : "screen"}
+          metrics={rowMetrics}
+          onToggle={toggleCrew}
         />
       );
     }
@@ -591,10 +611,12 @@ export function HomeScreen(props: HomeScreenProps) {
         snoozePresets={snoozePresetsByEnvironmentId.get(thread.environmentId)}
         pinningSupported={pinningEnvironmentIds.has(thread.environmentId)}
         autoSettleOptOutSupported={autoSettleOptOutEnvironmentIds.has(thread.environmentId)}
+        crew={item.item.crew}
         reorderSupported={
-          item.item.pinned
+          item.item.crew === undefined &&
+          (item.item.pinned
             ? pinReorderEnvironmentIds.has(thread.environmentId)
-            : !workingShelfEnabled && activeReorderEnvironmentIds.has(thread.environmentId)
+            : !workingShelfEnabled && activeReorderEnvironmentIds.has(thread.environmentId))
         }
         canMoveUp={item.canMoveUp}
         canMoveDown={item.canMoveDown}

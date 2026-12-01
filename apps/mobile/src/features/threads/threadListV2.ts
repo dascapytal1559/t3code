@@ -19,6 +19,13 @@ import type {
 } from "@t3tools/client-runtime/state/shell";
 import { resolveThreadCardHeading } from "@t3tools/client-runtime/thread-card-heading";
 import {
+  CREW_LABEL_WAITING_FOR_USER,
+  crewTree,
+  resolveAppCoordinatorGroup,
+  resolveCrewStatusLabel,
+  showsCoordinatorAge,
+} from "@t3tools/client-runtime/coordinator-group";
+import {
   resolveThreadConnectionStatus,
   resolveThreadProviderStack,
 } from "@t3tools/client-runtime/state/models";
@@ -439,7 +446,7 @@ export function getThreadListV2OrderedSection(input: {
   readonly queuedThreadKeys?: ReadonlySet<string>;
 }): EnvironmentThreadShell[] {
   const queuedThreadKeys = input.queuedThreadKeys?.size ? input.queuedThreadKeys : undefined;
-  const threads = input.threads.filter((thread) => {
+  const live = input.threads.filter((thread) => {
     if (thread.archivedAt !== null || !isListedThreadLineage(thread.lineage)) return false;
     if (
       (input.settlementEnvironmentIds?.has(thread.environmentId) ?? true) &&
@@ -448,14 +455,16 @@ export function getThreadListV2OrderedSection(input: {
     ) {
       return false;
     }
-    if (
+    return !(
       (input.snoozeEnvironmentIds?.has(thread.environmentId) ?? true) &&
       effectiveSnoozed(thread, { now: input.now })
-    ) {
-      return false;
-    }
-    return (thread.pinnedAt != null) === (input.section === "pinned");
+    );
   });
+  // The crew group sits above Pinned in a fixed order, so neither section arranges its threads.
+  const { grouped } = resolveThreadListV2CrewTree(live);
+  const threads = live.filter(
+    (thread) => !grouped.has(thread) && (thread.pinnedAt != null) === (input.section === "pinned"),
+  );
   const ordered =
     input.section === "pinned"
       ? sortPinnedThreadsByOrderKey(threads)
@@ -467,6 +476,20 @@ export function getThreadListV2OrderedSection(input: {
   return applyPendingThreadOrder(ordered, input.section, pending);
 }
 
+/**
+ * Fork: a row's place in the crew group at the top of the list. A coordinator heads its crew,
+ * which it can fold away; `needsUser` counts the crew waiting for the user, so a folded group
+ * still says so.
+ */
+export type ThreadListV2CrewPlace =
+  | {
+      readonly role: "coordinator";
+      readonly count: number;
+      readonly needsUser: number;
+      readonly expanded: boolean;
+    }
+  | { readonly role: "member"; readonly last: boolean };
+
 export interface ThreadListV2Item {
   readonly thread: EnvironmentThreadShell;
   readonly variant: "card" | "slim";
@@ -474,6 +497,7 @@ export interface ThreadListV2Item {
   readonly pinned: boolean;
   readonly wokeAt: string | null;
   readonly isLast: boolean;
+  readonly crew?: ThreadListV2CrewPlace;
 }
 
 export interface ThreadListV2Layout {
@@ -505,6 +529,17 @@ export interface ThreadListV2ThreadListItem {
   readonly hasQueuedMessages: boolean;
   readonly canMoveUp: boolean;
   readonly canMoveDown: boolean;
+}
+
+/** Fork: folds or unfolds a coordinator's crew; it sits right under the coordinator's row. */
+export interface ThreadListV2CrewToggleListItem {
+  readonly type: "v2-crew-toggle";
+  readonly key: string;
+  readonly coordinatorKey: string;
+  readonly count: number;
+  readonly needsUser: number;
+  readonly expanded: boolean;
+  readonly showTrailingDivider: boolean;
 }
 
 export interface ThreadListV2PendingListItem {
@@ -542,6 +577,7 @@ export interface ThreadListV2SettledShelfListItem {
 
 export type ThreadListV2ListItem =
   | ThreadListV2ThreadListItem
+  | ThreadListV2CrewToggleListItem
   | ThreadListV2PendingListItem
   | ThreadListV2WorkingShelfListItem
   | ThreadListV2SnoozedShelfListItem
@@ -552,6 +588,7 @@ export function isThreadListV2ListItem(value: {
 }): value is ThreadListV2ListItem {
   return (
     value.type === "v2-thread" ||
+    value.type === "v2-crew-toggle" ||
     value.type === "v2-pending" ||
     value.type === "v2-working-shelf" ||
     value.type === "v2-snoozed-shelf" ||
@@ -574,6 +611,7 @@ export function threadListV2ListItemsAreEqual(
         previous.item.snoozed === item.item.snoozed &&
         previous.item.pinned === item.item.pinned &&
         previous.item.wokeAt === item.item.wokeAt &&
+        crewPlacesAreEqual(previous.item.crew, item.item.crew) &&
         previous.snoozeWakeLabelText === item.snoozeWakeLabelText &&
         previous.timeLabel === item.timeLabel &&
         previous.snoozePresetMinute === item.snoozePresetMinute &&
@@ -581,6 +619,15 @@ export function threadListV2ListItemsAreEqual(
         previous.hasQueuedMessages === item.hasQueuedMessages &&
         previous.canMoveUp === item.canMoveUp &&
         previous.canMoveDown === item.canMoveDown
+      );
+    case "v2-crew-toggle":
+      return (
+        previous.type === "v2-crew-toggle" &&
+        previous.key === item.key &&
+        previous.count === item.count &&
+        previous.needsUser === item.needsUser &&
+        previous.expanded === item.expanded &&
+        previous.showTrailingDivider === item.showTrailingDivider
       );
     case "v2-pending":
       return (
@@ -614,6 +661,70 @@ export function threadListV2ListItemsAreEqual(
   }
 }
 
+function crewPlacesAreEqual(
+  previous: ThreadListV2CrewPlace | undefined,
+  place: ThreadListV2CrewPlace | undefined,
+): boolean {
+  if (previous === undefined || place === undefined) return previous === place;
+  if (previous.role === "member" || place.role === "member") {
+    return previous.role === "member" && place.role === "member" && previous.last === place.last;
+  }
+  return (
+    previous.count === place.count &&
+    previous.needsUser === place.needsUser &&
+    previous.expanded === place.expanded
+  );
+}
+
+/**
+ * Fork: the crew group among threads still in the list (not snoozed or settled): each
+ * coordinator with its crew, and every thread placed in it. Crew whose links lead to no listed
+ * coordinator stay ordinary rows.
+ */
+export function resolveThreadListV2CrewTree(threads: ReadonlyArray<EnvironmentThreadShell>) {
+  const tree = crewTree(resolveAppCoordinatorGroup(threads));
+  const grouped = new Set<EnvironmentThreadShell>();
+  for (const branch of tree) {
+    grouped.add(branch.coordinator);
+    for (const member of branch.crew) grouped.add(member);
+  }
+  return { tree, grouped };
+}
+
+/** Fork: a crew row's status slot shows its coordinator's label, as on web and desktop. */
+export function resolveThreadListV2CrewStatusLabel(
+  thread: EnvironmentThreadShell,
+  options: { readonly status: ThreadListV2Status; readonly woke: boolean },
+): string | null {
+  return resolveCrewStatusLabel({
+    crew: true,
+    statusLabel: thread.statusLabel,
+    status: options.status,
+    isWoke: options.woke,
+  });
+}
+
+/** Fork: whether a coordinator row's status slot shows how long ago it started. */
+export function threadListV2ShowsCoordinatorAge(
+  thread: EnvironmentThreadShell,
+  wokeAt: string | null,
+): boolean {
+  const status = resolveThreadListV2RowStatus(thread);
+  return showsCoordinatorAge({
+    coordinator: true,
+    status,
+    isWoke: status === "ready" && wokeAt !== null,
+  });
+}
+
+function crewMemberNeedsUser(thread: EnvironmentThreadShell, now: string): boolean {
+  const status = resolveThreadListV2RowStatus(thread);
+  const woke = status === "ready" && resolveThreadListV2WokeAt(thread, { now }) !== null;
+  return (
+    resolveThreadListV2CrewStatusLabel(thread, { status, woke }) === CREW_LABEL_WAITING_FOR_USER
+  );
+}
+
 function resolveThreadListV2ItemTimeLabel(
   item: ThreadListV2Item,
   showSnoozeWakeLabel: boolean,
@@ -621,6 +732,11 @@ function resolveThreadListV2ItemTimeLabel(
 ): string {
   const { thread, variant, snoozed } = item;
   if (showSnoozeWakeLabel) return "";
+  if (item.crew?.role === "coordinator" && threadListV2ShowsCoordinatorAge(thread, item.wokeAt)) {
+    return resolve(msg("started {time} ago", { $context: "how long ago a session started" }), {
+      time: relativeTime(thread.createdAt, undefined, resolve),
+    });
+  }
   if (
     variant === "card" &&
     (resolveThreadListV2RowStatus(thread) !== "ready" ||
@@ -737,11 +853,37 @@ export function buildThreadListV2ListItems(input: {
     });
     result.push(...threadItems.slice(settledShelfHeaderIndex));
   }
-  return result.map((entry, index) => {
-    if (entry.type !== "v2-thread" && entry.type !== "v2-pending") return entry;
-    const next = result[index + 1];
+  const withCrewToggles = result.flatMap((entry): ThreadListV2ListItem[] => {
+    const crew = entry.type === "v2-thread" ? entry.item.crew : undefined;
+    if (entry.type !== "v2-thread" || crew?.role !== "coordinator" || crew.count === 0) {
+      return [entry];
+    }
+    const coordinatorKey = `${entry.item.thread.environmentId}:${entry.item.thread.id}`;
+    return [
+      entry,
+      {
+        type: "v2-crew-toggle",
+        key: `v2-crew-toggle:${coordinatorKey}`,
+        coordinatorKey,
+        count: crew.count,
+        needsUser: crew.needsUser,
+        expanded: crew.expanded,
+        showTrailingDivider: false,
+      },
+    ];
+  });
+  return withCrewToggles.map((entry, index) => {
+    if (
+      entry.type !== "v2-thread" &&
+      entry.type !== "v2-pending" &&
+      entry.type !== "v2-crew-toggle"
+    )
+      return entry;
+    const next = withCrewToggles[index + 1];
+    // An open crew's toggle leads into its tree, which a divider would cut.
     const showTrailingDivider =
-      next?.type === "v2-thread" || (next?.type === "v2-pending" && !next.showPendingDivider);
+      !(entry.type === "v2-crew-toggle" && entry.expanded) &&
+      (next?.type === "v2-thread" || (next?.type === "v2-pending" && !next.showPendingDivider));
     return showTrailingDivider === entry.showTrailingDivider
       ? entry
       : { ...entry, showTrailingDivider };
@@ -791,6 +933,8 @@ export function buildThreadListV2Items(input: {
   readonly snoozedShelfExpanded?: boolean;
   readonly settledShelfExpanded?: boolean;
   readonly selectedThreadKey?: string | null;
+  /** Fork: coordinators whose crew the user folded away, keyed `environmentId:threadId`. */
+  readonly collapsedCrewKeys?: ReadonlySet<string>;
   readonly queuedThreadKeys?: ReadonlySet<string>;
   /** Whether the shelf may list a settled row yet; older settled rows load in pages. */
   readonly isListedSettled?: (thread: EnvironmentThreadShell) => boolean;
@@ -920,15 +1064,56 @@ export function buildThreadListV2Items(input: {
     };
   }
 
+  const selectedThreadKey = input.selectedThreadKey ?? null;
+  const items: ThreadListV2Item[] = [];
+  // Fork: the crew group leads the list and keeps its threads out of Pinned and Working.
+  const crew = resolveThreadListV2CrewTree([...pinned, ...working, ...active]);
+  for (const branch of crew.tree) {
+    const { coordinator } = branch;
+    const expanded =
+      input.collapsedCrewKeys?.has(`${coordinator.environmentId}:${coordinator.id}`) !== true;
+    items.push({
+      thread: coordinator,
+      variant: "card",
+      snoozed: false,
+      pinned: coordinator.pinnedAt != null,
+      wokeAt: resolveThreadListV2WokeAt(coordinator, { now }),
+      isLast: false,
+      crew: {
+        role: "coordinator",
+        count: branch.crew.length,
+        needsUser: branch.crew.filter((member) => crewMemberNeedsUser(member, now)).length,
+        expanded,
+      },
+    });
+    // A folded crew still lists the open thread, so the selection never vanishes.
+    const shownCrew = expanded
+      ? branch.crew
+      : branch.crew.filter(
+          (member) => `${member.environmentId}:${member.id}` === selectedThreadKey,
+        );
+    shownCrew.forEach((member, index) => {
+      items.push({
+        thread: member,
+        variant: "card",
+        snoozed: false,
+        pinned: member.pinnedAt != null,
+        wokeAt: resolveThreadListV2WokeAt(member, { now }),
+        isLast: false,
+        crew: { role: "member", last: index === shownCrew.length - 1 },
+      });
+    });
+  }
+  const ungrouped = (threads: ReadonlyArray<EnvironmentThreadShell>) =>
+    crew.grouped.size === 0 ? threads : threads.filter((thread) => !crew.grouped.has(thread));
   const orderedActive = workingShelfEnabled
-    ? sortInboxThreadsByReturn(active, input.inboxReturnAt)
-    : applyPendingThreadOrder(sortThreadsForListV2(active), "active", pending);
-  const orderedWorking = sortWorkingThreadsBySend(working);
+    ? sortInboxThreadsByReturn(ungrouped(active), input.inboxReturnAt)
+    : applyPendingThreadOrder(sortThreadsForListV2(ungrouped(active)), "active", pending);
+  const orderedWorking = sortWorkingThreadsBySend(ungrouped(working));
   const orderedSnoozed = [...snoozed].sort(
     (left, right) =>
       parseTimestampMs(left.snoozedUntil ?? "") - parseTimestampMs(right.snoozedUntil ?? ""),
   );
-  const selectedThreadKey = input.selectedThreadKey ?? null;
   const visibleWorking =
     input.workingShelfExpanded === true
       ? orderedWorking
@@ -966,9 +1151,8 @@ export function buildThreadListV2Items(input: {
           (thread) => `${thread.environmentId}:${thread.id}` === selectedThreadKey,
         );
 
-  const items: ThreadListV2Item[] = [];
   for (const thread of applyPendingThreadOrder(
-    sortPinnedThreadsByOrderKey(pinned),
+    sortPinnedThreadsByOrderKey(ungrouped(pinned)),
     "pinned",
     pending,
   )) {

@@ -136,6 +136,8 @@ const ADAPTIVE_COLORS: Readonly<Record<string, readonly [light: string, dark: st
   "--color-adaptive-red-200-800": [color("red", 200), color("red", 800)],
   "--color-adaptive-red-600-a80-400-a80": [color("red", 600, 0.8), color("red", 400, 0.8)],
   "--color-adaptive-red-700-300": [color("red", 700), color("red", 300)],
+  // Fork: a crewmate waiting for the user reads orange, as on web and desktop.
+  "--color-adaptive-orange-600-400": [color("orange", 600), color("orange", 400)],
   "--color-adaptive-rose-100-500-a18": [color("rose", 100), color("rose", 500, 0.18)],
   "--color-adaptive-rose-100-a80-500-a12": [color("rose", 100, 0.8), color("rose", 500, 0.12)],
   "--color-adaptive-rose-300-a70-400-a28": [color("rose", 300, 0.7), color("rose", 400, 0.28)],

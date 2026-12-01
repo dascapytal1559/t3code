@@ -138,10 +138,10 @@ import {
   type CrewTreePlace,
 } from "./SidebarCrewTree";
 import {
-  crewStatusLabelColorClass,
   resolveCrewStatusLabel,
   showsCoordinatorAge,
-} from "./coordinatorGroup.logic";
+} from "@t3tools/client-runtime/coordinator-group";
+import { crewStatusLabelColorClass } from "./coordinatorGroup.logic";
 import { useCrewRowMotion } from "./crewMotion/useCrewRowMotion";
 import { ThreadSearchMatchExcerpt } from "../ThreadSearchMatch";
 import { makeWorkspaceFileDropHandlers } from "../chat/workspaceFileDrop";

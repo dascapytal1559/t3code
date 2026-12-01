@@ -94,12 +94,16 @@ import {
   resolveThreadListV2RowStatus,
   resolveThreadListV2Status,
   resolveThreadListV2CardHeading,
+  resolveThreadListV2CrewStatusLabel,
+  threadListV2ShowsCoordinatorAge,
   resolveThreadListV2ProviderStack,
   resolveThreadListV2SwipeActions,
   layoutThreadListV2RowMenuActions,
   threadListV2RowAccessibilityLabel,
+  type ThreadListV2CrewPlace,
   type ThreadListV2Status,
 } from "./threadListV2";
+import { ThreadListV2CrewBranch } from "./thread-crew-tree";
 import { QueuedMessageIcon } from "./queued-message-icon";
 import { shouldRecedeThreadRow } from "./thread-row-emphasis";
 import { ThreadSearchMatchExcerpt } from "./thread-search-match";
@@ -112,10 +116,15 @@ import { useScaledTextRole } from "../settings/appearance/useScaledTextRole";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { pullRequestStatus } from "../pull-requests/pullRequestStatus";
 import {
+  FIRSTMATE_SIDEBAR_ROW_LAYOUT,
   resolveSidebarRowLines,
   type SidebarRowLayout,
   type SidebarRowToken,
 } from "@t3tools/client-runtime/thread-row-layout";
+import {
+  CREW_LABEL_TESTING,
+  CREW_LABEL_WAITING_FOR_USER,
+} from "@t3tools/client-runtime/coordinator-group";
 
 interface StatusLabel {
   // Null when the icon and timer carry the status on their own.
@@ -237,6 +246,12 @@ export function threadRowStatusLabel(
 export type ThreadRowStatusValue =
   | { readonly kind: "woke"; readonly onDismiss: () => void }
   | {
+      /** Fork: a coordinator's label on a crewmate, such as "Testing". */
+      readonly kind: "crew";
+      readonly label: string;
+      readonly timerStartedAt: string | null;
+    }
+  | {
       readonly kind: "run";
       readonly label: StatusLabel;
       /** When the timer after the label started, or null for no timer. */
@@ -280,6 +295,30 @@ export function ThreadRowStatus(props: {
           {gt("Woke", { $context: "thread came back from snooze" })}
         </Text>
       </Pressable>
+    );
+  }
+  if (value.kind === "crew") {
+    return (
+      <Text
+        className={cn(
+          "max-w-36 text-xs font-t3-bold",
+          selected
+            ? selectedThreadRowColors.foregroundClassName
+            : value.label === CREW_LABEL_WAITING_FOR_USER
+              ? "text-adaptive-orange-600-400"
+              : "text-foreground-muted",
+        )}
+        numberOfLines={1}
+      >
+        {value.label}
+        {value.timerStartedAt === null ? null : (
+          <ThreadListV2Duration
+            environmentId={props.environmentId}
+            startedAt={value.timerStartedAt}
+            leadingSpace
+          />
+        )}
+      </Text>
     );
   }
   const { label } = value;
@@ -926,6 +965,8 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   readonly searchMatch?: EnvironmentThreadSearchMatch;
   readonly searchQuery?: string;
   readonly simultaneousSwipeGesture?: ComponentProps<typeof ThreadSwipeable>["simultaneousWith"];
+  /** Fork: the row's place in the crew group, if it is in it. */
+  readonly crew?: ThreadListV2CrewPlace;
 }) {
   const { width: windowWidth } = useWindowDimensions();
   const metrics = useThreadRowMetrics();
@@ -1000,6 +1041,13 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     ...statusEntry,
     label: statusEntry.label === null ? null : m(statusEntry.label),
   };
+  const crewStatusLabel =
+    props.crew?.role === "member"
+      ? resolveThreadListV2CrewStatusLabel(thread, { status, woke: showsWoke })
+      : null;
+  // The age sits in the time's place; the list items carry it so the minute clock updates it.
+  const coordinatorShowsAge =
+    props.crew?.role === "coordinator" && threadListV2ShowsCoordinatorAge(thread, props.wokeAt);
   const recede = shouldRecedeThreadRow({ status, selected });
   const pendingSync = useAtomValue(
     threadEnvironment.pendingSyncAtom(thread.environmentId),
@@ -1019,11 +1067,14 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       woke: showsWoke,
       // Working and waiting rows show only an icon and a duration, so name them for speech.
       statusLabel:
-        statusLabel &&
-        (statusLabel.label ??
-          (status === "waiting"
-            ? gt("Waiting", { $context: "thread status" })
-            : gt("Working", { $context: "thread status" }))),
+        crewStatusLabel ??
+        (coordinatorShowsAge
+          ? undefined
+          : statusLabel &&
+            (statusLabel.label ??
+              (status === "waiting"
+                ? gt("Waiting", { $context: "thread status" })
+                : gt("Working", { $context: "thread status" })))),
       timeLabel,
       snoozeWakeLabel: snoozedRow && !pendingSync ? snoozeWakeLabelText : undefined,
       providerNameLabel,
@@ -1534,7 +1585,9 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       isRegeneratingTitle && "opacity-55",
     ),
     project: props.project,
-    projectName: cardHeading.projectDisplayName,
+    // Fork: FirstMate's cards leave out a project line that only repeats the title.
+    projectName:
+      props.crew === undefined ? cardHeading.projectDisplayName : cardHeading.projectLabel,
     branch: thread.branch,
     issues: thread.issues,
     pr,
@@ -1573,7 +1626,10 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   const cardContent = (
     <ThreadRowLines
       content={rowItemContent}
-      layout={rowLayout}
+      layout={
+        // Fork: FirstMate's coordinator and crew keep their two-line card, as on the desktop.
+        props.crew !== undefined && !cardHeading.isAgent ? FIRSTMATE_SIDEBAR_ROW_LAYOUT : rowLayout
+      }
       error={
         showsError
           ? {
@@ -1614,7 +1670,19 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
             selected={selected}
             value={{ kind: "woke", onDismiss: handleAcknowledgeWoke }}
           />
-        ) : statusEntry ? (
+        ) : crewStatusLabel !== null ? (
+          <ThreadRowStatus
+            environmentId={thread.environmentId}
+            selected={selected}
+            value={{
+              kind: "crew",
+              label: crewStatusLabel,
+              // FirstMate's validation run can take a while, so it counts like Working.
+              timerStartedAt:
+                crewStatusLabel === CREW_LABEL_TESTING ? (thread.statusLabelSince ?? null) : null,
+            }}
+          />
+        ) : coordinatorShowsAge ? undefined : statusEntry ? (
           <ThreadRowStatus
             environmentId={thread.environmentId}
             selected={selected}
@@ -1776,10 +1844,9 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       </RowPressable>
     );
 
-  if (!canSwipe)
-    return <View style={rowAppearance.swipeContainerStyle}>{rowContent(() => {})}</View>;
-
-  return (
+  const row = !canSwipe ? (
+    <View style={rowAppearance.swipeContainerStyle}>{rowContent(() => {})}</View>
+  ) : (
     <View collapsable={false}>
       {customSnoozeOpen && (
         <CustomSnoozeSheet onClose={() => setCustomSnoozeOpen(false)} onSnooze={handleSnooze} />
@@ -1819,6 +1886,13 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         )}
       </ThreadSwipeable>
     </View>
+  );
+  return props.crew?.role === "member" ? (
+    <ThreadListV2CrewBranch last={props.crew.last} pane={props.pane ?? "screen"} metrics={metrics}>
+      {row}
+    </ThreadListV2CrewBranch>
+  ) : (
+    row
   );
 });
 

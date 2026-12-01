@@ -59,7 +59,7 @@ import {
   type Thread,
 } from "../types";
 import { makeThreadFixture, type ThreadFixtureOverrides } from "../test-fixtures";
-import { resolveCrewStatusLabel } from "./sidebar/coordinatorGroup.logic";
+import { resolveCrewStatusLabel } from "@t3tools/client-runtime/coordinator-group";
 import {
   completeSidebarRouteReveal,
   pendingSidebarRouteReveal,

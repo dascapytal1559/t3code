@@ -11,7 +11,7 @@ import { sortScopedProjectsForSidebar } from "../components/Sidebar.logic";
 import {
   resolveAppCoordinatorGroup,
   resolveLaunchCoordinator,
-} from "../components/sidebar/coordinatorGroup.logic";
+} from "@t3tools/client-runtime/coordinator-group";
 import { claimLaunchLanding } from "../lib/launchLanding";
 import { buildThreadRouteParams } from "../threadRoutes";
 import { Button } from "../components/ui/button";

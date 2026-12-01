@@ -4,7 +4,7 @@ import { msg, useGT, useMessages } from "gt-react";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
 import { CrewComposerGate, CrewReply } from "./chat/CrewReply";
 import { CrewRunControls } from "./chat/CrewRunControls";
-import { isCrewOf } from "./sidebar/coordinatorGroup.logic";
+import { isCrewOf } from "@t3tools/client-runtime/coordinator-group";
 import {
   draftRuntimeModeLimitsInstance,
   draftSupportedRuntimeModes,

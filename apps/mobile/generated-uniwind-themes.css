@@ -138,6 +138,7 @@
       --color-adaptive-red-200-800: oklch(88.5% 0.062 18.334);
       --color-adaptive-red-600-a80-400-a80: oklch(57.7% 0.245 27.325 / 80%);
       --color-adaptive-red-700-300: oklch(50.5% 0.213 27.518);
+      --color-adaptive-orange-600-400: oklch(64.6% 0.222 41.116);
       --color-adaptive-rose-100-500-a18: oklch(94.1% 0.03 12.58);
       --color-adaptive-rose-100-a80-500-a12: oklch(94.1% 0.03 12.58 / 80%);
       --color-adaptive-rose-300-a70-400-a28: oklch(81% 0.117 11.638 / 70%);
@@ -301,6 +302,7 @@
       --color-adaptive-red-200-800: oklch(44.4% 0.177 26.899);
       --color-adaptive-red-600-a80-400-a80: oklch(70.4% 0.191 22.216 / 80%);
       --color-adaptive-red-700-300: oklch(80.8% 0.114 19.571);
+      --color-adaptive-orange-600-400: oklch(75% 0.183 55.934);
       --color-adaptive-rose-100-500-a18: oklch(64.5% 0.246 16.439 / 18%);
       --color-adaptive-rose-100-a80-500-a12: oklch(64.5% 0.246 16.439 / 12%);
       --color-adaptive-rose-300-a70-400-a28: oklch(71.2% 0.194 13.428 / 28%);
@@ -464,6 +466,7 @@
       --color-adaptive-red-200-800: oklch(88.5% 0.062 18.334);
       --color-adaptive-red-600-a80-400-a80: oklch(57.7% 0.245 27.325 / 80%);
       --color-adaptive-red-700-300: oklch(50.5% 0.213 27.518);
+      --color-adaptive-orange-600-400: oklch(64.6% 0.222 41.116);
       --color-adaptive-rose-100-500-a18: oklch(94.1% 0.03 12.58);
       --color-adaptive-rose-100-a80-500-a12: oklch(94.1% 0.03 12.58 / 80%);
       --color-adaptive-rose-300-a70-400-a28: oklch(81% 0.117 11.638 / 70%);
@@ -627,6 +630,7 @@
       --color-adaptive-red-200-800: oklch(44.4% 0.177 26.899);
       --color-adaptive-red-600-a80-400-a80: oklch(70.4% 0.191 22.216 / 80%);
       --color-adaptive-red-700-300: oklch(80.8% 0.114 19.571);
+      --color-adaptive-orange-600-400: oklch(75% 0.183 55.934);
       --color-adaptive-rose-100-500-a18: oklch(64.5% 0.246 16.439 / 18%);
       --color-adaptive-rose-100-a80-500-a12: oklch(64.5% 0.246 16.439 / 12%);
       --color-adaptive-rose-300-a70-400-a28: oklch(71.2% 0.194 13.428 / 28%);
@@ -790,6 +794,7 @@
       --color-adaptive-red-200-800: oklch(88.5% 0.062 18.334);
       --color-adaptive-red-600-a80-400-a80: oklch(57.7% 0.245 27.325 / 80%);
       --color-adaptive-red-700-300: oklch(50.5% 0.213 27.518);
+      --color-adaptive-orange-600-400: oklch(64.6% 0.222 41.116);
       --color-adaptive-rose-100-500-a18: oklch(94.1% 0.03 12.58);
       --color-adaptive-rose-100-a80-500-a12: oklch(94.1% 0.03 12.58 / 80%);
       --color-adaptive-rose-300-a70-400-a28: oklch(81% 0.117 11.638 / 70%);
@@ -953,6 +958,7 @@
       --color-adaptive-red-200-800: oklch(44.4% 0.177 26.899);
       --color-adaptive-red-600-a80-400-a80: oklch(70.4% 0.191 22.216 / 80%);
       --color-adaptive-red-700-300: oklch(80.8% 0.114 19.571);
+      --color-adaptive-orange-600-400: oklch(75% 0.183 55.934);
       --color-adaptive-rose-100-500-a18: oklch(64.5% 0.246 16.439 / 18%);
       --color-adaptive-rose-100-a80-500-a12: oklch(64.5% 0.246 16.439 / 12%);
       --color-adaptive-rose-300-a70-400-a28: oklch(71.2% 0.194 13.428 / 28%);
@@ -1116,6 +1122,7 @@
       --color-adaptive-red-200-800: oklch(88.5% 0.062 18.334);
       --color-adaptive-red-600-a80-400-a80: oklch(57.7% 0.245 27.325 / 80%);
       --color-adaptive-red-700-300: oklch(50.5% 0.213 27.518);
+      --color-adaptive-orange-600-400: oklch(64.6% 0.222 41.116);
       --color-adaptive-rose-100-500-a18: oklch(94.1% 0.03 12.58);
       --color-adaptive-rose-100-a80-500-a12: oklch(94.1% 0.03 12.58 / 80%);
       --color-adaptive-rose-300-a70-400-a28: oklch(81% 0.117 11.638 / 70%);
@@ -1279,6 +1286,7 @@
       --color-adaptive-red-200-800: oklch(44.4% 0.177 26.899);
       --color-adaptive-red-600-a80-400-a80: oklch(70.4% 0.191 22.216 / 80%);
       --color-adaptive-red-700-300: oklch(80.8% 0.114 19.571);
+      --color-adaptive-orange-600-400: oklch(75% 0.183 55.934);
       --color-adaptive-rose-100-500-a18: oklch(64.5% 0.246 16.439 / 18%);
       --color-adaptive-rose-100-a80-500-a12: oklch(64.5% 0.246 16.439 / 12%);
       --color-adaptive-rose-300-a70-400-a28: oklch(71.2% 0.194 13.428 / 28%);
@@ -1442,6 +1450,7 @@
       --color-adaptive-red-200-800: oklch(88.5% 0.062 18.334);
       --color-adaptive-red-600-a80-400-a80: oklch(57.7% 0.245 27.325 / 80%);
       --color-adaptive-red-700-300: oklch(50.5% 0.213 27.518);
+      --color-adaptive-orange-600-400: oklch(64.6% 0.222 41.116);
       --color-adaptive-rose-100-500-a18: oklch(94.1% 0.03 12.58);
       --color-adaptive-rose-100-a80-500-a12: oklch(94.1% 0.03 12.58 / 80%);
       --color-adaptive-rose-300-a70-400-a28: oklch(81% 0.117 11.638 / 70%);
@@ -1605,6 +1614,7 @@
       --color-adaptive-red-200-800: oklch(44.4% 0.177 26.899);
       --color-adaptive-red-600-a80-400-a80: oklch(70.4% 0.191 22.216 / 80%);
       --color-adaptive-red-700-300: oklch(80.8% 0.114 19.571);
+      --color-adaptive-orange-600-400: oklch(75% 0.183 55.934);
       --color-adaptive-rose-100-500-a18: oklch(64.5% 0.246 16.439 / 18%);
       --color-adaptive-rose-100-a80-500-a12: oklch(64.5% 0.246 16.439 / 12%);
       --color-adaptive-rose-300-a70-400-a28: oklch(71.2% 0.194 13.428 / 28%);
@@ -1768,6 +1778,7 @@
       --color-adaptive-red-200-800: oklch(88.5% 0.062 18.334);
       --color-adaptive-red-600-a80-400-a80: oklch(57.7% 0.245 27.325 / 80%);
       --color-adaptive-red-700-300: oklch(50.5% 0.213 27.518);
+      --color-adaptive-orange-600-400: oklch(64.6% 0.222 41.116);
       --color-adaptive-rose-100-500-a18: oklch(94.1% 0.03 12.58);
       --color-adaptive-rose-100-a80-500-a12: oklch(94.1% 0.03 12.58 / 80%);
       --color-adaptive-rose-300-a70-400-a28: oklch(81% 0.117 11.638 / 70%);
@@ -1931,6 +1942,7 @@
       --color-adaptive-red-200-800: oklch(44.4% 0.177 26.899);
       --color-adaptive-red-600-a80-400-a80: oklch(70.4% 0.191 22.216 / 80%);
       --color-adaptive-red-700-300: oklch(80.8% 0.114 19.571);
+      --color-adaptive-orange-600-400: oklch(75% 0.183 55.934);
       --color-adaptive-rose-100-500-a18: oklch(64.5% 0.246 16.439 / 18%);
       --color-adaptive-rose-100-a80-500-a12: oklch(64.5% 0.246 16.439 / 12%);
       --color-adaptive-rose-300-a70-400-a28: oklch(71.2% 0.194 13.428 / 28%);

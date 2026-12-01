@@ -39,6 +39,10 @@
       "types": "./src/threadRowLayout.ts",
       "default": "./src/threadRowLayout.ts"
     },
+    "./coordinator-group": {
+      "types": "./src/coordinatorGroup.ts",
+      "default": "./src/coordinatorGroup.ts"
+    },
     "./thread-card-heading": {
       "types": "./src/threadCardHeading.ts",
       "default": "./src/threadCardHeading.ts"

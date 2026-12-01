@@ -90,7 +90,8 @@ the App Store app keeps that scheme on the phone. A pairing QR code scanned with
 the Camera app therefore opens the App Store app; scan it inside T3 Fork.
 
 Only T3 Fork carries the fork's phone-side changes, such as a project's agent
-name heading its thread cards ([Agent names on cards](#agent-names-on-cards)).
+name heading its thread cards ([Agent names on cards](#agent-names-on-cards))
+and FirstMate's workers listed under it ([Crew in the sidebar](#crew-in-the-sidebar)).
 
 ### Release to TestFlight
 
@@ -1119,9 +1120,10 @@ it off. The label sits where Working, Done or the age would, so the title stays 
 Approval, Input, Request, Limited, Failed and Woke still show over it, because a
 label can lag behind a thread that needs the user. A label is stored with the
 thread (`statusLabel`), thread reads report it, forks drop it, and changing it
-does not count as activity. Upstream decoders ignore the field; web and desktop
-show it, and mobile has no crew cards. "Waiting for captain" reads orange, and
-every other label stays gray. Code: `resolveCrewStatusLabel` and
+does not count as activity. Upstream decoders ignore the field; web, desktop and
+T3 Fork show it. "Waiting for captain" reads orange, and every other label stays
+gray. Code: `resolveCrewStatusLabel` in
+`packages/client-runtime/src/coordinatorGroup.ts` and, on web and desktop,
 `crewStatusLabelColorClass` in
 `apps/web/src/components/sidebar/coordinatorGroup.logic.ts`.
 
@@ -1131,7 +1133,7 @@ on with `t3_background_wait` holds a thread at Waiting, so a dev server or
 monitor a worker left running does not. A worker that ends its turn to wait on
 a validation run carries FirstMate's "Testing", and every other wait FirstMate
 knows of has its own label, so an unlabelled worker between turns reads as
-finished. Mobile shows crew threads with upstream's status and no label.
+finished.
 
 A crew card reading "Testing" also shows how long it has read that, with the
 same running timer Working uses. Upstream only times a thread's own run, so a
@@ -1154,8 +1156,27 @@ main session's id, and a secondmate's workers pass the secondmate's, which
 stays grouped with its own coordinator. The parent must be a thread the caller
 can read; naming it grants nothing on it. Unlike `delegate_task` children, a
 crewmate's Stop and archive stay independent of its coordinator. Threads
-launched without a parent stay out of the group, and mobile does not group
-crew. Code: `apps/web/src/components/sidebar/coordinatorGroup.logic.ts`.
+launched without a parent stay out of the group. Code:
+`packages/client-runtime/src/coordinatorGroup.ts`, which web, desktop and the
+phone share.
+
+On the phone (T3 Fork) the thread list does the same: FirstMate and any other
+coordinator, such as a pinned standing agent, lead the list above Pinned, each
+with its own crew hanging under it on a guide line, newest first, and none of
+them reach Working. A secondmate's workers hang beside it under FirstMate. A row
+under each coordinator folds its crew away or brings it back ("4 workers"); the
+phone remembers that per coordinator, and a crew is open until folded. Folded,
+the row still says how many workers read "Waiting for captain", in orange
+("1 needs you"), and the open thread stays listed. Unlike the desktop's single
+crew toggle, each coordinator folds on its own, so FirstMate's crew can stay
+folded while another coordinator's is open. The cards use FirstMate's two-line layout, crew labels and
+the coordinator's "started 1d ago" as on the desktop; tapping a worker opens its
+thread as before, and the group cannot be rearranged. Search lists matches flat.
+A snoozed or settled coordinator or worker goes to its shelf, and a crew whose
+coordinator is put away lists as ordinary threads. The App Store app keeps
+upstream's flat list. Code: `buildThreadListV2Items` in
+`apps/mobile/src/features/threads/threadListV2.ts` and
+`apps/mobile/src/features/threads/thread-crew-tree.tsx`.
 
 A server restart ends the coordinator's session, and nothing inside it can wake
 it again. So after each start T3 sends a coordinator one note, attributed to
@@ -1241,8 +1262,8 @@ the line to FirstMate's card. Reduced motion drops the light too.
 The timeline is one table that both directions read (`UNFOLD` in
 `apps/web/src/components/sidebar/crewMotion/crewMotion.logic.ts`).
 `crewMotion.ts` beside it sets the stage, `unfold.ts` is the motion and
-`traceLight.ts` the light. Mobile has no crew tree, so it has neither the
-motion nor the setting.
+`traceLight.ts` the light. The phone's crew tree has neither the motion nor the
+setting.
 
 Upstream code it touches, for syncs:
 

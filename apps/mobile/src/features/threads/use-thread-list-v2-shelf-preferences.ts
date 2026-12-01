@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
+import { useMemo } from "react";
 
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -15,6 +16,8 @@ export function useThreadListV2ShelfPreferences() {
   const workingShelfEnabled = loaded && preferencesResult.value.workingShelfEnabled !== false;
   const workingShelfExpanded =
     loaded && preferencesResult.value.threadListWorkingShelfExpanded === true;
+  const collapsedCrew = loaded ? preferencesResult.value.threadListCollapsedCrew : undefined;
+  const collapsedCrewKeys = useMemo(() => new Set(collapsedCrew), [collapsedCrew]);
 
   // Transforms read optimistic state so same-frame presses toggle twice.
   const toggleSnoozedShelf = () => {
@@ -42,8 +45,24 @@ export function useThreadListV2ShelfPreferences() {
     });
   };
 
+  const toggleCrew = (coordinatorKey: string) => {
+    if (!loaded) return;
+    void savePreferences({
+      transform: (current) => {
+        const collapsed = current.threadListCollapsedCrew ?? [];
+        return {
+          threadListCollapsedCrew: collapsed.includes(coordinatorKey)
+            ? collapsed.filter((key) => key !== coordinatorKey)
+            : [...collapsed, coordinatorKey],
+        };
+      },
+    });
+  };
+
   return {
     loaded,
+    collapsedCrewKeys,
+    toggleCrew,
     settledShelfExpanded,
     snoozedShelfExpanded,
     workingShelfEnabled,

@@ -271,7 +271,7 @@ import {
   coordinatorGroupSlot,
   resolveAppCoordinatorGroup,
   type CoordinatorGroup,
-} from "./sidebar/coordinatorGroup.logic";
+} from "@t3tools/client-runtime/coordinator-group";
 import { SIDEBAR_SETTLED_SHELF } from "./sidebar/settledShelf";
 import { SidebarHeaderIconButton, SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 import { TooltipScrollDismissArea } from "./ui/tooltip";
