@@ -84,7 +84,7 @@ const DEFAULT_STORED_LAYOUT: DefaultStoredLayout = {
 };
 
 /**
- * Fork: FirstMate's coordinator and crew cards always use this, whatever the user arranged: the
+ * Fork: FirstMate's crew cards always use this, whatever the user arranged: the
  * project line over the title, with the model at the title's end and no line below.
  */
 const FIRSTMATE_STORED_LAYOUT: DefaultStoredLayout = {
@@ -92,13 +92,6 @@ const FIRSTMATE_STORED_LAYOUT: DefaultStoredLayout = {
   middle: ["title", "subagents", "terminals", "pullRequest", "issues", "agents"],
   bottom: [],
   hidden: ["environment:wide", "branch:wide"],
-};
-
-/** Fork: the coordinator's card leaves out the pull requests it links while it lands its crew's work. */
-const FIRSTMATE_COORDINATOR_STORED_LAYOUT: DefaultStoredLayout = {
-  ...FIRSTMATE_STORED_LAYOUT,
-  middle: FIRSTMATE_STORED_LAYOUT.middle.filter((item) => item !== "pullRequest"),
-  hidden: [...FIRSTMATE_STORED_LAYOUT.hidden, "pullRequest"],
 };
 
 const ITEM_IDS = new Set<string>(SIDEBAR_ROW_ITEMS.map((item) => item.id));
@@ -113,9 +106,10 @@ function parseToken(stored: string): Omit<SidebarRowToken, "key"> | null {
   };
 }
 
-/** Mobile's thread list keeps its two-line look until someone edits the layout. */
-// Fork: a phone card is one line too: icon, title, status. Upstream's is two, with the environment,
-// pull request and model on the second.
+/**
+ * Fork: a phone card is one line: icon, title, status. Upstream's second line held the environment,
+ * pull request and model.
+ */
 export const MOBILE_DEFAULT_STORED_LAYOUT: DefaultStoredLayout = {
   top: ["projectIcon", "title", "time"],
   middle: [],
@@ -183,10 +177,6 @@ export function resolveSidebarRowLayout(
 
 export const DEFAULT_SIDEBAR_ROW_LAYOUT = resolveSidebarRowLayout({});
 export const FIRSTMATE_SIDEBAR_ROW_LAYOUT = resolveSidebarRowLayout({}, FIRSTMATE_STORED_LAYOUT);
-export const FIRSTMATE_COORDINATOR_ROW_LAYOUT = resolveSidebarRowLayout(
-  {},
-  FIRSTMATE_COORDINATOR_STORED_LAYOUT,
-);
 
 function storedLines(layout: SidebarRowLayout): Record<SidebarRowLine | "keep", string[]> {
   return {

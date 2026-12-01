@@ -37,7 +37,15 @@ import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import type { MenuAction } from "@react-native-menu/menu";
 import { useNavigation } from "@react-navigation/native";
 import { msg, T, useGT, useMessages } from "gt-react-native";
-import { memo, useCallback, useMemo, useState, type ComponentProps, type ReactNode } from "react";
+import {
+  Fragment,
+  memo,
+  useCallback,
+  useMemo,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import {
   Platform,
   Pressable,
@@ -1469,17 +1477,20 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
             }
           : null
       }
+      afterTitle={
+        // Fork: the pin follows the title, as on the desktop.
+        pinnedRow ? (
+          <SymbolView
+            name="pin"
+            size={11}
+            tintColorClassName={rowAppearance.mutedIconTintClassName}
+            type="monochrome"
+          />
+        ) : null
+      }
       topTrailing={
         <>
           {props.hasQueuedMessages ? <QueuedMessageIcon selected={selected} /> : null}
-          {pinnedRow ? (
-            <SymbolView
-              name="pin"
-              size={11}
-              tintColorClassName={rowAppearance.mutedIconTintClassName}
-              type="monochrome"
-            />
-          ) : null}
           {hostPressure ? (
             <ThreadHostPressureIcon
               note={hostPressure}
@@ -1539,10 +1550,25 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     />
   );
 
+  // Fork: a top-level card is as tall as a two-line card at least, with a shorter card's content
+  // centred, so one-line cards keep the list's rhythm. Crew cards hang in the tree at their own height.
+  const sizedCardContent =
+    props.crew?.role === "member" ? (
+      cardContent
+    ) : (
+      <View
+        style={{
+          minHeight: metrics.titleLineHeight + TWO_LINE_CARD_GAP + metrics.metadataLineHeight,
+          justifyContent: "center",
+        }}
+      >
+        {cardContent}
+      </View>
+    );
   const fadedCardContent = recede ? (
-    <View style={{ opacity: 0.55 }}>{cardContent}</View>
+    <View style={{ opacity: 0.55 }}>{sizedCardContent}</View>
   ) : (
-    cardContent
+    sizedCardContent
   );
 
   const rowContent = (close: () => void) =>
@@ -1724,6 +1750,9 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
 });
 
 export type ThreadRowMetrics = ReturnType<typeof useThreadRowMetrics>;
+
+/** The `mt-1` above a card's second line, in points. */
+const TWO_LINE_CARD_GAP = 4;
 
 export function useThreadRowMetrics() {
   const { fontScale } = useWindowDimensions();
@@ -1990,6 +2019,8 @@ export function ThreadRowLines(props: {
   /** The run status. It takes the Time item's place, or ends the top line when Time is hidden. */
   readonly status?: ReactNode;
   readonly topTrailing?: ReactNode;
+  /** Fork: drawn right after the title, such as the pin; a filler then takes the free space. */
+  readonly afterTitle?: ReactNode;
   readonly belowTitle?: ReactNode;
 }) {
   const { content, layout } = props;
@@ -2042,16 +2073,28 @@ export function ThreadRowLines(props: {
     tokens.map((token) => {
       const node = itemNode(token);
       if (node === null) return null;
+      const hasSpacer = tokens.some((other) => other.id === "spacer");
+      const afterTitle = token.id === "title" ? (props.afterTitle ?? null) : null;
       const grows =
-        token.id === "spacer" ||
-        (token.id === "title" && !tokens.some((other) => other.id === "spacer"));
-      return (
+        token.id === "spacer" || (token.id === "title" && !hasSpacer && afterTitle === null);
+      const item = (
         <View
           key={token.key}
           className={cn("min-w-0", grows ? "flex-1" : isTextItem(token) ? "shrink" : "shrink-0")}
         >
           {node}
         </View>
+      );
+      return afterTitle === null ? (
+        item
+      ) : (
+        <Fragment key={token.key}>
+          {item}
+          <View className="shrink-0 justify-center" style={{ height: metrics.titleLineHeight }}>
+            {afterTitle}
+          </View>
+          {hasSpacer ? null : <View className="min-w-0 flex-1" />}
+        </Fragment>
       );
     });
   return (

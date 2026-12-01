@@ -156,10 +156,10 @@ import {
 } from "./SidebarThreadHostPressure";
 import { MiddleTruncate } from "../ui/middle-truncate";
 import {
-  FIRSTMATE_COORDINATOR_ROW_LAYOUT,
   FIRSTMATE_SIDEBAR_ROW_LAYOUT,
   resolveSidebarRowLines,
   sidebarRowItemFlexClassName,
+  withoutSidebarRowItem,
   type SidebarRowItemId,
   type SidebarRowLayout,
   type SidebarRowLine,
@@ -1218,22 +1218,27 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     isActive: props.isActive,
   });
 
-  // Fork: FirstMate's coordinator and crew keep their two-line card; an agent name is one line.
+  // Fork: FirstMate's crew keep their two-line card; an agent name is one line. FirstMate's own card
+  // follows the arranged card, less the pull requests it lands for its crew.
   const inFirstMateGroup = props.coordinator === true || props.crewTree !== undefined;
   const layout =
     variant !== "card" || !inFirstMateGroup || hasAgentName
       ? props.layout
       : props.coordinator === true
-        ? FIRSTMATE_COORDINATOR_ROW_LAYOUT
+        ? withoutSidebarRowItem(props.layout, "pullRequest")
         : FIRSTMATE_SIDEBAR_ROW_LAYOUT;
+  // Fork: on a card whose title leads the top line, the pin follows the title rather than the
+  // project icon, so the title keeps its natural width and a filler takes the free space instead.
+  const pinFollowsTitle = variant === "card" && layout.top.some((token) => token.id === "title");
   // A spacer on the title's line takes the free space, so the title keeps its natural width.
   const titleStretches =
     variant !== "card" ||
-    !(["top", "middle", "bottom"] as const).some(
-      (line) =>
-        layout[line].some((token) => token.id === "title") &&
-        layout[line].some((token) => token.id === "spacer"),
-    );
+    (!pinFollowsTitle &&
+      !(["top", "middle", "bottom"] as const).some(
+        (line) =>
+          layout[line].some((token) => token.id === "title") &&
+          layout[line].some((token) => token.id === "spacer"),
+      ));
   // Cards can let a long title wrap onto a second line; slim and folder rows stay one line.
   const titleWraps =
     variant === "card" &&
@@ -1747,8 +1752,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   // A hidden time leaves the status in the corner, so a status never goes missing.
   const statusInSlot = timeInStatusSlot || layout.hidden.some((token) => token.id === "time");
   const topTokens = tokensFor("top").filter((token) => token !== slotTime);
-  // The pin sits after a leading project icon, where it sat before the line could be arranged.
+  // Upstream's pin sits after a leading project icon, where it sat before the line could be
+  // arranged; the fork's follows the title when the title is on this line.
   const leadingTopTokens = topTokens[0]?.id === "projectIcon" ? 1 : 0;
+  const pinAfterTopTokens = Math.max(
+    leadingTopTokens,
+    pinFollowsTitle ? topTokens.findIndex((token) => token.id === "title") + 1 : 0,
+  );
+  const pinNeedsFiller = pinFollowsTitle && !topTokens.some((token) => token.id === "spacer");
   const metaLine = bottomFolds ? null : (
     <div
       className={cn(
@@ -2014,12 +2025,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               {props.coordinator ? null : draftIndicator}
               {renderLine("top", topTokens.slice(0, leadingTopTokens))}
               {props.coordinator ? draftIndicator : null}
+              {renderLine("top", topTokens.slice(leadingTopTokens, pinAfterTopTokens))}
               {/* Left of the status slot, the pin would slide when hover swaps the
                   label for the wider row controls. */}
               {pinIndicator}
               {pinButton}
               {hostPressureIcon}
-              {renderLine("top", topTokens.slice(leadingTopTokens))}
+              {pinNeedsFiller ? <span className="min-w-0 flex-1" /> : null}
+              {renderLine("top", topTokens.slice(pinAfterTopTokens))}
             </div>
             {sortable?.isDragging ? (
               dragDestination

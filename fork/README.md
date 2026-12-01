@@ -1083,11 +1083,11 @@ FirstMate and the workers it launches sit together at the top of the sidebar as
 one tree, and each worker's card says what it is doing, such as "Testing" with a
 timer.
 
-<img src="media/firstmate-sidebar.jpg" width="256" alt="The sidebar: a FirstMate card reading started 1d ago at top right, with two crewmate threads in a tree below it">
+<img src="media/firstmate-sidebar.png" width="256" alt="The sidebar: a one-line Firstmate card with its pin after the title and started 17m ago at the right, with three crewmate threads in a tree below it">
 
 A FirstMate session and the worker threads it launches are grouped above the
-sidebar inbox and kept out of Working. The main session is a two-line card: its
-project and status, then its title. While it is idle, the status slot reads
+sidebar inbox and kept out of Working. The main session is a one-line card like
+every other ([One-line cards](#one-line-cards)). While it is idle, the status slot reads
 "started 1d ago" instead of the last activity time, because age is what says a
 long session is due for a fresh one; Working, Waiting and anything that needs
 the user show as usual. The age is the thread's, since a `/clear` keeps the
@@ -1189,7 +1189,7 @@ coordinator, such as a pinned standing agent, lead the list above Pinned, each
 with its own crew hanging under it on a guide line, newest first, and none of
 them reach Working. A secondmate's workers hang beside it under FirstMate.
 
-<img src="media/phone-workers-section.png" width="256" alt="The phone's thread list: a one-line Firstmate card, under it a Workers (3) section header with a rule and a chevron, then a one-line ordinary thread">
+<img src="media/phone-workers-section.png" width="256" alt="The phone's thread list: a one-line Firstmate card, under it an open Workers section header with a rule and a chevron over three two-line worker cards, then one-line Albert and Grocery cards and the Snoozed section">
 
 Under each coordinator sits a Workers section drawn by upstream's own section
 header, the one its Working, Snoozed and Settled shelves use: "Workers (4)", a
@@ -2068,7 +2068,7 @@ Upstream: none.
 ## One-line cards
 
 Each sidebar thread, and each top-level card on the phone, is one line: project
-icon, title, status; account badges read 1, 2, 3 instead of the account's
+icon, title, pin, status; account badges read 1, 2, 3 instead of the account's
 initials.
 
 <img src="media/one-line-cards.png" width="256" alt="Five one-line sidebar cards: each starts with its project's icon (a dashed speech bubble for No project, letter tiles for the others), then the title, then its age">
@@ -2076,8 +2076,8 @@ initials.
 The captain wants each top-level thread on one line. On web and desktop, a
 sidebar card outside the FirstMate group is one line: the project's icon (the
 dashed speech bubble for a No project thread), then the title (or the project's
-agent name), its running-subagent, terminal, pull request and issue badges, then
-the status or age. It shows neither the project name, the model, the
+agent name), the pin when it is pinned, its running-subagent, terminal, pull
+request and issue badges, then the status or age. It shows neither the project name, the model, the
 environment nor the branch; the hover card and the screen-reader label still
 name the project and the model.
 
@@ -2086,16 +2086,30 @@ lines (**Settings → Appearance → Sidebar thread rows**). The fork's one-line
 card is now only the fork's default arrangement (`DEFAULT_STORED_LAYOUT` in
 `packages/client-runtime/src/threadRowLayout.ts`), so arranging works as
 upstream's does and resetting returns to one line. Upstream's default is its
-two-line card: project line, title line, environment line. FirstMate's
-coordinator card and its crew always use a fixed two-line arrangement
-(`FIRSTMATE_SIDEBAR_ROW_LAYOUT`) on web and desktop, whatever is arranged in Settings: the project
-line over the title, the model at the title's end, nothing below; a project with
-an agent name follows the arranged card instead. The coordinator's own card
-(`FIRSTMATE_COORDINATOR_ROW_LAYOUT`) leaves out the pull request badge, on the
-desktop and on T3 Fork, because over a long-lived session it only counts up
-every pull request ever linked to the thread ("Let's drop this pull request icon
-from the firstmate card"); its crew keep theirs, and the hover card still lists
-the coordinator's. Until 30 Nov a card with a
+two-line card: project line, title line, environment line. FirstMate's crew
+always use a fixed two-line arrangement (`FIRSTMATE_SIDEBAR_ROW_LAYOUT`),
+whatever is arranged in Settings: the project line over the title, the model at
+the title's end, nothing below; a project with an agent name follows the
+arranged card instead. FirstMate's own card follows the arranged card, so it is
+one line without the model by default ("Let's move desktop first mate to one
+line as well. Omitting the model icons."), less the pull request badge on the
+desktop and on T3 Fork, because over a long-lived session that badge only counts
+up every pull request ever linked to the thread ("Let's drop this pull request
+icon from the firstmate card"); its crew keep theirs, and the hover card still
+lists the coordinator's. Code: the `layout` choice in `SidebarThreadRow.tsx`
+and the phone's `ThreadListV2Row`, which drop the item with
+`withoutSidebarRowItem`.
+
+The pin follows the title on any card whose top line holds the title ("Move the
+pin icon to after the thread title both desktop and mobile"), on web, desktop
+and T3 Fork. Upstream puts it straight after the project icon, before the
+title, where it sat before rows could be arranged. To keep it beside the title
+text, the title keeps its natural width and an empty filler takes the free
+space, as upstream's own Spacer item does, so the badges after it still sit at
+the right. On the desktop the hover Pin button and the host-pressure warning
+move with it. Code: `pinFollowsTitle` in
+`apps/web/src/components/sidebar/SidebarThreadRow.tsx` and `afterTitle` on the
+phone's `ThreadRowLines`. Until 30 Nov a card with a
 branch or diff also kept a line naming its environment. Upstream's arranged
 rows have no diff item, and an item placed on a line always shows when it has
 something to show, so that rule is gone: place Environment or Branch on a lower
@@ -2103,14 +2117,21 @@ line to see them.
 
 T3 Fork's thread list is one line too by default (`MOBILE_DEFAULT_STORED_LAYOUT`,
 also in `threadRowLayout.ts`): the project icon or agent badge, the title cut to
-one line, then the pin and the status or age. Upstream's phone card wraps the
+one line, the pin, then the status or age. Upstream's phone card wraps the
 title and adds a second line with the environment (shown only with more than
 one), the pull request badge and the model icons; all three are hidden here.
+A top-level card is still as tall as upstream's two-line card ("even though the
+content is one line, let's give top level cards the height of a two line card"),
+with its one line centred, so the list keeps its rhythm and a failed or limited
+run's error line, which upstream puts under the title, fills that height without
+growing the card. Upstream's own way to hold a line's height (a kept line) would
+leave the content at the top over an empty strip, so the fork sets a minimum
+height on the card instead (`ThreadListV2Row` in `thread-list-v2-items.tsx`).
 Settings → Thread rows still arranges the card as upstream's does, and Reset
-returns to one line. On the phone FirstMate's own card follows that arranged
-card, since it is a top-level card (the desktop keeps it two-line); its workers
-keep the two-line FirstMate arrangement, model included. A failed or limited
-run still shows its error on a line under the title, as upstream's does.
+returns to this one. FirstMate's own card
+follows it too; its workers keep the two-line FirstMate arrangement, model
+included. The two-line height is the phone's only: desktop cards stay one line
+high.
 
 Every row draws only the account the thread runs on now. Upstream draws up to
 two greyed earlier accounts in front of it from `providerInstanceHistory`, to

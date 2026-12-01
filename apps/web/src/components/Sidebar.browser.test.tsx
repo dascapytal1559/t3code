@@ -539,7 +539,7 @@ describe("sidebar thread cards", () => {
     }
   });
 
-  it("keep pull requests off FirstMate's card and hover Pin off its crew", async () => {
+  it("keep pull requests off FirstMate's card, pins after the title, and hover Pin off crew", async () => {
     using stack = new DisposableStack();
     const environmentId = EnvironmentId.make("local");
     using _providerState = setProviderState(
@@ -602,13 +602,24 @@ describe("sidebar thread cards", () => {
     const row = (id: string) =>
       document.querySelector<HTMLElement>(`[data-sidebar-row="local:${id}"]`)!;
     expect(screen.getByRole("link", { name: /PR #101/ }).query()).toBeNull();
-    expect(row("firstmate").querySelector('[aria-label="Unpin thread"]')).not.toBeNull();
+    const follows = (id: string, title: string, control: string) => {
+      const titleNode = [...row(id).querySelectorAll("span")].find(
+        (node) => node.textContent === title,
+      )!;
+      const controlNode = row(id).querySelector(`[aria-label="${control}"]`)!;
+      return Boolean(
+        titleNode.compareDocumentPosition(controlNode) & Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    };
+    // FirstMate's card is one line like every card, so its pin follows the title too.
+    expect(follows("firstmate", "Firstmate", "Unpin thread")).toBe(true);
     await userEvent.hover(row("probe"));
     expect(row("probe").querySelector('[aria-label="Pin thread"]')).toBeNull();
     await userEvent.hover(row("logger"));
     await expect
       .element(screen.getByRole("button", { name: "Pin thread", exact: true }))
       .toBeVisible();
+    expect(follows("logger", "Logger", "Pin thread")).toBe(true);
   });
 
   // regression: the guide line inside a working coordinator's card faded with the receding card

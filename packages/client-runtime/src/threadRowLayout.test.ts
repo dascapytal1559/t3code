@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
-  FIRSTMATE_COORDINATOR_ROW_LAYOUT,
   FIRSTMATE_SIDEBAR_ROW_LAYOUT,
   insertSidebarRowSpacer,
   MOBILE_DEFAULT_STORED_LAYOUT,
@@ -202,19 +201,5 @@ describe("fork card layouts", () => {
       "agents",
     ]);
     expect(FIRSTMATE_SIDEBAR_ROW_LAYOUT.bottom).toEqual([]);
-  });
-
-  it("leaves pull requests off FirstMate's own card, and only there", () => {
-    expect(ids(FIRSTMATE_COORDINATOR_ROW_LAYOUT.top)).toEqual(
-      ids(FIRSTMATE_SIDEBAR_ROW_LAYOUT.top),
-    );
-    expect(ids(FIRSTMATE_COORDINATOR_ROW_LAYOUT.middle)).toEqual([
-      "title",
-      "subagents",
-      "terminals",
-      "issues",
-      "agents",
-    ]);
-    expect(ids(FIRSTMATE_COORDINATOR_ROW_LAYOUT.hidden)).toContain("pullRequest");
   });
 });
