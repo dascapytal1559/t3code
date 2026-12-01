@@ -49,6 +49,7 @@ function setup() {
     releaseRecording: async () => {},
     deleteRecording: () => {},
     sampleRecording: () => null,
+    recordsInBackground: true,
     publishAudioLevels: () => {},
     keepAwake: () => () => {},
   });

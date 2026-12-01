@@ -29,7 +29,7 @@ function createSession(
   overrides?: Partial<
     Pick<
       VoiceInputSessionDependencies,
-      "configureRecording" | "releaseRecording" | "sampleRecording"
+      "configureRecording" | "releaseRecording" | "sampleRecording" | "recordsInBackground"
     >
   >,
 ) {
@@ -54,11 +54,18 @@ function createSession(
     releaseRecording: vi.fn(async () => {}),
     deleteRecording: vi.fn(),
     sampleRecording: () => null,
+    recordsInBackground: true,
     publishAudioLevels,
     keepAwake,
     ...overrides,
   });
   return { session, recorder, prepare, keepAwake, releaseKeepAwake, publishAudioLevels };
+}
+
+function startFirst(session: VoiceInputSession, commit = vi.fn()) {
+  return session.start(
+    createVoiceInputTarget("first", () => "first", commit, { start: 5, end: 5 }),
+  );
 }
 
 describe("global voice input", () => {
@@ -140,6 +147,24 @@ describe("global voice input", () => {
       vi.clearAllMocks();
     },
   );
+
+  it("asks the audio session to keep a recording, never playback, capturing in the background", async () => {
+    const recording = acquireAudioSession("recording");
+    await activateAudioSession(recording, { allowsBackgroundRecording: true });
+    expect(audio.setMode).toHaveBeenLastCalledWith(
+      expect.objectContaining({ allowsRecording: true, allowsBackgroundRecording: true }),
+    );
+    await releaseAudioSession(recording);
+    // A partial mode resets every unnamed field natively, background recording included.
+    expect(audio.setMode).toHaveBeenLastCalledWith({ allowsRecording: false });
+    const playback = acquireAudioSession("playback");
+    await activateAudioSession(playback, { allowsBackgroundRecording: true });
+    expect(audio.setMode).toHaveBeenLastCalledWith(
+      expect.not.objectContaining({ allowsBackgroundRecording: true }),
+    );
+    await releaseAudioSession(playback);
+    vi.clearAllMocks();
+  });
 
   it.each([
     { selection: { start: 6, end: 11 }, expected: "hello spoken text", cursor: 17 },
@@ -386,6 +411,71 @@ describe("global voice input", () => {
       expect(keepAwake).toHaveBeenCalledTimes(2);
       session.dispose();
       expect(releaseKeepAwake).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps recording through an app switch where the platform records in the background", async () => {
+    const { session, recorder } = createSession();
+    const commit = vi.fn();
+    await startFirst(session, commit);
+    session.appMovedToBackground();
+    expect(session.controller.currentState.phase).toBe("recording");
+    expect(recorder.stop).not.toHaveBeenCalled();
+    await session.controller.stop();
+    expect(commit).toHaveBeenCalledWith("first spoken text", { start: 17, end: 17 });
+  });
+
+  it("ends the recording on an app switch where the platform cannot record in the background", async () => {
+    const { session, recorder } = createSession({ recordsInBackground: false });
+    const commit = vi.fn();
+    await startFirst(session, commit);
+    await session.appMovedToBackground();
+    expect(recorder.stop).toHaveBeenCalled();
+    expect(session.controller.currentState).toMatchObject({
+      phase: "error",
+      errorCode: "interrupted",
+    });
+    expect(commit).not.toHaveBeenCalled();
+  });
+
+  it("stops a recording that has not started when the app leaves, since none can start there", async () => {
+    const preparation = Promise.withResolvers<PreparedVoiceTranscription>();
+    const { session, prepare, recorder } = createSession();
+    prepare.mockImplementationOnce(() => preparation.promise);
+    const start = startFirst(session);
+    await vi.waitFor(() => expect(prepare).toHaveBeenCalled());
+    session.appMovedToBackground();
+    preparation.resolve({ locale: "en-US", transcribe: async () => "spoken text" });
+    await start;
+    expect(recorder.record).not.toHaveBeenCalled();
+    expect(session.controller.currentState).toMatchObject({
+      phase: "error",
+      error: "Voice input stopped when the app moved to the background.",
+    });
+  });
+
+  it("finishes with what was recorded when the system interrupts the recorder", async () => {
+    vi.useFakeTimers();
+    try {
+      let sample: VoiceRecordingSample | "interrupted" = { durationMillis: 3_000, metering: -40 };
+      const { session, recorder } = createSession({ sampleRecording: () => sample });
+      const commit = vi.fn();
+      await startFirst(session, commit);
+      vi.advanceTimersByTime(80);
+      expect(session.getSnapshot().elapsedSeconds).toBe(3);
+
+      sample = "interrupted";
+      vi.advanceTimersByTime(80);
+      expect(session.controller.currentState.phase).toBe("transcribing");
+      await vi.waitFor(() =>
+        expect(commit).toHaveBeenCalledWith("first spoken text", { start: 17, end: 17 }),
+      );
+      expect(recorder.stop).toHaveBeenCalled();
+      expect(session.controller.currentState.phase).toBe("idle");
+      // The finished recording keeps the time it reached.
+      expect(session.getSnapshot().elapsedSeconds).toBe(3);
     } finally {
       vi.useRealTimers();
     }

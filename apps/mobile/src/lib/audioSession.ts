@@ -62,7 +62,11 @@ export function isAudioSessionOwner(token: AudioSessionToken): boolean {
 
 export function activateAudioSession(
   token: AudioSessionToken,
-  options: { readonly nativePlayback?: boolean; readonly allowBluetoothRecording?: boolean } = {},
+  options: {
+    readonly nativePlayback?: boolean;
+    readonly allowBluetoothRecording?: boolean;
+    readonly allowsBackgroundRecording?: boolean;
+  } = {},
 ): Promise<boolean> {
   return enqueue(async () => {
     if (!isAudioSessionOwner(token)) return false;
@@ -72,6 +76,9 @@ export function activateAudioSession(
       allowsRecording: token.kind === "recording",
       ...(token.kind === "recording" && options.allowBluetoothRecording === false
         ? { allowBluetoothRecording: false }
+        : {}),
+      ...(token.kind === "recording" && options.allowsBackgroundRecording
+        ? { allowsBackgroundRecording: true }
         : {}),
       interruptionMode: "doNotMix",
       playsInSilentMode: true,

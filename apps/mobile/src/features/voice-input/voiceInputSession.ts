@@ -39,8 +39,13 @@ export type VoiceInputSessionDependencies = Omit<
   VoiceInputControllerDependencies,
   "readDraft" | "commitDraft" | "onStateChange"
 > & {
-  /** Reads the live recorder, or null when it is not capturing. */
-  readonly sampleRecording: () => VoiceRecordingSample | null;
+  /**
+   * Reads the live recorder: null when it is not capturing, or "interrupted" when the system
+   * paused it (a call, Siri, another app's audio) without sending a recorder event.
+   */
+  readonly sampleRecording: () => VoiceRecordingSample | "interrupted" | null;
+  /** Whether a recording keeps capturing while the app is in the background. */
+  readonly recordsInBackground: boolean;
   /** Levels change every metering tick, so they bypass React state. */
   readonly publishAudioLevels: (levels: ReadonlyArray<number>) => void;
   /** Holds the screen awake while recording; returns the release. */
@@ -122,6 +127,12 @@ export class VoiceInputSession {
     this.publish({ ...this.snapshot, focusedOwners });
   }
 
+  appMovedToBackground(): void {
+    if (this.dependencies.recordsInBackground && this.controller.currentState.phase === "recording")
+      return;
+    void this.controller.appMovedToBackground();
+  }
+
   cancel(ownerKey: string | null): void {
     if (ownerKey !== null && this.ownerKey === ownerKey) this.controller.cancel();
   }
@@ -182,6 +193,11 @@ export class VoiceInputSession {
     if (this.controller.currentState.phase !== "recording") return;
     const sample = this.dependencies.sampleRecording();
     if (!sample) return;
+    // Finish with what was captured, as the stop button would.
+    if (sample === "interrupted") {
+      void this.controller.stop();
+      return;
+    }
 
     const level = normalizeVoiceInputDecibels(sample.metering);
     if (level !== 0 || this.audioLevels.some((sample) => sample !== 0)) {

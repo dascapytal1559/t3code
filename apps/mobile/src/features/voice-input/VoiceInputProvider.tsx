@@ -23,6 +23,7 @@ import {
   voiceInputBlocksSubmission,
   type VoiceTranscriber,
 } from "@t3tools/client-runtime/voice-input";
+import { transcribeInForeground } from "./foregroundTranscription";
 import { createLazyVoiceRecorder } from "./lazyVoiceRecorder";
 import { VOICE_WAVEFORM_SAMPLE_COUNT } from "./voiceInputMetering";
 import { VoiceInputSession } from "./voiceInputSession";
@@ -46,6 +47,10 @@ const VOICE_RECORDING_OPTIONS = {
   isMeteringEnabled: true,
   ...(Platform.OS === "ios" ? IOS_RECORDING_OPTIONS : ANDROID_RECORDING_OPTIONS),
 };
+
+// The app declares the iOS audio background mode. Android would need a microphone foreground
+// service, which it does not declare, so a recording there still ends when the app leaves.
+const RECORDS_IN_BACKGROUND = Platform.OS === "ios";
 
 function keepScreenAwake(tag: string): () => void {
   const activation = activateKeepAwakeAsync(tag);
@@ -87,9 +92,7 @@ export const voiceInputAtom = Atom.make((get) => {
   let keepAwakeSequence = 0;
   let audioToken: ReturnType<typeof acquireAudioSession> | null = null;
   let recordingMicrophoneOrder: ReadonlyArray<MicrophoneEntry> | null = null;
-  const permission = createVoiceRecordingPermission(() => {
-    void session.controller.appMovedToBackground();
-  });
+  const permission = createVoiceRecordingPermission(() => session.appMovedToBackground());
   const recorder = createLazyVoiceRecorder({
     getDestination: () => (registry.get(voiceRouteAtom) === null ? "local" : "environment"),
     create: (destination) =>
@@ -122,9 +125,10 @@ export const voiceInputAtom = Atom.make((get) => {
     recorder,
     getTranscriber: () => {
       const route = registry.get(voiceRouteAtom);
-      if (route) return route.transcriber;
-      const transcriber = registry.get(localVoiceTranscriberAtom);
-      return transcriber === "checking" ? null : transcriber;
+      const transcriber = route ? route.transcriber : registry.get(localVoiceTranscriberAtom);
+      return transcriber === null || transcriber === "checking"
+        ? null
+        : transcribeInForeground(transcriber);
     },
     requestPermission: permission.requestPermission,
     configureRecording: async () => {
@@ -144,7 +148,10 @@ export const voiceInputAtom = Atom.make((get) => {
           : null;
         const builtInMicFirst =
           Platform.OS === "ios" && recordingMicrophoneOrder?.[0]?.kind === "builtIn";
-        await activateAudioSession(token, { allowBluetoothRecording: !builtInMicFirst });
+        await activateAudioSession(token, {
+          allowBluetoothRecording: !builtInMicFirst,
+          allowsBackgroundRecording: RECORDS_IN_BACKGROUND,
+        });
       } catch (error) {
         await releaseAudioSession(token).catch(() => {});
         throw error;
@@ -157,10 +164,13 @@ export const voiceInputAtom = Atom.make((get) => {
     deleteRecording: (uri) => new File(uri).delete(),
     sampleRecording: () => {
       const status = recorder.getStatus();
-      return status?.isRecording
-        ? { durationMillis: status.durationMillis, metering: status.metering }
-        : null;
+      if (status?.isRecording) {
+        return { durationMillis: status.durationMillis, metering: status.metering };
+      }
+      // Expo pauses an iOS recorder for an audio interruption and sends no event.
+      return Platform.OS === "ios" && status?.canRecord ? "interrupted" : null;
     },
+    recordsInBackground: RECORDS_IN_BACKGROUND,
     publishAudioLevels: (levels) => audioLevels.set(levels),
     keepAwake: () => keepScreenAwake(`voice-input:${++keepAwakeSequence}`),
   });

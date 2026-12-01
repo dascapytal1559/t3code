@@ -67,6 +67,11 @@ it.each(["development", "preview", "production"])(
   },
 );
 
+it("keeps the iOS audio background mode so a voice recording survives an app switch", async () => {
+  const config = await loadConfig("production");
+  expect(config.ios?.infoPlist?.UIBackgroundModes).toContain("audio");
+});
+
 it("takes the Apple team and build number from the environment", async () => {
   const config = await loadConfig("production", {
     T3CODE_APPLE_TEAM_ID: "TEAM123456",
