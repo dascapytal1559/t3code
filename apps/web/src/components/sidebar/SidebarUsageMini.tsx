@@ -9,11 +9,13 @@ import {
   paceRemainingPercent,
   remainingPercent,
 } from "@t3tools/shared/usageLimits";
+import { formatTokens } from "@t3tools/shared/usageFormat";
 import { formatResetsIn } from "@t3tools/shared/usageLimitsCopy";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
+import { useTodayUsageTokens } from "../../state/usage";
 import { formatRelativeTimeLabel } from "../../timestampFormat";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { providerClients } from "../settings/providerDriverMeta";
@@ -75,13 +77,19 @@ function rowColor(row: UsageRow): string {
 }
 
 export function SidebarUsageMini() {
-  const presentations = useLimitPresentations(null, useUsageHiddenProviders());
+  const hiddenProviders = useUsageHiddenProviders();
+  const presentations = useLimitPresentations(null, hiddenProviders);
+  const todayTokens = useTodayUsageTokens(hiddenProviders);
   const navigate = useNavigate();
   const { isMobile, setOpenMobile } = useSidebar();
   const gt = useGT();
   const [mountedAt] = useState(Date.now);
   const rows = usageRows(presentations, mountedAt);
-  if (rows.length === 0) return null;
+  if (rows.length === 0 && todayTokens === null) return null;
+  const today =
+    todayTokens === null
+      ? null
+      : gt("{tokens} tokens today", { tokens: formatTokens(todayTokens) });
 
   const openUsage = () => {
     if (isMobile) setOpenMobile(false);
@@ -95,13 +103,26 @@ export function SidebarUsageMini() {
             type="button"
             data-sidebar-usage
             aria-label={gt("Usage: {summary}", {
-              summary: rows.map((row) => rowSummary(row, gt)).join(", "),
+              summary: [today, ...rows.map((row) => rowSummary(row, gt))]
+                .filter(Boolean)
+                .join(", "),
             })}
             onClick={openUsage}
             className="flex w-full cursor-pointer flex-col gap-1.5 rounded-md px-2.5 py-1.5 outline-hidden hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           />
         }
       >
+        {todayTokens === null ? null : (
+          <span
+            data-usage-today
+            className="flex items-baseline justify-between gap-2 text-2xs text-sidebar-muted-foreground"
+          >
+            <T>Today</T>
+            <span className="tabular-nums">
+              {gt("{tokens} tokens", { tokens: formatTokens(todayTokens) })}
+            </span>
+          </span>
+        )}
         {rows.map((row) => (
           <span key={row.account.key} className="flex items-center gap-2">
             <ProviderInstanceIcon
@@ -119,7 +140,7 @@ export function SidebarUsageMini() {
         ))}
       </TooltipTrigger>
       <TooltipPopup side="top" align="start">
-        <UsageTooltip rows={rows} />
+        <UsageTooltip today={today} rows={rows} />
       </TooltipPopup>
     </Tooltip>
   );
@@ -154,12 +175,19 @@ function UsageBar({ row }: { readonly row: UsageRow }) {
 }
 
 /** Mounts on each open, so reset times count from when it opened. */
-function UsageTooltip({ rows }: { readonly rows: readonly UsageRow[] }) {
+function UsageTooltip({
+  today,
+  rows,
+}: {
+  readonly today: string | null;
+  readonly rows: readonly UsageRow[];
+}) {
   const [now] = useState(Date.now);
   const gt = useGT();
   const m = useMessages();
   return (
     <div className="flex flex-col gap-2 text-xs">
+      {today === null ? null : <span className="text-foreground tabular-nums">{today}</span>}
       {rows.map((row) => {
         const age = formatRelativeTimeLabel(
           onClientClock(row.account.limits.checkedAt, row.account.checkedBy),

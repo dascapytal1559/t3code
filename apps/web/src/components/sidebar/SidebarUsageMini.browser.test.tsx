@@ -14,11 +14,15 @@ import { SidebarProvider } from "../ui/sidebar";
 import { saveUsagePagePreferences } from "../usage/usagePagePreferences";
 import { SidebarUsageMini } from "./SidebarUsageMini";
 
-const state = vi.hoisted(() => ({ presentations: new Map() as LimitPresentations }));
+const state = vi.hoisted(() => ({
+  presentations: new Map() as LimitPresentations,
+  todayTokens: null as number | null,
+}));
 vi.mock("@effect/atom-react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@effect/atom-react")>()),
   useAtomValue: () => state.presentations,
 }));
+vi.mock("../../state/usage", () => ({ useTodayUsageTokens: () => state.todayTokens }));
 
 const checkedAt = "2026-11-06T00:00:00.000Z";
 const resetsAt = "2026-11-10T00:00:00.000Z";
@@ -61,7 +65,12 @@ function provider(
 
 const codex = provider("Codex", "codex", "a@example.com", [window("weekly", "Weekly", 8)]);
 
-function setup(providers: ServerProvider[] | null, savedInstanceIds: readonly string[] = []) {
+function setup(
+  providers: ServerProvider[] | null,
+  savedInstanceIds: readonly string[] = [],
+  todayTokens: number | null = null,
+) {
+  state.todayTokens = todayTokens;
   saveUsagePagePreferences({ metric: "limits", windowDays: 30, hiddenProviders: [] });
   const providerInstances = Object.fromEntries(
     savedInstanceIds.map((id) => [id, { driver: ProviderDriverKind.make("claudeAgent") }]),
@@ -88,6 +97,31 @@ describe("SidebarUsageMini", () => {
     setup(null);
     await using screen = await render(ui());
     expect(screen.container.querySelector("[data-sidebar-usage]")).toBeNull();
+  });
+
+  it("shows today's tokens above the limit bars, and on their own with no limits", async () => {
+    using _now = vi.spyOn(Date, "now").mockReturnValue(now);
+    setup([codex], [], 12_400_000);
+    await using screen = await render(ui());
+    await expect
+      .element(
+        screen.getByRole("button", {
+          name: "Usage: 12.4M tokens today, Codex 92% left, 43% of the window left",
+        }),
+      )
+      .toBeVisible();
+    const today = screen.container.querySelector("[data-usage-today]");
+    expect(today?.textContent).toBe("Today12.4M tokens");
+    expect(today?.nextElementSibling?.querySelector("[data-usage-segment]")).not.toBeNull();
+  });
+
+  it("shows today's tokens when no environment reports limits", async () => {
+    setup(null, [], 0);
+    await using screen = await render(ui());
+    await expect
+      .element(screen.getByRole("button", { name: "Usage: 0 tokens today" }))
+      .toBeVisible();
+    expect(screen.container.querySelector("[data-usage-segment]")).toBeNull();
   });
 
   it("leaves out a provider muted on the Usage page, and brings it back when unmuted", async () => {

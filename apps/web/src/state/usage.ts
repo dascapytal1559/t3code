@@ -17,7 +17,7 @@ import {
 } from "@t3tools/client-runtime/state/usage-access";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { msg } from "gt-react";
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
 import {
   mergeUsage,
@@ -25,6 +25,7 @@ import {
   type MergedUsage,
   type ProviderTotals,
 } from "@t3tools/shared/usageMerge";
+import { makeWindow } from "@t3tools/shared/usageFormat";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentPresentations } from "./presentation";
 import { serverEnvironment } from "./server";
@@ -290,4 +291,46 @@ export function useUsage(
     isPartial: answeredCount > 0 && stillReporting > 0,
     refresh,
   };
+}
+
+const TODAY_REREAD_MS = 5 * 60_000;
+
+/**
+ * Today's processed tokens across every environment, as the Usage page counts its last day: the
+ * local calendar day, without the providers it hides. Null when the page would show no number.
+ */
+export function useTodayUsageTokens(
+  hiddenProviders: ReadonlySet<UsageProviderKind>,
+): number | null {
+  const [today, setToday] = useState(() => makeWindow(1));
+  const { shown, environments } = useUsage(today, null, hiddenProviders);
+  // A plain reread, not `refresh`: that also fetches prices from the network.
+  const reread = useEffectEvent(() => {
+    const next = makeWindow(1);
+    if (next.untilDay !== today.untilDay || next.timeZone !== today.timeZone) {
+      setToday(next);
+      return;
+    }
+    for (const { environmentId, canReadDiagnostics } of environments) {
+      if (!canReadDiagnostics) continue;
+      const filter = appAtomRegistry.get(serverEnvironment.usageModelFilterAtom(environmentId));
+      appAtomRegistry.refresh(
+        serverEnvironment.usageSummary({ environmentId, input: usageSummaryInput(today, filter) }),
+      );
+    }
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- polls the server's transcripts and the clock for a new day
+  useEffect(() => {
+    const timer = setInterval(reread, TODAY_REREAD_MS);
+    return () => clearInterval(timer);
+  }, []);
+  return shownTokens({ shown, environments });
+}
+
+/** The total the Usage page would show, or null where it shows none. */
+export function shownTokens({ shown, environments }: Pick<UsageView, "shown" | "environments">) {
+  // While an agent still waits for leave to be read, the page asks instead of counting.
+  const asking = environments.some((environment) => environment.accessRequests.length > 0);
+  const answered = shown?.environments.some((environment) => environment.summary !== null);
+  return shown && answered && !asking ? shown.merged.totalTokens : null;
 }

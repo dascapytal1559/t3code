@@ -7,7 +7,7 @@ import {
 } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { mergeSelectedUsage, type EnvironmentUsageStatus } from "./usage";
+import { mergeSelectedUsage, shownTokens, type EnvironmentUsageStatus } from "./usage";
 
 const NONE: ReadonlySet<UsageProviderKind> = new Set();
 
@@ -115,5 +115,31 @@ describe("mergeSelectedUsage", () => {
       "codex",
       "grok",
     ]);
+  });
+});
+
+describe("shownTokens", () => {
+  const shown = (environments: readonly EnvironmentUsageStatus[]) => ({
+    shown: { window: {} as never, merged: mergeSelectedUsage(environments, NONE), environments },
+    environments,
+  });
+
+  it("is the merged total once an environment answers", () => {
+    expect(shownTokens(shown([environment]))).toBe(500);
+  });
+
+  it("is null while nothing has answered, so no reading looks like zero", () => {
+    expect(shownTokens({ shown: null, environments: [environment] })).toBeNull();
+    expect(shownTokens(shown([{ ...environment, summary: null }]))).toBeNull();
+  });
+
+  it("is null while an agent still waits for leave to be read, as the page asks instead", () => {
+    const asking = {
+      ...environment,
+      accessRequests: [
+        { instanceId: "claude", driver: "claudeAgent", provider: "claude", paths: [] },
+      ],
+    } as unknown as EnvironmentUsageStatus;
+    expect(shownTokens(shown([asking]))).toBeNull();
   });
 });
