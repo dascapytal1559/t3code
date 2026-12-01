@@ -2051,8 +2051,12 @@ the current account); `accountNumber` on
 `ProviderInstanceEntry`, set by the entry helpers in
 `apps/web/src/providerInstances.ts` (`numberProviderAccounts`); and each badge
 caller passing `entry.accountNumber`. The numbering is `providerAccountNumbers`
-in `packages/shared/src/usageLimits.ts`. The mobile app has its own provider
-icon and keeps upstream's rows and initials badge. Leave
+in `packages/shared/src/usageLimits.ts`; it groups registry agents by agent
+itself, so web and the phone number by one rule. T3 Fork's badges read the same
+numbers through `resolveProviderInstanceBadges` in
+`apps/mobile/src/lib/providerInstanceBadges.ts`, and its `ProviderInstanceIcon`
+takes `accountNumber` in place of upstream's initials; it keeps upstream's rows.
+Leave
 `resolveThreadProviderStack` and `providerInstanceHistory` as upstream has them:
 mobile and the hover card read them.
 
@@ -2115,7 +2119,10 @@ Upstream: none.
 The composer's footer shows a ring for how full the thread's context window
 is. Hovering it opens the usage, total processed tokens, cost, the
 auto-compact threshold and a Compact context button when the provider has
-`/compact`. It shows on web and desktop with no setting; mobile has none.
+`/compact`. It shows on web and desktop with no setting. T3 Fork shows the same
+ring in the message box; tapping it opens a Context window sheet with the same
+figures and actions (`ThreadContextSheet.tsx`, rules in
+`apps/mobile/src/lib/threadContextWindow.ts`).
 Upstream moved context fill out of the composer:
 https://github.com/pingdotgg/t3code/pull/33131 (8 Nov 2026) deleted the ring
 with the Labs toggle that hid it, "Context window indicator (legacy)", and the
