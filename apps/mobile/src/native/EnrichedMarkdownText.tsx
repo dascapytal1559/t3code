@@ -13,8 +13,22 @@ import {
   markdownWithTextDirection,
 } from "../lib/markdownDocument";
 import { useGT } from "gt-react-native";
-import { isValidElement, useMemo, useState, type ReactElement, type ReactNode } from "react";
-import { Platform, Share, StyleSheet, useWindowDimensions, View } from "react-native";
+import {
+  isValidElement,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
+import {
+  Platform,
+  Share,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type ViewInstance,
+} from "react-native";
 import {
   EnrichedMarkdownText,
   type AccessibilityLabels,
@@ -26,10 +40,12 @@ import {
 } from "react-native-enriched-markdown";
 import { codeFenceRenderer } from "./codeBlockMarkdown";
 import { HighlightedCodeBlock } from "./HighlightedCodeBlock";
+import { holdTextSelection } from "./holdTextSelection";
 import { MermaidCodeBlock } from "./MermaidCodeBlock";
 import type { SelectableMarkdownTextProps } from "./SelectableMarkdownText.types";
 
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
+import { HeldSelectionMarks } from "../components/HeldSelectionMarks";
 import { Menu } from "../components/ui/Menu";
 import { useEnrichedLinkVariants } from "./useEnrichedLinkVariants";
 import { useRetryingImageSource } from "./useRetryingImageSource";
@@ -434,6 +450,7 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
       ),
   };
   const resolveNativeImageSource = useRetryingImageSource(resolveImageSource);
+  const selectionAnchor = useRef<ViewInstance>(null);
   const renderMarkdown = (openAndroidMenu?: () => void) => {
     const onLinkLongPress =
       Platform.OS === "android" && props.fileContextMenu
@@ -453,6 +470,9 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
 
     return (
       <View
+        ref={selectionAnchor}
+        // Fork: iOS reads a cited selection's rects against this view, so it must exist natively.
+        collapsable={Platform.OS !== "ios"}
         style={{
           flexShrink: 1,
           minWidth: 0,
@@ -482,7 +502,11 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
                   {
                     text: gt("Cite", { $context: "verb, quote selected text" }),
                     icon: "quote.bubble",
-                    onPress: ({ text }) => props.onCiteText?.(text),
+                    // Read before the composer takes focus and the text view drops its selection.
+                    onPress: ({ text }) =>
+                      void holdTextSelection(selectionAnchor.current).then((held) =>
+                        props.onCiteText?.(text, held),
+                      ),
                   },
                 ]
               : undefined
@@ -509,6 +533,7 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
           linkPillContent={linkPillContent}
           accessibilityLabels={accessibilityLabels}
         />
+        {props.heldSelection ? <HeldSelectionMarks held={props.heldSelection} /> : null}
       </View>
     );
   };

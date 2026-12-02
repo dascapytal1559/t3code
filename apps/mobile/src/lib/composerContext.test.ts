@@ -18,6 +18,7 @@ import {
 } from "@t3tools/shared/composerContextReferences";
 import { describe, expect, it } from "vite-plus/test";
 import {
+  assistantCitationDraftInsertion,
   assistantCitationDraftWithinLimit,
   collectComposerModelTokens,
   composerContextEditorTokens,
@@ -231,6 +232,44 @@ describe("mobile composer context", () => {
     const expandedOverflow = "a".repeat(PROVIDER_SEND_TURN_MAX_INPUT_CHARS - short.length) + short;
     expect(expandedOverflow.length).toBe(PROVIDER_SEND_TURN_MAX_INPUT_CHARS);
     expect(assistantCitationDraftWithinLimit(expandedOverflow)).toBe(false);
+  });
+
+  it("puts a quote into a draft apart from the word before it, and says when it no longer fits", () => {
+    const citation = {
+      version: 1 as const,
+      environmentId: EnvironmentId.make("remote"),
+      threadId: ThreadId.make("thread"),
+      messageId: MessageId.make("message"),
+      text: "short quote",
+      start: 0,
+      end: 11,
+      prefix: "",
+      suffix: "",
+    };
+    const quote = serializeAssistantCitation(citation);
+
+    expect(assistantCitationDraftInsertion({ text: "", start: 0, end: 0 }, citation)).toEqual({
+      value: `${quote} `,
+      fits: true,
+    });
+    expect(assistantCitationDraftInsertion({ text: "See", start: 3, end: 3 }, citation).value).toBe(
+      ` ${quote} `,
+    );
+    expect(
+      assistantCitationDraftInsertion({ text: "See ", start: 4, end: 4 }, citation).value,
+    ).toBe(`${quote} `);
+
+    const full = "a".repeat(PROVIDER_SEND_TURN_MAX_INPUT_CHARS);
+    expect(
+      assistantCitationDraftInsertion(
+        { text: full, start: full.length, end: full.length },
+        citation,
+      ).fits,
+    ).toBe(false);
+    // Replacing a selection frees its room.
+    expect(
+      assistantCitationDraftInsertion({ text: full, start: 0, end: full.length }, citation).fits,
+    ).toBe(true);
   });
 
   it("keeps exact source positions and repeated references alongside existing native tokens", () => {

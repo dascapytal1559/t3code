@@ -1,3 +1,5 @@
+import type { HeldSelection } from "../lib/heldSelection";
+
 export interface NativeMarkdownTextStyle {
   readonly selectionColor?: string;
   readonly selectionHandleColor?: string;
@@ -78,7 +80,10 @@ export interface SelectableMarkdownTextProps {
   readonly models?: ReadonlyArray<SelectableMarkdownModel>;
   readonly preserveSoftBreaks?: boolean;
   readonly onLinkPress?: (href: string) => void;
-  readonly onCiteText?: (text: string) => void;
+  /** Fork: `held` is where the selection sat in this block, where the platform can say. */
+  readonly onCiteText?: (text: string, held: HeldSelection | null) => void;
+  /** Fork: a cited selection to keep marked over this block. */
+  readonly heldSelection?: HeldSelection | null;
   readonly fileContextMenu?: (href: string) => MarkdownFileContextMenu | undefined;
   readonly onFileContextMenuAction?: (href: string, actionId: string) => void;
   readonly linkCustomization?: (href: string) => MarkdownLinkCustomization | undefined;

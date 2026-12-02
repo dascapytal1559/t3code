@@ -57,6 +57,14 @@ public final class T3NativeControlsModule: Module {
       ViewName("ScrollEdgeBleed")
     }
 
+    // Fork: nil when the view is gone.
+    AsyncFunction("readTextSelection") { (viewTag: Int) -> [String: Any]? in
+      guard let anchor = self.appContext?.findView(withTag: viewTag, ofType: UIView.self) else {
+        return nil
+      }
+      return T3TextSelectionRects.read(in: anchor)
+    }.runOnQueue(.main)
+
     AsyncFunction("generateDpopKey") { T3DpopKeys.generate() }
 
     AsyncFunction("dpopKeyMatches") { (privateKey: Data, publicKey: Data) in

@@ -195,6 +195,8 @@ import { NativeScrollViewMarker } from "../../native/NativeScrollViewMarker";
 import Animated, { FadeIn, FadeInDown, type SharedValue } from "react-native-reanimated";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import { scopedThreadKey } from "../../lib/scopedEntities";
+import type { HeldSelection } from "../../lib/heldSelection";
+import { useHeldCiteSelection, type HeldCiteSelection } from "../../state/pending-cite";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { downloadAndShareAttachment } from "../../lib/attachmentDownload";
 import { splitMarkdownDetails } from "../../lib/markdownDetails";
@@ -439,7 +441,11 @@ export interface ThreadFeedProps {
   readonly onIsAtEndChange?: (isAtEnd: boolean) => void;
   readonly skills?: ReadonlyArray<SelectableMarkdownSkill>;
   readonly onUseArtifactTemplate?: ((template: CodexArtifactTemplate) => void) | undefined;
-  readonly onCiteAssistantText?: (citation: AssistantCitation) => void;
+  /** Fork: `held` is where the cited selection sat, to keep it marked. */
+  readonly onCiteAssistantText?: (
+    citation: AssistantCitation,
+    held: HeldCiteSelection | null,
+  ) => void;
 }
 
 const USER_MESSAGE_COPY_MENU_ACTIONS = [
@@ -1372,7 +1378,7 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
   readonly markdown: string;
   readonly environmentId: EnvironmentId;
   readonly citationSource?: Pick<AssistantCitation, "threadId" | "messageId">;
-  readonly onCiteAssistantText?: (citation: AssistantCitation) => void;
+  readonly onCiteAssistantText?: ThreadFeedProps["onCiteAssistantText"];
   readonly markdownStyles: MarkdownStyleSet;
   readonly linkHandlers: MarkdownLinkHandlers;
   readonly reply?: MarkdownLinkReply | undefined;
@@ -1392,19 +1398,32 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
   const [quoteSelection, setQuoteSelection] = useState<{
     markdown: string;
     selectors: ReturnType<typeof collectMobileAssistantTextSelectors>;
+    held: HeldCiteSelection | null;
   } | null>(null);
   if (quoteSelection !== null && quoteSelection.markdown !== liveMarkdown) setQuoteSelection(null);
   const quoteChoices = quoteSelection?.selectors ?? [];
-  const cite = ({ selector }: (typeof quoteChoices)[number]) => {
+  const cite = ({ selector }: (typeof quoteChoices)[number], held: HeldCiteSelection | null) => {
     if (!props.citationSource || !props.onCiteAssistantText) return;
     setQuoteSelection(null);
-    props.onCiteAssistantText({
-      version: 1,
-      environmentId: props.environmentId,
-      ...props.citationSource,
-      ...selector,
-    });
+    props.onCiteAssistantText(
+      {
+        version: 1,
+        environmentId: props.environmentId,
+        ...props.citationSource,
+        ...selector,
+      },
+      held,
+    );
   };
+  // Fork: the selection being cited from this message stays marked until its text moves.
+  const heldCite = useHeldCiteSelection(
+    props.citationSource
+      ? {
+          threadKey: scopedThreadKey(props.environmentId, props.citationSource.threadId),
+          messageId: props.citationSource.messageId,
+        }
+      : null,
+  );
   const models = useModelMentions(props.environmentId, props.markdown);
   const threadIcons = useThreadChipIcons(props.environmentId, liveMarkdown);
   const withGallery = useFilePreviewGallery();
@@ -1425,7 +1444,7 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
         markdown={liveMarkdown}
         onCiteText={
           props.onCiteAssistantText && props.citationSource
-            ? (text, path) => {
+            ? (text, path, selection) => {
                 if (!text.trim()) return;
                 if (text.length > ASSISTANT_CITATION_MAX_TEXT_LENGTH) {
                   Dialog.alert(
@@ -1444,11 +1463,13 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
                   );
                   return;
                 }
-                if (selectors.length === 1) cite(selectors[0]!);
-                else setQuoteSelection({ markdown: liveMarkdown, selectors });
+                const held = selection ? { ...selection, path, markdown: liveMarkdown } : null;
+                if (selectors.length === 1) cite(selectors[0]!, held);
+                else setQuoteSelection({ markdown: liveMarkdown, selectors, held });
               }
             : undefined
         }
+        heldCite={heldCite?.markdown === liveMarkdown ? heldCite : null}
         markdownStyles={props.markdownStyles}
         linkHandlers={linkHandlers}
         onUseArtifactTemplate={props.onUseArtifactTemplate}
@@ -1473,7 +1494,7 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
                     count: choice.count,
                   })}
                   description={`${choice.selector.prefix}${choice.selector.text}${choice.selector.suffix}`}
-                  onPress={() => cite(choice)}
+                  onPress={() => cite(choice, quoteSelection?.held ?? null)}
                 />
               ))}
             </ListSection>
@@ -1488,7 +1509,8 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
 function AssistantMarkdownBlocks(props: {
   readonly markdown: string;
   readonly citationPath?: string;
-  readonly onCiteText?: (text: string, path: string) => void;
+  readonly onCiteText?: (text: string, path: string, held: HeldSelection | null) => void;
+  readonly heldCite?: HeldCiteSelection | null;
   /** The reply's reference definitions, passed down by the enclosing fold. */
   readonly definitions?: ReadonlyArray<string> | undefined;
   readonly markdownStyles: MarkdownStyleSet;
@@ -1542,6 +1564,7 @@ function AssistantMarkdownBlocks(props: {
         );
       }
       if (segment.markdown.trim().length === 0) return null;
+      const path = `${props.citationPath ?? ""}${blockIndex}:${segmentIndex}`;
       return (
         <SelectableMarkdownText
           key={`markdown:${offset}`}
@@ -1552,14 +1575,9 @@ function AssistantMarkdownBlocks(props: {
           models={props.models}
           textStyle={props.markdownStyles.nativeTextStyle}
           onCiteText={
-            props.onCiteText
-              ? (text) =>
-                  props.onCiteText?.(
-                    text,
-                    `${props.citationPath ?? ""}${blockIndex}:${segmentIndex}`,
-                  )
-              : undefined
+            props.onCiteText ? (text, held) => props.onCiteText?.(text, path, held) : undefined
           }
+          heldSelection={props.heldCite?.path === path ? props.heldCite : null}
           {...props.linkHandlers}
           renderImage={props.renderImage}
         />

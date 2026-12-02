@@ -20,10 +20,18 @@ import {
   useThreadReportedModelSelection,
 } from "../../state/entities";
 import { UsageLimitRecoveryCard } from "./UsageLimitRecoveryCard";
+import { CiteComposer, citeCommentVoiceKey } from "./CiteComposer";
 import { CrewReplyComposer } from "./CrewReplyComposer";
 import { useArtifactTemplateInsertion } from "./useArtifactTemplateInsertion";
 import { useCrewReplyCoordinator } from "./useCrewReplyCoordinator";
 import { crewReplyDraftKey } from "../../state/crew-reply-draft-key";
+import {
+  clearPendingCite,
+  readPendingCite,
+  startPendingCite,
+  usePendingCitation,
+  type HeldCiteSelection,
+} from "../../state/pending-cite";
 import { threadHandoffClosesComposer } from "@t3tools/client-runtime/state/peerLinks";
 import { ThreadHandoffCard } from "./ThreadHandoffCard";
 import { useFocusEffect, useIsFocused, useNavigation } from "@react-navigation/native";
@@ -146,9 +154,9 @@ import {
   setFreshSessionPending,
   insertComposerDraftText,
 } from "../../state/use-composer-drafts";
-import { assistantCitationDraftWithinLimit } from "../../lib/composerContext";
-import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
-import type { AssistantCitation } from "@t3tools/contracts";
+import { assistantCitationDraftInsertion } from "../../lib/composerContext";
+import { withAssistantCitationComment } from "@t3tools/shared/assistantCitations";
+import { ASSISTANT_CITATION_MAX_COMMENT_LENGTH, type AssistantCitation } from "@t3tools/contracts";
 import { RenderErrorBoundary, RenderFailureView } from "../../components/RenderErrorBoundary";
 import {
   ANDROID_READING_MAX_WIDTH,
@@ -417,6 +425,13 @@ const threadVisitTracker = createThreadVisitTracker({
 
 // Past the composer's 180 ms height animation.
 const COMPOSER_HEIGHT_SETTLE_MS = 220;
+const PARKED_COMPOSER_STYLE = {
+  position: "absolute",
+  left: 0,
+  right: 0,
+  bottom: 0,
+  opacity: 0,
+} as const;
 const NO_RUN_STOP_ATOM = Atom.make<RunStopPresentation | null>(null).pipe(
   Atom.withLabel("mobile-thread-run-stop:empty"),
 );
@@ -559,6 +574,9 @@ function ThreadDetailBody(
   );
   const citeDraftKey =
     crewCoordinator === null ? props.composerDraftKey : crewReplyDraftKey(selectedThreadKey);
+  // Fork: while a quote is being cited its comment box stands in for the composer.
+  const pendingCitation = usePendingCitation(selectedThreadKey);
+  const citing = pendingCitation !== null && !isProviderSubagent;
   const editingRunId = props.queuedRunEdit?.runId ?? null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- focuses the composer editor on the next animation frame when a queued run edit starts
   useEffect(() => {
@@ -585,6 +603,17 @@ function ThreadDetailBody(
       composerHeightSettle.current = null;
       setComposerHeight(height);
     }, COMPOSER_HEIGHT_SETTLE_MS);
+  };
+  // Fork: the draft composer keeps laying out while it is parked under the quote's comment box.
+  const draftComposerHeight = useRef<number | null>(null);
+  const handleDraftComposerHeightChange = (height: number) => {
+    draftComposerHeight.current = height;
+    if (!citing) handleComposerHeightChange(height);
+  };
+  const leaveCiteMode = () => {
+    clearPendingCite(selectedThreadKey);
+    if (draftComposerHeight.current !== null)
+      handleComposerHeightChange(draftComposerHeight.current);
   };
   const [anchorMessageId, setAnchorMessageId] = useState<MessageId | null>(null);
   const [isAtEnd, setIsAtEnd] = useState(true);
@@ -1030,6 +1059,8 @@ function ThreadDetailBody(
     threadHandoffClosesComposer(props.selectedThread.handoff);
   const pendingMessageEditBlocked =
     composerSlotHidden ||
+    // Fork: the edit would load into the composer a quote being cited has parked out of sight.
+    citing ||
     crewCoordinator !== null ||
     queuedRunEditBlockedReason(
       { openQuestionCount: activeUserInputRequestId === null ? 0 : 1 },
@@ -1461,16 +1492,48 @@ function ThreadDetailBody(
     !props.isSavingQueuedEdit &&
     !props.draftMode?.interactionLocked &&
     !(
-      voiceInputSession.ownerKey === citeDraftKey &&
+      (voiceInputSession.ownerKey === citeDraftKey ||
+        voiceInputSession.ownerKey === citeCommentVoiceKey(selectedThreadKey)) &&
       voiceInputBlocksSubmission(voiceInputSession.controller.currentState)
     );
-  const handleCiteAssistantText = (citation: AssistantCitation) => {
-    if (!canCiteAssistantText || citeDraftKey === null) return;
+  /** Fork: puts the quote being cited into the draft as a chip. False when it does not fit. */
+  const finalizePendingCite = (): boolean => {
+    const cite = readPendingCite(selectedThreadKey);
+    if (cite === null) return true;
+    if (citeDraftKey === null) return false;
     const target = captureComposerDraftInsertion(citeDraftKey);
-    const prefix = target.start > 0 && !/\s/.test(target.text[target.start - 1]!) ? " " : "";
-    const value = `${prefix}${serializeAssistantCitation(citation)} `;
-    const text = target.text.slice(0, target.start) + value + target.text.slice(target.end);
-    if (!assistantCitationDraftWithinLimit(text)) {
+    const insertion = assistantCitationDraftInsertion(
+      target,
+      withAssistantCitationComment(cite.citation, cite.comment),
+    );
+    if (!insertion.fits || cite.comment.trim().length > ASSISTANT_CITATION_MAX_COMMENT_LENGTH) {
+      Dialog.alert(
+        gt("Could not add quote"),
+        gt("This comment would make the message too long to send. Shorten the comment or draft."),
+      );
+      return false;
+    }
+    insertComposerDraftText(citeDraftKey, insertion.value, target);
+    return true;
+  };
+  const handleFinalizeCite = (keepKeyboard: boolean) => {
+    if (!finalizePendingCite()) return;
+    // Before the comment box unmounts, so the keyboard passes to the draft without closing.
+    if (keepKeyboard) composerEditorRef.current?.focus();
+    leaveCiteMode();
+  };
+  const handleDeleteCite = () => {
+    voiceInputSession.cancel(citeCommentVoiceKey(selectedThreadKey));
+    leaveCiteMode();
+  };
+  const handleCiteAssistantText = (citation: AssistantCitation, held: HeldCiteSelection | null) => {
+    if (!canCiteAssistantText || citeDraftKey === null) return;
+    // A quote still being cited is kept: it goes into the draft before the next one starts.
+    if (!finalizePendingCite()) return;
+    if (
+      !assistantCitationDraftInsertion(captureComposerDraftInsertion(citeDraftKey), citation).fits
+    ) {
+      leaveCiteMode();
       Dialog.alert(
         gt("Could not add quote"),
         gt(
@@ -1479,8 +1542,10 @@ function ThreadDetailBody(
       );
       return;
     }
-    insertComposerDraftText(citeDraftKey, value, target);
-    composerEditorRef.current?.focus();
+    startPendingCite(selectedThreadKey, { citation, held });
+    // The marks stand in for the selection from here. Resigning its text view drops the handles,
+    // which would otherwise move over text that is no longer what was cited.
+    if (held !== null) void KeyboardController.dismiss();
   };
 
   const handleUseArtifactTemplate = useArtifactTemplateInsertion({
@@ -1962,112 +2027,141 @@ function ThreadDetailBody(
                         }
                       />
                     </View>
-                  ) : crewCoordinator !== null ? (
-                    <CrewReplyComposer
-                      thread={props.selectedThread}
-                      coordinator={crewCoordinator}
-                      contextWindow={props.contextWindow ?? null}
-                      canOperateThread={props.canOperateThread}
-                      canStopThread={props.canStopThread}
-                      onStopThread={props.onStopThread}
-                      onResumeQueue={props.onResumeQueue}
-                      editorRef={composerEditorRef}
-                      hidden={composerSlotHidden}
-                      bottomInset={composerBottomInset}
-                      contentMaxWidth={contentMaxWidth}
-                      onHeightChange={handleComposerHeightChange}
-                      onEditorFocusChange={handleOwnedInputFocusChange}
-                    />
                   ) : (
                     <>
-                      <ThreadComposer
-                        isDraft={Boolean(props.draftMode)}
-                        canOperateThread={props.canOperateThread}
-                        reportedModelSelection={reportedModelSelection}
-                        editorRef={composerEditorRef}
-                        placeholder={
-                          props.activePendingApproval
-                            ? props.activePendingApproval.supportsFeedback
-                              ? gt("Send feedback to decline this request")
-                              : gt("Send a message to decline and redirect the agent")
-                            : gt("Ask anything")
-                        }
-                        contentMaxWidth={contentMaxWidth}
-                        draftControls={props.draftMode?.controls(draftViewportHeight)}
-                        connectionState={props.connectionStateLabel}
-                        environmentLabel={props.environmentLabel}
-                        selectedThread={props.selectedThread}
-                        compactBeforeSend={props.compactBeforeSend ?? null}
-                        contextWindow={props.contextWindow ?? null}
-                        hasCompactableConversation={
-                          hasCompactableConversation && !props.isCompacting
-                        }
-                        {...(freshSessionAvailable
-                          ? {
-                              onFreshSession: () => setFreshSessionPending(selectedThreadKey, true),
+                      {citing ? (
+                        <CiteComposer
+                          key={selectedThreadKey}
+                          threadKey={selectedThreadKey}
+                          threadTitle={props.selectedThread.title || gt("Untitled thread")}
+                          environmentId={props.environmentId}
+                          hidden={composerSlotHidden}
+                          bottomInset={composerBottomInset}
+                          contentMaxWidth={contentMaxWidth}
+                          onHeightChange={handleComposerHeightChange}
+                          onEditorFocusChange={handleOwnedInputFocusChange}
+                          onFinalize={handleFinalizeCite}
+                          onDelete={handleDeleteCite}
+                        />
+                      ) : null}
+                      {/* Fork: parked under the comment box, not unmounted, so the draft keeps its
+                        editor and takes the keyboard back without it closing. Never flattened:
+                        that would re-create the editor. */}
+                      <View
+                        collapsable={false}
+                        style={citing ? PARKED_COMPOSER_STYLE : undefined}
+                        pointerEvents={citing ? "none" : "auto"}
+                        accessibilityElementsHidden={citing}
+                        importantForAccessibility={citing ? "no-hide-descendants" : "auto"}
+                      >
+                        {crewCoordinator !== null ? (
+                          <CrewReplyComposer
+                            thread={props.selectedThread}
+                            coordinator={crewCoordinator}
+                            contextWindow={props.contextWindow ?? null}
+                            canOperateThread={props.canOperateThread}
+                            canStopThread={props.canStopThread}
+                            onStopThread={props.onStopThread}
+                            onResumeQueue={props.onResumeQueue}
+                            editorRef={composerEditorRef}
+                            hidden={composerSlotHidden}
+                            bottomInset={composerBottomInset}
+                            contentMaxWidth={contentMaxWidth}
+                            onHeightChange={handleDraftComposerHeightChange}
+                            onEditorFocusChange={handleOwnedInputFocusChange}
+                          />
+                        ) : (
+                          <ThreadComposer
+                            isDraft={Boolean(props.draftMode)}
+                            canOperateThread={props.canOperateThread}
+                            reportedModelSelection={reportedModelSelection}
+                            editorRef={composerEditorRef}
+                            placeholder={
+                              props.activePendingApproval
+                                ? props.activePendingApproval.supportsFeedback
+                                  ? gt("Send feedback to decline this request")
+                                  : gt("Send a message to decline and redirect the agent")
+                                : gt("Ask anything")
                             }
-                          : {})}
-                        offersSideChat={
-                          props.offersSideChat &&
-                          !props.draftMode &&
-                          props.canOperateThread &&
-                          props.queuedRunEdit === null &&
-                          props.activePendingApproval === null &&
-                          props.activePendingUserInput === null
-                        }
-                        serverConfig={props.serverConfig}
-                        queueCount={props.selectedThreadQueueCount}
-                        activeThreadBusy={props.activeThreadBusy}
-                        redirectsApproval={
-                          props.activePendingApprovals.length > 0 &&
-                          props.activePendingUserInput === null
-                        }
-                        canStopThread={props.canStopThread}
-                        environmentId={props.environmentId}
-                        projectCwd={props.threadCwd ?? props.projectWorkspaceRoot}
-                        // Keep follow-ups in the draft until server creation succeeds, or rejection strands them in the outbox.
-                        sendBlockedReason={
-                          props.draftMode
-                            ? props.draftMode.sendBlockedReason
-                            : props.creationState?.kind === "preparing" &&
-                                !props.creationState.serverOwned
-                              ? gt("Starting the task…")
-                              : null
-                        }
-                        interactionLocked={props.draftMode?.interactionLocked}
-                        draftKey={props.composerDraftKey ?? undefined}
-                        followUpBehavior={
-                          props.activePendingApprovals.length > 0 &&
-                          props.activePendingUserInput === null
-                            ? "steer"
-                            : props.followUpBehavior
-                        }
-                        canSteerActiveTurn={props.canSteerActiveTurn}
-                        hidden={composerSlotHidden}
-                        queuedEdit={
-                          props.queuedRunEdit === null
-                            ? null
-                            : {
-                                edit: props.queuedRunEdit,
-                                saving: props.isSavingQueuedEdit,
-                                onRemoveExistingAttachment: props.onRemoveQueuedEditAttachment,
-                              }
-                        }
-                        bottomInset={composerBottomInset}
-                        onChangeDraftMessage={props.onChangeDraftMessage}
-                        onPickDraftMedia={props.onPickDraftMedia}
-                        onPickDraftFiles={props.onPickDraftFiles}
-                        onNativePasteImages={props.onNativePasteImages}
-                        onNativePasteText={props.onNativePasteText}
-                        onRemoveDraftImage={props.onRemoveDraftImage}
-                        onStopThread={props.onStopThread}
-                        onResumeQueue={props.onResumeQueue}
-                        onSendMessage={handleSendMessage}
-                        onShowUsageLimits={showUsageLimits}
-                        canSwitchProvider={props.canSwitchThreadProvider}
-                        onHeightChange={handleComposerHeightChange}
-                        onEditorFocusChange={handleOwnedInputFocusChange}
-                      />
+                            contentMaxWidth={contentMaxWidth}
+                            draftControls={props.draftMode?.controls(draftViewportHeight)}
+                            connectionState={props.connectionStateLabel}
+                            environmentLabel={props.environmentLabel}
+                            selectedThread={props.selectedThread}
+                            compactBeforeSend={props.compactBeforeSend ?? null}
+                            contextWindow={props.contextWindow ?? null}
+                            hasCompactableConversation={
+                              hasCompactableConversation && !props.isCompacting
+                            }
+                            {...(freshSessionAvailable
+                              ? {
+                                  onFreshSession: () =>
+                                    setFreshSessionPending(selectedThreadKey, true),
+                                }
+                              : {})}
+                            offersSideChat={
+                              props.offersSideChat &&
+                              !props.draftMode &&
+                              props.canOperateThread &&
+                              props.queuedRunEdit === null &&
+                              props.activePendingApproval === null &&
+                              props.activePendingUserInput === null
+                            }
+                            serverConfig={props.serverConfig}
+                            queueCount={props.selectedThreadQueueCount}
+                            activeThreadBusy={props.activeThreadBusy}
+                            redirectsApproval={
+                              props.activePendingApprovals.length > 0 &&
+                              props.activePendingUserInput === null
+                            }
+                            canStopThread={props.canStopThread}
+                            environmentId={props.environmentId}
+                            projectCwd={props.threadCwd ?? props.projectWorkspaceRoot}
+                            // Keep follow-ups in the draft until server creation succeeds, or rejection strands them in the outbox.
+                            sendBlockedReason={
+                              props.draftMode
+                                ? props.draftMode.sendBlockedReason
+                                : props.creationState?.kind === "preparing" &&
+                                    !props.creationState.serverOwned
+                                  ? gt("Starting the task…")
+                                  : null
+                            }
+                            interactionLocked={props.draftMode?.interactionLocked}
+                            draftKey={props.composerDraftKey ?? undefined}
+                            followUpBehavior={
+                              props.activePendingApprovals.length > 0 &&
+                              props.activePendingUserInput === null
+                                ? "steer"
+                                : props.followUpBehavior
+                            }
+                            canSteerActiveTurn={props.canSteerActiveTurn}
+                            hidden={composerSlotHidden}
+                            queuedEdit={
+                              props.queuedRunEdit === null
+                                ? null
+                                : {
+                                    edit: props.queuedRunEdit,
+                                    saving: props.isSavingQueuedEdit,
+                                    onRemoveExistingAttachment: props.onRemoveQueuedEditAttachment,
+                                  }
+                            }
+                            bottomInset={composerBottomInset}
+                            onChangeDraftMessage={props.onChangeDraftMessage}
+                            onPickDraftMedia={props.onPickDraftMedia}
+                            onPickDraftFiles={props.onPickDraftFiles}
+                            onNativePasteImages={props.onNativePasteImages}
+                            onNativePasteText={props.onNativePasteText}
+                            onRemoveDraftImage={props.onRemoveDraftImage}
+                            onStopThread={props.onStopThread}
+                            onResumeQueue={props.onResumeQueue}
+                            onSendMessage={handleSendMessage}
+                            onShowUsageLimits={showUsageLimits}
+                            canSwitchProvider={props.canSwitchThreadProvider}
+                            onHeightChange={handleDraftComposerHeightChange}
+                            onEditorFocusChange={handleOwnedInputFocusChange}
+                          />
+                        )}
+                      </View>
                     </>
                   )}
                 </View>

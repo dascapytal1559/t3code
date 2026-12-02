@@ -12,8 +12,10 @@ import {
   assistantCitationLabel,
   collectAssistantCitations,
   expandAssistantCitationsForProvider,
+  serializeAssistantCitation,
 } from "@t3tools/shared/assistantCitations";
 import {
+  type AssistantCitation,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
   COMPOSER_CONTEXT_MAX_RECORDS,
   COMPOSER_CONTEXT_REVIEW_TEXT_MAX_CHARS,
@@ -50,6 +52,17 @@ export function assistantCitationDraftWithinLimit(text: string): boolean {
     text.length <= PROVIDER_SEND_TURN_MAX_INPUT_CHARS &&
     expandAssistantCitationsForProvider(text).length <= PROVIDER_SEND_TURN_MAX_INPUT_CHARS
   );
+}
+
+/** What putting a quote into a draft at a caret or selection inserts, and whether the draft still sends. */
+export function assistantCitationDraftInsertion(
+  target: { readonly text: string; readonly start: number; readonly end: number },
+  citation: AssistantCitation,
+): { readonly value: string; readonly fits: boolean } {
+  const prefix = target.start > 0 && !/\s/.test(target.text[target.start - 1]!) ? " " : "";
+  const value = `${prefix}${serializeAssistantCitation(citation)} `;
+  const text = target.text.slice(0, target.start) + value + target.text.slice(target.end);
+  return { value, fits: assistantCitationDraftWithinLimit(text) };
 }
 
 export function composerContextSendBlockReason(

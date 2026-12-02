@@ -91,8 +91,9 @@ the Camera app therefore opens the App Store app; scan it inside T3 Fork.
 
 Only T3 Fork carries the fork's phone-side changes, such as its home of agent
 tiles over a Workers section ([Phone home](#phone-home)), agent tabs in a
-thread's bar ([Phone thread bar](#phone-thread-bar)), a project's agent
-name heading its thread cards ([Agent names on cards](#agent-names-on-cards)),
+thread's bar ([Phone thread bar](#phone-thread-bar)), a quote that takes over
+the message box while it is cited ([Cite on the phone](#cite-on-the-phone)), a
+project's agent name heading its thread cards ([Agent names on cards](#agent-names-on-cards)),
 and a worker's thread answering FirstMate ([Reply box goes to FirstMate](#reply-box-goes-to-firstmate)).
 
 ### Phone home
@@ -178,6 +179,62 @@ is icon-only everywhere. Code: `PhoneThreadHeader` in [ThreadHeader.tsx](../apps
 [ThreadAgentTabs.tsx](../apps/mobile/src/features/threads/ThreadAgentTabs.tsx),
 `resolveThreadListV2AgentThreads` (shared with the tiles) in [threadListV2.ts](../apps/mobile/src/features/threads/threadListV2.ts),
 and [ComposerModelControl.tsx](../apps/mobile/src/components/ComposerModelControl.tsx).
+
+### Cite on the phone
+
+Citing a passage on the phone keeps it marked in the thread and turns the
+message box into a box for that one quote, in the same colour, until the quote
+is finished or dropped.
+
+<img src="media/phone-cite-mode.png" width="300" alt="A thread on the phone with part of a sentence in the assistant's reply marked in blue; below it the message box, outlined in the same blue, holds a comment being typed, with a red bin on its left and a blue tick on its right">
+
+The captain's words (3 Dec): "it holds that selection and then it highlights
+that selection with a color... We also change the input box to have a border of
+that color too, visually indicating that these two are connected", and of the
+box: "we no longer get like a send button, we get like a tick button to
+finalize the cite, or we get like a delete button."
+
+- **Cite:** select text in an assistant's message and tap Cite. The passage
+  stays marked, in the theme's focus colour (blue unless a theme changes it),
+  and the box takes a border in that colour. The selection's handles go: the
+  mark stands in for it. The keyboard stays down until the comment is tapped,
+  so the marked passage and the box are seen together.
+- **The box** takes the quote's comment and nothing else: "Add an optional
+  comment…". The attachment, model and context controls are gone. A bin sits
+  where the attachment button was, the dictation button stays where voice
+  input is set up, and a tick stands where Send was. The message being drafted
+  is kept underneath, as it was.
+- **Tick** puts the quote into the draft as the usual chip, with the comment if
+  one was typed. The border and the mark go, and the box is the composer again,
+  the keyboard still up if it was. The comment can still be changed by tapping
+  the chip, as before.
+- **Bin** drops the quote and its comment; the draft is untouched.
+- **Citing again** while a quote is open finishes the open one first, as the
+  tick would, so a comment already typed is not lost.
+- A queued message cannot be opened for editing while a quote is open: the
+  edit needs the composer the quote has taken.
+- In a worker's thread the box that replies to FirstMate is taken over the same
+  way, and the chip lands in that reply.
+
+The mark is drawn from where iOS says the selection sat, so it covers exactly
+the selected text, across lines and inline code. It lives in memory: it stays
+through leaving the thread and coming back, but not a restart, and it goes if
+the message is laid out again at another width or text size, while the quote
+stays open in the box. Android cannot say where a selection sits, so there the
+box changes and the passage is not marked.
+
+Upstream: Cite puts the chip straight into the composer and focuses it; a
+comment is added afterwards by tapping the chip. Code: the box in
+[CiteComposer.tsx](../apps/mobile/src/features/threads/CiteComposer.tsx), put in
+place of the composer by `citing` in
+[ThreadDetailScreen.tsx](../apps/mobile/src/features/threads/ThreadDetailScreen.tsx),
+which parks the composer under it instead of unmounting it so the keyboard can
+pass between the two; the open quote in
+[pending-cite.ts](../apps/mobile/src/state/pending-cite.ts); the mark in
+[HeldSelectionMarks.tsx](../apps/mobile/src/components/HeldSelectionMarks.tsx)
+and [heldSelection.ts](../apps/mobile/src/lib/heldSelection.ts), from rects read
+by `readTextSelection` in
+[T3TextSelectionRects.swift](../apps/mobile/modules/t3-native-controls/ios/T3TextSelectionRects.swift).
 
 ### Release to TestFlight
 
@@ -1465,9 +1522,10 @@ messages for crew as before, so FirstMate's MCP messages arrive unchanged.
 The phone (T3 Fork) has the same box in place of its composer, under the same
 rules, sending the same message. It differs in three ways. It keeps its draft,
 apart from the worker's composer draft, until it is sent. A quote cited from the
-thread (select assistant text, then Cite) lands in it as a chip, with its
-optional comment, and travels as the same quote link the composer sends, so
-FirstMate reads it as it would a quote from the desktop. And as the phone
+thread (select assistant text, then Cite, then the tick: [Cite on the phone](#cite-on-the-phone))
+lands in it as a chip, with its optional comment, and travels as the same quote
+link the composer sends, so FirstMate reads it as it would a quote from the
+desktop. And as the phone
 composer does, an empty box's button stops a running worker, or resumes it,
 instead of sitting above the box.
 
