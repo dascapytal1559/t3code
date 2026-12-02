@@ -183,6 +183,19 @@ export const ProjectAgentName = TrimmedNonEmptyString.check(Schema.isMaxLength(6
 export const ProjectClearAfterQuiet = Schema.Union([Schema.Literal("cache"), PositiveInt]);
 export type ProjectClearAfterQuiet = typeof ProjectClearAfterQuiet.Type;
 
+/**
+ * Fork: a project's idle compaction mode; "default" falls back to the instance, then the
+ * environment. Same values as a Claude instance's `idleCompaction` (settings.ts imports this
+ * module, so it can't import them back).
+ */
+export const ProjectIdleCompaction = Schema.Literals([
+  "default",
+  "onReturn",
+  "beforeCacheExpires",
+  "off",
+]);
+export type ProjectIdleCompaction = typeof ProjectIdleCompaction.Type;
+
 export const Project = Schema.Struct({
   id: ProjectId,
   title: TrimmedNonEmptyString,
@@ -198,6 +211,8 @@ export const Project = Schema.Struct({
   autoPull: Schema.optional(Schema.Boolean),
   // Fork: a new exchange after the thread is this quiet starts a fresh session; null is off.
   clearAfterQuiet: Schema.optional(Schema.NullOr(ProjectClearAfterQuiet)),
+  // Fork: absent means "default".
+  idleCompaction: Schema.optional(ProjectIdleCompaction),
   // Fork: Claude starts with only T3's and the folder's MCP servers, and no skills list.
   leanClaudeStartup: Schema.optional(Schema.Boolean),
   scripts: Schema.Array(ProjectScript),
@@ -241,6 +256,12 @@ export const ProjectUpdatePayload = Schema.Struct({
     Schema.NullOr(ProjectClearAfterQuiet).annotate({
       description:
         'Quiet minutes before a new message starts a fresh session, or "cache" for Claude\'s cache expiry. null is off.',
+    }),
+  ),
+  idleCompaction: Schema.optional(
+    ProjectIdleCompaction.annotate({
+      description:
+        'When idle Claude threads compact. "default" follows the instance, then the environment.',
     }),
   ),
   leanClaudeStartup: Schema.optional(

@@ -82,6 +82,8 @@ import {
 } from "../features/threads/pending-thread-feed";
 import { threadAllowsProviderSwitch } from "./thread-provider-switching";
 import { appAtomRegistry } from "./atom-registry";
+import { useProject } from "./entities";
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { pendingThreadCreationMessage } from "./pending-thread-creation";
 import type { SideChatMessage } from "../features/threads/useStartSideChat";
 import {
@@ -461,6 +463,11 @@ export function useThreadComposerState(input: {
     ? deriveProviderSubagentStatus(selectedThreadProjection.projection)
     : null;
 
+  const selectedProject = useProject(
+    selectedThreadShell
+      ? scopeProjectRef(selectedThreadShell.environmentId, selectedThreadShell.projectId)
+      : null,
+  );
   const activeThreadBusy = threadRuntimeIsActive(selectedThreadRuntime);
   const resumeCompactionTokens = (selection: ModelSelection | null, text: string, now: string) =>
     selectedEnvironmentRuntime?.connectionState === "connected" &&
@@ -473,6 +480,7 @@ export function useThreadComposerState(input: {
           selection,
           providers: serverConfig.providers,
           settings: serverConfig.settings,
+          projectIdleCompaction: selectedProject?.idleCompaction,
           text,
           threadIdle:
             !activeThreadBusy &&

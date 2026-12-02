@@ -226,6 +226,7 @@ export const make = Effect.gen(function* () {
     defaultThreadEnvMode: row.defaultThreadEnvMode,
     autoPull: row.autoPull,
     clearAfterQuiet: row.clearAfterQuiet ?? null,
+    idleCompaction: row.idleCompaction ?? "default",
     leanClaudeStartup: row.leanClaudeStartup ?? false,
     projectIcon: row.projectIcon,
     scripts: row.scripts,
@@ -657,6 +658,7 @@ export const make = Effect.gen(function* () {
           : { defaultModelSelection: input.defaultModelSelection }),
         ...(input.autoPull === undefined ? {} : { autoPull: input.autoPull }),
         ...(input.clearAfterQuiet === undefined ? {} : { clearAfterQuiet: input.clearAfterQuiet }),
+        ...(input.idleCompaction === undefined ? {} : { idleCompaction: input.idleCompaction }),
         ...(input.leanClaudeStartup === undefined
           ? {}
           : { leanClaudeStartup: input.leanClaudeStartup }),

@@ -5,6 +5,7 @@ import { RepositoryIdentity, ThreadEnvMode } from "./environment.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import {
   ProjectClearAfterQuiet,
+  ProjectIdleCompaction,
   ProjectScript,
   ProjectTrackedFolders,
   ReceivedProjectIcon,
@@ -24,6 +25,7 @@ export const OrchestrationProjectShell = Schema.Struct({
   // Opt-in because background sync performs network I/O and may move the checkout.
   autoPull: Schema.optional(Schema.Boolean),
   clearAfterQuiet: Schema.optional(Schema.NullOr(ProjectClearAfterQuiet)),
+  idleCompaction: Schema.optional(ProjectIdleCompaction),
   leanClaudeStartup: Schema.optional(Schema.Boolean),
   faviconPath: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
   projectIcon: Schema.optional(Schema.NullOr(ReceivedProjectIcon)),

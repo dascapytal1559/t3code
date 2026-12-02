@@ -239,6 +239,9 @@ export const layerFromProjectStore: Layer.Layer<
           ...threadConfigOf(input.thread),
           ...(maxRuntimeMode === undefined ? {} : { maxRuntimeMode }),
           ...(project?.leanClaudeStartup === true ? { leanClaudeStartup: true } : {}),
+          ...(project?.idleCompaction === undefined || project.idleCompaction === "default"
+            ? {}
+            : { idleCompaction: project.idleCompaction }),
           ...(workspace === undefined || workspace.folders.length === 0 ? {} : { workspace }),
         });
       }),

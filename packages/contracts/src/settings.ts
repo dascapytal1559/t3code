@@ -36,7 +36,7 @@ import {
 } from "./model.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import { ModelRouting, Objectives } from "./objectives.ts";
-import { ProjectScript, type ProjectMutation } from "./project.ts";
+import { type ProjectIdleCompaction, ProjectScript, type ProjectMutation } from "./project.ts";
 import { DEFAULT_RUNTIME_MODE, RuntimeMode } from "./providerPolicy.ts";
 import { BrowserProfile, BrowserProfileId, DEFAULT_BROWSER_PROFILE_ID } from "./browserProfile.ts";
 import {
@@ -839,6 +839,11 @@ const INSTANCE_IDLE_COMPACTION_MODES = [
 const InstanceIdleCompaction = Schema.Literals(
   INSTANCE_IDLE_COMPACTION_MODES.map((mode) => mode.value),
 );
+// Fork: a project's override takes the same values.
+export const PROJECT_IDLE_COMPACTION_MODES: ReadonlyArray<{
+  readonly value: ProjectIdleCompaction;
+  readonly label: string;
+}> = INSTANCE_IDLE_COMPACTION_MODES;
 
 export const ClaudeSettings = makeProviderSettingsSchema(
   {
@@ -1850,10 +1855,15 @@ export const idleCompactionPatch = (settings: IdleCompactionSettings, mode: Idle
       ? { compactIdleThreads: mode }
       : { compactIdleThreads: mode === "beforeCacheExpires" };
 
+/** Fork: the thread's project setting first, then its instance's, then the environment's. */
 export const resolveIdleCompaction = (
   settings: Pick<ServerSettings, "providerInstances" | "compactIdleThreads" | "idleCompaction">,
   instanceId: ProviderInstanceId,
+  projectIdleCompaction: ProjectIdleCompaction | undefined,
 ): IdleCompactionMode => {
+  if (projectIdleCompaction !== undefined && projectIdleCompaction !== "default") {
+    return projectIdleCompaction;
+  }
   const instance = Object.hasOwn(settings.providerInstances, instanceId)
     ? settings.providerInstances[instanceId]
     : undefined;

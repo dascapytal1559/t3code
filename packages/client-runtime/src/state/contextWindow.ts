@@ -4,6 +4,7 @@ import {
   type OrchestrationV2ProviderTurn,
   type OrchestrationV2ProviderTurnTokenUsage,
   type OrchestrationV2ProviderThread,
+  type ProjectIdleCompaction,
   type ServerProvider,
   type ServerSettings,
   type ThreadTokenUsageSnapshot,
@@ -303,6 +304,7 @@ export function compactBeforeSendTokens(input: {
     ServerSettings,
     "providerInstances" | "compactIdleThreads" | "idleCompaction"
   >;
+  readonly projectIdleCompaction: ProjectIdleCompaction | undefined;
   readonly text: string;
   readonly threadIdle: boolean;
   readonly now: string;
@@ -313,7 +315,8 @@ export function compactBeforeSendTokens(input: {
     provider === undefined ||
     !input.threadIdle ||
     COMPACT_COMMAND_PATTERN.test(input.text) ||
-    resolveIdleCompaction(input.settings, provider.instanceId) === "off" ||
+    resolveIdleCompaction(input.settings, provider.instanceId, input.projectIdleCompaction) ===
+      "off" ||
     !provider.slashCommands.some((command) => command.name === "compact") ||
     resolvePendingHandoff(projection, input.selection, input.providers) !== null ||
     projection.runtimeRequests.some((request) => request.status === "pending") ||

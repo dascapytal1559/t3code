@@ -413,6 +413,48 @@ describe("fresh session after quiet", () => {
   });
 });
 
+describe("project idle compaction", () => {
+  const idleCalls = () =>
+    state.update.mock.calls.map(([request]) => [
+      request.environmentId,
+      request.input.idleCompaction,
+    ]);
+  const idleSelect = () => page.getByRole("combobox", { name: "Compact idle threads" });
+
+  it("saves a project's own mode on every checkout", async () => {
+    setup();
+    await using _screen = await mountPanel();
+    await expect.element(idleSelect()).toHaveTextContent("Use default");
+    await userEvent.click(idleSelect());
+    await userEvent.click(page.getByRole("option", { name: "Before the cache expires (beta)" }));
+    await vi.waitFor(() =>
+      expect(idleCalls()).toEqual([
+        [primaryId, "beforeCacheExpires"],
+        [remoteId, "beforeCacheExpires"],
+      ]),
+    );
+  });
+
+  it("shows a saved mode and resets it to default", async () => {
+    setup();
+    state.projects = state.projects.map((project) => ({
+      ...project,
+      idleCompaction: "beforeCacheExpires" as const,
+    }));
+    await using _screen = await mountPanel();
+    await expect.element(idleSelect()).toHaveTextContent("Before the cache expires (beta)");
+    await userEvent.click(
+      page.getByRole("button", { name: "Reset compact idle threads to default" }),
+    );
+    await vi.waitFor(() =>
+      expect(idleCalls()).toEqual([
+        [primaryId, "default"],
+        [remoteId, "default"],
+      ]),
+    );
+  });
+});
+
 describe("project settings permissions", () => {
   it("disables shared edits when any member lacks project access", async () => {
     setup();

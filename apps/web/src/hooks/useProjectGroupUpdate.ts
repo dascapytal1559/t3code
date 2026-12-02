@@ -2,6 +2,7 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
   AuthOrchestrationOperateScope,
   type ProjectClearAfterQuiet,
+  type ProjectIdleCompaction,
   type ProjectIconOverride,
 } from "@t3tools/contracts";
 import {
@@ -27,6 +28,7 @@ export type ProjectGroupUpdate = Partial<{
   title: string;
   agentName: string | null;
   clearAfterQuiet: ProjectClearAfterQuiet | null;
+  idleCompaction: ProjectIdleCompaction;
   leanClaudeStartup: boolean;
   faviconPath: string | null;
   projectIcon: ProjectIconOverride | null;

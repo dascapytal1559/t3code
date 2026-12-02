@@ -4,6 +4,7 @@ import {
   MAX_SCRIPT_ID_LENGTH,
   type ModelSelection,
   type ProjectClearAfterQuiet,
+  type ProjectIdleCompaction,
   type ProjectIconOverride,
   ProjectId,
   type ProjectScript,
@@ -39,6 +40,7 @@ export interface ProjectMetaUpdateCommand {
   readonly defaultThreadEnvMode?: ThreadEnvMode | null;
   readonly autoPull?: boolean;
   readonly clearAfterQuiet?: ProjectClearAfterQuiet | null;
+  readonly idleCompaction?: ProjectIdleCompaction;
   readonly leanClaudeStartup?: boolean;
   readonly faviconPath?: string | null;
   readonly projectIcon?: ProjectIconOverride | null;
@@ -221,6 +223,9 @@ export function planProjectCommand(input: {
           ...(command.clearAfterQuiet === undefined
             ? {}
             : { clearAfterQuiet: command.clearAfterQuiet }),
+          ...(command.idleCompaction === undefined
+            ? {}
+            : { idleCompaction: command.idleCompaction }),
           ...(command.leanClaudeStartup === undefined
             ? {}
             : { leanClaudeStartup: command.leanClaudeStartup }),

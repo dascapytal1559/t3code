@@ -26,7 +26,9 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as IdleCompactionService from "./IdleCompactionService.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import * as ProjectStore from "./ProjectStore.ts";
 
+import { coldClearRule, startsFreshWhenCold } from "./ColdClear.ts";
 import { idleCompactionWindow, type IdleCompactionRecords } from "./IdleCompaction.ts";
 
 const NOW_MS = Date.parse("2026-10-19T12:00:00.000Z");
@@ -224,6 +226,36 @@ describe("idleCompactionWindow", () => {
   });
 });
 
+const projectStore = (
+  idleCompaction: ProjectStore.ProjectRow["idleCompaction"],
+  unreadable = false,
+) =>
+  Layer.mock(ProjectStore.ProjectStoreV2)({
+    get: () =>
+      unreadable
+        ? Effect.fail(new ProjectStore.ProjectStoreV2Error({ operation: "get", cause: "gone" }))
+        : Effect.succeedSome({
+            projectId: ProjectId.make("project"),
+            title: "Project",
+            hasCustomTitle: false,
+            workspaceRoot: "/project",
+            defaultModelSelection: null,
+            defaultThreadEnvMode: null,
+            autoPull: false,
+            clearAfterQuiet: null,
+            ...(idleCompaction === undefined ? {} : { idleCompaction }),
+            faviconPath: null,
+            projectIcon: null,
+            scripts: [],
+            trackedFolders: [],
+            pinnedAt: null,
+            archivedAt: null,
+            createdAt: DateTime.formatIso(at()),
+            updatedAt: DateTime.formatIso(at()),
+            deletedAt: null,
+          }),
+  });
+
 describe("IdleCompactionService", () => {
   it.effect.each([
     { mode: "onReturn", reads: 0 },
@@ -237,11 +269,27 @@ describe("IdleCompactionService", () => {
     { mode: "beforeCacheExpires", driver: "codex", instance: "custom-codex", reads: 0 },
     { mode: "beforeCacheExpires", driver: "claudeAgent", instance: "custom-claude", reads: 1 },
     { mode: "beforeCacheExpires", unconfigured: true, reads: 1 },
+    // The project's own mode wins over the instance and the environment; "default" defers.
+    { mode: "off", project: "beforeCacheExpires", reads: 1 },
+    { mode: "off", override: "onReturn", project: "beforeCacheExpires", reads: 1 },
+    { mode: "beforeCacheExpires", project: "off", reads: 0 },
+    { mode: "onReturn", override: "beforeCacheExpires", project: "onReturn", reads: 0 },
+    { mode: "off", override: "beforeCacheExpires", project: "default", reads: 1 },
+    { mode: "off", project: "beforeCacheExpires", projectUnreadable: true, reads: 0 },
+    {
+      mode: "beforeCacheExpires",
+      project: "beforeCacheExpires",
+      driver: "codex",
+      instance: "codex",
+      reads: 0,
+    },
   ] as const)(
-    "loads history only for eligible idle compaction: $mode/$override/$enabled/$projectDisabled/$instance/$unconfigured",
+    "loads history only for eligible idle compaction: $mode/$override/$project/$enabled/$projectDisabled/$instance/$unconfigured",
     (scenario) => {
       const test = {
         override: "default",
+        project: undefined,
+        projectUnreadable: false,
         enabled: true,
         projectDisabled: false,
         ...scenario,
@@ -320,6 +368,7 @@ describe("IdleCompactionService", () => {
                 return data;
               }),
           }),
+          projectStore(test.project, test.projectUnreadable),
           Layer.mock(ServerSettings.ServerSettingsService)({
             getSettings: Effect.succeed({
               ...DEFAULT_SERVER_SETTINGS,
@@ -417,6 +466,7 @@ describe("IdleCompactionService", () => {
               return { sequence: 1, storedEvents: [] };
             }),
         }),
+        projectStore(undefined),
         Layer.mock(ProjectionStore.ProjectionStoreV2)({
           getThread: () => Effect.succeed(data.thread),
           getThreadRecords: (_threadId, _keys, options) =>
@@ -445,4 +495,62 @@ describe("IdleCompactionService", () => {
       expect(dispatched).toEqual(["server:idle-compact:idle-thread:run-2"]);
     }),
   );
+});
+
+// Albert: a project set to compact before the cache expires, with no fresh session after quiet,
+// on an environment and instance where idle compaction is off.
+describe("a project that compacts before the cache expires", () => {
+  const compacted = (cacheExpiresInMs: number) => {
+    const base = records({ cacheExpiresInMs });
+    const compactRunId = RunId.make("run-compact");
+    const compactMessageId = MessageId.make("idle-compact");
+    return {
+      ...base,
+      runs: [
+        ...base.runs,
+        { ...base.runs[0]!, id: compactRunId, ordinal: 2, userMessageId: compactMessageId },
+      ],
+      messages: [
+        ...base.messages,
+        { ...base.messages[0]!, id: compactMessageId, runId: compactRunId, text: "/compact" },
+      ],
+    };
+  };
+  const providerThread = {
+    ...records().providerThreads[0]!,
+    nativeThreadRef: {
+      driver: ProviderDriverKind.make("claudeAgent"),
+      nativeId: "session-1",
+      strength: "strong" as const,
+    },
+  };
+  const nextMessage = {
+    text: "Good morning",
+    attachments: [],
+    providerInstanceId: instanceId,
+  };
+
+  it("keeps the compacted session for the next message once the cache has gone cold", () => {
+    const after = compacted(-MINUTE_MS);
+    // One idle spell compacts once.
+    expect(idleCompactionWindow(compacted(10 * MINUTE_MS), NOW_MS)).toBeNull();
+    const rule = coldClearRule(after.thread, { clearAfterQuiet: null });
+    expect(rule).toBeUndefined();
+    expect(startsFreshWhenCold(after, providerThread, nextMessage, { nowMs: NOW_MS, rule })).toBe(
+      false,
+    );
+  });
+
+  it("still starts fresh when the project also clears on cache expiry and the compacted cache expires", () => {
+    const after = compacted(-MINUTE_MS);
+    const rule = coldClearRule(after.thread, { clearAfterQuiet: "cache" });
+    expect(startsFreshWhenCold(after, providerThread, nextMessage, { nowMs: NOW_MS, rule })).toBe(
+      true,
+    );
+    // While the compacted session's cache is warm, the next message continues it.
+    const warm = compacted(10 * MINUTE_MS);
+    expect(startsFreshWhenCold(warm, providerThread, nextMessage, { nowMs: NOW_MS, rule })).toBe(
+      false,
+    );
+  });
 });

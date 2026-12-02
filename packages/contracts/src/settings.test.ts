@@ -7,6 +7,7 @@ import {
   ProviderInstanceEnvironment,
   ProviderInstanceId,
 } from "./providerInstance.ts";
+import { ProjectIdleCompaction } from "./project.ts";
 import {
   ClientSettingsSchema,
   ClientSettingsPatch,
@@ -15,6 +16,7 @@ import {
   DEFAULT_SERVER_SETTINGS,
   globalIdleCompaction,
   idleCompactionPatch,
+  PROJECT_IDLE_COMPACTION_MODES,
   PROJECT_SCOPED_SERVER_SETTING_KEYS,
   requiredScopesForProjectMutation,
   resolveIdleCompaction,
@@ -304,11 +306,38 @@ describe("resolveIdleCompaction", () => {
         claude_personal: { driver: "claudeAgent" },
       },
     });
-    expect(resolveIdleCompaction(settings, ProviderInstanceId.make("claude_work"))).toBe(
+    expect(resolveIdleCompaction(settings, ProviderInstanceId.make("claude_work"), undefined)).toBe(
       "onReturn",
     );
-    expect(resolveIdleCompaction(settings, ProviderInstanceId.make("claude_personal"))).toBe("off");
-    expect(resolveIdleCompaction(settings, ProviderInstanceId.make("claudeAgent"))).toBe("off");
+    expect(
+      resolveIdleCompaction(settings, ProviderInstanceId.make("claude_personal"), "default"),
+    ).toBe("off");
+    expect(resolveIdleCompaction(settings, ProviderInstanceId.make("claudeAgent"), undefined)).toBe(
+      "off",
+    );
+  });
+
+  it("lets a project override its instance and the environment", () => {
+    const settings = decodeServerSettings({
+      idleCompaction: "off",
+      providerInstances: {
+        claude_work: { driver: "claudeAgent", config: { idleCompaction: "onReturn" } },
+      },
+    });
+    for (const instance of ["claude_work", "claudeAgent"]) {
+      expect(
+        resolveIdleCompaction(settings, ProviderInstanceId.make(instance), "beforeCacheExpires"),
+      ).toBe("beforeCacheExpires");
+    }
+    expect(resolveIdleCompaction(settings, ProviderInstanceId.make("claude_work"), "off")).toBe(
+      "off",
+    );
+  });
+
+  it("offers a project the same choices as an instance", () => {
+    expect(PROJECT_IDLE_COMPACTION_MODES.map((mode) => mode.value).toSorted()).toEqual(
+      [...ProjectIdleCompaction.literals].toSorted(),
+    );
   });
 
   it("reads the mode from the legacy switch, in either form servers saved it", () => {

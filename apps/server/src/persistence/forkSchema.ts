@@ -35,6 +35,11 @@ export const ensureForkSchema = Effect.fn("ensureForkSchema")(function* () {
       }),
     );
   }
+  if (!hasProjectColumn("idle_compaction")) {
+    yield* sql`
+      ALTER TABLE projection_projects ADD COLUMN idle_compaction TEXT NOT NULL DEFAULT 'default'
+    `;
+  }
   if (!hasProjectColumn("lean_claude_startup")) {
     yield* sql`
       ALTER TABLE projection_projects ADD COLUMN lean_claude_startup INTEGER NOT NULL DEFAULT 0

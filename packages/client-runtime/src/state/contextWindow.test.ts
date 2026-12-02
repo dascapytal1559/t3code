@@ -2,6 +2,7 @@ import {
   DEFAULT_SERVER_SETTINGS,
   ProviderDriverKind,
   ProviderInstanceId,
+  type ProjectIdleCompaction,
   ProviderThreadId,
   RunId,
   type ServerProvider,
@@ -31,6 +32,7 @@ function sendInput(
     readonly promptCacheTtlMs?: number;
     readonly now?: string;
     readonly settings?: Partial<ServerSettings>;
+    readonly projectIdleCompaction?: ProjectIdleCompaction;
     readonly source?: ProviderInstanceId;
     readonly selected?: ProviderInstanceId;
     readonly onlyEarlierConversationUsage?: boolean;
@@ -175,6 +177,7 @@ function sendInput(
     },
     providers,
     settings: { ...DEFAULT_SERVER_SETTINGS, ...overrides.settings },
+    projectIdleCompaction: overrides.projectIdleCompaction,
     text: overrides.text ?? "back again",
     threadIdle: overrides.threadIdle ?? true,
     now: overrides.now ?? returnedAt,
@@ -203,6 +206,23 @@ describe("compactBeforeSendTokens", () => {
     { name: "within the fallback TTL", now: "2026-10-30T15:23:02.000Z", expected: false },
     { name: "under 200K", usedTokens: 150_000, expected: false },
     { name: "with idle compaction off", settings: { idleCompaction: "off" }, expected: false },
+    {
+      name: "with the project overriding idle compaction to off",
+      projectIdleCompaction: "off",
+      expected: false,
+    },
+    {
+      name: "with the project turning idle compaction on over an environment that is off",
+      settings: { idleCompaction: "off" },
+      projectIdleCompaction: "onReturn",
+      expected: true,
+    },
+    {
+      name: "with the project on default, following the environment",
+      settings: { idleCompaction: "off" },
+      projectIdleCompaction: "default",
+      expected: false,
+    },
     {
       name: "with the Claude instance overriding idle compaction to off",
       settings: {

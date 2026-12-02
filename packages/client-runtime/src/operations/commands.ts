@@ -18,6 +18,7 @@ import {
   type PlanId,
   type ProjectId,
   type ProjectClearAfterQuiet,
+  type ProjectIdleCompaction,
   type ProjectIconOverride,
   type ProjectScript,
   type ProjectTrackedFolder,
@@ -80,6 +81,7 @@ export interface UpdateProjectInput extends CommandMetadata {
   readonly defaultModelSelection?: ModelSelection | null;
   readonly autoPull?: boolean;
   readonly clearAfterQuiet?: ProjectClearAfterQuiet | null;
+  readonly idleCompaction?: ProjectIdleCompaction;
   readonly leanClaudeStartup?: boolean;
   readonly projectIcon?: ProjectIconOverride | null;
   readonly faviconPath?: string | null;
@@ -516,6 +518,7 @@ export const updateProject = Effect.fn("EnvironmentCommands.updateProject")(func
       : { defaultModelSelection: input.defaultModelSelection }),
     ...(input.autoPull === undefined ? {} : { autoPull: input.autoPull }),
     ...(input.clearAfterQuiet === undefined ? {} : { clearAfterQuiet: input.clearAfterQuiet }),
+    ...(input.idleCompaction === undefined ? {} : { idleCompaction: input.idleCompaction }),
     ...(input.leanClaudeStartup === undefined
       ? {}
       : { leanClaudeStartup: input.leanClaudeStartup }),

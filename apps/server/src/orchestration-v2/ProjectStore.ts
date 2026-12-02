@@ -4,6 +4,7 @@ import {
   ModelSelection,
   type OrchestrationProjectShell,
   ProjectClearAfterQuiet,
+  ProjectIdleCompaction,
   StoredProjectIcon,
   ProjectId,
   ProjectScript,
@@ -41,6 +42,7 @@ export const ProjectRow = Schema.Struct({
   defaultThreadEnvMode: Schema.NullOr(ThreadEnvMode),
   autoPull: Schema.Boolean,
   clearAfterQuiet: Schema.optional(Schema.NullOr(ProjectClearAfterQuiet)),
+  idleCompaction: Schema.optional(ProjectIdleCompaction),
   leanClaudeStartup: Schema.optional(Schema.Boolean),
   faviconPath: Schema.NullOr(Schema.String),
   projectIcon: Schema.NullOr(StoredProjectIcon),
@@ -78,6 +80,7 @@ function toShell(row: ProjectRow): OrchestrationProjectShell {
     defaultThreadEnvMode: row.defaultThreadEnvMode,
     autoPull: row.autoPull,
     clearAfterQuiet: row.clearAfterQuiet ?? null,
+    idleCompaction: row.idleCompaction ?? "default",
     leanClaudeStartup: row.leanClaudeStartup ?? false,
     faviconPath: row.faviconPath,
     projectIcon: row.projectIcon,
@@ -140,6 +143,7 @@ export const make = Effect.gen(function* () {
         default_thread_env_mode AS "defaultThreadEnvMode",
         auto_pull AS "autoPull",
         clear_after_quiet_json AS "clearAfterQuiet",
+        idle_compaction AS "idleCompaction",
         lean_claude_startup AS "leanClaudeStartup",
         favicon_path AS "faviconPath",
         project_icon_json AS "projectIcon",
@@ -177,6 +181,7 @@ export const make = Effect.gen(function* () {
             default_thread_env_mode,
             auto_pull,
             clear_after_quiet_json,
+            idle_compaction,
             lean_claude_startup,
             favicon_path,
             project_icon_json,
@@ -198,6 +203,7 @@ export const make = Effect.gen(function* () {
             ${encoded.defaultThreadEnvMode},
             ${encoded.autoPull},
             ${encoded.clearAfterQuiet ?? null},
+            ${encoded.idleCompaction ?? "default"},
             ${encoded.leanClaudeStartup ?? 0},
             ${encoded.faviconPath},
             ${encoded.projectIcon},
@@ -223,6 +229,7 @@ export const make = Effect.gen(function* () {
             default_thread_env_mode = excluded.default_thread_env_mode,
             auto_pull = excluded.auto_pull,
             clear_after_quiet_json = excluded.clear_after_quiet_json,
+            idle_compaction = excluded.idle_compaction,
             lean_claude_startup = excluded.lean_claude_startup,
             favicon_path = excluded.favicon_path,
             project_icon_json = excluded.project_icon_json,
@@ -313,6 +320,7 @@ export const make = Effect.gen(function* () {
         ...(payload.clearAfterQuiet === undefined
           ? {}
           : { clearAfterQuiet: payload.clearAfterQuiet }),
+        ...(payload.idleCompaction === undefined ? {} : { idleCompaction: payload.idleCompaction }),
         ...(payload.leanClaudeStartup === undefined
           ? {}
           : { leanClaudeStartup: payload.leanClaudeStartup }),

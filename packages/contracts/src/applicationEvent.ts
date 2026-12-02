@@ -17,6 +17,7 @@ import { ModelSelection } from "./modelSelection.ts";
 import type { OrchestrationV2StoredEvent } from "./orchestrationV2.ts";
 import {
   ProjectClearAfterQuiet,
+  ProjectIdleCompaction,
   ProjectScript,
   ProjectTrackedFolders,
   StoredProjectIcon,
@@ -68,6 +69,7 @@ export const ApplicationProjectMetaUpdatedPayload = Schema.Struct({
   defaultThreadEnvMode: Schema.optional(Schema.NullOr(ThreadEnvMode)),
   autoPull: Schema.optional(Schema.Boolean),
   clearAfterQuiet: Schema.optional(Schema.NullOr(ProjectClearAfterQuiet)),
+  idleCompaction: Schema.optional(ProjectIdleCompaction),
   leanClaudeStartup: Schema.optional(Schema.Boolean),
   faviconPath: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
   projectIcon: Schema.optional(Schema.NullOr(StoredProjectIcon)),

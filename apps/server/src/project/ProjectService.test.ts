@@ -268,6 +268,7 @@ it.layer(layerTest)("ProjectService", (it) => {
       assert.equal(created.workspaceRoot, "/work/project");
       assert.isNull(created.repositoryIdentity);
       assert.isNull(created.faviconPath);
+      assert.equal(created.idleCompaction, "default");
 
       const hydratedCreated = yield* waitForProject(
         service,
@@ -284,6 +285,7 @@ it.layer(layerTest)("ProjectService", (it) => {
         agentName: "Life log",
         autoPull: true,
         clearAfterQuiet: 10,
+        idleCompaction: "beforeCacheExpires",
         leanClaudeStartup: true,
         projectIcon: { kind: "emoji", emoji: "🦊" },
         faviconPath: "/work/project/custom.svg",
@@ -292,6 +294,7 @@ it.layer(layerTest)("ProjectService", (it) => {
       assert.equal(updated.title, "Renamed");
       assert.equal(updated.agentName, "Life log");
       assert.equal(updated.clearAfterQuiet, 10);
+      assert.equal(updated.idleCompaction, "beforeCacheExpires");
       assert.isTrue(updated.leanClaudeStartup);
       assert.equal(updated.createdAt, created.createdAt);
       assert.isTrue(updated.autoPull);
@@ -311,6 +314,7 @@ it.layer(layerTest)("ProjectService", (it) => {
       const shell = Option.getOrThrow(yield* service.getShell(projectId));
       assert.equal(shell.agentName, "Life log");
       assert.equal(shell.clearAfterQuiet, 10);
+      assert.equal(shell.idleCompaction, "beforeCacheExpires");
       assert.isTrue(shell.leanClaudeStartup);
       const reset = yield* service.update({
         commandId: CommandId.make("command:project:reset-appearance"),
@@ -318,6 +322,7 @@ it.layer(layerTest)("ProjectService", (it) => {
         agentName: null,
         autoPull: false,
         clearAfterQuiet: null,
+        idleCompaction: "default",
         leanClaudeStartup: false,
         projectIcon: null,
         faviconPath: null,
@@ -326,6 +331,7 @@ it.layer(layerTest)("ProjectService", (it) => {
       assert.isNull(reset.agentName);
       assert.isFalse(reset.autoPull);
       assert.isNull(reset.clearAfterQuiet);
+      assert.equal(reset.idleCompaction, "default");
       assert.isFalse(reset.leanClaudeStartup);
       assert.isNull(reset.projectIcon);
       assert.equal(

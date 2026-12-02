@@ -10,6 +10,7 @@ import { planProjectRemoval } from "@t3tools/client-runtime/state/projects";
 import {
   type EnvironmentId,
   type ProjectClearAfterQuiet,
+  type ProjectIdleCompaction,
   type SidebarProjectGroupingMode,
 } from "@t3tools/contracts";
 import {
@@ -62,8 +63,11 @@ import { ProjectWorktreeLayoutSettings } from "./ProjectWorktreeLayoutSettings";
 import {
   defaultProjectIcon,
   hasDefaultProjectIcon,
+  isProjectIdleCompaction,
   isQuietClearMode,
   parseQuietMinutes,
+  PROJECT_IDLE_COMPACTION_CHOICES,
+  PROJECT_IDLE_COMPACTION_LABELS,
   projectGroupTitleNeedsUpdate,
   QUIET_CLEAR_MODE_LABELS,
   QUIET_CLEAR_MODES,
@@ -387,6 +391,14 @@ function ProjectDetail({
       return;
     }
     saveClearAfterQuiet(minutes);
+  };
+  const idleCompaction = filePickerProject.idleCompaction ?? "default";
+  const saveIdleCompaction = (next: ProjectIdleCompaction) => {
+    if (next === idleCompaction) return;
+    void updateAllMembers(
+      { idleCompaction: next },
+      gt("Failed to save the compact idle threads setting"),
+    );
   };
   const leanClaudeStartup = filePickerProject.leanClaudeStartup === true;
 
@@ -746,6 +758,47 @@ function ProjectDetail({
                   />
                 ) : null}
               </div>
+            }
+          />
+          <SettingsRow
+            title={gt("Compact idle threads")}
+            description={gt(
+              "When this project's idle Claude threads compact. Before the cache expires keeps the session going instead of a fresh one. Use default follows the Claude provider, then Providers > Advanced.",
+            )}
+            resetAction={
+              idleCompaction !== "default" ? (
+                <SettingResetButton
+                  ariaLabel={gt("Reset compact idle threads to default")}
+                  disabled={!canEditGroup}
+                  onClick={() => saveIdleCompaction("default")}
+                />
+              ) : null
+            }
+            control={
+              <Select
+                value={idleCompaction}
+                onValueChange={(value) => {
+                  if (isProjectIdleCompaction(value)) saveIdleCompaction(value);
+                }}
+                disabled={!canEditGroup}
+              >
+                <SelectTrigger
+                  size="sm"
+                  className="w-full sm:w-64"
+                  aria-label={gt("Compact idle threads")}
+                >
+                  <SelectValue>
+                    {messages(PROJECT_IDLE_COMPACTION_LABELS[idleCompaction])}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectPopup align="end" alignItemWithTrigger={false}>
+                  {PROJECT_IDLE_COMPACTION_CHOICES.map((mode) => (
+                    <SelectItem hideIndicator key={mode} value={mode}>
+                      {messages(PROJECT_IDLE_COMPACTION_LABELS[mode])}
+                    </SelectItem>
+                  ))}
+                </SelectPopup>
+              </Select>
             }
           />
           <SettingsRow

@@ -43,6 +43,9 @@ export const projectMutationOperation = Effect.fn("projectMutationOperation")(fu
         ...(mutation.clearAfterQuiet === undefined
           ? {}
           : { clearAfterQuiet: mutation.clearAfterQuiet }),
+        ...(mutation.idleCompaction === undefined
+          ? {}
+          : { idleCompaction: mutation.idleCompaction }),
         ...(mutation.leanClaudeStartup === undefined
           ? {}
           : { leanClaudeStartup: mutation.leanClaudeStartup }),

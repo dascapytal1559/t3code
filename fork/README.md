@@ -1755,7 +1755,7 @@ since their context is another agent's work, and so do forks, side chats and
 subagents, which hold their parent's context only in the session a clear would
 drop; FirstMate's own thread keeps its rule whatever its project says. Every other thread keeps upstream's
 behaviour. For a Claude thread this relies on Compact idle threads being set to
-Never.
+Never (see [Project idle compaction](#project-idle-compaction) below).
 
 The check runs when a run is about to start, at the two places a run starts, so
 every client and route is covered, the stock phone app included. It starts the
@@ -1837,6 +1837,37 @@ FirstMate halves, in the FirstMate fork:
 [Pointer to the previous dialog](https://github.com/dascapytal1559/firstmate/blob/main/FORK.md#pointer-to-the-previous-dialog).
 
 Upstream: none. It offers compaction, which keeps a summary.
+
+## Project idle compaction
+
+A project can set its own **Compact idle threads** mode (**Settings → Projects
+→ Compact idle threads**, or `idleCompaction` on `t3_project_update`):
+`"default"`, `"onReturn"`, `"beforeCacheExpires"` or `"off"`. Upstream sets the
+mode for the environment and lets each Claude instance override it; the fork
+puts the project's choice first, so a thread resolves project, then instance,
+then environment, and `"default"` (or no value) skips to the next. It exists
+because a standing agent such as Albert moves between Claude accounts that other
+agents share, so neither upstream level can turn compaction on for it alone.
+
+Every reader of the mode takes the project's: the server's before-expiry timer,
+Claude's own resume dialog (through the turn's runtime policy, like
+[Lean Claude startup](#lean-claude-startup)), and the web and phone "When you
+return" chip. The minimum context and lead time are upstream's.
+
+With [Auto clearing](#auto-clearing-cold-clear) the two settings do not
+interact; each acts on its own clock. "Before the cache expires" sends
+`/compact` while the cache is warm, so a thread with Fresh session after quiet
+off keeps one compacted session indefinitely. With a clear also set, the
+compaction comes first and counts as a run, so the thread clears only once it
+goes cold again after it: when the compacted session's cache expires, or that
+many quiet minutes after the compaction.
+
+Code: `resolveIdleCompaction` in `packages/contracts/src/settings.ts`,
+`ProjectIdleCompaction` in `packages/contracts/src/project.ts`, the
+`idle_compaction` column added by `apps/server/src/persistence/forkSchema.ts`,
+and `IdleCompactionService.ts`.
+
+Upstream: environment and per-instance modes only.
 
 ## Lean Claude startup
 

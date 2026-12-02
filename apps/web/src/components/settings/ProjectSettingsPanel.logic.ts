@@ -1,4 +1,9 @@
-import type { ProjectIconOverride } from "@t3tools/contracts";
+import {
+  type ProjectIconOverride,
+  ProjectIdleCompaction,
+  PROJECT_IDLE_COMPACTION_MODES,
+} from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
 import { msg } from "gt-react";
 
 import type {
@@ -72,3 +77,14 @@ export const QUIET_CLEAR_MODE_LABELS: Record<QuietClearMode, string> = {
 export function isQuietClearMode(value: unknown): value is QuietClearMode {
   return QUIET_CLEAR_MODES.includes(value as QuietClearMode);
 }
+
+export const PROJECT_IDLE_COMPACTION_CHOICES = PROJECT_IDLE_COMPACTION_MODES.map(
+  (mode) => mode.value,
+);
+export const PROJECT_IDLE_COMPACTION_LABELS: Record<ProjectIdleCompaction, string> = {
+  default: msg("Use default", { $context: "follow the provider's or environment's setting" }),
+  onReturn: msg("When you return"),
+  beforeCacheExpires: msg("Before the cache expires (beta)"),
+  off: msg("Never", { $context: "idle thread compaction mode" }),
+};
+export const isProjectIdleCompaction = Schema.is(ProjectIdleCompaction);
