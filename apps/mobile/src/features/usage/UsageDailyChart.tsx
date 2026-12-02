@@ -15,7 +15,11 @@ export function UsageDailyChart({ days, series, valueAt, height }: UsageDailyCha
   const max = chartDays.reduce((peak, day) => Math.max(peak, day.total), 0);
 
   return (
-    <View style={{ height }} className="flex-row items-end gap-px">
+    // Past three months a gap between bars would take more room than the bars.
+    <View
+      style={{ height }}
+      className={days.length > 90 ? "flex-row items-end" : "flex-row items-end gap-px"}
+    >
       {/* Use column-reverse: series are bottom-first and Hermes lacks toReversed. */}
       {chartDays.map((day) => (
         <View

@@ -3,6 +3,8 @@ import {
   ProviderDriverKind,
   type UsageProviderKind,
 } from "@t3tools/contracts";
+import type { PaintUsageSplit } from "@t3tools/client-runtime/usage-breakdowns";
+import { usageSplitHex } from "@t3tools/client-runtime/usage-split-palette";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { providerColors } from "./providerColors";
 
@@ -22,6 +24,11 @@ export function usageProviderKind(driver: string): UsageProviderKind | null {
   return PROVIDER_ORDER.find((kind) => kind === driver) ?? null;
 }
 
+/** The driver whose icon stands for a usage provider. */
+export function usageProviderDriver(provider: UsageProviderKind): string {
+  return provider === "claude" ? "claudeAgent" : provider;
+}
+
 export const PROVIDER_LABEL: Record<UsageProviderKind, string> = {
   claude: "Claude Code",
   codex: "Codex",
@@ -37,17 +44,12 @@ export function useProviderColors(): Record<UsageProviderKind, string> {
   return providerColors(useAppearancePreferences().themeAppearance);
 }
 
-export function useUsageMixColors() {
-  const { themeAppearance: scheme } = useAppearancePreferences();
-  const dark = scheme === "dark";
-  return {
-    input: dark ? "#737373" : "#848484",
-    cacheRead: dark ? "#282828" : "#c0c0c0",
-    cacheWrite: dark ? "#949494" : "#6d6d6d",
-    output: dark ? "#e6e6e6" : "#3c3c43",
-    other: dark ? "#494949" : "#a3a3a3",
-    standard: dark ? "#313131" : "#b8b8b8",
-    fast: dark ? "#838383" : "#797979",
-    ultrafast: dark ? "#e6e6e6" : "#3c3c43",
-  };
+// The screen's text over its background, which split greys mix as on web.
+const LIGHT_GROUND = { foreground: "#27272a", background: "#fcfcfc" };
+const DARK_GROUND = { foreground: "#f5f5f5", background: "#0a0a0a" };
+
+/** Draws a usage split colour as hex in the current theme. */
+export function useUsageSplitPaint(): PaintUsageSplit {
+  const dark = useAppearancePreferences().themeAppearance === "dark";
+  return (color) => usageSplitHex(color, dark, dark ? DARK_GROUND : LIGHT_GROUND);
 }

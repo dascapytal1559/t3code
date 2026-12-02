@@ -10,8 +10,7 @@ On mobile, choose **Usage** in the workspace navigation.
 
 **Usage** combines Codex, Claude Code, Grok Build, OpenCode, Antigravity, Pi, and Muse Code history
 from your connected environments. It shows token use and estimated API-equivalent cost, split by
-token type and by speed. On mobile it also shows cache savings: what cached input saved against full
-input prices. These estimates are not your subscription bill.
+token type and by speed. These estimates are not your subscription bill.
 **Premium** is what Fast and Ultrafast requests cost above standard rates. Cost that cannot be
 split, such as a provider-reported cost for a model without public rates, shows as **Other**.
 
@@ -72,7 +71,7 @@ saved totals first, then updates them when Cursor's API responds.
 If recent work is missing or a new model shows no cost, refresh to rescan session history and
 update model pricing.
 
-On web and desktop, the **By device** breakdown splits usage between **Phone** and **Computer**.
+The **By device** breakdown splits usage between **Phone** and **Computer**.
 Each device splits into **Direct** (prompts you typed) and **Orchestrated** (prompts an agent sent
 on behalf of one you typed). A run counts toward
 the message that started it, until you type again while it runs. Work an agent launches, and a
@@ -94,7 +93,7 @@ write.
 ## Split the chart by provider, kind of work, device, process, direction or speed
 
 Beside the chart on **Usage** are five breakdowns of the same window: **by provider**, **by
-kind of work**, **by device**, **by process** and **by direction**. On web and desktop, when some
+kind of work**, **by device**, **by process** and **by direction**. When some
 usage ran at Fast or Ultrafast, the cost view adds a sixth, **Cost by speed**: Standard, Fast and
 Ultrafast, with the premium the faster speeds cost under its card. It is cost only, so switching to
 Tokens while it is open splits the chart by provider. One of them is open as a card, and the chart splits
@@ -105,11 +104,11 @@ draw as a mirror when they split in two: the larger part above a centre line, th
 **By process** draws **Direct** above the line and the processes below it, and **by direction**
 draws **Input** above and **Output** below. Cost
 and Tokens work in every other breakdown, and hovering a bar names
-each band. On a phone the breakdowns sit under the chart. On mobile, choose **Provider**,
-**Kind of work**, **Device** or **Process** under the period.
+each band. On a phone the breakdowns sit under the chart: tap one to open it in the chart, and tap
+a row with an arrow to open its parts.
 
-**By provider** lists each provider; click a provider's name to leave it out of the totals, and
-again to bring it back.
+**By provider** lists each provider; click a provider's name (on a phone, tap its row) to leave it
+out of the totals, and again to bring it back.
 
 **By device** shows **Phone** and **Computer**, by the origin described above. Click either to
 open it into **Orchestrated** and **Direct**: work agents sent for a prompt typed there, and the

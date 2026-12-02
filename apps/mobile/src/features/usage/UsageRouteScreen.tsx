@@ -1,20 +1,38 @@
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { ChatGptUsageSummary } from "./ChatGptUsageSummary";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
-import { EnvironmentId, USAGE_CONTRACT_VERSION, type UsageProviderKind } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  USAGE_CONTRACT_VERSION,
+  type UsageProviderKind,
+  type UsageSummaryInput,
+} from "@t3tools/contracts";
 import { type RouteProp, useIsFocused, useRoute } from "@react-navigation/native";
 import {
   updatingProvidersLabel,
   usageEnvironmentProgress,
   usageProgress,
 } from "@t3tools/client-runtime/state/usage-progress";
+import type { SelectedUsage } from "@t3tools/client-runtime/state/usage";
 import {
-  isCompatibleUsageContractVersion,
-  isModelCostUnknown,
-  usageSplitBands,
-  type DailyTotals,
-  type MergedUsage,
-} from "@t3tools/shared/usageMerge";
+  breakdownTitle,
+  chartBands,
+  deviceBox,
+  processBox,
+  providerBox,
+  shownBreakdowns,
+  speedBox,
+  typeBox,
+  workBox,
+  type BoxModel,
+  type UsageBreakdown,
+} from "@t3tools/client-runtime/usage-breakdowns";
+import {
+  USAGE_PERIODS,
+  usageChartTitle,
+  type UsagePeriodDays,
+} from "@t3tools/client-runtime/usage-periods";
+import { isCompatibleUsageContractVersion } from "@t3tools/shared/usageMerge";
 import {
   enumerateDays,
   enumerateHourStarts,
@@ -23,6 +41,7 @@ import {
   formatPercent,
   formatTokens,
   formatUsd,
+  formatUsdShort,
   makeWindow,
 } from "@t3tools/shared/usageFormat";
 import { formatUsageContractMismatch, usageSourceMessages } from "@t3tools/shared/usageFormatCopy";
@@ -33,18 +52,18 @@ import { RefreshControl } from "../../components/ui/RefreshControl";
 import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { ProviderIcon } from "../../components/ProviderIcon";
 import { SegmentedControl } from "../../components/ui/SegmentedControl";
 import { useReduceMotionEnabled } from "../../lib/appState";
 import { AppText as Text } from "../../components/ui/AppText";
 import { useWorkspaceSettledContentWidth } from "../layout/workspace-content-width";
-import { cn } from "../../lib/cn";
 import type { MessageResolver } from "../../i18n/messages";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 import { useUsage, type EnvironmentUsageStatus } from "../../state/usage";
-import { SettingsSection } from "../settings/components/SettingsSection";
 import { usageAxisDayLabel, usageAxisHourLabel } from "./usageAxisLabels";
 import { UsageAccessCard, type UsageAccessPrompt } from "./UsageAccessCard";
+import { UsageBreakdownBox, type BoxRowExtras } from "./UsageBreakdownBox";
 import { UsageDailyChart } from "./UsageDailyChart";
 import { toggleUsageEnvironment } from "./usageEnvironmentSelection";
 import { useRefreshLimits } from "./UsageLimitsSection";
@@ -54,10 +73,9 @@ import {
   PROVIDER_LABEL,
   PROVIDER_ORDER,
   useProviderColors,
-  useUsageMixColors,
+  usageProviderDriver,
+  useUsageSplitPaint,
 } from "./usageProviders";
-import { BREAKDOWN_OPTIONS, orderBands, presentBand, type UsageBreakdown } from "./usageSplitBands";
-import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 
 type UsageView = UsageChartMetric | "limits";
 const VIEW_OPTIONS = [
@@ -66,28 +84,33 @@ const VIEW_OPTIONS = [
   { value: "limits", label: msg("Limits", { $context: "usage view tab, subscription limits" }) },
 ] as const satisfies readonly { value: UsageView; label: string }[];
 
-const WINDOW_OPTIONS = [
-  {
-    value: 1,
+// The desktop's periods, with labels short enough for six segments across a phone.
+const PERIOD_LABELS = {
+  1: {
     label: msg("24h", { $context: "short label for the past 24 hours" }),
     accessibilityLabel: msg("Past 24 hours"),
   },
-  {
-    value: 7,
+  7: {
     label: msg("7d", { $context: "short label for the past 7 days" }),
     accessibilityLabel: msg("Past 7 days"),
   },
-  {
-    value: 30,
+  30: {
     label: msg("30d", { $context: "short label for the past 30 days" }),
     accessibilityLabel: msg("Past 30 days"),
   },
-  {
-    value: 90,
+  90: {
     label: msg("90d", { $context: "short label for the past 90 days" }),
     accessibilityLabel: msg("Past 90 days"),
   },
-] as const;
+  180: {
+    label: msg("6m", { $context: "short label for the past 6 months" }),
+    accessibilityLabel: msg("Past 6 months"),
+  },
+  365: {
+    label: msg("12m", { $context: "short label for the past 12 months" }),
+    accessibilityLabel: msg("Past 12 months"),
+  },
+} as const satisfies Record<UsagePeriodDays, { label: string; accessibilityLabel: string }>;
 
 const CHART_HEIGHT = 180;
 const WIDE_CHART_HEIGHT = 260;
@@ -108,10 +131,10 @@ function UsageScreen(props: {
   const gt = useGT();
   const m = useMessages();
   const viewOptions = VIEW_OPTIONS.map((option) => ({ ...option, label: m(option.label) }));
-  const windowOptions = WINDOW_OPTIONS.map((option) => ({
-    ...option,
-    label: m(option.label),
-    accessibilityLabel: m(option.accessibilityLabel),
+  const windowOptions = USAGE_PERIODS.map((period) => ({
+    value: period.days,
+    label: m(PERIOD_LABELS[period.days].label),
+    accessibilityLabel: m(PERIOD_LABELS[period.days].accessibilityLabel),
   }));
   const insets = useSafeAreaInsets();
   const headerOnly = use(NativeWorkspaceTabActivityContext)?.headerOnly === true;
@@ -126,12 +149,14 @@ function UsageScreen(props: {
     });
   }
   const { view } = selection;
-  const [breakdown, setBreakdown] = useState<UsageBreakdown>("provider");
-  const breakdownOptions = BREAKDOWN_OPTIONS.map((option) => ({
-    ...option,
-    label: m(option.label),
-  }));
   const setView = (view: UsageView) => setSelection({ params: props.tabParam, view });
+  const [breakdown, setBreakdown] = useState<UsageBreakdown>("provider");
+  const [openParents, setOpenParents] = useState<
+    Readonly<Partial<Record<UsageBreakdown, ReadonlySet<string>>>>
+  >({});
+  const [hiddenProviders, setHiddenProviders] = useState<ReadonlySet<UsageProviderKind>>(
+    () => new Set(),
+  );
   const [measuredWidth, setWidth] = useState(0);
   // A workspace pane knows its width in the render that resizes it; measuring lags a frame.
   const width = useWorkspaceSettledContentWidth() ?? measuredWidth;
@@ -148,6 +173,7 @@ function UsageScreen(props: {
     window,
     selectedEnvironmentIds,
     !headerOnly,
+    hiddenProviders,
   );
   const isFocused = useIsFocused();
   const limits = useRefreshLimits(
@@ -155,7 +181,12 @@ function UsageScreen(props: {
     isFocused && view === "limits" && !headerOnly,
   );
   const sourceMessages = usageSourceMessages(
-    selectedEnvironments.flatMap((environment) => environment.summary?.sources ?? []),
+    selectedEnvironments.flatMap(
+      (environment) =>
+        environment.summary?.sources.filter(
+          (source) => !hiddenProviders.has(source.fingerprint.provider),
+        ) ?? [],
+    ),
   );
   const canReadDiagnostics = selectedEnvironments.some(
     (environment) => environment.canReadDiagnostics,
@@ -167,20 +198,6 @@ function UsageScreen(props: {
       environmentLabel: environment.label,
     })),
   );
-
-  const days = enumerateDays(window.sinceDay, window.untilDay);
-  const chartDays =
-    isPast24Hours && window.sinceTime !== undefined && window.untilTime !== undefined
-      ? enumerateHourStarts(window.sinceTime, window.untilTime)
-      : days;
-  const chartTotals: readonly DailyTotals[] = isPast24Hours
-    ? merged.hourly.map((hour) => ({
-        day: hour.hourStart,
-        costUsd: hour.costUsd,
-        totalTokens: hour.totalTokens,
-        byProvider: hour.byProvider,
-      }))
-    : merged.daily;
 
   const [refreshingUsage, setRefreshingUsage] = useState(false);
   const refreshingRef = useRef(false);
@@ -218,65 +235,6 @@ function UsageScreen(props: {
       setRefreshingUsage(false);
     });
   };
-
-  const providerColors = useProviderColors();
-  const dark = useAppearancePreferences().themeAppearance === "dark";
-  const splitBands =
-    breakdown === "provider" ? null : usageSplitBands(merged, breakdown, metric, isPast24Hours);
-  const bands =
-    breakdown === "provider" || splitBands === null
-      ? []
-      : orderBands(breakdown, splitBands.bands, metric).map((band) => {
-          const shown = presentBand(breakdown, band, dark);
-          return { ...band, color: shown.color, label: shown.named ? shown.label : m(shown.label) };
-        });
-  const totalsByPeriod = new Map(chartTotals.map((totals) => [totals.day, totals]));
-  const series: readonly UsageChartSeries[] =
-    splitBands === null
-      ? PROVIDER_ORDER.map((provider) => ({
-          key: provider,
-          label: PROVIDER_LABEL[provider],
-          color: providerColors[provider],
-        }))
-      : // The chart stacks bottom first; the legend lists the first band on top, as web draws it.
-        [...bands].reverse();
-  const valueAt = (period: string, key: string) => {
-    if (splitBands !== null) return splitBands.valueAt(period, key, metric);
-    const entry = totalsByPeriod.get(period)?.byProvider.get(key as UsageProviderKind);
-    return entry === undefined ? 0 : metric === "cost" ? entry.costUsd : entry.totalTokens;
-  };
-  const chart = {
-    merged,
-    days: chartDays,
-    series,
-    valueAt,
-    hasActivity: chartTotals.some((period) => period.totalTokens > 0),
-    legend:
-      splitBands === null
-        ? merged.providers.map((provider) => ({
-            key: provider.provider,
-            label: PROVIDER_LABEL[provider.provider],
-            color: providerColors[provider.provider],
-          }))
-        : bands,
-    metric,
-    sinceDay: window.sinceDay,
-    untilDay: window.untilDay,
-    isPast24Hours,
-    timeZone: window.timeZone,
-  };
-  const providers =
-    splitBands === null ? (
-      <ProviderSection merged={merged} metric={metric} compact={wide} />
-    ) : (
-      <BandSection
-        title={m(BREAKDOWN_OPTIONS.find((option) => option.value === breakdown)!.label)}
-        bands={bands}
-        merged={merged}
-        metric={metric}
-        compact={wide}
-      />
-    );
 
   const showEnvironmentFilter = environments.length > 0 || selectedEnvironmentIds !== null;
   const environmentMenu = {
@@ -384,13 +342,6 @@ function UsageScreen(props: {
                       size="compact"
                     />
                   )}
-                  <SegmentedControl
-                    options={breakdownOptions}
-                    selected={breakdown}
-                    onSelect={setBreakdown}
-                    size="compact"
-                  />
-                  <ChatGptUsageSummary selectedEnvironmentIds={selectedEnvironmentIds} />
                   {merged.duplicateSources.length > 0 ? (
                     <Text className="text-sm text-foreground-muted">
                       <T>
@@ -429,44 +380,40 @@ function UsageScreen(props: {
                         </Text>
                       ))}
                       <UsageUpdating dimmed={progress.dimmed} label={progress.label}>
-                        {wide ? (
-                          <View className="flex-row gap-6">
-                            <View className="w-72 gap-6">
-                              <View className="rounded-[24px] border-continuous bg-grouped-card p-4">
-                                <UsageSummary merged={merged} metric={metric} />
-                              </View>
-                              {providers}
-                            </View>
-                            <View className="min-w-0 flex-1">
-                              <ChartCard
-                                {...chart}
-                                height={WIDE_CHART_HEIGHT}
-                                fill
-                                title={
-                                  isPast24Hours
-                                    ? metric === "cost"
-                                      ? gt("Hourly cost")
-                                      : gt("Hourly processed tokens")
-                                    : metric === "cost"
-                                      ? gt("Daily cost")
-                                      : gt("Daily processed tokens")
-                                }
-                              />
-                            </View>
-                          </View>
-                        ) : (
-                          <>
-                            <ChartCard {...chart} height={CHART_HEIGHT} />
-                            {providers}
-                          </>
-                        )}
-                        <TotalsSection
+                        <UsageOverview
                           merged={merged}
-                          isPast24Hours={isPast24Hours}
-                          columns={width >= 900 ? 6 : wide ? 3 : 2}
+                          metric={metric}
+                          hourly={isPast24Hours}
+                          window={window}
+                          wide={wide}
+                          breakdown={breakdown}
+                          onBreakdownChange={setBreakdown}
+                          openParents={openParents}
+                          onToggleParent={(kind, group) =>
+                            setOpenParents((current) => {
+                              const open = new Set(current[kind]);
+                              if (open.has(group)) open.delete(group);
+                              else open.add(group);
+                              return { ...current, [kind]: open };
+                            })
+                          }
+                          hiddenProviders={hiddenProviders}
+                          onToggleProvider={(provider) =>
+                            setHiddenProviders((current) => {
+                              const next = new Set(current);
+                              if (next.has(provider)) next.delete(provider);
+                              else next.add(provider);
+                              return next;
+                            })
+                          }
+                          chatGpt={
+                            hiddenProviders.has("codex") ? null : (
+                              <ChatGptUsageSummary
+                                selectedEnvironmentIds={selectedEnvironmentIds}
+                              />
+                            )
+                          }
                         />
-                        <CostSection merged={merged} wide={wide} />
-                        <ModelsSection merged={merged} metric={metric} columns={wide ? 2 : 1} />
                       </UsageUpdating>
                     </>
                   )}
@@ -477,6 +424,217 @@ function UsageScreen(props: {
         </ScrollView>
       )}
     </SettingsScreen>
+  );
+}
+
+/**
+ * The desktop's overview, laid out for a phone: the total, the chart, then the breakdown boxes.
+ * The open box is how the chart splits its bars; the others fold to a titled colour bar.
+ */
+function UsageOverview({
+  merged,
+  metric,
+  hourly,
+  window,
+  wide,
+  breakdown,
+  onBreakdownChange,
+  openParents,
+  onToggleParent,
+  hiddenProviders,
+  onToggleProvider,
+  chatGpt,
+}: {
+  readonly merged: SelectedUsage;
+  readonly metric: UsageChartMetric;
+  readonly hourly: boolean;
+  readonly window: UsageSummaryInput;
+  readonly wide: boolean;
+  readonly breakdown: UsageBreakdown;
+  readonly onBreakdownChange: (breakdown: UsageBreakdown) => void;
+  readonly openParents: Readonly<Partial<Record<UsageBreakdown, ReadonlySet<string>>>>;
+  readonly onToggleParent: (kind: UsageBreakdown, group: string) => void;
+  readonly hiddenProviders: ReadonlySet<UsageProviderKind>;
+  readonly onToggleProvider: (provider: UsageProviderKind) => void;
+  readonly chatGpt: ReactNode;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const locale = useLocale();
+  const paint = useUsageSplitPaint();
+  const providerColors = useProviderColors();
+  const format =
+    metric === "tokens" ? formatTokens : (value: number) => formatUsdShort(value, locale);
+  const valueOf = (totals: { readonly costUsd: number; readonly totalTokens: number }) =>
+    metric === "cost" ? totals.costUsd : totals.totalTokens;
+
+  const days = enumerateDays(window.sinceDay, window.untilDay);
+  const periods =
+    hourly && window.sinceTime !== undefined && window.untilTime !== undefined
+      ? enumerateHourStarts(window.sinceTime, window.untilTime)
+      : days;
+  const periodTotals = new Map(
+    (hourly ? merged.hourly : merged.daily).map((entry) => [
+      "hourStart" in entry ? entry.hourStart : entry.day,
+      entry,
+    ]),
+  );
+
+  // A muted provider keeps its row, ranked by what it would have added, so muting it does not move it.
+  const providerRows = PROVIDER_ORDER.flatMap((provider) => {
+    const totals = (
+      hiddenProviders.has(provider) ? merged.excludedProviders : merged.providers
+    ).find((entry) => entry.provider === provider);
+    return totals === undefined || (totals.totalTokens <= 0 && totals.costUsd <= 0)
+      ? []
+      : [
+          {
+            provider,
+            label: PROVIDER_LABEL[provider],
+            color: providerColors[provider],
+            totalTokens: totals.totalTokens,
+            costUsd: totals.costUsd,
+          },
+        ];
+  }).sort((a, b) => valueOf(b) - valueOf(a));
+  const models: Record<UsageBreakdown, BoxModel> = {
+    provider: providerBox(providerRows, (period, key, by) => {
+      const entry = periodTotals.get(period)?.byProvider.get(key as UsageProviderKind);
+      return entry === undefined ? 0 : by === "cost" ? entry.costUsd : entry.totalTokens;
+    }),
+    device: deviceBox(merged, metric, hourly, paint),
+    process: processBox(merged, metric, hourly, paint),
+    work: workBox(merged, metric, hourly, paint),
+    type: typeBox(merged, metric, hourly, paint),
+    speed: speedBox(merged, hourly, paint),
+  };
+  const kinds = shownBreakdowns(metric, merged.speedCost.fast + merged.speedCost.ultrafast);
+  // A breakdown this view does not show, such as speed in the token view, leaves the chart by provider.
+  const split = kinds.includes(breakdown) ? breakdown : "provider";
+  const openSetOf = (kind: UsageBreakdown): ReadonlySet<string> => openParents[kind] ?? new Set();
+  // The chart stacks bottom first; the card lists its first band on top.
+  const series: readonly UsageChartSeries[] = chartBands(models[split], openSetOf(split))
+    .filter((band) => split !== "provider" || !hiddenProviders.has(band.key as UsageProviderKind))
+    .map((band) => ({ key: band.key, color: band.color }))
+    .reverse();
+  const providerExtras: Record<string, BoxRowExtras> = Object.fromEntries(
+    providerRows.map(({ provider }) => [
+      provider,
+      {
+        icon: <ProviderIcon provider={usageProviderDriver(provider)} size={14} />,
+        excluded: hiddenProviders.has(provider),
+        onToggle: () => onToggleProvider(provider),
+      },
+    ]),
+  );
+  const total = valueOf(merged);
+  const cacheReadShare = formatCacheReadShare(merged);
+
+  const summary = (
+    <View className="gap-1">
+      <View className="flex-row flex-wrap items-baseline gap-x-2">
+        <Text className="text-4xl font-t3-bold tabular-nums text-foreground">{format(total)}</Text>
+        {metric === "cost" ? (
+          <Text className="text-sm text-foreground-muted">{gt("API estimate")}</Text>
+        ) : cacheReadShare !== null ? (
+          <Text className="text-sm tabular-nums text-foreground-muted">
+            {gt("{share} cache reads", { share: cacheReadShare })}
+          </Text>
+        ) : null}
+      </View>
+      <Text className="text-sm tabular-nums text-foreground-muted">
+        {metric === "cost"
+          ? gt(
+              "{count, plural, one {{sessions} session · {tokens} tokens} other {{sessions} sessions · {tokens} tokens}}",
+              {
+                count: merged.sessions,
+                sessions: formatCount(merged.sessions, locale),
+                tokens: formatTokens(merged.totalTokens),
+              },
+            )
+          : gt("{count, plural, one {{formatted} session} other {{formatted} sessions}}", {
+              count: merged.sessions,
+              formatted: formatCount(merged.sessions, locale),
+            })}
+      </Text>
+      {metric === "cost" && merged.costQuality.unpricedShare > 0 ? (
+        <Text className="text-xs text-foreground-tertiary">
+          <T>
+            API estimate excludes <Var>{formatPercent(merged.costQuality.unpricedShare)}</Var>{" "}
+            unpriced records.
+          </T>
+        </Text>
+      ) : null}
+    </View>
+  );
+  const hasActivity = periods.some((period) => (periodTotals.get(period)?.totalTokens ?? 0) > 0);
+  const chart = (
+    <ChartCard
+      title={usageChartTitle(metric, hourly, days.length, m)}
+      periods={periods}
+      series={series}
+      valueAt={(period, key) => models[split].valueAt(period, key, metric)}
+      hasActivity={hasActivity}
+      hourly={hourly}
+      sinceDay={window.sinceDay}
+      untilDay={window.untilDay}
+      timeZone={window.timeZone}
+      height={wide ? WIDE_CHART_HEIGHT : CHART_HEIGHT}
+    />
+  );
+  const boxes = (
+    <View className="gap-1">
+      {kinds.map((kind, index) => (
+        // The open card sits as far from the bars around it as the bars sit from each other.
+        <View key={kind} className={kind === split ? (index === 0 ? "mb-2" : "my-2") : undefined}>
+          <UsageBreakdownBox
+            model={models[kind]}
+            title={m(breakdownTitle(metric, kind))}
+            open={kind === split}
+            metric={metric}
+            total={total}
+            format={format}
+            openParents={openSetOf(kind)}
+            onToggleParent={(group) => onToggleParent(kind, group)}
+            onOpen={() => onBreakdownChange(kind)}
+            paint={paint}
+            {...(kind === "provider" ? { extras: providerExtras } : {})}
+            {...(kind === "speed" && merged.speedCost.premium > 0
+              ? {
+                  footer: (
+                    <Text className="text-xs text-foreground-muted">
+                      <T>
+                        Premium{" "}
+                        <Text className="text-xs tabular-nums text-foreground">
+                          <Var>{formatUsd(merged.speedCost.premium, locale)}</Var>
+                        </Text>
+                      </T>
+                    </Text>
+                  ),
+                }
+              : {})}
+          />
+        </View>
+      ))}
+    </View>
+  );
+
+  return wide ? (
+    <View className="flex-row items-start gap-6">
+      <View className="min-w-0 flex-1">{chart}</View>
+      <View className="w-80 gap-5">
+        {summary}
+        {chatGpt}
+        {boxes}
+      </View>
+    </View>
+  ) : (
+    <View className="gap-5">
+      {summary}
+      {chatGpt}
+      {chart}
+      {boxes}
+    </View>
   );
 }
 
@@ -500,7 +658,7 @@ function UsageUpdating({
 
   return (
     <View>
-      <Animated.View style={dimStyle} className="gap-6" accessibilityState={{ busy: dimmed }}>
+      <Animated.View style={dimStyle} accessibilityState={{ busy: dimmed }}>
         {children}
       </Animated.View>
       {label !== null ? (
@@ -508,7 +666,7 @@ function UsageUpdating({
           entering={FadeIn.delay(150).duration(150).reduceMotion(ReduceMotion.System)}
           accessibilityLiveRegion="polite"
           pointerEvents="none"
-          className="absolute right-4 top-4 h-5 max-w-[55%] flex-row items-center gap-1.5"
+          className="absolute right-0 top-2 h-5 max-w-[55%] flex-row items-center gap-1.5"
         >
           <AppActivityIndicator size="small" colorClassName="accent-adaptive-sky-600-400" />
           <Text className="shrink text-sm text-adaptive-sky-600-400" numberOfLines={1}>
@@ -521,554 +679,52 @@ function UsageUpdating({
 }
 
 function ChartCard(props: {
-  readonly merged: MergedUsage;
-  readonly days: readonly string[];
+  readonly title: string;
+  readonly periods: readonly string[];
   readonly series: readonly UsageChartSeries[];
   readonly valueAt: (period: string, key: string) => number;
   readonly hasActivity: boolean;
-  readonly legend: readonly UsageChartSeries[];
-  readonly metric: UsageChartMetric;
+  readonly hourly: boolean;
   readonly sinceDay: string;
   readonly untilDay: string;
-  readonly isPast24Hours: boolean;
   readonly timeZone: string;
   readonly height: number;
-  /** Replaces the summary when it sits beside the chart. */
-  readonly title?: string;
-  /** Grows the chart past `height` to match a taller neighbouring column. */
-  readonly fill?: boolean;
 }) {
-  const { merged, metric } = props;
   const locale = useLocale();
-  const [fillHeight, setFillHeight] = useState(0);
-  const height = props.fill ? Math.max(fillHeight, props.height) : props.height;
-  const chart = props.hasActivity ? (
-    <UsageDailyChart
-      days={props.days}
-      series={props.series}
-      valueAt={props.valueAt}
-      height={height}
-    />
-  ) : (
-    <View style={{ height }} className="items-center justify-center">
-      <Text className="text-base text-foreground-muted">
-        <T>No activity in this window.</T>
-      </Text>
-    </View>
-  );
-
   return (
-    <View
-      className={`gap-4 rounded-[24px] border-continuous bg-grouped-card p-4${props.fill ? " flex-1" : ""}`}
-    >
-      {props.title ? (
-        <Text className="text-sm font-t3-medium text-foreground">{props.title}</Text>
+    <View className="gap-4 rounded-[24px] border-continuous bg-grouped-card p-4">
+      <Text className="text-sm font-t3-medium text-foreground">{props.title}</Text>
+      {props.hasActivity ? (
+        <UsageDailyChart
+          days={props.periods}
+          series={props.series}
+          valueAt={props.valueAt}
+          height={props.height}
+        />
       ) : (
-        <UsageSummary merged={merged} metric={metric} />
-      )}
-
-      {props.fill ? (
-        // Absolute so the measured slot can shrink again when the neighbour gets shorter.
-        <View
-          className="flex-1"
-          style={{ minHeight: props.height }}
-          onLayout={(event) => setFillHeight(event.nativeEvent.layout.height)}
-        >
-          <View className="absolute inset-0">{chart}</View>
-        </View>
-      ) : (
-        chart
-      )}
-
-      <View className="gap-2">
-        <View className="flex-row items-center justify-between">
-          <Text className="text-xs text-foreground-tertiary">
-            {props.isPast24Hours
-              ? usageAxisHourLabel(props.days[0] ?? "", locale, props.timeZone)
-              : usageAxisDayLabel(props.sinceDay, locale)}
-          </Text>
-          <Text className="text-xs text-foreground-tertiary">
-            {props.isPast24Hours
-              ? usageAxisHourLabel(props.days[props.days.length - 1] ?? "", locale, props.timeZone)
-              : usageAxisDayLabel(props.untilDay, locale)}
+        <View style={{ height: props.height }} className="items-center justify-center">
+          <Text className="text-base text-foreground-muted">
+            <T>No activity in this window.</T>
           </Text>
         </View>
-        <View className="flex-row flex-wrap items-center gap-x-4 gap-y-1">
-          {props.legend.map((entry) => (
-            <View key={entry.key} className="flex-row items-center gap-1.5">
-              <View className="size-2 rounded-full" style={{ backgroundColor: entry.color }} />
-              <Text className="text-xs text-foreground-muted">{entry.label}</Text>
-            </View>
-          ))}
-        </View>
-      </View>
-    </View>
-  );
-}
-
-function UsageSummary(props: { readonly merged: MergedUsage; readonly metric: UsageChartMetric }) {
-  const { merged, metric } = props;
-  const gt = useGT();
-  const cacheReadShare = formatCacheReadShare(merged);
-  return (
-    <View className="gap-0.5">
-      <Text className="text-sm text-foreground-muted">
-        {metric === "cost" ? gt("Raw token cost") : gt("Processed tokens")}
-      </Text>
-      <Text className="text-4xl font-t3-bold tabular-nums text-foreground">
-        {metric === "cost" ? `${formatUsd(merged.costUsd)}*` : formatTokens(merged.totalTokens)}
-      </Text>
-      <Text className="text-sm text-foreground-muted">
-        {metric === "cost"
-          ? gt("* if billed at full API rate")
-          : gt(
-              "{count, plural, one {Across {sessions} session} other {Across {sessions} sessions}}",
-              {
-                count: merged.sessions,
-                sessions: formatCount(merged.sessions),
-              },
-            )}
-      </Text>
-      {metric === "tokens" && cacheReadShare !== null ? (
-        <Text className="text-sm text-foreground-muted">
-          {gt("{share} cache reads", { share: cacheReadShare })}
+      )}
+      <View className="flex-row items-center justify-between">
+        <Text className="text-xs text-foreground-tertiary">
+          {props.hourly
+            ? usageAxisHourLabel(props.periods[0] ?? "", locale, props.timeZone)
+            : usageAxisDayLabel(props.sinceDay, locale)}
         </Text>
-      ) : null}
-    </View>
-  );
-}
-
-/** Device or kind-of-work bands, in the shape of the provider list. */
-function BandSection(props: {
-  readonly title: string;
-  readonly bands: readonly {
-    readonly key: string;
-    readonly label: string;
-    readonly color: string;
-    readonly costUsd: number;
-    readonly totalTokens: number;
-  }[];
-  readonly merged: MergedUsage;
-  readonly metric: UsageChartMetric;
-  readonly compact: boolean;
-}) {
-  const { merged, metric } = props;
-  const gt = useGT();
-  if (props.bands.length === 0) return null;
-  return (
-    <SettingsSection title={props.title}>
-      {props.bands.map((band, index) => {
-        const whole = metric === "cost" ? merged.costUsd : merged.totalTokens;
-        const share =
-          whole === 0 ? 0 : (metric === "cost" ? band.costUsd : band.totalTokens) / whole;
-        return (
-          <View
-            key={band.key}
-            className={cn(
-              props.compact ? "gap-0.5 px-4 py-3" : "gap-2 p-4",
-              index > 0 && "border-t border-border-subtle",
-            )}
-          >
-            <View className="flex-row items-baseline justify-between gap-3">
-              <View className="flex-row items-center gap-2">
-                <View className="size-2.5 rounded-full" style={{ backgroundColor: band.color }} />
-                <Text
-                  className={
-                    props.compact ? "text-base text-foreground" : "text-lg text-foreground"
-                  }
-                >
-                  {band.label}
-                </Text>
-              </View>
-              <Text
-                className={
-                  props.compact
-                    ? "text-base tabular-nums text-foreground"
-                    : "text-lg tabular-nums text-foreground"
-                }
-              >
-                {metric === "cost" ? formatUsd(band.costUsd) : formatTokens(band.totalTokens)}
-              </Text>
-            </View>
-            {props.compact ? null : (
-              <View className="h-1 flex-row overflow-hidden rounded-full bg-subtle">
-                <View
-                  className="h-full rounded-full"
-                  style={{ flex: share, backgroundColor: band.color }}
-                />
-                <View style={{ flex: 1 - share }} />
-              </View>
-            )}
-            <Text className="text-sm text-foreground-muted">
-              {metric === "cost"
-                ? gt("{share} of cost · {tokens} tokens", {
-                    share: formatPercent(share),
-                    tokens: formatTokens(band.totalTokens),
-                  })
-                : gt("{share} of tokens · {cost}", {
-                    share: formatPercent(share),
-                    cost: formatUsd(band.costUsd),
-                  })}
-            </Text>
-          </View>
-        );
-      })}
-    </SettingsSection>
-  );
-}
-
-function ProviderSection(props: {
-  readonly merged: MergedUsage;
-  readonly metric: UsageChartMetric;
-  /** Drops the share bar so the list fits beside the chart. */
-  readonly compact: boolean;
-}) {
-  const { merged, metric } = props;
-  const colors = useProviderColors();
-  const gt = useGT();
-  if (merged.providers.length === 0) return null;
-
-  // Hermes lacks toSorted.
-  const ordered = [...merged.providers].sort((a, b) =>
-    metric === "cost" ? b.costUsd - a.costUsd : b.totalTokens - a.totalTokens,
-  );
-
-  return (
-    <SettingsSection title={gt("Providers")}>
-      {ordered.map((provider, index) => {
-        const share = metric === "cost" ? provider.costShare : provider.tokenShare;
-        return (
-          <View
-            key={provider.provider}
-            className={cn(
-              props.compact ? "gap-0.5 px-4 py-3" : "gap-2 p-4",
-              index > 0 && "border-t border-border-subtle",
-            )}
-          >
-            <View className="flex-row items-baseline justify-between gap-3">
-              <View className="flex-row items-center gap-2">
-                <View
-                  className="size-2.5 rounded-full"
-                  style={{ backgroundColor: colors[provider.provider] }}
-                />
-                <Text
-                  className={
-                    props.compact ? "text-base text-foreground" : "text-lg text-foreground"
-                  }
-                >
-                  {PROVIDER_LABEL[provider.provider]}
-                </Text>
-              </View>
-              <Text
-                className={
-                  props.compact
-                    ? "text-base tabular-nums text-foreground"
-                    : "text-lg tabular-nums text-foreground"
-                }
-              >
-                {metric === "cost"
-                  ? formatUsd(provider.costUsd)
-                  : formatTokens(provider.totalTokens)}
-              </Text>
-            </View>
-            {props.compact ? null : (
-              <View className="h-1 flex-row overflow-hidden rounded-full bg-subtle">
-                <View
-                  className="h-full rounded-full"
-                  style={{ flex: share, backgroundColor: colors[provider.provider] }}
-                />
-                <View style={{ flex: 1 - share }} />
-              </View>
-            )}
-            <Text className="text-sm text-foreground-muted">
-              {metric === "cost"
-                ? gt("{share} of cost · {tokens} {n, plural, one {token} other {tokens}}", {
-                    n: Math.round(provider.totalTokens),
-                    share: formatPercent(share),
-                    tokens: formatTokens(provider.totalTokens),
-                  })
-                : gt("{share} of tokens · {cost}", {
-                    share: formatPercent(share),
-                    cost: formatUsd(provider.costUsd),
-                  })}
-            </Text>
-          </View>
-        );
-      })}
-    </SettingsSection>
-  );
-}
-
-function TotalsSection(props: {
-  readonly merged: MergedUsage;
-  readonly isPast24Hours: boolean;
-  readonly columns: number;
-}) {
-  const { merged } = props;
-  const gt = useGT();
-  const activePeriods = (props.isPast24Hours ? merged.hourly : merged.daily).filter(
-    (period) => period.totalTokens > 0,
-  ).length;
-  const periodAverage = activePeriods === 0 ? 0 : merged.totalTokens / activePeriods;
-  const observedInput = merged.uncachedInputTokens + merged.cachedInputTokens;
-  const cachedShare = observedInput === 0 ? 0 : merged.cachedInputTokens / observedInput;
-
-  return (
-    <SettingsSection title={gt("Totals")}>
-      <View className="flex-row flex-wrap">
-        <MetricCell
-          columns={props.columns}
-          label={gt("Processed tokens")}
-          value={formatTokens(merged.totalTokens)}
-          detail={
-            props.isPast24Hours
-              ? gt("{tokens} per active hour", { tokens: formatTokens(periodAverage) })
-              : gt("{tokens} per active day", { tokens: formatTokens(periodAverage) })
-          }
-        />
-        <MetricCell
-          columns={props.columns}
-          label={gt("Cache savings")}
-          value={formatUsd(merged.costQuality.cacheSavingsUsd)}
-          detail={
-            merged.costUsd > 0
-              ? gt("{ratio}x the raw cost", {
-                  ratio: (merged.costQuality.cacheSavingsUsd / merged.costUsd).toFixed(1),
-                })
-              : gt("vs full input rates", {
-                  $context:
-                    "detail under the cache savings amount, compared with full input prices",
-                })
-          }
-        />
-        <MetricCell
-          columns={props.columns}
-          label={gt("Cached input")}
-          value={formatTokens(merged.cachedInputTokens)}
-          detail={gt("{share} of observed input", { share: formatPercent(cachedShare) })}
-        />
-        <MetricCell
-          columns={props.columns}
-          label={gt("Uncached input")}
-          value={formatTokens(merged.uncachedInputTokens)}
-          detail={gt(
-            "{n, plural, one {{tokens} token written to cache} other {{tokens} tokens written to cache}}",
-            { n: merged.cacheCreationTokens, tokens: formatTokens(merged.cacheCreationTokens) },
-          )}
-        />
-        <MetricCell
-          columns={props.columns}
-          label={gt("Output", { $context: "output tokens" })}
-          value={formatTokens(merged.outputTokens)}
-          detail={gt("incl. {tokens} reasoning", { tokens: formatTokens(merged.reasoningTokens) })}
-        />
-        <MetricCell
-          columns={props.columns}
-          label={gt("Unpriced", { $context: "share of usage records with no known price" })}
-          value={formatPercent(merged.costQuality.unpricedShare)}
-          detail={gt("of records, excluded from cost", {
-            $context: "detail under a percentage of usage records that have no known price",
-          })}
-        />
-      </View>
-    </SettingsSection>
-  );
-}
-
-function CostSection(props: { readonly merged: MergedUsage; readonly wide: boolean }) {
-  const { categoryCost, speedCost } = props.merged;
-  const colors = useUsageMixColors();
-  const gt = useGT();
-  const byType = [
-    {
-      label: gt("Input", { $context: "input tokens" }),
-      value: categoryCost.input,
-      color: colors.input,
-    },
-    { label: gt("Cache read"), value: categoryCost.cacheRead, color: colors.cacheRead },
-    { label: gt("Cache write"), value: categoryCost.cacheWrite, color: colors.cacheWrite },
-    {
-      label: gt("Output", { $context: "output tokens" }),
-      value: categoryCost.output,
-      color: colors.output,
-    },
-    // Reported cost with no rates to split it, or from older servers. Below a
-    // cent it is rounding, not usage.
-    {
-      label: gt("Other", { $context: "cost category" }),
-      value: categoryCost.unsplit >= 0.005 ? categoryCost.unsplit : 0,
-      color: colors.other,
-    },
-  ];
-  const bySpeed = [
-    {
-      label: gt("Standard", { $context: "model speed tier" }),
-      value: speedCost.standard,
-      color: colors.standard,
-    },
-    {
-      label: gt("Fast", { $context: "model speed tier" }),
-      value: speedCost.fast,
-      color: colors.fast,
-    },
-    {
-      label: gt("Ultrafast", { $context: "model speed tier" }),
-      value: speedCost.ultrafast,
-      color: colors.ultrafast,
-    },
-  ];
-  if (props.merged.costUsd <= 0) return null;
-
-  return (
-    <SettingsSection title={gt("Cost", { $context: "section heading" })}>
-      <View className={props.wide ? "flex-row" : undefined}>
-        <View className={props.wide ? "min-w-0 flex-1" : undefined}>
-          <ShareBar label={gt("By type")} segments={byType} />
-        </View>
-        {speedCost.fast + speedCost.ultrafast > 0 ? (
-          <View
-            className={
-              props.wide
-                ? "min-w-0 flex-1 border-l border-border-subtle"
-                : "border-t border-border-subtle"
-            }
-          >
-            <ShareBar
-              label={gt("By speed")}
-              segments={bySpeed}
-              aside={gt("{cost} premium", { cost: formatUsd(speedCost.premium) })}
-            />
-          </View>
-        ) : null}
-      </View>
-    </SettingsSection>
-  );
-}
-
-function ShareBar(props: {
-  readonly label: string;
-  readonly segments: readonly { label: string; value: number; color: string }[];
-  readonly aside?: string;
-}) {
-  const visible = props.segments.filter((segment) => segment.value > 0);
-  if (visible.length === 0) return null;
-
-  return (
-    <View className="gap-3 p-4">
-      <View className="flex-row items-baseline justify-between gap-3">
-        <Text className="text-sm text-foreground-muted">{props.label}</Text>
-        {props.aside ? (
-          <Text className="text-sm tabular-nums text-foreground-muted">{props.aside}</Text>
-        ) : null}
-      </View>
-      <View className="h-2 flex-row gap-0.5">
-        {visible.map((segment) => (
-          <View
-            key={segment.label}
-            className="h-full rounded-sm"
-            style={{ flex: segment.value, backgroundColor: segment.color }}
-          />
-        ))}
-      </View>
-      <View className="flex-row flex-wrap gap-x-4 gap-y-1.5">
-        {visible.map((segment) => (
-          <View key={segment.label} className="flex-row items-center gap-1.5">
-            <View className="size-2 rounded-sm" style={{ backgroundColor: segment.color }} />
-            <Text className="text-sm text-foreground-muted">{segment.label}</Text>
-            <Text className="text-sm tabular-nums text-foreground">{formatUsd(segment.value)}</Text>
-          </View>
-        ))}
+        <Text className="text-xs text-foreground-tertiary">
+          {props.hourly
+            ? usageAxisHourLabel(
+                props.periods[props.periods.length - 1] ?? "",
+                locale,
+                props.timeZone,
+              )
+            : usageAxisDayLabel(props.untilDay, locale)}
+        </Text>
       </View>
     </View>
-  );
-}
-
-function MetricCell(props: {
-  readonly label: string;
-  readonly value: string;
-  readonly detail: string;
-  readonly columns: number;
-}) {
-  return (
-    <View className="gap-0.5 p-4" style={{ width: `${100 / props.columns}%` }}>
-      <Text className="text-sm text-foreground-muted">{props.label}</Text>
-      <Text className="text-xl font-t3-medium tabular-nums text-foreground">{props.value}</Text>
-      <Text className="text-xs text-foreground-tertiary">{props.detail}</Text>
-    </View>
-  );
-}
-
-function ModelsSection(props: {
-  readonly merged: MergedUsage;
-  readonly metric: UsageChartMetric;
-  readonly columns: 1 | 2;
-}) {
-  const { merged, metric } = props;
-  const colors = useProviderColors();
-  const gt = useGT();
-  if (merged.models.length === 0) return null;
-
-  // Hermes lacks toSorted.
-  const ordered = [...merged.models].sort((a, b) =>
-    metric === "cost"
-      ? b.costUsd - a.costUsd || b.totalTokens - a.totalTokens
-      : b.totalTokens - a.totalTokens || b.costUsd - a.costUsd,
-  );
-
-  return (
-    <SettingsSection title={gt("By model")}>
-      <View className="flex-row flex-wrap">
-        {ordered.map((model, index) => (
-          <View
-            key={`${model.provider}:${model.model}`}
-            className={cn(
-              "flex-row items-center gap-3 p-4",
-              index >= props.columns && "border-t border-border-subtle",
-              index % props.columns === 1 && "border-l border-border-subtle",
-            )}
-            style={{ width: `${100 / props.columns}%` }}
-          >
-            <View
-              className="size-2.5 shrink-0 rounded-full"
-              style={{ backgroundColor: colors[model.provider] }}
-            />
-            <View className="min-w-0 flex-1 gap-0.5">
-              <Text className="text-base text-foreground" numberOfLines={1}>
-                {model.model}
-              </Text>
-              <Text className="text-sm text-foreground-muted">
-                {metric === "tokens"
-                  ? isModelCostUnknown(model)
-                    ? gt("{share} of tokens · no known rates", {
-                        share: formatPercent(model.tokenShare),
-                      })
-                    : gt("{share} of tokens · {cost}", {
-                        share: formatPercent(model.tokenShare),
-                        cost: formatUsd(model.costUsd),
-                      })
-                  : isModelCostUnknown(model)
-                    ? gt("no known rates · {tokens} {n, plural, one {token} other {tokens}}", {
-                        n: Math.round(model.totalTokens),
-                        tokens: formatTokens(model.totalTokens),
-                      })
-                    : gt("{share} of cost · {tokens} {n, plural, one {token} other {tokens}}", {
-                        n: Math.round(model.totalTokens),
-                        share: formatPercent(model.costShare),
-                        tokens: formatTokens(model.totalTokens),
-                      })}
-              </Text>
-            </View>
-            <Text className="text-base tabular-nums text-foreground">
-              {metric === "tokens"
-                ? formatTokens(model.totalTokens)
-                : isModelCostUnknown(model)
-                  ? gt("Unpriced", { $context: "model with no known price" })
-                  : formatUsd(model.costUsd)}
-            </Text>
-          </View>
-        ))}
-      </View>
-    </SettingsSection>
   );
 }
 

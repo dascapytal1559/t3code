@@ -4,7 +4,9 @@ import {
   ProviderSetupError,
   UsageDay,
   USAGE_CONTRACT_VERSION,
+  type UsageBucket,
   type UsageModelFilter,
+  type UsageProviderKind,
   type UsageSummary,
   type UsageSummaryInput,
 } from "@t3tools/contracts";
@@ -16,9 +18,11 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import type { EnvironmentPresentation } from "../connection/presentation.ts";
 import {
   environmentIdsKey,
+  mergeSelectedUsage,
   refreshUsage,
   refreshUsageLimits,
   resetCreditFailureText,
+  type AnsweredEnvironmentUsage,
 } from "./usage.ts";
 
 const input = {
@@ -245,5 +249,117 @@ describe("reset credit failure text", () => {
         "Could not use the reset credit.",
       );
     }
+  });
+});
+
+const NONE: ReadonlySet<UsageProviderKind> = new Set();
+
+function usageBucket(
+  provider: UsageProviderKind,
+  costUsd: number,
+  outputTokens: number,
+): UsageBucket {
+  return {
+    day: "2026-11-01",
+    hourStart: "2026-11-01T10:00:00.000Z",
+    provider,
+    model: `${provider}-model`,
+    totals: {
+      uncachedInputTokens: 0,
+      cachedInputTokens: 0,
+      cacheCreationTokens: 0,
+      outputTokens,
+      reasoningTokens: 0,
+    },
+    records: 1,
+    sessions: 1,
+    costUsd,
+    costSource: "modelPriced",
+    unpricedRecords: 0,
+    cacheSavingsUsd: costUsd / 2,
+    categoryCostUsd: { input: 0, cacheRead: 0, cacheWrite: 0, output: costUsd },
+  } as UsageBucket;
+}
+
+function usageSource(provider: UsageProviderKind, distinctSessions: number) {
+  return {
+    fingerprint: {
+      hostId: "host-a",
+      provider,
+      resolvedHomePath: `/data/${provider}`,
+      volumeId: "volume-a",
+    },
+    status: "ok",
+    distinctSessions,
+  };
+}
+
+const answeredEnvironment = {
+  environmentId: EnvironmentId.make("environment-a"),
+  label: "Environment A",
+  summary: {
+    contractVersion: USAGE_CONTRACT_VERSION,
+    readAt: "2026-11-01T12:00:00.000Z",
+    buckets: [
+      usageBucket("claude", 30, 300),
+      usageBucket("codex", 10, 100),
+      usageBucket("grok", 10, 100),
+    ],
+    sources: [usageSource("claude", 3), usageSource("codex", 2), usageSource("grok", 1)],
+  } as unknown as UsageSummary,
+} satisfies AnsweredEnvironmentUsage;
+
+describe("mergeSelectedUsage", () => {
+  it("lists nothing as excluded while every provider counts", () => {
+    const usage = mergeSelectedUsage([answeredEnvironment], NONE);
+
+    expect(usage.costUsd).toBe(50);
+    expect(usage.excludedProviders).toEqual([]);
+  });
+
+  it("drops a hidden provider from every figure but keeps its own totals aside", () => {
+    const usage = mergeSelectedUsage([answeredEnvironment], new Set<UsageProviderKind>(["claude"]));
+
+    expect(usage.costUsd).toBe(20);
+    expect(usage.totalTokens).toBe(200);
+    expect(usage.sessions).toBe(3);
+    expect(usage.costQuality.cacheSavingsUsd).toBe(10);
+    expect(usage.categoryCost.output).toBe(20);
+    expect(usage.models.map(({ model }) => model).toSorted()).toEqual([
+      "codex-model",
+      "grok-model",
+    ]);
+    expect(
+      usage.providers
+        .map(({ provider, costShare, tokenShare }) => [provider, costShare, tokenShare])
+        .toSorted(),
+    ).toEqual([
+      ["codex", 0.5, 0.5],
+      ["grok", 0.5, 0.5],
+    ]);
+    for (const period of [...usage.daily, ...usage.hourly]) {
+      expect(period.costUsd).toBe(20);
+      expect(period.byProvider.has("claude")).toBe(false);
+    }
+
+    expect(usage.excludedProviders).toEqual([
+      expect.objectContaining({ provider: "claude", costUsd: 30, totalTokens: 300, sessions: 3 }),
+    ]);
+  });
+
+  it("leaves nothing to chart when every provider is hidden", () => {
+    const usage = mergeSelectedUsage(
+      [answeredEnvironment],
+      new Set<UsageProviderKind>(["claude", "codex", "grok"]),
+    );
+
+    expect(usage.costUsd).toBe(0);
+    expect(usage.providers).toEqual([]);
+    expect(usage.daily).toEqual([]);
+    expect(usage.excludedProviders.map(({ provider }) => provider).toSorted()).toEqual([
+      "claude",
+      "codex",
+      "grok",
+    ]);
   });
 });

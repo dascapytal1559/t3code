@@ -4,7 +4,8 @@ import type { ReactNode } from "react";
 
 import { cn } from "../../lib/utils";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { emphasisColor, emphasisPositions } from "./usageEmphasis";
+import { emphasisPositions } from "@t3tools/client-runtime/usage-emphasis";
+import { emphasisColor } from "./usageEmphasis";
 
 export interface ShareSegment {
   readonly label: string;

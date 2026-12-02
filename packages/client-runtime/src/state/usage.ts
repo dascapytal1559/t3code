@@ -1,4 +1,18 @@
-import type { EnvironmentId, UsageModelFilter, UsageSummaryInput } from "@t3tools/contracts";
+import {
+  USAGE_CONTRACT_VERSION,
+  type EnvironmentId,
+  type UsageBucket,
+  type UsageModelFilter,
+  type UsageProviderKind,
+  type UsageSummary,
+  type UsageSummaryInput,
+} from "@t3tools/contracts";
+import {
+  mergeUsage,
+  type EnvironmentUsage,
+  type MergedUsage,
+  type ProviderTotals,
+} from "@t3tools/shared/usageMerge";
 import * as Cause from "effect/Cause";
 import * as Schema from "effect/Schema";
 import type { AtomRegistry } from "effect/reactivity";
@@ -19,6 +33,77 @@ export function usageSummaryInput(
   modelFilter: UsageModelFilter | undefined,
 ): UsageSummaryInput {
   return modelFilter === undefined ? input : { ...input, modelFilter };
+}
+
+/** One environment's answer to the Usage page, or null while it has none. */
+export interface AnsweredEnvironmentUsage {
+  readonly environmentId: EnvironmentId;
+  readonly label: string;
+  readonly summary: UsageSummary | null;
+}
+
+export function mergeAnsweredUsage(
+  environments: readonly AnsweredEnvironmentUsage[],
+  keepBucket?: (bucket: UsageBucket) => boolean,
+): MergedUsage {
+  const answered: EnvironmentUsage[] = environments.flatMap(({ environmentId, label, summary }) =>
+    summary === null
+      ? []
+      : [
+          {
+            environmentId,
+            label,
+            summary:
+              keepBucket === undefined
+                ? summary
+                : { ...summary, buckets: summary.buckets.filter(keepBucket) },
+          },
+        ],
+  );
+  return mergeUsage(answered, USAGE_CONTRACT_VERSION);
+}
+
+function withoutProviders<E extends AnsweredEnvironmentUsage>(
+  environments: readonly E[],
+  hiddenProviders: ReadonlySet<UsageProviderKind>,
+): readonly E[] {
+  if (hiddenProviders.size === 0) return environments;
+  return environments.map((environment) =>
+    environment.summary === null
+      ? environment
+      : {
+          ...environment,
+          summary: {
+            ...environment.summary,
+            buckets: environment.summary.buckets.filter(
+              (bucket) => !hiddenProviders.has(bucket.provider),
+            ),
+            sources: environment.summary.sources.filter(
+              (source) => !hiddenProviders.has(source.fingerprint.provider),
+            ),
+          },
+        },
+  );
+}
+
+export interface SelectedUsage extends MergedUsage {
+  /** What hidden providers would have added, so their rows can stay listed. Not in any total. */
+  readonly excludedProviders: readonly ProviderTotals[];
+}
+
+export function mergeSelectedUsage(
+  environments: readonly AnsweredEnvironmentUsage[],
+  hiddenProviders: ReadonlySet<UsageProviderKind>,
+): SelectedUsage {
+  return {
+    ...mergeAnsweredUsage(withoutProviders(environments, hiddenProviders)),
+    excludedProviders:
+      hiddenProviders.size === 0
+        ? []
+        : mergeAnsweredUsage(environments).providers.filter(({ provider }) =>
+            hiddenProviders.has(provider),
+          ),
+  };
 }
 
 /** The server's reason a reset credit could not be used, or a generic line when it gave none. */

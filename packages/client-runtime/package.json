@@ -35,6 +35,18 @@
       "types": "./src/usageSplitPalette.ts",
       "default": "./src/usageSplitPalette.ts"
     },
+    "./usage-breakdowns": {
+      "types": "./src/usageBreakdowns.ts",
+      "default": "./src/usageBreakdowns.ts"
+    },
+    "./usage-emphasis": {
+      "types": "./src/usageEmphasis.ts",
+      "default": "./src/usageEmphasis.ts"
+    },
+    "./usage-periods": {
+      "types": "./src/usagePeriods.ts",
+      "default": "./src/usagePeriods.ts"
+    },
     "./thread-row-layout": {
       "types": "./src/threadRowLayout.ts",
       "default": "./src/threadRowLayout.ts"

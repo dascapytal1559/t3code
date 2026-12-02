@@ -10,7 +10,12 @@ import {
   shownBreakdowns,
   speedBox,
   workBox,
-} from "./usageSplits";
+  type PaintUsageSplit,
+} from "./usageBreakdowns.ts";
+
+// Names each colour, so a test reads which hue or grey a band took.
+const paint: PaintUsageSplit = (color) =>
+  "ink" in color ? `ink ${color.ink}` : `oklch(${color.lightness} ${color.chroma} ${color.hue})`;
 
 const amount = (totalTokens: number, costUsd: number): SplitAmount => ({ totalTokens, costUsd });
 const day = "2026-11-19";
@@ -58,6 +63,7 @@ describe("breakdown boxes", () => {
         speeds: { totals: speeds, daily: new Map([[day, speeds]]), hourly: new Map() },
       } as unknown as MergedUsage,
       false,
+      paint,
     );
 
     expect(box.groups.map((group) => [group.key, group.costUsd])).toEqual([
@@ -78,7 +84,7 @@ describe("breakdown boxes", () => {
   });
 
   it("lists rows and children largest first, and draws an opened parent's children", () => {
-    const box = deviceBox(usage, "tokens", false);
+    const box = deviceBox(usage, "tokens", false, paint);
 
     expect(box.groups.map((group) => [group.key, group.totalTokens])).toEqual([
       ["computer", 250],
@@ -99,7 +105,7 @@ describe("breakdown boxes", () => {
   });
 
   it("shows incidents as a fourth process, beside journal, routines and direct", () => {
-    const box = processBox(usage, "tokens", false);
+    const box = processBox(usage, "tokens", false, paint);
     expect(box.groups.map((group) => [group.key, group.totalTokens])).toEqual([
       ["other", 140],
       ["incident", 90],
@@ -141,14 +147,16 @@ describe("breakdown boxes", () => {
         ]),
       );
 
-    const palette = colours(workBox(workUsage(new Map()), "tokens", false));
-    const green = colours(workBox(workUsage(new Map([["Work", "#4a8a2c"]])), "tokens", false));
+    const palette = colours(workBox(workUsage(new Map()), "tokens", false, paint));
+    const green = colours(
+      workBox(workUsage(new Map([["Work", "#4a8a2c"]])), "tokens", false, paint),
+    );
     // A group with no colour keeps the palette's for its order.
     expect(green.Environment).toEqual(palette.Environment);
     // The green group and its member without a colour of its own change; the member with one keeps it.
     const [group, app, site] = green.Work!;
     expect(group).not.toBe(palette.Work![0]);
-    expect(group).toMatch(/^light-dark\(oklch\(0\.5\d+ 0\.1\d+ 13\d/);
+    expect(group).toMatch(/^oklch\(0\.5\d+ 0\.1\d+ 13\d/);
     expect(app).not.toBe(palette.Work![1]);
     expect(app).toMatch(/oklch\([\d.]+ [\d.]+ 1[23]\d/);
     expect(site).toBe(palette.Work![2]);
@@ -191,8 +199,8 @@ describe("breakdown boxes", () => {
       costUsd: 16,
       children: [child],
     };
-    expect(openedBarBands(bones)).toEqual([child]);
-    const withRemainder = openedBarBands({ ...bones, remainder: amount(3, 6) });
+    expect(openedBarBands(bones, paint)).toEqual([child]);
+    const withRemainder = openedBarBands({ ...bones, remainder: amount(3, 6) }, paint);
     expect(withRemainder.map((band) => [band.key, band.label, band.totalTokens])).toEqual([
       ["t3", "t3", 5],
       ["remainder:Bones", "", 3],

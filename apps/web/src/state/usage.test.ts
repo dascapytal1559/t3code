@@ -7,7 +7,8 @@ import {
 } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { mergeSelectedUsage, shownTokens, type EnvironmentUsageStatus } from "./usage";
+import { mergeSelectedUsage } from "@t3tools/client-runtime/state/usage";
+import { shownTokens, type EnvironmentUsageStatus } from "./usage";
 
 const NONE: ReadonlySet<UsageProviderKind> = new Set();
 
@@ -62,61 +63,6 @@ const environment = {
     sources: [source("claude", 3), source("codex", 2), source("grok", 1)],
   } as unknown as UsageSummary,
 } satisfies EnvironmentUsageStatus;
-
-describe("mergeSelectedUsage", () => {
-  it("lists nothing as excluded while every provider counts", () => {
-    const usage = mergeSelectedUsage([environment], NONE);
-
-    expect(usage.costUsd).toBe(50);
-    expect(usage.excludedProviders).toEqual([]);
-  });
-
-  it("drops a hidden provider from every figure but keeps its own totals aside", () => {
-    const usage = mergeSelectedUsage([environment], new Set<UsageProviderKind>(["claude"]));
-
-    expect(usage.costUsd).toBe(20);
-    expect(usage.totalTokens).toBe(200);
-    expect(usage.sessions).toBe(3);
-    expect(usage.costQuality.cacheSavingsUsd).toBe(10);
-    expect(usage.categoryCost.output).toBe(20);
-    expect(usage.models.map(({ model }) => model).toSorted()).toEqual([
-      "codex-model",
-      "grok-model",
-    ]);
-    expect(
-      usage.providers
-        .map(({ provider, costShare, tokenShare }) => [provider, costShare, tokenShare])
-        .toSorted(),
-    ).toEqual([
-      ["codex", 0.5, 0.5],
-      ["grok", 0.5, 0.5],
-    ]);
-    for (const period of [...usage.daily, ...usage.hourly]) {
-      expect(period.costUsd).toBe(20);
-      expect(period.byProvider.has("claude")).toBe(false);
-    }
-
-    expect(usage.excludedProviders).toEqual([
-      expect.objectContaining({ provider: "claude", costUsd: 30, totalTokens: 300, sessions: 3 }),
-    ]);
-  });
-
-  it("leaves nothing to chart when every provider is hidden", () => {
-    const usage = mergeSelectedUsage(
-      [environment],
-      new Set<UsageProviderKind>(["claude", "codex", "grok"]),
-    );
-
-    expect(usage.costUsd).toBe(0);
-    expect(usage.providers).toEqual([]);
-    expect(usage.daily).toEqual([]);
-    expect(usage.excludedProviders.map(({ provider }) => provider).toSorted()).toEqual([
-      "claude",
-      "codex",
-      "grok",
-    ]);
-  });
-});
 
 describe("shownTokens", () => {
   const shown = (environments: readonly EnvironmentUsageStatus[]) => ({

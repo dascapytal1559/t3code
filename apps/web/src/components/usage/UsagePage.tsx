@@ -48,7 +48,8 @@ import { primaryServerKeybindingsAtom, serverEnvironment } from "../../state/ser
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { isModelPickerOpen } from "../../modelPickerVisibility";
 import { shortcutLabelForCommand } from "../../keybindings";
-import { useUsage, type EnvironmentUsageStatus, type SelectedUsage } from "../../state/usage";
+import type { SelectedUsage } from "@t3tools/client-runtime/state/usage";
+import { useUsage, type EnvironmentUsageStatus } from "../../state/usage";
 import { useAtomCommand } from "../../state/use-atom-command";
 import {
   enumerateDays,
@@ -112,7 +113,9 @@ import {
   type BoxGroup,
   type BoxModel,
   type UsageBreakdown,
-} from "./usageSplits";
+} from "@t3tools/client-runtime/usage-breakdowns";
+import { usageChartTitle } from "@t3tools/client-runtime/usage-periods";
+import { usageSplitCss } from "./usageSplitCss";
 import { UsageBreakdownBox, UsageBreakdownBoxSkeleton, type BoxOpening } from "./UsageBreakdownBox";
 import { keepStation, reducedMotion, regrow } from "./usageMotion";
 import { collectUsageAnnotations, placeUsageAnnotations } from "./usageAnnotations";
@@ -120,7 +123,6 @@ import { SpeedPremium, UsageModelDialog } from "./UsageModelDialog";
 import {
   METRIC_OPTIONS,
   WINDOW_OPTIONS,
-  usageChartTitle,
   resolveUsageShortcut,
   type UsageMetric,
 } from "./usageShortcuts";
@@ -815,11 +817,11 @@ function UsageOverview({
         return entry === undefined ? 0 : by === "cost" ? entry.costUsd : entry.totalTokens;
       },
     ),
-    device: deviceBox(merged, metric, shownHourly),
-    process: processBox(merged, metric, shownHourly),
-    work: workBox(merged, metric, shownHourly),
-    type: typeBox(merged, metric, shownHourly),
-    speed: speedBox(merged, shownHourly),
+    device: deviceBox(merged, metric, shownHourly, usageSplitCss),
+    process: processBox(merged, metric, shownHourly, usageSplitCss),
+    work: workBox(merged, metric, shownHourly, usageSplitCss),
+    type: typeBox(merged, metric, shownHourly, usageSplitCss),
+    speed: speedBox(merged, shownHourly, usageSplitCss),
   };
   const kinds = shownBreakdowns(metric, merged.speedCost.fast + merged.speedCost.ultrafast);
   // A breakdown this view does not show, such as speed in the token view, leaves the chart by provider.

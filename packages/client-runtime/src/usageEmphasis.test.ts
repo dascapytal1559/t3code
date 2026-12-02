@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { emphasisColor, emphasisPositions, isTopLeague } from "./usageEmphasis";
+import { emphasisPositions, emphasisStrength, isTopLeague } from "./usageEmphasis.ts";
 
 const rounded = (values: readonly number[]) => values.map((value) => Number(value.toFixed(2)));
 
@@ -31,9 +31,9 @@ describe("emphasisPositions", () => {
   });
 });
 
-describe("emphasisColor", () => {
-  it("fades from the full text colour down to the floor", () => {
-    expect(emphasisColor(1)).toBe("color-mix(in oklab, var(--foreground) 100%, var(--background))");
-    expect(emphasisColor(0)).toBe("color-mix(in oklab, var(--foreground) 70%, var(--background))");
+describe("emphasisStrength", () => {
+  it("fades from full strength down to the floor", () => {
+    expect(emphasisStrength(1)).toBe(1);
+    expect(emphasisStrength(0)).toBe(0.7);
   });
 });

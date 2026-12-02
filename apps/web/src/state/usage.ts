@@ -2,15 +2,18 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   AuthProvidersManageScope,
   AuthDiagnosticsReadScope,
-  USAGE_CONTRACT_VERSION,
   type EnvironmentId,
-  type UsageBucket,
   type UsageAccessRequest,
   type UsageSummary,
   type UsageProviderKind,
   type UsageSummaryInput,
 } from "@t3tools/contracts";
-import { refreshUsage, usageSummaryInput } from "@t3tools/client-runtime/state/usage";
+import {
+  mergeSelectedUsage,
+  refreshUsage,
+  usageSummaryInput,
+  type SelectedUsage,
+} from "@t3tools/client-runtime/state/usage";
 import {
   resolveUsageAccess,
   unansweredUsageAccessRequests,
@@ -19,12 +22,6 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import { msg } from "gt-react";
 import { useEffect, useEffectEvent, useState } from "react";
 
-import {
-  mergeUsage,
-  type EnvironmentUsage,
-  type MergedUsage,
-  type ProviderTotals,
-} from "@t3tools/shared/usageMerge";
 import { makeWindow } from "@t3tools/shared/usageFormat";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentPresentations } from "./presentation";
@@ -102,11 +99,6 @@ const usageByWindowAtom = Atom.family((windowKey: string) =>
   }).pipe(Atom.withLabel(`web-usage:window:${windowKey}`)),
 );
 
-export interface SelectedUsage extends MergedUsage {
-  /** What hidden providers would have added, so their rows can stay listed. Not in any total. */
-  readonly excludedProviders: readonly ProviderTotals[];
-}
-
 export interface UsageView {
   readonly merged: SelectedUsage;
   readonly environments: readonly EnvironmentUsageStatus[];
@@ -121,66 +113,7 @@ export interface UsageView {
   readonly refresh: (input?: UsageSummaryInput) => Promise<void>;
 }
 
-export function mergeAnsweredUsage(
-  environments: readonly EnvironmentUsageStatus[],
-  keepBucket?: (bucket: UsageBucket) => boolean,
-): MergedUsage {
-  const answered: EnvironmentUsage[] = environments.flatMap(({ environmentId, label, summary }) =>
-    summary === null
-      ? []
-      : [
-          {
-            environmentId,
-            label,
-            summary:
-              keepBucket === undefined
-                ? summary
-                : { ...summary, buckets: summary.buckets.filter(keepBucket) },
-          },
-        ],
-  );
-  return mergeUsage(answered, USAGE_CONTRACT_VERSION);
-}
-
 const NO_HIDDEN_PROVIDERS: ReadonlySet<UsageProviderKind> = new Set();
-
-function withoutProviders(
-  environments: readonly EnvironmentUsageStatus[],
-  hiddenProviders: ReadonlySet<UsageProviderKind>,
-): readonly EnvironmentUsageStatus[] {
-  if (hiddenProviders.size === 0) return environments;
-  return environments.map((environment) =>
-    environment.summary === null
-      ? environment
-      : {
-          ...environment,
-          summary: {
-            ...environment.summary,
-            buckets: environment.summary.buckets.filter(
-              (bucket) => !hiddenProviders.has(bucket.provider),
-            ),
-            sources: environment.summary.sources.filter(
-              (source) => !hiddenProviders.has(source.fingerprint.provider),
-            ),
-          },
-        },
-  );
-}
-
-export function mergeSelectedUsage(
-  environments: readonly EnvironmentUsageStatus[],
-  hiddenProviders: ReadonlySet<UsageProviderKind>,
-): SelectedUsage {
-  return {
-    ...mergeAnsweredUsage(withoutProviders(environments, hiddenProviders)),
-    excludedProviders:
-      hiddenProviders.size === 0
-        ? []
-        : mergeAnsweredUsage(environments).providers.filter(({ provider }) =>
-            hiddenProviders.has(provider),
-          ),
-  };
-}
 
 function deriveSelection(
   environments: readonly EnvironmentUsageStatus[],

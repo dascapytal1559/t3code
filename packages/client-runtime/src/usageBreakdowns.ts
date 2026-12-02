@@ -1,14 +1,5 @@
 import type { UsageProcessBand, UsageProviderKind } from "@t3tools/contracts";
 import {
-  DEVICE_SPLIT_COLORS,
-  OTHER_WORK_COLOR,
-  PROCESS_SPLIT_COLORS,
-  darkLightness,
-  usageSplitColorOfHex,
-  workGroupColors,
-  type UsageSplitColor,
-} from "@t3tools/client-runtime/usage-split-palette";
-import {
   OTHER_WORK,
   usageMemberBands,
   usageSplitBands,
@@ -18,9 +9,18 @@ import {
   type UsageSpeedBand,
   type UsageTypeBand,
 } from "@t3tools/shared/usageMerge";
-import { msg } from "gt-react";
+import { msg } from "gt-i18n";
 
-/** The breakdown boxes beside the Usage chart, in page order; the open one is the chart's split. */
+import {
+  DEVICE_SPLIT_COLORS,
+  OTHER_WORK_COLOR,
+  PROCESS_SPLIT_COLORS,
+  usageSplitColorOfHex,
+  workGroupColors,
+  type UsageSplitColor,
+} from "./usageSplitPalette.ts";
+
+/** The Usage page's breakdowns, in page order; the open one is the chart's split. */
 export type UsageBreakdown = "provider" | "device" | "process" | "work" | "type" | "speed";
 export const BREAKDOWN_ORDER: readonly UsageBreakdown[] = [
   "provider",
@@ -30,6 +30,9 @@ export const BREAKDOWN_ORDER: readonly UsageBreakdown[] = [
   "type",
   "speed",
 ];
+
+/** A split colour as the client draws it: CSS on web, hex on mobile. */
+export type PaintUsageSplit = (color: UsageSplitColor) => string;
 
 /**
  * The boxes a view shows, in page order. Speed is cost only, since usage prices each speed but does
@@ -92,89 +95,81 @@ export interface BoxModel {
   readonly valueAt: (period: string, key: string, metric: "cost" | "tokens") => number;
 }
 
-const ink = (percent: number) =>
-  `color-mix(in oklab, var(--foreground) ${percent}%, var(--background))`;
-const css = (color: UsageSplitColor) =>
-  "ink" in color
-    ? ink(color.ink)
-    : `light-dark(oklch(${color.lightness} ${color.chroma} ${color.hue}), oklch(${darkLightness(color.lightness)} ${color.chroma} ${color.hue}))`;
+const ink = (percent: number): UsageSplitColor => ({ ink: percent });
 
 const DEVICE_GROUPS = [
   {
     key: "phone",
     label: msg("Phone", { $context: "device a usage origin traces to" }),
-    color: css(DEVICE_SPLIT_COLORS.phone),
+    color: DEVICE_SPLIT_COLORS.phone,
     children: [
       {
         key: "phoneOrchestrated",
         label: msg("Orchestrated", { $context: "usage sent by an agent for a person's prompt" }),
-        color: css(DEVICE_SPLIT_COLORS.phoneOrchestrated),
+        color: DEVICE_SPLIT_COLORS.phoneOrchestrated,
       },
       {
         key: "phoneDirect",
         label: msg("Direct", { $context: "usage from a prompt a person typed" }),
-        color: css(DEVICE_SPLIT_COLORS.phoneDirect),
+        color: DEVICE_SPLIT_COLORS.phoneDirect,
       },
     ],
   },
   {
     key: "computer",
     label: msg("Computer", { $context: "device a usage origin traces to" }),
-    color: css(DEVICE_SPLIT_COLORS.computer),
+    color: DEVICE_SPLIT_COLORS.computer,
     children: [
       {
         key: "computerDirect",
         label: msg("Direct", { $context: "usage from a prompt a person typed" }),
-        color: css(DEVICE_SPLIT_COLORS.computerDirect),
+        color: DEVICE_SPLIT_COLORS.computerDirect,
       },
       {
         key: "computerOrchestrated",
         label: msg("Orchestrated", { $context: "usage sent by an agent for a person's prompt" }),
-        color: css(DEVICE_SPLIT_COLORS.computerOrchestrated),
+        color: DEVICE_SPLIT_COLORS.computerOrchestrated,
       },
     ],
   },
 ] as const satisfies readonly {
   key: string;
   label: string;
-  color: string;
-  children: readonly { key: MergedDeviceBand; label: string; color: string }[];
+  color: UsageSplitColor;
+  children: readonly { key: MergedDeviceBand; label: string; color: UsageSplitColor }[];
 }[];
 
-const PROCESSES: readonly { key: UsageProcessBand; label: string; color: string }[] = [
+const PROCESSES: readonly { key: UsageProcessBand; label: string; color: UsageSplitColor }[] = [
   {
     key: "journal",
     label: msg("Journal", {
       $context: "usage process: filing voice journals and their items' work",
     }),
-    color: css(PROCESS_SPLIT_COLORS.journal),
+    color: PROCESS_SPLIT_COLORS.journal,
   },
   {
     key: "routines",
     label: msg("Routines", { $context: "usage process: upkeep such as the bedtime routine" }),
-    color: css(PROCESS_SPLIT_COLORS.routines),
+    color: PROCESS_SPLIT_COLORS.routines,
   },
   {
     key: "incident",
     label: msg("Incidents", {
       $context: "usage process: handling production alerts and the fixes patched for them",
     }),
-    color: css(PROCESS_SPLIT_COLORS.incident),
+    color: PROCESS_SPLIT_COLORS.incident,
   },
   {
     key: "other",
     label: msg("Direct", { $context: "usage process: usage that is neither journal nor routine" }),
-    color: css(PROCESS_SPLIT_COLORS.other),
+    color: PROCESS_SPLIT_COLORS.other,
   },
 ];
 
-const OTHER_WORK_CSS = css(OTHER_WORK_COLOR);
-
 export const OTHER_WORK_LABEL = msg("Other", { $context: "usage kind of work: usage in no group" });
 
-// Greys from usageBreakdown.ts. What goes in opens into its token types; cost no category accounts
-// for is Other.
-const INPUT_TYPES: readonly { key: UsageTypeBand; label: string; color: string }[] = [
+// What goes in opens into its token types; cost no category accounts for is Other.
+const INPUT_TYPES: readonly { key: UsageTypeBand; label: string; color: UsageSplitColor }[] = [
   { key: "cacheRead", label: msg("Cache read"), color: ink(30) },
   { key: "cacheWrite", label: msg("Cache write"), color: ink(72) },
   {
@@ -186,6 +181,12 @@ const INPUT_TYPES: readonly { key: UsageTypeBand; label: string; color: string }
 const INPUT = { key: "in", label: msg("Input"), color: ink(44) };
 const OUTPUT = { key: "output", label: msg("Output"), color: ink(100) };
 const OTHER_TYPE = { key: "other", label: msg("Other"), color: ink(20) };
+
+const SPEEDS: readonly { key: UsageSpeedBand; label: string; color: UsageSplitColor }[] = [
+  { key: "standard", label: msg("Standard", { $context: "model speed tier" }), color: ink(34) },
+  { key: "fast", label: msg("Fast", { $context: "model speed tier" }), color: ink(66) },
+  { key: "ultrafast", label: msg("Ultrafast", { $context: "model speed tier" }), color: ink(100) },
+];
 
 const value = (band: { totalTokens: number; costUsd: number }, metric: "cost" | "tokens") =>
   metric === "cost" ? band.costUsd : band.totalTokens;
@@ -215,7 +216,7 @@ export function foldMembers<M extends { readonly hidden?: boolean | undefined } 
  * The share bar's segments for an opened parent: its children, then what its hidden members add up
  * to as an unlabelled grey remainder, so the bar still adds up to the parent.
  */
-export function openedBarBands(group: BoxGroup): readonly BoxBand[] {
+export function openedBarBands(group: BoxGroup, paint: PaintUsageSplit): readonly BoxBand[] {
   return group.remainder === undefined
     ? group.children
     : [
@@ -224,7 +225,7 @@ export function openedBarBands(group: BoxGroup): readonly BoxBand[] {
           key: `remainder:${group.key}`,
           label: "",
           named: true,
-          color: OTHER_WORK_CSS,
+          color: paint(OTHER_WORK_COLOR),
           ...group.remainder,
         },
       ];
@@ -232,8 +233,9 @@ export function openedBarBands(group: BoxGroup): readonly BoxBand[] {
 
 /** Largest first by the metric, rows and each parent's children alike; ties keep their order. */
 function largestFirst(groups: readonly BoxGroup[], metric: "cost" | "tokens"): BoxGroup[] {
+  // Hermes lacks toSorted.
   const ranked = <B extends BoxBand>(bands: readonly B[]) =>
-    bands.toSorted((a, b) => value(b, metric) - value(a, metric));
+    [...bands].sort((a, b) => value(b, metric) - value(a, metric));
   return ranked(groups).map((group) => ({ ...group, children: ranked(group.children) }));
 }
 
@@ -242,6 +244,7 @@ export function deviceBox(
   usage: MergedUsage,
   metric: "cost" | "tokens",
   hourly: boolean,
+  paint: PaintUsageSplit,
 ): BoxModel {
   const split = usageSplitBands(usage, "device", metric, hourly);
   const amountOf = (key: string) => {
@@ -250,15 +253,17 @@ export function deviceBox(
   };
   const groups = DEVICE_GROUPS.map((group): BoxGroup => {
     const children = group.children.map((child) => ({
-      ...child,
+      key: child.key,
+      label: child.label,
       named: false,
+      color: paint(child.color),
       ...amountOf(child.key),
     }));
     return {
       key: group.key,
       label: group.label,
       named: false,
-      color: group.color,
+      color: paint(group.color),
       totalTokens: children.reduce((sum, child) => sum + child.totalTokens, 0),
       costUsd: children.reduce((sum, child) => sum + child.costUsd, 0),
       children: children.filter((child) => child.totalTokens > 0 || child.costUsd > 0),
@@ -284,13 +289,16 @@ export function processBox(
   usage: MergedUsage,
   metric: "cost" | "tokens",
   hourly: boolean,
+  paint: PaintUsageSplit,
 ): BoxModel {
   const split = usageSplitBands(usage, "process", metric, hourly);
   const groups = PROCESSES.map((process) => {
     const band = split.bands.find((entry) => entry.key === process.key);
     return leaf({
-      ...process,
+      key: process.key,
+      label: process.label,
       named: false,
+      color: paint(process.color),
       totalTokens: band?.totalTokens ?? 0,
       costUsd: band?.costUsd ?? 0,
     });
@@ -301,7 +309,12 @@ export function processBox(
 /**
  * The kind-of-work box: groups, Other among them, each opening into the members its settings show.
  */
-export function workBox(usage: MergedUsage, metric: "cost" | "tokens", hourly: boolean): BoxModel {
+export function workBox(
+  usage: MergedUsage,
+  metric: "cost" | "tokens",
+  hourly: boolean,
+  paint: PaintUsageSplit,
+): BoxModel {
   const split = usageSplitBands(usage, "work", metric, hourly);
   const memberSplits = new Map<string, ReturnType<typeof usageMemberBands>>();
   const groups = split.bands.map((band): BoxGroup => {
@@ -314,7 +327,7 @@ export function workBox(usage: MergedUsage, metric: "cost" | "tokens", hourly: b
       key: band.key,
       label: band.key === OTHER_WORK ? OTHER_WORK_LABEL : band.key,
       named: band.key !== OTHER_WORK,
-      color: palette === null ? OTHER_WORK_CSS : css(palette.color),
+      color: paint(palette === null ? OTHER_WORK_COLOR : palette.color),
       totalTokens: band.totalTokens,
       costUsd: band.costUsd,
       ...(folded.remainder === null ? {} : { remainder: folded.remainder }),
@@ -323,12 +336,13 @@ export function workBox(usage: MergedUsage, metric: "cost" | "tokens", hourly: b
         label: member.name,
         named: true,
         // Members past the palette's three repeat its hues; the group's members are few.
-        color:
+        color: paint(
           member.color === undefined
             ? palette === null
-              ? OTHER_WORK_CSS
-              : css(palette.members[index % palette.members.length]!)
-            : css(usageSplitColorOfHex(member.color)),
+              ? OTHER_WORK_COLOR
+              : palette.members[index % palette.members.length]!
+            : usageSplitColorOfHex(member.color),
+        ),
         totalTokens: member.totalTokens,
         costUsd: member.costUsd,
       })),
@@ -353,28 +367,36 @@ export function workBox(usage: MergedUsage, metric: "cost" | "tokens", hourly: b
  * The direction box: what goes in, opening into its token types, and output; cost no priced
  * category accounts for is Other.
  */
-export function typeBox(usage: MergedUsage, metric: "cost" | "tokens", hourly: boolean): BoxModel {
+export function typeBox(
+  usage: MergedUsage,
+  metric: "cost" | "tokens",
+  hourly: boolean,
+  paint: PaintUsageSplit,
+): BoxModel {
   const split = usageSplitBands(usage, "type", metric, hourly);
   const amountOf = (key: string) => {
     const band = split.bands.find((entry) => entry.key === key);
     return { totalTokens: band?.totalTokens ?? 0, costUsd: band?.costUsd ?? 0 };
   };
-  const children = INPUT_TYPES.map((type) => ({
-    ...type,
+  const band = (type: { key: string; label: string; color: UsageSplitColor }) => ({
+    key: type.key,
+    label: type.label,
     named: false,
-    ...amountOf(type.key),
-  })).filter((child) => value(child, metric) > 0);
+    color: paint(type.color),
+  });
+  const children = INPUT_TYPES.map((type) => ({ ...band(type), ...amountOf(type.key) })).filter(
+    (child) => value(child, metric) > 0,
+  );
   const input: BoxGroup = {
-    ...INPUT,
-    named: false,
+    ...band(INPUT),
     totalTokens: children.reduce((sum, child) => sum + child.totalTokens, 0),
     costUsd: children.reduce((sum, child) => sum + child.costUsd, 0),
     children,
   };
   const groups = [
     input,
-    leaf({ ...OUTPUT, named: false, ...amountOf(OUTPUT.key) }),
-    leaf({ ...OTHER_TYPE, named: false, ...amountOf(OTHER_TYPE.key) }),
+    leaf({ ...band(OUTPUT), ...amountOf(OUTPUT.key) }),
+    leaf({ ...band(OTHER_TYPE), ...amountOf(OTHER_TYPE.key) }),
   ].filter((group) => value(group, metric) > 0);
   const inputKeys = INPUT_TYPES.map((type) => type.key);
   return {
@@ -387,25 +409,28 @@ export function typeBox(usage: MergedUsage, metric: "cost" | "tokens", hourly: b
   };
 }
 
-const SPEEDS: readonly { key: UsageSpeedBand; label: string; color: string }[] = [
-  { key: "standard", label: msg("Standard", { $context: "model speed tier" }), color: ink(34) },
-  { key: "fast", label: msg("Fast", { $context: "model speed tier" }), color: ink(66) },
-  { key: "ultrafast", label: msg("Ultrafast", { $context: "model speed tier" }), color: ink(100) },
-];
-
 /** The speed box: standard, fast and ultrafast, by cost. */
-export function speedBox(usage: MergedUsage, hourly: boolean): BoxModel {
+export function speedBox(usage: MergedUsage, hourly: boolean, paint: PaintUsageSplit): BoxModel {
   const split = usageSplitBands(usage, "speed", "cost", hourly);
   const groups = SPEEDS.flatMap((speed) => {
     const band = split.bands.find((entry) => entry.key === speed.key);
     return band === undefined || band.costUsd <= 0
       ? []
-      : [leaf({ ...speed, named: false, totalTokens: band.totalTokens, costUsd: band.costUsd })];
+      : [
+          leaf({
+            key: speed.key,
+            label: speed.label,
+            named: false,
+            color: paint(speed.color),
+            totalTokens: band.totalTokens,
+            costUsd: band.costUsd,
+          }),
+        ];
   });
   return { kind: "speed", groups: largestFirst(groups, "cost"), valueAt: split.valueAt };
 }
 
-/** The provider box: one row per provider, ranked as the page ranks them. */
+/** The provider box: one row per provider, in the order given. */
 export function providerBox(
   providers: readonly {
     readonly provider: UsageProviderKind;

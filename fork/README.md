@@ -223,13 +223,13 @@ period as stacked bars, so a long range stays readable.
 
 ![The Usage page's 12 months view: a year of daily cost as stacked bars, split by Claude Code, Grok Build, Codex and Pi](media/usage-12-months.png)
 
-The Usage page on web and desktop has 6 months (`Cmd+Shift+5`) and 12 months
-(`Cmd+Shift+6`) periods. Every period draws one stacked bar per day or hour,
+The Usage page has 6 months and 12 months periods on every client: on web and
+desktop also as `Cmd+Shift+5` and `Cmd+Shift+6`, and on the phone as **6m** and
+**12m** in the period picker. Every period draws one stacked bar per day or hour,
 because upstream's overlapping lines turn into a smear over long ranges. The
 chart's title names the period, such as "Daily cost over 6 months" or
-"Processed tokens, last 24 hours". The
-mobile app already draws bars and still
-stops at 90 days. The server keeps parsed usage for 367 days, so usage stays
+"Processed tokens, last 24 hours". Both clients read the periods and the title
+from `packages/client-runtime/src/usagePeriods.ts`. The server keeps parsed usage for 367 days, so usage stays
 after Claude Code deletes old transcripts. History older than what is on disk or
 in the saved usage today cannot be recovered; twelve months builds up from when
 this build first scans.
@@ -272,7 +272,8 @@ table's removal, the mirror chart and the Direct label; the text describes what
 ships now.
 
 On the Usage page, click a provider's icon or name in the provider box to mute
-it; click again to bring it back. The row looks like plain text until you hover
+it; click again to bring it back. On the phone, tap its row in the open provider
+card. The row looks like plain text until you hover
 it. Muting grays the row, shows **Excluded** in place of its share and leaves it
 in the list, showing what that provider would have added. Everything else drops
 it: the headline, the other rows' shares, the chart and the other boxes. Rows
@@ -282,10 +283,13 @@ ranks by what it would have added, so muting it does not move it.
 This is a second control on upstream's own filter, the provider menu in the
 Usage header, and they share one saved setting. Keep that setting
 (`hiddenProviders`) as the single source when syncing, and keep what the fork
-adds: `excludedProviders` in `apps/web/src/state/usage.ts`, the row extras in
-`apps/web/src/components/usage/UsagePage.tsx` and the row switch in
-`UsageBreakdownBox.tsx`. Upstream's filter also hides a provider's Limits
-cards, so a row muted here hides them too. The mobile app has no row toggles.
+adds: `excludedProviders` in `mergeSelectedUsage`
+(`packages/client-runtime/src/state/usage.ts`, which web and mobile share), the
+row extras in `apps/web/src/components/usage/UsagePage.tsx` and the row switch
+in `UsageBreakdownBox.tsx`. Upstream's filter also hides a provider's Limits
+cards, so a row muted here hides them too. The phone has no provider menu and
+does not save a mute: it lasts while the Usage tab is open and leaves the Limits
+view alone.
 
 Upstream: partly: the provider menu in its Usage header filters the same way;
 clicking a row is the fork's.
@@ -329,16 +333,21 @@ compare them:
 - **Whole dollars from $100.** The page's standing dollar figures drop cents
   from $100 up (`formatUsdShort`). The chart's tooltip keeps cents.
 
-The mobile app keeps upstream's layout, including its Cache savings stat and
-by-speed list.
+The phone follows the same rules: no Totals, Cost or By model sections, the
+headline with its second line, and box rows whose figures fade and sit in
+columns. A phone or narrow screen puts the headline, chart and boxes in one
+column; a screen 600 points or wider puts the chart on the left.
 
 For syncs, the fork's parts are: the headline's second line, the grid that
 puts the chart beside the boxes, and the missing Totals section in
 `apps/web/src/components/usage/UsagePage.tsx`; the box rows in
 `UsageBreakdownBox.tsx`; the legend in `UsageShareBar.tsx` and the segment
 order in `usageBreakdown.ts`; the value labels after the plot in
-`UsageProviderChart.tsx`; the scale in `usageEmphasis.ts`; and
+`UsageProviderChart.tsx`; the scale in
+`packages/client-runtime/src/usageEmphasis.ts`; and
 `formatUsdShort` and `formatCacheReadShare` in `packages/shared/src/usageFormat.ts`.
+On the phone, `apps/mobile/src/features/usage/UsageRouteScreen.tsx` replaces
+upstream's sections.
 
 Upstream: none.
 
@@ -349,9 +358,9 @@ process and direction, and in the cost view a sixth, Cost by speed; the open
 one is how the chart splits its bars, and a box's parent rows open into their
 parts.
 
-The captain reads the chart for where usage went, so on web and desktop the
-boxes beside it (`BREAKDOWN_ORDER` in
-`apps/web/src/components/usage/usageSplits.ts`) are also the chart's legend.
+The captain reads the chart for where usage went, so the boxes beside it
+(`BREAKDOWN_ORDER` in `packages/client-runtime/src/usageBreakdowns.ts`) are
+also the chart's legend, on web, desktop and the phone.
 Cost by speed shows only in the cost view and only when some usage ran faster
 than standard (`shownBreakdowns`), since usage prices each speed but does not
 count its tokens; its card carries the speed premium underneath. A view that
@@ -376,23 +385,27 @@ A kind of work opens into its projects and folders. Members it hides
 (`hiddenMembers`), or all but the ones it lists when **Only shown** is on in
 Settings (`shownMembers`), get no row but still count to the group's total,
 and show as an unlabelled grey end of its bar when it opens (`foldMembers` and
-`openedBarBands` in `usageSplits.ts`).
+`openedBarBands` in `usageBreakdowns.ts`).
 
-The mobile app has no boxes: a Provider, Kind of work, Device or Process choice
-under the period splits the chart and lists the bands largest first, as web's
-cards do (`orderBands`). Both clients take the device and kind-of-work
-colours, and the device order, from one palette in
-`packages/client-runtime/src/usageSplitPalette.ts`; web draws them as oklch and
-mobile as the same colours in hex.
+The phone has the same boxes under its chart, built by the same functions in
+`usageBreakdowns.ts`: tap a folded box to open it and split the chart, tap a
+parent row to open its children. Folded boxes keep their title above the bar,
+since a bare bar is no clear tap target, and the phone draws every box as a
+stack (no mirror chart). Its open box and opened rows are not saved. Both
+clients take the colours from one palette in
+`packages/client-runtime/src/usageSplitPalette.ts`; the box builders take a
+paint function, and web draws the colours as oklch (`usageSplitCss.ts`) and
+mobile as the same colours in hex (`useUsageSplitPaint`).
 
 The splits come from the server: each bucket carries `devices`, `work` and
 `workMembers` amounts, and `usageSplitBands` and `usageMemberBands` in
 `packages/shared/src/usageMerge.ts` merge them across servers, so web and
-mobile read one model. For syncs, the fork's parts are `UsageBreakdownBox.tsx`,
-`usageSplits.ts`, the split modes in `UsageProviderChart.tsx`, the bucket
-splits in `apps/server/src/usage/usageAggregation.ts`, the merge functions
-above, and `apps/mobile/src/features/usage/usageSplitBands.ts`. Upstream's
-provider rows and type bar become the provider and direction boxes; keep upstream's
+mobile read one model. For syncs, the fork's parts are both clients'
+`UsageBreakdownBox.tsx`, `usageBreakdowns.ts`, the split modes in
+`UsageProviderChart.tsx`, the bucket splits in
+`apps/server/src/usage/usageAggregation.ts`, and the merge functions above.
+Upstream's provider rows and type bar become the provider and direction boxes,
+and on the phone also its Totals, Cost and By model sections; keep upstream's
 own figures in them.
 
 The process box splits usage into Journal (reason `journal`), Routines (`upkeep`
@@ -504,8 +517,8 @@ The Usage page splits tokens and cost by where the work started: on your phone
 or your computer, typed by you or started by an agent for you.
 
 The captain wants to see the prompts he sent from his phone and the work they
-started, so the Usage page on web and desktop has a **Tokens by device** box
-(Cost by device), and the Usage chart on every client can split the same way:
+started, so the Usage page on every client has a **Tokens by device** box
+(Cost by device), and the Usage chart can split the same way:
 the period's usage split between phone and computer, direct or orchestrated.
 Usage with no phone evidence counts to the computer; in the captain's words,
 "the computer is sort of its true back end … ever since we have T3 code
@@ -741,7 +754,7 @@ and what agents claim.
   so its versions from 16 on can misread or drop records.
 
 Each usage bucket carries `devices` (optional; the bucket split by device band,
-`UsageDeviceBand` in `packages/contracts/src/usage.ts`), which web's device
+`UsageDeviceBand` in `packages/contracts/src/usage.ts`), which the device
 box and the chart's device split on web and mobile read. `devices: true` on
 `UsageSummary` says the server labels devices; a server without it (one that
 cannot read its T3 prompts, or predates the flag) has its usage read as
@@ -750,7 +763,7 @@ Computer · Direct, as clients read the `unlabelled` band. Code:
 index), `attributeOrigin` in `usageAggregation.ts`, `readOriginReasons` in
 `UsageService.ts`, `usageSplitBands` in `packages/shared/src/usageMerge.ts`,
 `apps/server/src/cli/usage.ts`, and `deviceBox` in
-`apps/web/src/components/usage/usageSplits.ts`.
+`packages/client-runtime/src/usageBreakdowns.ts`.
 
 FirstMate half, in the FirstMate fork:
 [Nightly usage-labels check](https://github.com/dascapytal1559/firstmate/blob/main/FORK.md#nightly-usage-labels-check).

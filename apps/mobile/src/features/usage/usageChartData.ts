@@ -1,9 +1,8 @@
 export type UsageChartMetric = "cost" | "tokens";
 
-/** One band of the stacked bars: a provider, a device or a kind of work. */
+/** One band of the stacked bars: a row of the open breakdown. */
 export interface UsageChartSeries {
   readonly key: string;
-  readonly label: string;
   readonly color: string;
 }
 

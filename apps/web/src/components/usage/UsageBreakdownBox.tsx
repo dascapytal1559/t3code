@@ -5,7 +5,8 @@ import { useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } fro
 
 import { cn } from "../../lib/utils";
 import { Skeleton } from "../ui/skeleton";
-import { emphasisColor, emphasisPositions, isTopLeague } from "./usageEmphasis";
+import { emphasisPositions, isTopLeague } from "@t3tools/client-runtime/usage-emphasis";
+import { emphasisColor } from "./usageEmphasis";
 import {
   burst,
   fold,
@@ -25,7 +26,8 @@ import {
   type BoxBand,
   type BoxGroup,
   type BoxModel,
-} from "./usageSplits";
+} from "@t3tools/client-runtime/usage-breakdowns";
+import { usageSplitCss } from "./usageSplitCss";
 
 /** A provider row's extras: its mark, and the switch that leaves it out of the totals. */
 export interface BoxRowExtras {
@@ -174,7 +176,7 @@ export function UsageBreakdownBox({
   const isOpen = (group: BoxGroup) => openParents.has(group.key) && opensIntoChildren(group);
   const barBands = model.groups
     .filter((group) => extras?.[group.key]?.excluded !== true)
-    .flatMap((group) => (open && isOpen(group) ? openedBarBands(group) : [group]));
+    .flatMap((group) => (open && isOpen(group) ? openedBarBands(group, usageSplitCss) : [group]));
 
   // Only a new opening plays; the model changing under an open card does not.
   const playOpening = useEffectEvent((at: BoxOpening) => {
