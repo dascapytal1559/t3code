@@ -3,6 +3,7 @@ import { msg } from "gt-react-native";
 import { AsyncResult } from "effect/reactivity";
 import { Platform } from "react-native";
 import {
+  FORK_HIDDEN_NAVIGATION_TABS,
   NAVIGATION_TAB_LABELS,
   navigationCustomizationAvailable,
   resolveHiddenNavigationTabs,
@@ -51,6 +52,7 @@ export function useHiddenNavigationTabs() {
       ? resolveHiddenNavigationTabs(saved?.hiddenNavigationTabs)
       : []),
     sharedSlotAbsentee(selected, saved?.sharedSlotTab),
+    ...FORK_HIDDEN_NAVIGATION_TABS,
   ];
 }
 

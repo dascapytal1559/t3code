@@ -116,6 +116,8 @@ function WorkspaceRootContent() {
   // Settings is a workspace tab too; its list takes the place of the selected tab's.
   const settingsOpen = workspace.settingsOpen;
   const headerOnly = use(NativeWorkspaceTabActivityContext)?.headerOnly === true;
+  // Fork: the phone's home opens straight onto its agent tiles, with no title or search above.
+  const bareHome = !sidebarNavigation && !settingsOpen && state.selectedTab === "threads";
   const renderHeaderTitle = () => (
     <WorkspaceRootTitle
       columnWidth={width}
@@ -149,6 +151,7 @@ function WorkspaceRootContent() {
             width,
             sidebarNavigation,
             enabled.length,
+            bareHome,
           ]}
           options={{
             title: settingsOpen
@@ -158,7 +161,7 @@ function WorkspaceRootContent() {
                 : gt("Navigation", {
                     $context: "screen title when every navigation tab is hidden",
                   }),
-            headerShown: true,
+            headerShown: !bareHome,
             headerTransparent: NATIVE_LIQUID_GLASS_SUPPORTED,
             headerStyle: NATIVE_LIQUID_GLASS_SUPPORTED
               ? { backgroundColor: "transparent" }

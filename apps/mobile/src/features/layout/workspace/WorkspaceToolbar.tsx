@@ -1,5 +1,4 @@
 import { msg, useGT, useMessages } from "gt-react-native";
-import { useActiveNewTask } from "../../../state/active-new-task";
 import { Toolbar } from "../../../components/ui/Toolbar";
 import { useFocusEffect, useIsFocused, useNavigationState } from "@react-navigation/native";
 import { use, useCallback, useEffect, useRef } from "react";
@@ -19,9 +18,8 @@ import { useHardwareKeyboardCommand } from "../../keyboard/hardwareKeyboardComma
 import { useAdaptiveWorkspaceLayout, useWorkspacePaneState } from "../AdaptiveWorkspaceLayout";
 import { useWorkspaceTabs } from "./WorkspaceTabsContext";
 import { shouldRestoreNativeSearch } from "./workspace-tabs-state";
-import { useFloatingWorkspaceTabs, useSidebarWorkspaceTabs } from "./useSystemWorkspaceTabBar";
+import { useSidebarWorkspaceTabs } from "./useSystemWorkspaceTabBar";
 import { WorkspaceTabToolbarButtons } from "./WorkspaceSectionToolbar";
-import { useWorkspaceCompose } from "./useWorkspaceCompose";
 
 const SEARCH_LABELS = {
   threads: msg("Search threads"),
@@ -37,19 +35,13 @@ export function WorkspaceToolbar(props: {
   const gt = useGT();
   const m = useMessages();
   const workspace = useWorkspaceTabs()!;
-  const activeNewTask = useActiveNewTask();
   const deviceType = useDeviceType();
   const sidebarTabs = useSidebarWorkspaceTabs();
-  const floatingTabs = useFloatingWorkspaceTabs();
   const duoSearch = NATIVE_LIQUID_GLASS_SUPPORTED && isDuoDevice(deviceType);
   const bottomSearch = duoSearch && sidebarTabs !== "picker";
-  const compose = useWorkspaceCompose();
-  // On the Duo, compose sits in the list's bar when folded and the detail column's when unfolded.
-  const nativeToolbarCompose =
-    deviceType === "duo-folded" && compose !== null && activeNewTask === null;
   const tabActive = use(NativeWorkspaceTabActivityContext)?.active ?? true;
   const focused = useIsFocused();
-  const { layout, togglePrimarySidebar } = useAdaptiveWorkspaceLayout();
+  const { togglePrimarySidebar } = useAdaptiveWorkspaceLayout();
   const { panes } = useWorkspacePaneState();
   const searchRef = useRef<SearchBarCommands>(null);
   const settingsMenu = useSettingsEnvironmentMenu();
@@ -128,15 +120,6 @@ export function WorkspaceToolbar(props: {
     return () => cancelAnimationFrame(frame);
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Moving the search bar to the bottom toolbar restores its focus and query.
   }, [restoreSearch, tabActive, bottomSearch]);
-  const composeButton = nativeToolbarCompose ? (
-    <Toolbar.Button
-      identifier="workspace-compose"
-      accessibilityLabel={compose?.label}
-      icon="square.and.pencil"
-      onPress={compose?.onPress}
-      separateBackground
-    />
-  ) : null;
   const searchButton = foldedSearch ? (
     <Toolbar.Button
       identifier="workspace-search"
@@ -200,19 +183,6 @@ export function WorkspaceToolbar(props: {
       ) : (
         <Toolbar placement="right">
           {searchButton}
-          {nativeToolbarCompose && foldedSearch ? <Toolbar.Spacer width={8} /> : null}
-          {composeButton}
-          {compose === null ||
-          isDuoDevice(deviceType) ||
-          (deviceType === "pad" && layout.usesSplitView) ||
-          sidebarTabs === "picker" ||
-          floatingTabs ? null : (
-            <Toolbar.Button
-              accessibilityLabel={compose.label}
-              icon="square.and.pencil"
-              onPress={compose.onPress}
-            />
-          )}
           {NATIVE_LIQUID_GLASS_SUPPORTED ? null : (
             <Toolbar.Button
               accessibilityLabel={searchLabel}

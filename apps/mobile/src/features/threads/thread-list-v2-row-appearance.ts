@@ -6,11 +6,6 @@ import type { MobileThemeVariables } from "../../lib/mobileTheme";
 
 export const THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME = "px-5 py-2.5";
 export const THREAD_LIST_V2_ROW_DIVIDERS = true;
-/** Fork: where a card's content starts inside its list cell; the crew tree lines up with it. */
-export const THREAD_LIST_V2_ROW_CONTENT_ORIGIN = {
-  screen: { x: 20, y: 10 },
-  sidebar: { x: 12, y: 10 },
-} as const;
 export const THREAD_LIST_V2_SIDEBAR_ROW_STYLE = {
   borderRadius: 12,
   paddingHorizontal: 12,

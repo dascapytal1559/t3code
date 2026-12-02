@@ -118,7 +118,9 @@ export function HomeRouteScreen() {
     setSelectedEnvironmentId,
     setSelectedProjectKey,
   } = useHomeListOptions(availableEnvironmentIds);
-  const selectedEnvironmentId = listOptions.selectedEnvironmentId;
+  // Fork: the iOS home has no filter menu, so a saved filter must not narrow it out of sight.
+  const filtersShown = Platform.OS === "android";
+  const selectedEnvironmentId = filtersShown ? listOptions.selectedEnvironmentId : null;
   const projectScopes = useMemo(
     () =>
       buildHomeProjectScopes(
@@ -146,8 +148,9 @@ export function HomeRouteScreen() {
       })),
     [projectScopes, threads],
   );
-  const selectedProjectKey =
-    resolveHomeProjectFilterScope(projectScopes, projects, listOptions)?.key ?? null;
+  const selectedProjectKey = filtersShown
+    ? (resolveHomeProjectFilterScope(projectScopes, projects, listOptions)?.key ?? null)
+    : null;
 
   if (layout.usesSplitView && !nativePrimaryColumn) {
     return (
@@ -200,8 +203,6 @@ export function HomeRouteScreen() {
           onMoveThread={moveThread}
           onRenameThread={renameThread}
           onRegenerateThreadTitle={regenerateThreadTitle}
-          onEnvironmentChange={setSelectedEnvironmentId}
-          onProjectChange={setSelectedProjectKey}
           onOpenSettings={() => selectTab("settings")}
           onSearchQueryChange={setSearchQuery}
           onSelectThread={handleSelectThread}

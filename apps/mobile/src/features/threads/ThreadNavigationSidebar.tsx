@@ -67,12 +67,13 @@ import { WorkspaceListHeader } from "../layout/workspace/WorkspaceListHeader";
 import { WorkspaceSidebarColumn } from "../layout/workspace/WorkspaceSidebarColumn";
 import { useThreadRowLayout } from "./thread-row-layout";
 import {
-  ThreadListV2CrewShelfHeader,
   ThreadListV2PendingRow,
   ThreadListV2Row,
   ThreadListV2SnoozedShelfHeader,
+  ThreadListV2WorkersShelfHeader,
   ThreadListV2WorkingShelfHeader,
 } from "./thread-list-v2-items";
+import { ThreadListV2AgentTiles } from "./thread-list-v2-agent-tiles";
 import { useThreadRowProviderInstanceResolver } from "./thread-provider-instance";
 import type { ThreadPrPresentation } from "../../state/thread-pr-presentation";
 import { ThreadPrDemandProvider } from "../../state/thread-pr-demand";
@@ -234,8 +235,8 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     workingShelfExpanded,
     toggleSnoozedShelf,
     toggleWorkingShelf,
-    expandedCrewKeys,
-    toggleCrew,
+    workersExpanded,
+    toggleWorkers,
   } = useThreadListV2ShelfPreferences();
   const now = useThreadListNow(threads);
   const listEnvironments = useAtomValue(threadListEnvironmentsAtom);
@@ -272,7 +273,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     workingShelfExpanded,
     snoozedShelfExpanded,
     selectedThreadKey,
-    expandedCrewKeys,
+    workersExpanded,
   });
 
   const handleSwipeableWillOpen = (methods: SwipeableMethods) => {
@@ -435,10 +436,9 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             pinningSupported={pinningEnvironmentIds.has(thread.environmentId)}
             crew={item.item.crew}
             reorderSupported={
-              item.item.crew === undefined &&
-              (item.item.pinned
+              item.item.pinned
                 ? pinReorderEnvironmentIds.has(thread.environmentId)
-                : !workingShelfEnabled && activeReorderEnvironmentIds.has(thread.environmentId))
+                : !workingShelfEnabled && activeReorderEnvironmentIds.has(thread.environmentId)
             }
             canMoveUp={item.canMoveUp}
             canMoveDown={item.canMoveDown}
@@ -453,14 +453,27 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
           />
         );
       }
-      case "v2-crew-shelf":
+      case "v2-agent-tiles":
         return (
-          <ThreadListV2CrewShelfHeader
-            coordinatorKey={item.coordinatorKey}
+          <ThreadListV2AgentTiles
+            agents={item.agents}
+            pane="sidebar"
+            selectedThreadKey={activeNewTask ? null : selectedThreadKey}
+            projectOf={(thread) =>
+              projectByKey.get(scopedProjectKey(thread.environmentId, thread.projectId)) ?? null
+            }
+            pinningSupported={(thread) => pinningEnvironmentIds.has(thread.environmentId)}
+            onSelectThread={handleSelectThread}
+            onUnpinThread={unpinThread}
+          />
+        );
+      case "v2-workers-shelf":
+        return (
+          <ThreadListV2WorkersShelfHeader
             count={item.count}
             disabled={item.disabled}
             expanded={item.expanded}
-            onToggle={toggleCrew}
+            onToggle={toggleWorkers}
             pane="sidebar"
           />
         );

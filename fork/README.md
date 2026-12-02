@@ -89,10 +89,53 @@ ones handed to it, such as widget taps, but does not register `t3code://`, so
 the App Store app keeps that scheme on the phone. A pairing QR code scanned with
 the Camera app therefore opens the App Store app; scan it inside T3 Fork.
 
-Only T3 Fork carries the fork's phone-side changes, such as a project's agent
+Only T3 Fork carries the fork's phone-side changes, such as its home of agent
+tiles over a Workers section ([Phone home](#phone-home)), a project's agent
 name heading its thread cards ([Agent names on cards](#agent-names-on-cards)),
-FirstMate's workers listed under it ([Crew in the sidebar](#crew-in-the-sidebar)),
 and a worker's thread answering FirstMate ([Reply box goes to FirstMate](#reply-box-goes-to-firstmate)).
+
+### Phone home
+
+T3 Fork's home is the captain's agents as big tiles, then everything else in one
+Workers section, with only Chats, Usage and Settings in the bar below.
+
+<img src="media/phone-home.png" width="300" alt="The phone home: two square tiles, Firstmate with a letter F and Approval, Albert with a letter A and 2m, then a closed Workers (7) section header, and a bar with only Chats, Usage and Settings">
+
+The captain's words (3 Dec): "the top two... Firstmate and Albert, whitelisted,
+two big square tiles", then "a section title and then... worker as a card...
+each with 2 lines, you know, their usual styling, unmodified", and of the bar:
+"So just a bottom nav with those 3 icons."
+
+- **Header:** none. No brand title, no search and no environment or project
+  filters; the tiles start under the status bar. A saved filter no longer
+  narrows the iPhone home, since nothing there could clear it. Usage and
+  Settings keep their headers.
+- **Tiles:** every pinned top-level thread that is not crew is an agent tile, in
+  pin order, two to a row: the first letter of its name (agent name or title)
+  in its project's monogram colour, the name, and its status (Working, Waiting,
+  Approval, Done) or, when idle, its age. Tapping a tile opens the thread. So
+  adding an agent is pinning its thread (long-press a card → Pin), and
+  long-pressing a tile → Unpin returns it to Workers. An agent never also lists
+  among the workers. A snoozed agent stays a tile.
+- **Workers:** upstream's own section header ("Workers (7)", a rule, a
+  chevron), closed by default, over the whole list exactly as upstream lays it
+  out: pending tasks, pinned crew, threads, then the Working and Snoozed
+  shelves, each as upstream's two-line card. Closed, it still lists the open
+  thread; the phone remembers whether it is open (`threadListWorkersExpanded`).
+  FirstMate's workers keep their crew labels ("Testing", "Waiting for captain")
+  but no longer hang under FirstMate.
+- **Bar:** Chats, Usage and Settings. Pull requests and issues stay off it on
+  every phone and tablet layout, and no bar or list header carries a compose
+  button; an iPad's empty detail column still offers a new chat.
+- **Search** is gone from the iPhone home with its header; the iPad's sidebar
+  keeps its search, filter and settings header over the same tiles and Workers.
+
+Android keeps its header, filters and new-chat button; only its bar loses pull
+requests and issues. Code: `resolveThreadListV2Agents` and
+`buildThreadListV2ListItems` in [threadListV2.ts](../apps/mobile/src/features/threads/threadListV2.ts),
+the tiles in [thread-list-v2-agent-tiles.tsx](../apps/mobile/src/features/threads/thread-list-v2-agent-tiles.tsx),
+`bareHome` in [WorkspaceRootScreen.tsx](../apps/mobile/src/features/layout/workspace/WorkspaceRootScreen.tsx),
+and `FORK_HIDDEN_NAVIGATION_TABS` in [navigation-tab-order.ts](../apps/mobile/src/features/layout/workspace/navigation-tab-order.ts).
 
 ### Release to TestFlight
 
@@ -1188,32 +1231,9 @@ launched without a parent stay out of the group. Code:
 `packages/client-runtime/src/coordinatorGroup.ts`, which web, desktop and the
 phone share.
 
-On the phone (T3 Fork) the thread list does the same: FirstMate and any other
-coordinator, such as a pinned standing agent, lead the list above Pinned, each
-with its own crew hanging under it on a guide line, newest first, and none of
-them reach Working. A secondmate's workers hang beside it under FirstMate.
-
-<img src="media/phone-workers-section.png" width="256" alt="The phone's thread list: a one-line Firstmate card, under it an open Workers section header with a rule and a chevron over three two-line worker cards, then one-line Albert and Grocery cards and the Snoozed section">
-
-Under each coordinator sits a Workers section drawn by upstream's own section
-header, the one its Working, Snoozed and Settled shelves use: "Workers (4)", a
-rule and a chevron. It opens and closes as those do: closed until opened, the
-count shown while closed, the open thread still listed, and the phone
-remembers it per coordinator (`threadListExpandedCrew`). The captain asked for
-T3's native section in place of the fork's own fold row, and for no orange
-"needs you" count on it; a worker waiting for him still reads orange on its own
-card. Upstream's shelves sit at the end of the list; this one sits under its
-coordinator, because each coordinator has its own crew and opens on its own,
-unlike the desktop's single crew toggle. Worker cards use FirstMate's two-line
-layout and crew labels as on the desktop; FirstMate's own card is one line like
-every top-level card ([One-line cards](#one-line-cards)) and shows "started 1d
-ago" when idle. Tapping a worker opens its thread as before, and the group
-cannot be rearranged. Search lists matches flat.
-A snoozed coordinator or worker goes to the Snoozed shelf, and a crew whose
-coordinator is snoozed lists as ordinary threads. The App Store app keeps
-upstream's flat list. Code: `buildThreadListV2Items` in
-`apps/mobile/src/features/threads/threadListV2.ts` and
-`apps/mobile/src/features/threads/thread-crew-tree.tsx`.
+On the phone (T3 Fork) the crew is not grouped: FirstMate is a tile and its
+workers list among the other threads in the Workers section, each with its crew
+label ([Phone home](#phone-home)).
 
 A server restart ends the coordinator's session, and nothing inside it can wake
 it again. So after each start T3 sends a coordinator one note, attributed to
@@ -1300,8 +1320,8 @@ the line to FirstMate's card. Reduced motion drops the light too.
 The timeline is one table that both directions read (`UNFOLD` in
 `apps/web/src/components/sidebar/crewMotion/crewMotion.logic.ts`).
 `crewMotion.ts` beside it sets the stage, `unfold.ts` is the motion and
-`traceLight.ts` the light. The phone's crew tree has neither the motion nor the
-setting.
+`traceLight.ts` the light. The phone draws no crew tree, so it has neither the
+motion nor the setting.
 
 Upstream code it touches, for syncs:
 
@@ -2143,7 +2163,7 @@ Upstream: none.
 
 ## One-line cards
 
-Each sidebar thread, and each top-level card on the phone, is one line: project
+Each sidebar thread is one line: project
 icon, title, pin, status; account badges read 1, 2, 3 instead of the account's
 initials.
 
@@ -2169,12 +2189,11 @@ the title's end, nothing below; a project with an agent name follows the
 arranged card instead. FirstMate's own card follows the arranged card, so it is
 one line without the model by default ("Let's move desktop first mate to one
 line as well. Omitting the model icons."), less the pull request badge on the
-desktop and on T3 Fork, because over a long-lived session that badge only counts
+desktop, because over a long-lived session that badge only counts
 up every pull request ever linked to the thread ("Let's drop this pull request
 icon from the firstmate card"); its crew keep theirs, and the hover card still
-lists the coordinator's. Code: the `layout` choice in `SidebarThreadRow.tsx`
-and the phone's `ThreadListV2Row`, which drop the item with
-`withoutSidebarRowItem`.
+lists the coordinator's. Code: the `layout` choice in `SidebarThreadRow.tsx`,
+which drops the item with `withoutSidebarRowItem`.
 
 The pin follows the title on any card whose top line holds the title ("Move the
 pin icon to after the thread title both desktop and mobile"), on web, desktop
@@ -2190,23 +2209,10 @@ rows have no diff item, and an item placed on a line always shows when it has
 something to show, so that rule is gone: place Environment or Branch on a lower
 line to see them.
 
-T3 Fork's thread list is one line too by default (`MOBILE_DEFAULT_STORED_LAYOUT`,
-also in `threadRowLayout.ts`): the project icon or agent badge, the title cut to
-one line, the pin, then the status or age. Upstream's phone card wraps the
-title and adds a second line with the environment (shown only with more than
-one), the pull request badge and the model icons; all three are hidden here.
-A top-level card is still as tall as upstream's two-line card ("even though the
-content is one line, let's give top level cards the height of a two line card"),
-with its one line centred, so the list keeps its rhythm and a failed or limited
-run's error line, which upstream puts under the title, fills that height without
-growing the card. Upstream's own way to hold a line's height (a kept line) would
-leave the content at the top over an empty strip, so the fork sets a minimum
-height on the card instead (`ThreadListV2Row` in `thread-list-v2-items.tsx`).
-Settings → Thread rows still arranges the card as upstream's does, and Reset
-returns to this one. FirstMate's own card
-follows it too; its workers keep the two-line FirstMate arrangement, model
-included. The two-line height is the phone's only: desktop cards stay one line
-high.
+T3 Fork's thread cards are upstream's two-line card (`MOBILE_DEFAULT_STORED_LAYOUT`,
+also in `threadRowLayout.ts`), as the captain asked for the Workers section
+([Phone home](#phone-home)); only the pin after the title and the agent name
+differ.
 
 Every row draws only the account the thread runs on now. Upstream draws up to
 two greyed earlier accounts in front of it from `providerInstanceHistory`, to

@@ -5,6 +5,7 @@ import { createContext, use, useMemo, useState, type Dispatch, type ReactNode } 
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../../state/preferences";
 import { useAtomCommand } from "../../../state/use-atom-command";
 import {
+  FORK_HIDDEN_NAVIGATION_TABS,
   isSharedSlotTab,
   sharedSlotAbsentee,
   navigationCustomizationAvailable,
@@ -72,6 +73,7 @@ function resolveWorkspaceTabsSelection(
       ? resolveHiddenNavigationTabs(saved?.hiddenNavigationTabs)
       : []),
     sharedSlotAbsentee(state.selectedTab, saved?.sharedSlotTab),
+    ...FORK_HIDDEN_NAVIGATION_TABS,
   ];
   const selected = resolveSelectedNavigationTab(order, hidden, state.selectedTab);
   return selected && selected !== state.selectedTab

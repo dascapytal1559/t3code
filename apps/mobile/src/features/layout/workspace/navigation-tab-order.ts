@@ -8,6 +8,9 @@ export type NavigationTab = (typeof NAVIGATION_TAB_ORDER)[number] | UnlistedTab;
 const SHARED_SLOT_TABS = ["pullRequests", "issues"] as const;
 export type SharedSlotTab = (typeof SHARED_SLOT_TABS)[number];
 
+/** Fork: the phone's bar keeps to chats, usage and settings, so pull requests and issues stay off it. */
+export const FORK_HIDDEN_NAVIGATION_TABS: readonly NavigationTab[] = SHARED_SLOT_TABS;
+
 export function isSharedSlotTab(value: unknown): value is SharedSlotTab {
   return SHARED_SLOT_TABS.some((tab) => tab === value);
 }

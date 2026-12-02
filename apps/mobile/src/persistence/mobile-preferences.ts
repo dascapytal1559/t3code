@@ -195,8 +195,8 @@ export interface Preferences {
   }>;
   readonly threadListSnoozedShelfExpanded?: boolean;
   readonly threadListWorkingShelfExpanded?: boolean;
-  /** Fork: coordinators whose Workers section is open in the thread list, as `environmentId:threadId`. */
-  readonly threadListExpandedCrew?: readonly string[];
+  /** Fork: whether the thread list's Workers section is open. */
+  readonly threadListWorkersExpanded?: boolean;
   readonly threadListFilters?: ThreadListFilters;
   readonly pullRequestListFilters?: PullRequestListPreferences;
   readonly workspaceSelections?: WorkspaceSelections;
@@ -291,7 +291,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     modelFavorites?: Preferences["modelFavorites"];
     threadListSnoozedShelfExpanded?: boolean;
     threadListWorkingShelfExpanded?: boolean;
-    threadListExpandedCrew?: readonly string[];
+    threadListWorkersExpanded?: boolean;
     threadListFilters?: ThreadListFilters;
     pullRequestListFilters?: PullRequestListPreferences;
     workspaceSelections?: WorkspaceSelections;
@@ -479,10 +479,8 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   if (typeof parsed.threadListWorkingShelfExpanded === "boolean") {
     preferences.threadListWorkingShelfExpanded = parsed.threadListWorkingShelfExpanded;
   }
-  if (Array.isArray(parsed.threadListExpandedCrew)) {
-    preferences.threadListExpandedCrew = parsed.threadListExpandedCrew.filter(
-      (key): key is string => typeof key === "string",
-    );
+  if (typeof parsed.threadListWorkersExpanded === "boolean") {
+    preferences.threadListWorkersExpanded = parsed.threadListWorkersExpanded;
   }
   if (isThreadListFilters(parsed.threadListFilters)) {
     preferences.threadListFilters = parsed.threadListFilters;

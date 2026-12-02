@@ -8,7 +8,6 @@ import { useNavigationTabOrder, useHiddenNavigationTabs } from "./navigation-tab
 import { useWorkspaceTabs } from "./WorkspaceTabsContext";
 import { useSelectWorkspaceTab } from "./useSelectWorkspaceTab";
 import { useFloatingWorkspaceTabs } from "./useSystemWorkspaceTabBar";
-import { useWorkspaceCompose } from "./useWorkspaceCompose";
 import { useAdaptiveWorkspaceLayout } from "../adaptive-workspace-context";
 
 const NativeSidebarTabBar = requireNativeView<
@@ -20,7 +19,6 @@ const NativeSidebarTabBar = requireNativeView<
     showsCompose: boolean;
     compact?: boolean;
     onSelectionChange: (event: NativeSyntheticEvent<{ tab: string }>) => void;
-    onCompose: () => void;
   }
 >("T3NativeControls", "SidebarTabBar");
 
@@ -38,10 +36,8 @@ export function WorkspaceTabDock(props: { readonly placement: "column" | "window
   const tabs = [...visibleNavigationTabs(order, hidden), "settings" as const];
   const selectTab = useSelectWorkspaceTab();
   const { colors, colorScheme } = useControlTheme();
-  const compose = useWorkspaceCompose();
-  // Floating tabs carry compose beside them, and keep its room when it's gone so the tabs hold still.
+  // Fork: the bar carries no compose button beside it, so it keeps no room for one.
   const compact = useFloatingWorkspaceTabs();
-  const onCompose = compact ? compose?.onPress : undefined;
   const width =
     props.placement === "column"
       ? undefined
@@ -74,9 +70,8 @@ export function WorkspaceTabDock(props: { readonly placement: "column" | "window
         )}
         selectedColor={colors["--color-primary"]}
         appearance={colorScheme}
-        showsCompose={onCompose !== undefined}
+        showsCompose={false}
         compact={compact}
-        onCompose={() => onCompose?.()}
         onSelectionChange={({ nativeEvent }) => {
           const tab = tabs.find((candidate) => candidate === nativeEvent.tab);
           if (tab) selectTab(tab);
@@ -87,7 +82,7 @@ export function WorkspaceTabDock(props: { readonly placement: "column" | "window
           bottom: 0,
           left: compact ? 8 : 0,
           maxWidth: layout.variant === "medium" ? 280 : undefined,
-          right: compact ? 12 + (onCompose ? 0 : 64) : 0,
+          right: compact ? 12 : 0,
           height: 128,
         }}
       />

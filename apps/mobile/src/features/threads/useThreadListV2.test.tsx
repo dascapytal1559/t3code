@@ -43,7 +43,7 @@ it("reuses a large thread list across tab renders and updates when its inputs ch
     workingShelfExpanded: false,
     snoozedShelfExpanded: false,
     selectedThreadKey: null,
-    expandedCrewKeys: new Set(),
+    workersExpanded: true,
   };
   const seen: Array<ReturnType<typeof useThreadListV2>> = [];
   function Probe(props: { input: typeof input; tab: string }) {

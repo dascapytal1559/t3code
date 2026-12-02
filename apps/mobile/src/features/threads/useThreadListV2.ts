@@ -1,4 +1,5 @@
 import type { EnvironmentId } from "@t3tools/contracts";
+import { foldSearchQuery } from "@t3tools/shared/paletteSearch";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import { useLocale, useMessages } from "gt-react-native";
 import { useMemo, useSyncExternalStore } from "react";
@@ -10,6 +11,7 @@ import {
   buildThreadListV2Items,
   buildThreadListV2ListItems,
   getThreadListV2OrderedSection,
+  resolveThreadListV2Agents,
   resolveThreadListV2SnoozePresetsByEnvironment,
   threadListInboxReturns,
   threadListV2LayoutTime,
@@ -82,7 +84,7 @@ export function useThreadListV2(input: {
   readonly workingShelfExpanded: boolean;
   readonly snoozedShelfExpanded: boolean;
   readonly selectedThreadKey: string | null;
-  readonly expandedCrewKeys: ReadonlySet<string>;
+  readonly workersExpanded: boolean;
 }) {
   const { threads, workingShelfEnabled } = input;
   const layoutTime = useMemo(
@@ -128,6 +130,17 @@ export function useThreadListV2(input: {
     input.snoozeEnvironmentIds,
     workingShelfEnabled,
   ]);
+  const agents = useMemo(
+    () =>
+      resolveThreadListV2Agents({
+        threads,
+        environmentId: input.environmentId,
+        projectRefs: input.projectRefs,
+        searchQuery: input.searchQuery,
+        now: layoutTime,
+      }),
+    [threads, input.environmentId, input.projectRefs, input.searchQuery, layoutTime],
+  );
   const layout = useMemo(
     () =>
       buildThreadListV2Items({
@@ -145,7 +158,7 @@ export function useThreadListV2(input: {
         isWorking: inbox.isWorking,
         snoozedShelfExpanded: input.snoozedShelfExpanded,
         selectedThreadKey: input.selectedThreadKey,
-        expandedCrewKeys: input.expandedCrewKeys,
+        agents: new Set(agents.map((agent) => agent.thread)),
       }),
     [
       input.pendingOrder,
@@ -162,7 +175,7 @@ export function useThreadListV2(input: {
       inbox.isWorking,
       input.snoozedShelfExpanded,
       input.selectedThreadKey,
-      input.expandedCrewKeys,
+      agents,
     ],
   );
   const contentOnlyThreadKeys = useKeySet([...layout.contentOnlyThreadKeys].sort().join("\n"));
@@ -189,6 +202,12 @@ export function useThreadListV2(input: {
       buildThreadListV2ListItems({
         items: layout.items,
         pendingTasks,
+        agents,
+        workers:
+          foldSearchQuery(input.searchQuery).length === 0
+            ? { count: layout.listedCount, expanded: input.workersExpanded }
+            : undefined,
+        selectedThreadKey: input.selectedThreadKey,
         workingCount: layout.workingCount,
         workingShelfExpanded: input.workingShelfExpanded,
         workingShelfHeaderIndex: layout.workingShelfHeaderIndex,
@@ -212,6 +231,10 @@ export function useThreadListV2(input: {
       input.queuedThreadKeys,
       moveAvailability,
       input.shelfPreferencesLoaded,
+      agents,
+      input.searchQuery,
+      input.workersExpanded,
+      input.selectedThreadKey,
     ],
   );
   return { layout, items, contentOnlyThreadKeys };

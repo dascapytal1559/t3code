@@ -95,15 +95,12 @@ import {
   resolveThreadListV2Status,
   resolveThreadListV2CardHeading,
   resolveThreadListV2CrewStatusLabel,
-  threadListV2ShowsCoordinatorAge,
   resolveThreadListV2ProviderStack,
   resolveThreadListV2SwipeAction,
   layoutThreadListV2RowMenuActions,
   threadListV2RowAccessibilityLabel,
-  type ThreadListV2CrewPlace,
   type ThreadListV2Status,
 } from "./threadListV2";
-import { ThreadListV2CrewBranch } from "./thread-crew-tree";
 import { QueuedMessageIcon } from "./queued-message-icon";
 import { shouldRecedeThreadRow } from "./thread-row-emphasis";
 import { ThreadSearchMatchExcerpt } from "./thread-search-match";
@@ -116,9 +113,7 @@ import { useScaledTextRole } from "../settings/appearance/useScaledTextRole";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { pullRequestStatus } from "../pull-requests/pullRequestStatus";
 import {
-  FIRSTMATE_SIDEBAR_ROW_LAYOUT,
   resolveSidebarRowLines,
-  withoutSidebarRowItem,
   type SidebarRowLayout,
   type SidebarRowToken,
 } from "@t3tools/client-runtime/thread-row-layout";
@@ -493,12 +488,12 @@ const SHELF_COPY = {
     collapse: msg("Collapses the snoozed threads."),
     expand: msg("Expands the snoozed threads."),
   },
-  // Fork: each coordinator's crew sits in its own Workers section, right under its card.
+  // Fork: every thread but the agent tiles sits in one Workers section, right after the tiles.
   workers: {
     label: msg("Workers", { $context: "thread list section" }),
     count: msg("{count, plural, one {{count} worker} other {{count} workers}}"),
-    collapse: msg("Collapses these workers."),
-    expand: msg("Expands these workers."),
+    collapse: msg("Collapses the workers."),
+    expand: msg("Expands the workers."),
   },
 } as const;
 
@@ -537,17 +532,11 @@ export const ThreadListV2SnoozedShelfHeader = memo(function ThreadListV2SnoozedS
   return <ThreadListV2ShelfHeader {...props} kind="snoozed" />;
 });
 
-/** Fork: one coordinator's Workers section; the list keeps one per coordinator with crew. */
-export const ThreadListV2CrewShelfHeader = memo(function ThreadListV2CrewShelfHeader(
-  props: Omit<ThreadListV2ShelfHeaderProps, "onToggle"> & {
-    readonly coordinatorKey: string;
-    readonly onToggle: (coordinatorKey: string) => void;
-  },
+/** Fork: the Workers section, which holds every thread but the agent tiles. */
+export const ThreadListV2WorkersShelfHeader = memo(function ThreadListV2WorkersShelfHeader(
+  props: ThreadListV2ShelfHeaderProps,
 ) {
-  const { coordinatorKey, onToggle, ...shelf } = props;
-  return (
-    <ThreadListV2ShelfHeader {...shelf} kind="workers" onToggle={() => onToggle(coordinatorKey)} />
-  );
+  return <ThreadListV2ShelfHeader {...props} kind="workers" />;
 });
 
 const PENDING_TASK_MENU_ACTIONS: MenuAction[] = [
@@ -914,8 +903,8 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   readonly searchMatch?: EnvironmentThreadSearchMatch;
   readonly searchQuery?: string;
   readonly simultaneousSwipeGesture?: ComponentProps<typeof ThreadSwipeable>["simultaneousWith"];
-  /** Fork: the row's place in the crew group, if it is in it. */
-  readonly crew?: ThreadListV2CrewPlace;
+  /** Fork: a coordinator's crewmate, whose status slot shows the coordinator's label. */
+  readonly crew?: boolean;
 }) {
   const { width: windowWidth } = useWindowDimensions();
   const metrics = useThreadRowMetrics();
@@ -988,12 +977,9 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     label: statusEntry.label === null ? null : m(statusEntry.label),
   };
   const crewStatusLabel =
-    props.crew?.role === "member"
+    props.crew === true
       ? resolveThreadListV2CrewStatusLabel(thread, { status, woke: showsWoke })
       : null;
-  // The age sits in the time's place; the list items carry it so the minute clock updates it.
-  const coordinatorShowsAge =
-    props.crew?.role === "coordinator" && threadListV2ShowsCoordinatorAge(thread, props.wokeAt);
   const recede = shouldRecedeThreadRow({ status, selected });
   const pendingSync = useAtomValue(
     threadEnvironment.pendingSyncAtom(thread.environmentId),
@@ -1014,13 +1000,11 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       // Working and waiting rows show only an icon and a duration, so name them for speech.
       statusLabel:
         crewStatusLabel ??
-        (coordinatorShowsAge
-          ? undefined
-          : statusLabel &&
-            (statusLabel.label ??
-              (status === "waiting"
-                ? gt("Waiting", { $context: "thread status" })
-                : gt("Working", { $context: "thread status" })))),
+        (statusLabel &&
+          (statusLabel.label ??
+            (status === "waiting"
+              ? gt("Waiting", { $context: "thread status" })
+              : gt("Working", { $context: "thread status" })))),
       timeLabel,
       snoozeWakeLabel: snoozedRow && !pendingSync ? snoozeWakeLabelText : undefined,
       providerNameLabel,
@@ -1406,9 +1390,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       isRegeneratingTitle && "opacity-55",
     ),
     project: props.project,
-    // Fork: FirstMate's cards leave out a project line that only repeats the title.
-    projectName:
-      props.crew === undefined ? cardHeading.projectDisplayName : cardHeading.projectLabel,
+    projectName: cardHeading.projectDisplayName,
     branch: thread.branch,
     issues: thread.issues,
     pr,
@@ -1447,15 +1429,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   const cardContent = (
     <ThreadRowLines
       content={rowItemContent}
-      layout={
-        // Fork: FirstMate's crew keep their two-line card, as on the desktop. Its own card is
-        // top-level, so it follows the arranged card, less the pull requests it lands for its crew.
-        props.crew === undefined || cardHeading.isAgent
-          ? rowLayout
-          : props.crew.role === "coordinator"
-            ? withoutSidebarRowItem(rowLayout, "pullRequest")
-            : FIRSTMATE_SIDEBAR_ROW_LAYOUT
-      }
+      layout={rowLayout}
       error={
         showsError
           ? {
@@ -1511,7 +1485,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
                 : null,
             }}
           />
-        ) : coordinatorShowsAge ? undefined : statusEntry ? (
+        ) : statusEntry ? (
           <ThreadRowStatus
             environmentId={thread.environmentId}
             selected={selected}
@@ -1541,25 +1515,10 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     />
   );
 
-  // Fork: a top-level card is as tall as a two-line card at least, with a shorter card's content
-  // centred, so one-line cards keep the list's rhythm. Crew cards hang in the tree at their own height.
-  const sizedCardContent =
-    props.crew?.role === "member" ? (
-      cardContent
-    ) : (
-      <View
-        style={{
-          minHeight: metrics.titleLineHeight + TWO_LINE_CARD_GAP + metrics.metadataLineHeight,
-          justifyContent: "center",
-        }}
-      >
-        {cardContent}
-      </View>
-    );
   const fadedCardContent = recede ? (
-    <View style={{ opacity: 0.55 }}>{sizedCardContent}</View>
+    <View style={{ opacity: 0.55 }}>{cardContent}</View>
   ) : (
-    sizedCardContent
+    cardContent
   );
 
   const rowContent = (close: () => void) =>
@@ -1731,19 +1690,10 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       </ThreadSwipeable>
     </View>
   );
-  return props.crew?.role === "member" ? (
-    <ThreadListV2CrewBranch last={props.crew.last} pane={props.pane ?? "screen"} metrics={metrics}>
-      {row}
-    </ThreadListV2CrewBranch>
-  ) : (
-    row
-  );
+  return row;
 });
 
 export type ThreadRowMetrics = ReturnType<typeof useThreadRowMetrics>;
-
-/** The `mt-1` above a card's second line, in points. */
-const TWO_LINE_CARD_GAP = 4;
 
 export function useThreadRowMetrics() {
   const { fontScale } = useWindowDimensions();
