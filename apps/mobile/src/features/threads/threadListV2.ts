@@ -1024,8 +1024,24 @@ export function buildThreadListV2Items(input: {
 }
 
 /**
- * Fork: the agents the home shows as tiles, in pin order: the pinned threads in scope that are
- * not crew, snoozed or not. A search lists every match flat, so it shows none.
+ * Fork: the agents among `threads`, in pin order: the listed pinned threads that are not crew,
+ * snoozed or not. The home's tiles and a thread's agent tabs both show these.
+ */
+export function resolveThreadListV2AgentThreads(
+  threads: ReadonlyArray<EnvironmentThreadShell>,
+): EnvironmentThreadShell[] {
+  const listed = threads.filter(
+    (thread) => thread.archivedAt === null && isListedThreadLineage(thread.lineage),
+  );
+  const crew = resolveAppCoordinatorGroup(listed).crew;
+  return sortPinnedThreadsByOrderKey(
+    listed.filter((thread) => thread.pinnedAt != null && !crew.has(thread)),
+  );
+}
+
+/**
+ * Fork: the agents the home shows as tiles: the agents in scope. A search lists every match
+ * flat, so it shows none.
  */
 export function resolveThreadListV2Agents(input: {
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
@@ -1041,16 +1057,12 @@ export function resolveThreadListV2Agents(input: {
   const projectKeys = input.projectRefs
     ? new Set(input.projectRefs.map((ref) => `${ref.environmentId}:${ref.projectId}`))
     : null;
-  const listed = input.threads.filter(
-    (thread) =>
-      thread.archivedAt === null &&
-      isListedThreadLineage(thread.lineage) &&
-      (input.environmentId === null || thread.environmentId === input.environmentId) &&
-      (projectKeys === null || projectKeys.has(`${thread.environmentId}:${thread.projectId}`)),
-  );
-  const crew = resolveAppCoordinatorGroup(listed).crew;
-  return sortPinnedThreadsByOrderKey(
-    listed.filter((thread) => thread.pinnedAt != null && !crew.has(thread)),
+  return resolveThreadListV2AgentThreads(
+    input.threads.filter(
+      (thread) =>
+        (input.environmentId === null || thread.environmentId === input.environmentId) &&
+        (projectKeys === null || projectKeys.has(`${thread.environmentId}:${thread.projectId}`)),
+    ),
   ).map((thread) => ({
     thread,
     variant: "card",

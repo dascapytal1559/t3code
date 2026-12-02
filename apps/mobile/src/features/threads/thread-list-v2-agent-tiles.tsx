@@ -9,13 +9,9 @@ import { Pressable, View } from "react-native";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Menu } from "../../components/ui/Menu";
 import { cn } from "../../lib/cn";
-import {
-  projectAutoMonogram,
-  projectIconColorClassNames,
-  resolveProjectIconGlyph,
-} from "../../lib/projectIcon";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { AgentIcon } from "./AgentIcon";
 import {
   ThreadRowStatus,
   threadRowStatusLabel,
@@ -88,11 +84,6 @@ function AgentTile(props: {
   const m = useMessages();
   const { thread, wokeAt } = props.agent;
   const heading = resolveThreadListV2CardHeading(thread.title, props.project).heading;
-  const glyph = props.project
-    ? (resolveProjectIconGlyph(props.project.projectIcon, props.project.title) ??
-      projectAutoMonogram(props.project.title))
-    : null;
-  const colors = projectIconColorClassNames(glyph?.kind === "monogram" ? glyph.color : "gray");
   const status = resolveThreadListV2RowStatus(thread);
   const woke = status === "ready" && wokeAt !== null;
   const statusEntry = threadRowStatusLabel(status, {
@@ -164,11 +155,7 @@ function AgentTile(props: {
           />
         </View>
       ) : null}
-      <View className={cn("h-14 w-14 items-center justify-center rounded-2xl", colors.background)}>
-        <Text className={cn("text-3xl font-t3-bold", colors.text)}>
-          {Array.from(heading.trim())[0]?.toLocaleUpperCase() ?? "?"}
-        </Text>
-      </View>
+      <AgentIcon heading={heading} project={props.project} size="tile" />
       <Text
         className="self-stretch text-center text-lg font-t3-medium text-foreground"
         numberOfLines={1}

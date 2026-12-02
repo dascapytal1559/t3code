@@ -90,7 +90,8 @@ the App Store app keeps that scheme on the phone. A pairing QR code scanned with
 the Camera app therefore opens the App Store app; scan it inside T3 Fork.
 
 Only T3 Fork carries the fork's phone-side changes, such as its home of agent
-tiles over a Workers section ([Phone home](#phone-home)), a project's agent
+tiles over a Workers section ([Phone home](#phone-home)), agent tabs in a
+thread's bar ([Phone thread bar](#phone-thread-bar)), a project's agent
 name heading its thread cards ([Agent names on cards](#agent-names-on-cards)),
 and a worker's thread answering FirstMate ([Reply box goes to FirstMate](#reply-box-goes-to-firstmate)).
 
@@ -139,6 +140,44 @@ requests and issues. Code: `resolveThreadListV2Agents` and
 the tiles in [thread-list-v2-agent-tiles.tsx](../apps/mobile/src/features/threads/thread-list-v2-agent-tiles.tsx),
 `bareHome` in [WorkspaceRootScreen.tsx](../apps/mobile/src/features/layout/workspace/WorkspaceRootScreen.tsx),
 and `FORK_HIDDEN_NAVIGATION_TABS` in [navigation-tab-order.ts](../apps/mobile/src/features/layout/workspace/navigation-tab-order.ts).
+
+### Phone thread bar
+
+On an iPhone, an agent's thread trades its title for tabs of the agents, and a
+thread's bar and reply box drop the controls the captain did not use.
+
+<img src="media/phone-thread-bar.png" width="300" alt="An iPhone thread bar: Back on the left, two letter tabs in the middle, A for Albert and F for Firstmate with Firstmate's highlighted, and a ••• button on the right">
+
+<img src="media/phone-composer-model.png" width="300" alt="The reply box with a draft on its own row; the model button beside Send is only the model's icon, with no name, effort or caret">
+
+The captain's words (3 Dec): "turn that top nav into... tabs. So first mate is
+selected, but I can... click Albert directly from the tab", "we definitely don't
+need git controls", and of the model button: "we'll just show the Opus icon is
+enough."
+
+- **Agent tabs:** an agent's thread (one of the home's tiles) shows every agent
+  as its tile's letter icon in place of the title, the open one highlighted;
+  VoiceOver reads each agent's name. Tapping another tab shows that agent's
+  thread in place, so Back and the edge swipe still return to the home. Tabs
+  narrow so at least six agents fit; past that they scroll, starting with the
+  open one in view.
+- **Worker threads** keep their title and project line.
+- **Options:** the git menu is gone. Files and Terminal (its scripts and Open
+  new terminal) sit behind one ••• button on every thread.
+- **Back** stays the system Back. Hiding it for a quieter one of our own turns
+  off iOS's edge swipe, and the system Back ignores the bar's tint, so a
+  quieter Back needs a change to the bundled react-native-screens.
+- **Model button:** the reply box's model button is only the model's icon, with
+  its account badge and no caret. Upstream grew it into the model's name and
+  effort ("Opus 5.5 · High") whenever a long draft moved the text onto its own
+  row, which is why it sometimes showed text. The name and effort stay in its
+  VoiceOver label and in the picker it opens.
+
+The iPad's split view and Android keep upstream's thread bar; the model button
+is icon-only everywhere. Code: `PhoneThreadHeader` in [ThreadHeader.tsx](../apps/mobile/src/features/threads/ThreadHeader.tsx),
+[ThreadAgentTabs.tsx](../apps/mobile/src/features/threads/ThreadAgentTabs.tsx),
+`resolveThreadListV2AgentThreads` (shared with the tiles) in [threadListV2.ts](../apps/mobile/src/features/threads/threadListV2.ts),
+and [ComposerModelControl.tsx](../apps/mobile/src/components/ComposerModelControl.tsx).
 
 ### Release to TestFlight
 
