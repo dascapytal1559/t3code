@@ -1,0 +1,483 @@
+import { sentenceStartBefore } from "./speakableText";
+
+/**
+ * Voice mode as a pure state machine: what each headphone gesture means in each situation.
+ * The reader works through the agent's messages and the reply is the user's answer; a press hands
+ * the floor to the reply, and the reader takes it back once the reply is sent or its box is empty.
+ */
+
+export type VoiceModeCue =
+  /** The microphone is open. */
+  | "listen"
+  /** A recording was kept. */
+  | "captured"
+  /** The reply went out. */
+  | "sent"
+  /** A recording was thrown away. */
+  | "discarded"
+  /** The message being read was dropped. */
+  | "skipped"
+  /** Something failed and nothing changed. */
+  | "error"
+  /** The gesture had nothing to act on. */
+  | "nothing";
+
+export interface VoiceModeMessage {
+  readonly id: string;
+  /** Already rewritten for speaking. */
+  readonly text: string;
+}
+
+export type VoiceModeReader =
+  | { readonly kind: "idle" }
+  | {
+      readonly kind: "speaking";
+      readonly message: VoiceModeMessage;
+      readonly utteranceId: string;
+      /** Where this utterance began in the message. */
+      readonly from: number;
+      /** How far into the message the voice has got. */
+      readonly offset: number;
+    }
+  | { readonly kind: "held"; readonly message: VoiceModeMessage; readonly offset: number };
+
+/** What happens once the recording being transcribed lands in the reply box. */
+export type AfterTranscription = "keep" | "send" | "record";
+
+export type VoiceModeReply =
+  | { readonly kind: "none" }
+  /** The microphone is opening. */
+  | { readonly kind: "starting" }
+  | { readonly kind: "recording" }
+  | { readonly kind: "transcribing"; readonly next: AfterTranscription }
+  /** The reply box has words in it and the microphone is closed. */
+  | { readonly kind: "ready" }
+  | { readonly kind: "sending" };
+
+export interface VoiceModeState {
+  readonly reader: VoiceModeReader;
+  readonly reply: VoiceModeReply;
+  readonly queue: ReadonlyArray<VoiceModeMessage>;
+  /** The message last read or dropped, for hearing it again. */
+  readonly lastRead: VoiceModeMessage | null;
+  /** Recordings kept in the reply being composed. */
+  readonly recordings: number;
+  readonly draftEmpty: boolean;
+  /** The sound has nowhere to go: the headphones left, or a call took the audio. */
+  readonly suspended: boolean;
+  readonly utterances: number;
+}
+
+export type VoiceModeEvent =
+  /** One press of the stem: play/pause. */
+  | { readonly type: "press" }
+  /** Two presses: next track. */
+  | { readonly type: "doublePress" }
+  /** Three presses: previous track. Stands in for the press-and-hold iOS keeps for itself. */
+  | { readonly type: "triplePress" }
+  | { readonly type: "message"; readonly message: VoiceModeMessage }
+  /** The Read aloud button on one message: read it now, ahead of anything waiting. */
+  | { readonly type: "readNow"; readonly message: VoiceModeMessage }
+  /** The on-screen stop for the message being read. */
+  | { readonly type: "skip" }
+  | { readonly type: "speechProgress"; readonly utteranceId: string; readonly offset: number }
+  | { readonly type: "speechFinished"; readonly utteranceId: string }
+  | { readonly type: "recordingStarted" }
+  /** The recorder stopped by itself: the time limit, or the system took the microphone. */
+  | { readonly type: "recordingEnded" }
+  | { readonly type: "recordingFailed" }
+  | { readonly type: "transcribed" }
+  | { readonly type: "noSpeech" }
+  | { readonly type: "draftChanged"; readonly empty: boolean }
+  | { readonly type: "sent" }
+  | { readonly type: "sendFailed" }
+  | { readonly type: "outputLost" }
+  | { readonly type: "outputRestored" };
+
+export type VoiceModeEffect =
+  | { readonly type: "speak"; readonly utteranceId: string; readonly text: string }
+  | { readonly type: "stopSpeech" }
+  | { readonly type: "startRecording" }
+  /** Stop the microphone and transcribe what it heard into the reply box. */
+  | { readonly type: "finishRecording" }
+  /** Stop the microphone, or the transcription, and keep nothing of it. */
+  | { readonly type: "cancelRecording" }
+  /** Take the newest recording's words back out of the reply box. */
+  | { readonly type: "dropLastRecording" }
+  | { readonly type: "send" }
+  | { readonly type: "cue"; readonly cue: VoiceModeCue };
+
+export interface VoiceModeStep {
+  readonly state: VoiceModeState;
+  readonly effects: ReadonlyArray<VoiceModeEffect>;
+}
+
+export function initialVoiceModeState(
+  draftEmpty: boolean,
+  /** The newest message already on screen, so it can be asked for without reading it unasked. */
+  lastRead: VoiceModeMessage | null = null,
+): VoiceModeState {
+  return {
+    reader: { kind: "idle" },
+    reply: { kind: "none" },
+    queue: [],
+    lastRead,
+    recordings: 0,
+    draftEmpty,
+    suspended: false,
+    utterances: 0,
+  };
+}
+
+const cue = (name: VoiceModeCue): VoiceModeEffect => ({ type: "cue", cue: name });
+const unchanged = (state: VoiceModeState): VoiceModeStep => ({ state, effects: [] });
+
+function speak(state: VoiceModeState, message: VoiceModeMessage, from: number): VoiceModeStep {
+  const utteranceId = `${message.id}#${state.utterances + 1}`;
+  return {
+    state: {
+      ...state,
+      utterances: state.utterances + 1,
+      reader: { kind: "speaking", message, utteranceId, from, offset: from },
+    },
+    effects: [{ type: "speak", utteranceId, text: message.text.slice(from) }],
+  };
+}
+
+/** Gives the floor back to the reader, if it is free and there is anything to say. */
+function read(state: VoiceModeState): VoiceModeStep {
+  if (state.reply.kind !== "none" || state.suspended) return unchanged(state);
+  if (state.reader.kind === "speaking") return unchanged(state);
+  if (state.reader.kind === "held") {
+    const { message, offset } = state.reader;
+    return speak(state, message, sentenceStartBefore(message.text, offset));
+  }
+  const [next, ...queue] = state.queue;
+  return next ? speak({ ...state, queue }, next, 0) : unchanged(state);
+}
+
+function andThen(
+  step: VoiceModeStep,
+  next: (state: VoiceModeState) => VoiceModeStep,
+): VoiceModeStep {
+  const following = next(step.state);
+  return { state: following.state, effects: [...step.effects, ...following.effects] };
+}
+
+/** Ends the message in hand, read to the end or not. */
+function dropCurrent(state: VoiceModeState): VoiceModeState {
+  return state.reader.kind === "idle"
+    ? state
+    : { ...state, reader: { kind: "idle" }, lastRead: state.reader.message };
+}
+
+function holdReader(state: VoiceModeState): VoiceModeStep {
+  if (state.reader.kind !== "speaking") return unchanged(state);
+  const { message, offset } = state.reader;
+  return {
+    state: { ...state, reader: { kind: "held", message, offset } },
+    effects: [{ type: "stopSpeech" }],
+  };
+}
+
+function skip(state: VoiceModeState): VoiceModeStep {
+  const wasSpeaking = state.reader.kind === "speaking";
+  return andThen(
+    {
+      state: dropCurrent(state),
+      effects: [...(wasSpeaking ? [{ type: "stopSpeech" } as const] : []), cue("skipped")],
+    },
+    read,
+  );
+}
+
+function startRecording(state: VoiceModeState): VoiceModeStep {
+  return andThen(holdReader(state), (held) => ({
+    state: { ...held, reply: { kind: "starting" } },
+    effects: [{ type: "startRecording" }],
+  }));
+}
+
+/** The reply is over without being sent: back to what was being read, if the box is empty. */
+function settleReply(state: VoiceModeState): VoiceModeStep {
+  return state.draftEmpty
+    ? read({ ...state, reply: { kind: "none" }, recordings: 0 })
+    : unchanged({ ...state, reply: { kind: "ready" } });
+}
+
+function send(state: VoiceModeState): VoiceModeStep {
+  return { state: { ...state, reply: { kind: "sending" } }, effects: [{ type: "send" }] };
+}
+
+function press(state: VoiceModeState): VoiceModeStep {
+  switch (state.reply.kind) {
+    case "none":
+      // With the sound cut off, a press is "play": pick the reading back up.
+      if (state.suspended && (state.reader.kind === "held" || state.queue.length > 0)) {
+        return read({ ...state, suspended: false });
+      }
+      return startRecording({ ...state, suspended: false });
+    case "ready":
+      return startRecording(state);
+    case "recording":
+      return {
+        state: { ...state, reply: { kind: "transcribing", next: "keep" } },
+        effects: [{ type: "finishRecording" }, cue("captured")],
+      };
+    case "transcribing":
+      return unchanged({ ...state, reply: { kind: "transcribing", next: "record" } });
+    case "starting":
+    case "sending":
+      return unchanged(state);
+  }
+}
+
+function doublePress(state: VoiceModeState): VoiceModeStep {
+  switch (state.reply.kind) {
+    case "none":
+      if (state.reader.kind !== "idle") return skip(state);
+      return state.draftEmpty ? { state, effects: [cue("nothing")] } : send(state);
+    case "ready":
+      return send(state);
+    case "recording":
+      return {
+        state: { ...state, reply: { kind: "transcribing", next: "send" } },
+        effects: [{ type: "finishRecording" }, cue("captured")],
+      };
+    case "transcribing":
+      return unchanged({ ...state, reply: { kind: "transcribing", next: "send" } });
+    case "starting":
+    case "sending":
+      return unchanged(state);
+  }
+}
+
+function triplePress(state: VoiceModeState): VoiceModeStep {
+  switch (state.reply.kind) {
+    case "none": {
+      if (state.reader.kind !== "idle") return skip(state);
+      if (state.lastRead === null || state.suspended) return { state, effects: [cue("nothing")] };
+      return speak(state, state.lastRead, 0);
+    }
+    case "ready":
+      if (state.recordings === 0) return { state, effects: [cue("nothing")] };
+      // The reply box reports back as `draftChanged`, which decides whether reading resumes.
+      return {
+        state: { ...state, recordings: state.recordings - 1 },
+        effects: [{ type: "dropLastRecording" }, cue("discarded")],
+      };
+    case "starting":
+    case "recording":
+    case "transcribing":
+      return andThen(
+        { state, effects: [{ type: "cancelRecording" }, cue("discarded")] },
+        settleReply,
+      );
+    case "sending":
+      return unchanged(state);
+  }
+}
+
+export function reduceVoiceMode(state: VoiceModeState, event: VoiceModeEvent): VoiceModeStep {
+  switch (event.type) {
+    case "press":
+      return press(state);
+    case "doublePress":
+      return doublePress(state);
+    case "triplePress":
+      return triplePress(state);
+
+    case "message":
+      return read({ ...state, queue: [...state.queue, event.message] });
+
+    case "readNow": {
+      if (state.reply.kind !== "none") return unchanged(state);
+      const wasSpeaking = state.reader.kind === "speaking";
+      return andThen(
+        {
+          state: { ...dropCurrent(state), suspended: false },
+          effects: wasSpeaking ? [{ type: "stopSpeech" }] : [],
+        },
+        (free) => speak(free, event.message, 0),
+      );
+    }
+
+    case "skip":
+      return state.reply.kind === "none" && state.reader.kind !== "idle"
+        ? skip(state)
+        : unchanged(state);
+
+    case "speechProgress":
+      if (state.reader.kind !== "speaking" || state.reader.utteranceId !== event.utteranceId) {
+        return unchanged(state);
+      }
+      return unchanged({
+        ...state,
+        reader: { ...state.reader, offset: state.reader.from + event.offset },
+      });
+
+    case "speechFinished":
+      if (state.reader.kind !== "speaking" || state.reader.utteranceId !== event.utteranceId) {
+        return unchanged(state);
+      }
+      return read(dropCurrent(state));
+
+    case "recordingStarted":
+      if (state.reply.kind !== "starting") return unchanged(state);
+      return { state: { ...state, reply: { kind: "recording" } }, effects: [cue("listen")] };
+
+    case "recordingEnded":
+      if (state.reply.kind !== "recording") return unchanged(state);
+      return {
+        state: { ...state, reply: { kind: "transcribing", next: "keep" } },
+        effects: [cue("captured")],
+      };
+
+    case "recordingFailed":
+      if (
+        state.reply.kind !== "starting" &&
+        state.reply.kind !== "recording" &&
+        state.reply.kind !== "transcribing"
+      ) {
+        return unchanged(state);
+      }
+      return andThen({ state, effects: [cue("error")] }, settleReply);
+
+    case "transcribed": {
+      if (state.reply.kind !== "transcribing") return unchanged(state);
+      const kept = { ...state, recordings: state.recordings + 1, draftEmpty: false };
+      if (state.reply.next === "send") return send(kept);
+      if (state.reply.next === "record")
+        return startRecording({ ...kept, reply: { kind: "ready" } });
+      return unchanged({ ...kept, reply: { kind: "ready" } });
+    }
+
+    case "noSpeech": {
+      if (state.reply.kind !== "transcribing") return unchanged(state);
+      if (state.reply.next === "send" && !state.draftEmpty) return send(state);
+      if (state.reply.next === "record") {
+        return startRecording({ ...state, reply: { kind: "ready" } });
+      }
+      return andThen({ state, effects: [cue("nothing")] }, settleReply);
+    }
+
+    case "draftChanged": {
+      const next = { ...state, draftEmpty: event.empty };
+      return event.empty && state.reply.kind === "ready" ? settleReply(next) : unchanged(next);
+    }
+
+    case "sent":
+      if (state.reply.kind !== "sending") return unchanged(state);
+      // Answering a message finishes it, however much of it was read.
+      return andThen(
+        {
+          state: {
+            ...dropCurrent(state),
+            reply: { kind: "none" },
+            recordings: 0,
+            draftEmpty: true,
+          },
+          effects: [cue("sent")],
+        },
+        read,
+      );
+
+    case "sendFailed":
+      if (state.reply.kind !== "sending") return unchanged(state);
+      return andThen({ state, effects: [cue("error")] }, settleReply);
+
+    case "outputLost": {
+      const held = holdReader({ ...state, suspended: true });
+      return state.reply.kind === "recording"
+        ? {
+            state: { ...held.state, reply: { kind: "transcribing", next: "keep" } },
+            effects: [...held.effects, { type: "finishRecording" }],
+          }
+        : held;
+    }
+
+    case "outputRestored":
+      return read({ ...state, suspended: false });
+  }
+}
+
+export type VoiceModeStatus =
+  | "waiting"
+  | "reading"
+  | "paused"
+  | "opening"
+  | "listening"
+  | "transcribing"
+  | "ready"
+  | "sending";
+
+/** The one word for what voice mode is doing, for the screen and the lock screen. */
+export function voiceModeStatus(state: VoiceModeState): VoiceModeStatus {
+  switch (state.reply.kind) {
+    case "starting":
+      return "opening";
+    case "recording":
+      return "listening";
+    case "transcribing":
+      return "transcribing";
+    case "ready":
+      return "ready";
+    case "sending":
+      return "sending";
+    case "none":
+      if (state.reader.kind === "speaking") return "reading";
+      return state.suspended && (state.reader.kind === "held" || state.queue.length > 0)
+        ? "paused"
+        : "waiting";
+  }
+}
+
+/** What a gesture would do right now, for labelling the on-screen controls. Null does nothing. */
+export type VoiceModeAction =
+  | "reply"
+  | "keep"
+  | "another"
+  | "resume"
+  | "skip"
+  | "send"
+  | "discard"
+  | "dropLast"
+  | "replay";
+
+export interface VoiceModeGestures {
+  readonly press: VoiceModeAction | null;
+  readonly doublePress: VoiceModeAction | null;
+  readonly triplePress: VoiceModeAction | null;
+}
+
+export function voiceModeGestures(state: VoiceModeState): VoiceModeGestures {
+  switch (state.reply.kind) {
+    case "none": {
+      const reading = state.reader.kind !== "idle";
+      const resumable = state.suspended && (reading || state.queue.length > 0);
+      return {
+        press: resumable ? "resume" : "reply",
+        doublePress: reading ? "skip" : state.draftEmpty ? null : "send",
+        triplePress: reading
+          ? "skip"
+          : state.lastRead !== null && !state.suspended
+            ? "replay"
+            : null,
+      };
+    }
+    case "ready":
+      return {
+        press: "another",
+        doublePress: "send",
+        triplePress: state.recordings > 0 ? "dropLast" : null,
+      };
+    case "recording":
+      return { press: "keep", doublePress: "send", triplePress: "discard" };
+    case "transcribing":
+      return { press: "another", doublePress: "send", triplePress: "discard" };
+    case "starting":
+      return { press: null, doublePress: null, triplePress: "discard" };
+    case "sending":
+      return { press: null, doublePress: null, triplePress: null };
+  }
+}

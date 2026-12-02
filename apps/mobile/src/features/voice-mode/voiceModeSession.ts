@@ -1,0 +1,402 @@
+import type { SpeechEngine } from "./speechEngine";
+import {
+  initialVoiceModeState,
+  reduceVoiceMode,
+  voiceModeGestures,
+  voiceModeStatus,
+  type VoiceModeCue,
+  type VoiceModeEffect,
+  type VoiceModeEvent,
+  type VoiceModeGestures,
+  type VoiceModeMessage,
+  type VoiceModeState,
+  type VoiceModeStatus,
+} from "./voiceModeMachine";
+
+/** A control as iOS names it: what the headphones or the lock screen actually sent. */
+export type RemoteCommand = "play" | "pause" | "toggle" | "next" | "previous";
+
+export type VoiceModeSignal =
+  | { readonly type: "remote"; readonly command: RemoteCommand }
+  /** A call or another app took the sound. */
+  | { readonly type: "interrupted" }
+  | { readonly type: "interruptionEnded"; readonly resume: boolean }
+  /** Something else in this app took the sound; it has to be claimed again before speaking. */
+  | { readonly type: "taken" }
+  | { readonly type: "outputLost"; readonly output: VoiceModeOutput }
+  | { readonly type: "outputGained"; readonly output: VoiceModeOutput };
+
+export interface VoiceModeOutput {
+  /** The output's name as iOS shows it, such as the AirPods' name. */
+  readonly name: string;
+  /** True when only the wearer hears it. */
+  readonly headphones: boolean;
+}
+
+export interface VoiceModeAudio {
+  /** Claims the sound, the headphone controls and the right to keep running while locked. */
+  start(): Promise<void>;
+  stop(): Promise<void>;
+  /** Resolves when the cue has finished sounding. */
+  playCue(cue: VoiceModeCue | "on" | "off"): Promise<void>;
+  setNowPlaying(info: { readonly status: VoiceModeStatus; readonly playing: boolean }): void;
+  output(): Promise<VoiceModeOutput>;
+  subscribe(listener: (signal: VoiceModeSignal) => void): () => void;
+}
+
+export type ReplyRecorderEvent =
+  /** The microphone is live. */
+  | { readonly type: "started" }
+  /** The microphone closed by itself. */
+  | { readonly type: "ended" }
+  /** The recording's words, already merged into the reply box's text. */
+  | { readonly type: "transcribed"; readonly text: string }
+  | { readonly type: "noSpeech" }
+  | { readonly type: "failed"; readonly message: string };
+
+export interface ReplyRecorder {
+  start(): void;
+  finish(): void;
+  cancel(): void;
+  subscribe(listener: (event: ReplyRecorderEvent) => void): () => void;
+}
+
+/** The thread's reply box, which the user can also type in while voice mode runs. */
+export interface ReplyBox {
+  read(): string;
+  write(text: string): void;
+  subscribe(listener: () => void): () => void;
+}
+
+export interface VoiceModeSessionDependencies {
+  readonly speech: SpeechEngine;
+  readonly audio: VoiceModeAudio;
+  readonly recorder: ReplyRecorder;
+  readonly replyBox: ReplyBox;
+  /** Sends what is in the reply box; false when nothing went out. */
+  readonly send: () => Promise<boolean>;
+  /** Turns a message's markdown into words to say. Must not reject. */
+  readonly prepare: (markdown: string) => Promise<string>;
+  readonly voice: () => { readonly voice: string | null; readonly rate: number };
+  readonly onChange: (view: VoiceModeView) => void;
+}
+
+export interface VoiceModeView {
+  readonly status: VoiceModeStatus;
+  readonly gestures: VoiceModeGestures;
+  /** The message being read, or held while a reply is made. */
+  readonly readingId: string | null;
+  /** Messages waiting to be read. */
+  readonly waiting: number;
+  readonly recordings: number;
+  /** The last headphone or lock-screen control received, to show what the hardware sends. */
+  readonly lastCommand: RemoteCommand | null;
+  readonly output: VoiceModeOutput | null;
+  readonly problem: string | null;
+}
+
+const GESTURE: Record<RemoteCommand, "press" | "doublePress" | "triplePress"> = {
+  // iOS picks play or pause from what it believes is playing, and wired remotes send toggle.
+  play: "press",
+  pause: "press",
+  toggle: "press",
+  next: "doublePress",
+  previous: "triplePress",
+};
+
+function sameView(left: VoiceModeView, right: VoiceModeView): boolean {
+  return (
+    left.status === right.status &&
+    left.readingId === right.readingId &&
+    left.waiting === right.waiting &&
+    left.recordings === right.recordings &&
+    left.lastCommand === right.lastCommand &&
+    left.output === right.output &&
+    left.problem === right.problem &&
+    left.gestures.press === right.gestures.press &&
+    left.gestures.doublePress === right.gestures.doublePress &&
+    left.gestures.triplePress === right.gestures.triplePress
+  );
+}
+
+/** The newest recording's words, as the text it added between two versions of the reply box. */
+function insertedText(before: string, after: string): string {
+  let prefix = 0;
+  while (prefix < before.length && before[prefix] === after[prefix]) prefix += 1;
+  let suffix = 0;
+  while (
+    suffix < before.length - prefix &&
+    before[before.length - 1 - suffix] === after[after.length - 1 - suffix]
+  ) {
+    suffix += 1;
+  }
+  return after.slice(prefix, after.length - suffix);
+}
+
+/**
+ * Runs voice mode on one thread: feeds the state machine what happens (gestures, new messages,
+ * speech and recorder progress) and carries out what it decides, one effect at a time so a cue
+ * always finishes before the next sound starts.
+ */
+export class VoiceModeSession {
+  private readonly dependencies: VoiceModeSessionDependencies;
+  private state: VoiceModeState;
+  private view: VoiceModeView;
+  private effects: Promise<void> = Promise.resolve();
+  private intake: Promise<void> = Promise.resolve();
+  private readonly subscriptions: Array<() => void> = [];
+  private readonly segments: Array<{ readonly before: string; readonly after: string }> = [];
+  private lastCommand: RemoteCommand | null = null;
+  private output: VoiceModeOutput | null = null;
+  private problem: string | null = null;
+  private needsAudio = false;
+  private stopped = false;
+
+  constructor(
+    dependencies: VoiceModeSessionDependencies,
+    /** The newest message on screen: offered for reading, never read unasked. */
+    latest: VoiceModeMessage | null = null,
+  ) {
+    this.dependencies = dependencies;
+    this.state = initialVoiceModeState(this.isReplyBoxEmpty(), latest);
+    this.view = this.buildView();
+  }
+
+  get currentView(): VoiceModeView {
+    return this.view;
+  }
+
+  async start(): Promise<void> {
+    const { audio, speech, recorder, replyBox } = this.dependencies;
+    await audio.start();
+    if (this.stopped) return;
+    this.subscriptions.push(
+      audio.subscribe((signal) => this.handleSignal(signal)),
+      speech.subscribe((event) => {
+        if (event.type === "progress") {
+          this.dispatch({ type: "speechProgress", utteranceId: event.id, offset: event.offset });
+        } else if (event.type === "finished") {
+          this.dispatch({ type: "speechFinished", utteranceId: event.id });
+        }
+      }),
+      recorder.subscribe((event) => this.handleRecorder(event)),
+      replyBox.subscribe(() => this.handleReplyBox()),
+    );
+    void audio.output().then((output) => {
+      this.output = output;
+      this.publish();
+    });
+    this.enqueue(() => audio.playCue("on"));
+    this.publish(true);
+  }
+
+  async stop(): Promise<void> {
+    if (this.stopped) return;
+    this.stopped = true;
+    for (const unsubscribe of this.subscriptions.splice(0)) unsubscribe();
+    const { audio, speech, recorder } = this.dependencies;
+    recorder.cancel();
+    await speech.stop().catch(() => {});
+    await audio.playCue("off").catch(() => {});
+    await audio.stop().catch(() => {});
+  }
+
+  press = (): void => this.dispatch({ type: "press" });
+  doublePress = (): void => this.dispatch({ type: "doublePress" });
+  triplePress = (): void => this.dispatch({ type: "triplePress" });
+  skip = (): void => this.dispatch({ type: "skip" });
+
+  /** A new message from the agent. Messages are read in the order they arrive. */
+  receive(id: string, markdown: string): void {
+    this.prepared(markdown, (text) => this.dispatch({ type: "message", message: { id, text } }));
+  }
+
+  /** Read this one message now. */
+  readNow(id: string, markdown: string): void {
+    this.prepared(markdown, (text) => this.dispatch({ type: "readNow", message: { id, text } }));
+  }
+
+  /** Resolves once everything asked for so far has been carried out. */
+  async whenIdle(): Promise<void> {
+    for (let effects = null; effects !== this.effects;) {
+      effects = this.effects;
+      await this.intake;
+      await effects;
+    }
+  }
+
+  private prepared(markdown: string, then: (text: string) => void): void {
+    const text = this.dependencies.prepare(markdown);
+    // Chained, so a slow rewrite of one message cannot let the next one overtake it.
+    this.intake = this.intake.then(async () => {
+      const spoken = await text;
+      if (!this.stopped && spoken.trim().length > 0) then(spoken);
+    });
+  }
+
+  private dispatch(event: VoiceModeEvent): void {
+    if (this.stopped) return;
+    const step = reduceVoiceMode(this.state, event);
+    this.state = step.state;
+    if (event.type === "press" || event.type === "doublePress" || event.type === "triplePress") {
+      this.problem = null;
+    }
+    this.publish();
+    for (const effect of step.effects) this.enqueue(() => this.run(effect));
+  }
+
+  private enqueue(work: () => Promise<void> | void): void {
+    this.effects = this.effects.then(async () => {
+      if (this.stopped) return;
+      try {
+        await work();
+      } catch {}
+    });
+  }
+
+  private async run(effect: VoiceModeEffect): Promise<void> {
+    const { audio, speech, recorder, replyBox } = this.dependencies;
+    switch (effect.type) {
+      case "cue":
+        return audio.playCue(effect.cue);
+      case "stopSpeech":
+        return speech.stop();
+      case "speak": {
+        await this.claimAudio();
+        try {
+          await speech.speak({
+            id: effect.utteranceId,
+            text: effect.text,
+            ...this.dependencies.voice(),
+          });
+        } catch {
+          // A message that cannot be spoken must not hold up the ones behind it.
+          this.dispatch({ type: "speechFinished", utteranceId: effect.utteranceId });
+        }
+        return;
+      }
+      case "startRecording":
+        await this.claimAudio();
+        return recorder.start();
+      case "finishRecording":
+        return recorder.finish();
+      case "cancelRecording":
+        return recorder.cancel();
+      case "dropLastRecording": {
+        const segment = this.segments.pop();
+        if (!segment) return;
+        const current = replyBox.read();
+        if (current === segment.after) return replyBox.write(segment.before);
+        // The box was edited since: take out just the recording's own words, if still there.
+        const words = insertedText(segment.before, segment.after);
+        const at = words.length > 0 ? current.lastIndexOf(words) : -1;
+        if (at >= 0) replyBox.write(current.slice(0, at) + current.slice(at + words.length));
+        return;
+      }
+      case "send": {
+        const sent = await this.dependencies.send().catch(() => false);
+        if (sent) this.segments.length = 0;
+        this.dispatch({ type: sent ? "sent" : "sendFailed" });
+        return;
+      }
+    }
+  }
+
+  private async claimAudio(): Promise<void> {
+    if (!this.needsAudio) return;
+    this.needsAudio = false;
+    await this.dependencies.audio.start();
+  }
+
+  private handleSignal(signal: VoiceModeSignal): void {
+    switch (signal.type) {
+      case "remote":
+        this.lastCommand = signal.command;
+        this.dispatch({ type: GESTURE[signal.command] });
+        return;
+      case "interrupted":
+        this.dispatch({ type: "outputLost" });
+        return;
+      case "interruptionEnded":
+        if (signal.resume) this.dispatch({ type: "outputRestored" });
+        return;
+      case "taken":
+        this.needsAudio = true;
+        this.dispatch({ type: "outputLost" });
+        return;
+      case "outputLost":
+        this.output = signal.output;
+        this.dispatch({ type: "outputLost" });
+        return;
+      case "outputGained":
+        this.output = signal.output;
+        // Speech that was cut off by the headphones leaving comes back with them.
+        if (signal.output.headphones) this.dispatch({ type: "outputRestored" });
+        else this.publish();
+        return;
+    }
+  }
+
+  private handleRecorder(event: ReplyRecorderEvent): void {
+    switch (event.type) {
+      case "started":
+        this.dispatch({ type: "recordingStarted" });
+        return;
+      case "ended":
+        this.dispatch({ type: "recordingEnded" });
+        return;
+      case "transcribed": {
+        const { replyBox } = this.dependencies;
+        this.segments.push({ before: replyBox.read(), after: event.text });
+        replyBox.write(event.text);
+        this.dispatch({ type: "transcribed" });
+        return;
+      }
+      case "noSpeech":
+        this.dispatch({ type: "noSpeech" });
+        return;
+      case "failed":
+        this.problem = event.message;
+        this.dispatch({ type: "recordingFailed" });
+        return;
+    }
+  }
+
+  private isReplyBoxEmpty(): boolean {
+    return this.dependencies.replyBox.read().trim().length === 0;
+  }
+
+  private handleReplyBox(): void {
+    const empty = this.isReplyBoxEmpty();
+    if (empty) this.segments.length = 0;
+    if (empty !== this.state.draftEmpty) this.dispatch({ type: "draftChanged", empty });
+  }
+
+  private buildView(): VoiceModeView {
+    const { reader } = this.state;
+    return {
+      status: voiceModeStatus(this.state),
+      gestures: voiceModeGestures(this.state),
+      readingId: reader.kind === "idle" ? null : reader.message.id,
+      waiting: this.state.queue.length,
+      recordings: this.state.recordings,
+      lastCommand: this.lastCommand,
+      output: this.output,
+      problem: this.problem,
+    };
+  }
+
+  private publish(force = false): void {
+    const view = this.buildView();
+    if (!force && sameView(view, this.view)) return;
+    const statusChanged = force || view.status !== this.view.status;
+    this.view = view;
+    if (statusChanged) {
+      this.dependencies.audio.setNowPlaying({
+        status: view.status,
+        playing: view.status === "reading" || view.status === "listening",
+      });
+    }
+    this.dependencies.onChange(view);
+  }
+}

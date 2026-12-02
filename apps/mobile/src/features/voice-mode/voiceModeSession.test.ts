@@ -1,0 +1,290 @@
+import { describe, expect, it } from "vite-plus/test";
+
+import type { SpeechEvent } from "./speechEngine";
+import {
+  VoiceModeSession,
+  type ReplyRecorderEvent,
+  type VoiceModeSignal,
+  type VoiceModeView,
+} from "./voiceModeSession";
+
+const A = "First sentence of A. Second sentence of A. Third.";
+
+function emitter<T>() {
+  const listeners = new Set<(value: T) => void>();
+  return {
+    emit: (value: T) => {
+      for (const listener of listeners) listener(value);
+    },
+    subscribe: (listener: (value: T) => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
+async function harness(options: { readonly draft?: string; readonly sends?: boolean } = {}) {
+  const log: string[] = [];
+  const views: VoiceModeView[] = [];
+  const speech = emitter<SpeechEvent>();
+  const signals = emitter<VoiceModeSignal>();
+  const recorder = emitter<ReplyRecorderEvent>();
+  const box = emitter<void>();
+  const preparing = new Map<string, PromiseWithResolvers<string>>();
+  let draft = options.draft ?? "";
+  let cue: { readonly started: PromiseWithResolvers<void>; readonly ended: Promise<void> } | null =
+    null;
+  const session = new VoiceModeSession({
+    speech: {
+      voices: () => [],
+      speak: async ({ id, text }) => void log.push(`speak ${id}: ${text}`),
+      stop: async () => void log.push("stop speech"),
+      subscribe: speech.subscribe,
+    },
+    audio: {
+      start: async () => void log.push("claim audio"),
+      stop: async () => void log.push("release audio"),
+      playCue: (name) => {
+        log.push(`cue ${name}`);
+        cue?.started.resolve();
+        return cue?.ended ?? Promise.resolve();
+      },
+      setNowPlaying: () => {},
+      output: async () => ({ name: "Test Pods", headphones: true }),
+      subscribe: signals.subscribe,
+    },
+    recorder: {
+      start: () => void log.push("open microphone"),
+      finish: () => void log.push("close microphone"),
+      cancel: () => void log.push("discard recording"),
+      subscribe: recorder.subscribe,
+    },
+    replyBox: {
+      read: () => draft,
+      write: (text) => {
+        draft = text;
+        box.emit();
+      },
+      subscribe: box.subscribe,
+    },
+    send: async () => {
+      log.push(`send: ${draft}`);
+      if (options.sends === false) return false;
+      draft = "";
+      box.emit();
+      return true;
+    },
+    prepare: (markdown) => preparing.get(markdown)?.promise ?? Promise.resolve(markdown),
+    voice: () => ({ voice: null, rate: 0.5 }),
+    onChange: (view) => views.push(view),
+  });
+  await session.start();
+  await session.whenIdle();
+  log.length = 0;
+  return {
+    session,
+    log,
+    views,
+    draft: () => draft,
+    type: (text: string) => {
+      draft = text;
+      box.emit();
+    },
+    remote: (command: "play" | "pause" | "toggle" | "next" | "previous") =>
+      signals.emit({ type: "remote", command }),
+    signal: signals.emit,
+    speech: speech.emit,
+    recorder: recorder.emit,
+    /** Makes the next cue last until released. */
+    holdCue: () => {
+      const started = Promise.withResolvers<void>();
+      const ended = Promise.withResolvers<void>();
+      cue = { started, ended: ended.promise };
+      return { started: started.promise, release: ended.resolve };
+    },
+    holdPreparing: (markdown: string) => {
+      const held = Promise.withResolvers<string>();
+      preparing.set(markdown, held);
+      return held;
+    },
+    /** Runs the steps in order, letting each one's effects finish first. */
+    run: async (...steps: ReadonlyArray<() => void>) => {
+      for (const step of steps) {
+        step();
+        await session.whenIdle();
+      }
+    },
+  };
+}
+
+describe("VoiceModeSession", () => {
+  it("answers a message with the headphone controls alone", async () => {
+    const h = await harness();
+    await h.run(
+      () => h.session.receive("A", A),
+      () => h.speech({ type: "progress", id: "A#1", offset: 30 }),
+      () => h.remote("pause"),
+      () => h.recorder({ type: "started" }),
+      () => h.remote("play"),
+      () => h.recorder({ type: "transcribed", text: "Ship it." }),
+      () => h.session.receive("B", "Message B."),
+      () => h.remote("next"),
+    );
+
+    expect(h.log).toEqual([
+      `speak A#1: ${A}`,
+      "stop speech",
+      "open microphone",
+      "cue listen",
+      "close microphone",
+      "cue captured",
+      "send: Ship it.",
+      "cue sent",
+      "speak B#2: Message B.",
+    ]);
+    expect(h.views.at(-1)).toMatchObject({
+      status: "reading",
+      readingId: "B",
+      lastCommand: "next",
+    });
+  });
+
+  it("takes the newest recording back out and resumes reading once the reply box is empty", async () => {
+    const h = await harness();
+    await h.run(
+      () => h.session.receive("A", A),
+      () => h.speech({ type: "progress", id: "A#1", offset: 30 }),
+      () => h.remote("toggle"),
+      () => h.recorder({ type: "started" }),
+      () => h.remote("toggle"),
+      () => h.recorder({ type: "transcribed", text: "One." }),
+      () => h.remote("toggle"),
+      () => h.recorder({ type: "started" }),
+      () => h.remote("toggle"),
+      () => h.recorder({ type: "transcribed", text: "One. Two." }),
+      () => h.remote("previous"),
+    );
+    expect(h.draft()).toBe("One.");
+    expect(h.views.at(-1)?.status).toBe("ready");
+
+    h.log.length = 0;
+    await h.run(() => h.remote("previous"));
+    expect(h.draft()).toBe("");
+    expect(h.log).toEqual(["cue discarded", "speak A#2: Second sentence of A. Third."]);
+  });
+
+  it("removes only the recording's words when the reply box was edited since", async () => {
+    const h = await harness({ draft: "Typed." });
+    await h.run(
+      () => h.remote("toggle"),
+      () => h.recorder({ type: "started" }),
+      () => h.remote("toggle"),
+      () => h.recorder({ type: "transcribed", text: "Typed. Spoken." }),
+      () => h.type("Typed. Spoken. More typing."),
+      () => h.remote("previous"),
+    );
+    expect(h.draft()).toBe("Typed. More typing.");
+  });
+
+  it("resumes reading when the reply box is cleared by hand", async () => {
+    const h = await harness();
+    await h.run(
+      () => h.session.receive("A", A),
+      () => h.remote("toggle"),
+      () => h.recorder({ type: "started" }),
+      () => h.remote("toggle"),
+      () => h.recorder({ type: "transcribed", text: "Never mind." }),
+    );
+    h.log.length = 0;
+    await h.run(() => h.type(""));
+    expect(h.log).toEqual([`speak A#2: ${A}`]);
+  });
+
+  it("lets a cue finish before the next sound starts", async () => {
+    const h = await harness();
+    await h.run(() => h.session.receive("A", A));
+    const cue = h.holdCue();
+    await h.run(() => h.session.receive("B", "Message B."));
+    h.remote("next");
+    await cue.started;
+    expect(h.log.at(-1)).toBe("cue skipped");
+
+    cue.release();
+    await h.session.whenIdle();
+    expect(h.log.at(-1)).toBe("speak B#2: Message B.");
+  });
+
+  it("reads messages in the order they arrived, however long each takes to prepare", async () => {
+    const h = await harness();
+    const slow = h.holdPreparing("slow");
+    h.session.receive("A", "slow");
+    h.session.receive("B", "Message B.");
+    slow.resolve("Message A, rewritten.");
+    await h.session.whenIdle();
+    await h.run(() => h.speech({ type: "finished", id: "A#1" }));
+
+    expect(h.log).toEqual(["speak A#1: Message A, rewritten.", "speak B#2: Message B."]);
+  });
+
+  it("keeps the reply and sounds the error when sending fails", async () => {
+    const h = await harness({ draft: "Typed.", sends: false });
+    await h.run(() => h.remote("next"));
+    expect(h.log).toEqual(["send: Typed.", "cue error"]);
+    expect(h.views.at(-1)?.status).toBe("ready");
+  });
+
+  it("claims the sound again before speaking after something else in the app took it", async () => {
+    const h = await harness();
+    await h.run(
+      () => h.session.receive("A", A),
+      () => h.signal({ type: "taken" }),
+      () => h.remote("play"),
+    );
+    expect(h.log).toEqual([`speak A#1: ${A}`, "stop speech", "claim audio", `speak A#2: ${A}`]);
+  });
+
+  it("stops reading when the headphones leave and picks up when they return", async () => {
+    const h = await harness();
+    const speaker = { name: "Speaker", headphones: false };
+    await h.run(
+      () => h.session.receive("A", A),
+      () => h.signal({ type: "outputLost", output: speaker }),
+    );
+    expect(h.views.at(-1)).toMatchObject({ status: "paused", output: speaker });
+
+    await h.run(() =>
+      h.signal({ type: "outputGained", output: { name: "Test Pods", headphones: true } }),
+    );
+    expect(h.views.at(-1)?.status).toBe("reading");
+  });
+
+  it("shows why a recording failed until the next gesture", async () => {
+    const h = await harness();
+    await h.run(
+      () => h.remote("toggle"),
+      () => h.recorder({ type: "failed", message: "Microphone access is required." }),
+    );
+    expect(h.log).toEqual(["open microphone", "cue error"]);
+    expect(h.views.at(-1)?.problem).toBe("Microphone access is required.");
+
+    await h.run(() => h.remote("toggle"));
+    expect(h.views.at(-1)?.problem).toBeNull();
+  });
+
+  it("publishes nothing for speech progress", async () => {
+    const h = await harness();
+    await h.run(() => h.session.receive("A", A));
+    const published = h.views.length;
+    await h.run(() => h.speech({ type: "progress", id: "A#1", offset: 12 }));
+    expect(h.views).toHaveLength(published);
+  });
+
+  it("sounds off and lets go of everything when stopped", async () => {
+    const h = await harness();
+    await h.run(() => h.session.receive("A", A));
+    h.log.length = 0;
+    await h.session.stop();
+    h.remote("toggle");
+    expect(h.log).toEqual(["discard recording", "stop speech", "cue off", "release audio"]);
+  });
+});

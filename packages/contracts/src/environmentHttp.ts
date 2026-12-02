@@ -68,6 +68,8 @@ import {
   EnvironmentSpeechModelUnloadTimeoutRequest,
   EnvironmentSpeechPostProcessingRequest,
   EnvironmentSpeechPostProcessingResult,
+  EnvironmentSpokenRewriteRequest,
+  EnvironmentSpokenRewriteResult,
   EnvironmentSpeechStatus,
   EnvironmentSpeechTranscriptionResult,
 } from "./speech.ts";
@@ -994,6 +996,14 @@ export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
       headers: OptionalBearerHeaders,
       payload: EnvironmentSpeechPostProcessingRequest,
       success: EnvironmentSpeechPostProcessingResult,
+      error: EnvironmentScopedOperationErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("rewriteForListening", "/api/voice/rewrite-for-listening", {
+      headers: OptionalBearerHeaders,
+      payload: EnvironmentSpokenRewriteRequest,
+      success: EnvironmentSpokenRewriteResult,
       error: EnvironmentScopedOperationErrors,
     }).middleware(EnvironmentAuthenticatedAuth),
   ) {}

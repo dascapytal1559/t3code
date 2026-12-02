@@ -1,0 +1,81 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { assert, it } from "@effect/vitest";
+import { ProviderInstanceId, type ModelSelection } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Ref from "effect/Ref";
+
+import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as ServerSettings from "../serverSettings.ts";
+import * as TextGeneration from "../textGeneration/TextGeneration.ts";
+import * as SpokenRewrite from "./SpokenRewrite.ts";
+
+const textGenerationSelection = {
+  instanceId: ProviderInstanceId.make("fakeapi"),
+  model: "fake-model",
+};
+
+type Generation = { readonly prompt: string; readonly modelSelection: ModelSelection };
+
+const rewriteWith = (reply: string, markdown: string) =>
+  Effect.gen(function* () {
+    const calls = yield* Ref.make<ReadonlyArray<Generation>>([]);
+    const layer = SpokenRewrite.layer.pipe(
+      Layer.provide(
+        Layer.succeed(TextGeneration.TextGeneration, {
+          generateTranscriptionPostProcessing: (input: Generation) =>
+            Ref.update(calls, (all) => [...all, input]).pipe(Effect.as({ transcription: reply })),
+        } as unknown as TextGeneration.TextGeneration["Service"]),
+      ),
+      Layer.provide(
+        Layer.succeed(ProviderRegistry.ProviderRegistry, {
+          getProviders: Effect.succeed([]),
+        } as unknown as ProviderRegistry.ProviderRegistry["Service"]),
+      ),
+      Layer.provide(
+        ServerSettings.layerTest({
+          textGenerators: {
+            [textGenerationSelection.instanceId]: {
+              kind: "openaiCompatible",
+              baseUrl: "http://127.0.0.1:18999/v1",
+              enabled: true,
+            },
+          },
+          textGenerationModelSelection: textGenerationSelection,
+        }),
+      ),
+      Layer.provide(NodeServices.layer),
+    );
+    const result = yield* Effect.gen(function* () {
+      const spokenRewrite = yield* SpokenRewrite.SpokenRewrite;
+      return yield* spokenRewrite.rewrite({ markdown });
+    }).pipe(Effect.provide(layer));
+    return { result, calls: yield* Ref.get(calls) };
+  });
+
+it.effect("a message is reworded by the text model, with the message inside the prompt", () =>
+  Effect.gen(function* () {
+    const { result, calls } = yield* rewriteWith(
+      " The build passed. ",
+      "## Status\n\n- build **passed**",
+    );
+    assert.strictEqual(result.text, "The build passed.");
+    assert.strictEqual(calls.length, 1);
+    assert.include(calls[0]!.prompt, "<message>\n## Status\n\n- build **passed**\n</message>");
+    assert.deepStrictEqual(
+      { instanceId: calls[0]!.modelSelection.instanceId, model: calls[0]!.modelSelection.model },
+      textGenerationSelection,
+    );
+  }),
+);
+
+it.effect("an empty reply keeps the message as written, and an empty message asks no model", () =>
+  Effect.gen(function* () {
+    const kept = yield* rewriteWith("  ", "Done.");
+    assert.strictEqual(kept.result.text, "Done.");
+
+    const blank = yield* rewriteWith("ignored", "   ");
+    assert.strictEqual(blank.result.text, "   ");
+    assert.strictEqual(blank.calls.length, 0);
+  }),
+);

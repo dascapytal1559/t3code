@@ -287,6 +287,20 @@ export const postProcessEnvironmentTranscript = (
       client.postProcess({ headers, payload: { transcript, draft, options } }),
   });
 
+/** Fork: has a provider on `prepared` reword a message for reading aloud. Sends the message there. */
+export const rewriteEnvironmentMessageForListening = (
+  prepared: PreparedConnection,
+  markdown: string,
+) =>
+  request({
+    group: "voice",
+    prepared,
+    method: "POST",
+    path: (urls) => urls.rewriteForListening(),
+    timeoutMs: INFERENCE_OR_DOWNLOAD_TIMEOUT_MS,
+    run: ({ client, headers }) => client.rewriteForListening({ headers, payload: { markdown } }),
+  });
+
 export const updateEnvironmentSpeechAcceleration = (
   prepared: PreparedConnection,
   acceleration: SpeechAcceleration,

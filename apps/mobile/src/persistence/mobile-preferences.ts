@@ -139,6 +139,9 @@ const ThreadProject = Schema.Struct({
 });
 const isThreadProject = Schema.is(ThreadProject);
 
+export const READ_ALOUD_SPEEDS = ["slow", "normal", "fast", "faster"] as const;
+export type ReadAloudSpeed = (typeof READ_ALOUD_SPEEDS)[number];
+
 export interface Preferences {
   readonly navigationTabOrder?: readonly string[];
   readonly hiddenNavigationTabs?: readonly string[];
@@ -179,6 +182,11 @@ export interface Preferences {
   /** The client `language` setting: a locale code or "system". Unset means English. */
   readonly language?: string;
   readonly microphones?: ReadonlyArray<MicrophoneEntry>;
+  /** Fork: the voice that reads messages aloud. Unset lets the phone pick its best one. */
+  readonly readAloudVoice?: string;
+  readonly readAloudSpeed?: ReadAloudSpeed;
+  /** Fork: have the agent's environment rewrite a message for the ear before it is read. */
+  readonly readAloudRewrite?: boolean;
   readonly projectGroupingEnabled?: boolean;
   readonly projectGroupingMode?: SidebarProjectGroupingMode;
   readonly toolCallVisibility?: ToolCallVisibility;
@@ -280,6 +288,9 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     followUpBehavior?: FollowUpBehavior;
     language?: string;
     microphones?: ReadonlyArray<MicrophoneEntry>;
+    readAloudVoice?: string;
+    readAloudSpeed?: ReadAloudSpeed;
+    readAloudRewrite?: boolean;
     projectGroupingEnabled?: boolean;
     projectGroupingMode?: SidebarProjectGroupingMode;
     toolCallVisibility?: ToolCallVisibility;
@@ -449,6 +460,14 @@ function sanitizePreferences(parsed: Preferences): Preferences {
         Array.isArray(ids) ? [[line, ids.filter((id) => typeof id === "string")]] : [],
       ),
     );
+  }
+  if (typeof parsed.readAloudVoice === "string" && parsed.readAloudVoice.length > 0) {
+    preferences.readAloudVoice = parsed.readAloudVoice;
+  }
+  const readAloudSpeed = READ_ALOUD_SPEEDS.find((speed) => speed === parsed.readAloudSpeed);
+  if (readAloudSpeed) preferences.readAloudSpeed = readAloudSpeed;
+  if (typeof parsed.readAloudRewrite === "boolean") {
+    preferences.readAloudRewrite = parsed.readAloudRewrite;
   }
   if (typeof parsed.workingShelfEnabled === "boolean") {
     preferences.workingShelfEnabled = parsed.workingShelfEnabled;

@@ -221,6 +221,7 @@ import {
   type MediaVideoPreviewSource,
 } from "../../lib/videoPreviewSource";
 import { CopyTextButton } from "./CopyTextButton";
+import { ReadAloudButton } from "../voice-mode/ReadAloudButton";
 import { Menu } from "../../components/ui/Menu";
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
 import { useBarInset, useContentTopInset } from "../../components/ui/useBarInset";
@@ -2748,6 +2749,14 @@ function renderFeedEntry(
                   <SymbolView name="pencil" size={14} tintColor={iconSubtleColor} />
                 </Pressable>
               ) : null}
+              <ReadAloudButton
+                messageId={message.id}
+                text={presentation.text}
+                environmentId={props.environmentId}
+                tintColor={iconSubtleColor}
+                buttonSize={28}
+                iconSize={13}
+              />
               {presentation.text.trim().length > 0 ? (
                 <UserMessageCopyButton
                   text={presentation.text}
@@ -2812,6 +2821,14 @@ function renderFeedEntry(
             <CopyTextButton
               accessibilityLabel={m(msg("Copy message"))}
               text={renderedText}
+              tintColor={iconSubtleColor}
+              buttonSize={props.replyActionSize.button}
+              iconSize={props.replyActionSize.icon}
+            />
+            <ReadAloudButton
+              messageId={message.id}
+              text={renderedText}
+              environmentId={props.environmentId}
               tintColor={iconSubtleColor}
               buttonSize={props.replyActionSize.button}
               iconSize={props.replyActionSize.icon}

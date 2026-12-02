@@ -95,7 +95,8 @@ thread's bar ([Phone thread bar](#phone-thread-bar)), a quote that takes over
 the message box while it is cited ([Cite on the phone](#cite-on-the-phone)),
 Markdown files that open rendered and can be cited ([Markdown files on the phone](#markdown-files-on-the-phone)), a
 project's agent name heading its thread cards ([Agent names on cards](#agent-names-on-cards)),
-and a worker's thread answering FirstMate ([Reply box goes to FirstMate](#reply-box-goes-to-firstmate)).
+a worker's thread answering FirstMate ([Reply box goes to FirstMate](#reply-box-goes-to-firstmate)),
+and reading an agent aloud with replies by headphone ([Voice mode](#voice-mode)).
 
 ### Phone home
 
@@ -308,6 +309,86 @@ the file quote's sheet in
 [AssistantCitationSheet.tsx](../apps/mobile/src/components/AssistantCitationSheet.tsx)
 and its icon in `citationChipIcon` in
 [composerChipPresentation.ts](../apps/mobile/src/lib/composerChipPresentation.ts).
+
+### Voice mode
+
+On an iPhone, T3 Fork reads an agent's messages aloud and takes a spoken reply,
+so a thread can be followed and answered with the phone locked and only
+headphones to hand.
+
+<img src="media/voice-mode-phone.png" width="300" alt="The phone in an agent's thread with voice mode on: under the agent's message the speaker button has become a stop square, and above the reply box a panel says Reading, Speaker, with End and three buttons: Skip under 3 presses, Reply under 1 press and Skip under 2 presses">
+
+- **Read aloud:** every message of yours, and every answer of the agent's, has
+  a speaker button beside Copy. It reads that one message; a second tap stops
+  it. Other apps' audio is lowered while it reads, not stopped.
+- **Voice mode:** the Voice mode button above the reply box of an agent's
+  thread (a pinned thread, the ones the home shows as tiles), or Voice mode in
+  a tile's long-press menu. While it is on, each new message of that agent is
+  read once it has finished arriving, in order, also with the phone locked.
+  Nothing already on screen is read unasked. It ends with End on the panel, or
+  on leaving the thread. It takes the phone's audio, so music stops while it is
+  on. The button is not in the header: a fourth header button cut the thread's
+  title to five letters.
+- **The three gestures.** iOS hands an app only what headphones send as media
+  keys: one press (play/pause), two (next track) and three (previous track).
+  Press-and-hold never reaches an app; iOS keeps it for Siri or noise control.
+  So three presses stand where a hold was asked for.
+
+  | While                     | 1 press                     | 2 presses                     | 3 presses                     |
+  | ------------------------- | --------------------------- | ----------------------------- | ----------------------------- |
+  | Reading                   | Stop reading, start a reply | Skip to the next message      | Skip to the next message      |
+  | Waiting, nothing to read  | Start a new message         | Send what is in the reply box | Read the last message again   |
+  | Recording                 | Keep the recording          | Keep it and send              | Throw the recording away      |
+  | A reply is ready          | Record more                 | Send                          | Take the newest recording out |
+  | Headphones left or a call | Pick the reading back up    | Skip                          | Skip                          |
+
+- **A reply** is the thread's own reply box. Each recording is transcribed and
+  added to it, by the transcriber chosen under Settings → Voice. Sending goes
+  through the same send as the button, and ends the message that was
+  interrupted. If the reply box ends up empty instead (the recordings taken
+  out, or the text deleted by hand), reading resumes from the start of the
+  sentence it was cut in.
+- **Every action has its own sound:** on, off, microphone open, recording
+  kept, sent, thrown away, skipped, nothing to act on, and failed. They are a
+  few struck notes synthesised in the app, so they need no sound files.
+- **The panel** above the reply box shows what voice mode is doing and the
+  three gestures as buttons, each labelled with what it would do right now, so
+  everything works without headphones too. It also names the last control the
+  headphones sent, which shows what a given pair really sends.
+- **Before reading**, the phone turns the message's markdown into sentences:
+  no markup, a link by its label, a path by its file name, and "a table with 4
+  rows is on screen" for what cannot be said. With Settings → Voice → Rewrite
+  for listening on, a long or structured message is first reworded for the ear
+  on the thread's environment (`POST /api/voice/rewrite-for-listening`, the
+  model that cleans up dictation); it falls back to the phone's version after
+  20 seconds or on any failure. Off by default.
+- **The voice** is iOS's own (Settings → Voice: voice and speed). Automatic
+  picks a downloaded Enhanced or Premium voice when there is one; the standard
+  voices are robotic, so download one in the Settings app under Accessibility,
+  Spoken Content (Read & Speak on some iOS versions), Voices.
+
+Not on Android: the native module is iOS only, so the buttons do not appear
+there.
+
+What a sync must carry forward: the native module
+[t3-voice-mode](../apps/mobile/modules/t3-voice-mode/) (speech, cue sounds, the
+reply recorder, the headphone controls and the silent loop that keeps the app
+running while locked, all on the app's one audio session); everything in
+[features/voice-mode](../apps/mobile/src/features/voice-mode/), where
+[voiceModeMachine.ts](../apps/mobile/src/features/voice-mode/voiceModeMachine.ts)
+is the gesture table as a pure reducer and
+[activeSpeechEngine.ts](../apps/mobile/src/features/voice-mode/activeSpeechEngine.ts)
+is the one line that picks the text-to-speech engine; the calls into it from
+`ThreadFeed.tsx`, `ThreadDetailScreen.tsx`,
+`thread-list-v2-agent-tiles.tsx` and
+`SettingsVoiceRouteScreen.tsx`; the `readAloud*` phone preferences; and on the
+server the `spokenRewrite` capability with
+[SpokenRewrite.ts](../apps/server/src/speech/SpokenRewrite.ts) and its prompt
+in [SpokenRewrite.ts](../apps/server/src/textGeneration/SpokenRewrite.ts). The
+rewrite reuses upstream's transcript cleanup operation with its own prompt
+rather than adding a text generation operation to every provider.
+
+Upstream: none.
 
 ### Release to TestFlight
 

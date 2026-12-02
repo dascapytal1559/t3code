@@ -229,6 +229,8 @@ import { useThreadTurnSubagents } from "./ThreadAgentsSheet";
 import { ComposerQueuedEditBanner } from "./ComposerQueuedEdit";
 import { useThreadQueuedCount } from "./ThreadQueueControl";
 import { ThreadGuestShareBar } from "./ThreadGuestShareBar";
+import { useVoiceModeHost } from "../voice-mode/useVoiceMode";
+import { VoiceModePanel } from "../voice-mode/VoiceModePanel";
 import { ThreadSideChatsRow } from "./ThreadSideChatsRow";
 import type { ThreadContentPresentation } from "./threadContentPresentation";
 import { resolveThreadFeedSubmissionAnchor } from "./thread-feed-scroll-position";
@@ -1453,6 +1455,18 @@ function ThreadDetailBody(
     }
     return messageId;
   };
+  // Fork: voice mode replies through this screen's reply box. A worker's thread replies to its
+  // coordinator through another box, so it is left out.
+  useVoiceModeHost({
+    threadRef:
+      crewCoordinator === null && !props.draftMode && !isProviderSubagent
+        ? props.selectedThreadDetailRef
+        : null,
+    threadKey: selectedThreadKey,
+    draftKey: props.composerDraftKey,
+    title: props.selectedThread.title,
+    send: async () => (await handleSendMessage()) !== null,
+  });
 
   const handleEditPendingMessage = async (message: QueuedThreadMessage) => {
     if (pendingMessageEditBlocked) return;
@@ -1816,6 +1830,10 @@ function ThreadDetailBody(
                     <ThreadGuestShareBar
                       threadRef={props.selectedThreadDetailRef}
                       canOperateThread={props.canOperateThread}
+                    />
+                    <VoiceModePanel
+                      threadKey={selectedThreadKey}
+                      offered={props.selectedThread.pinnedAt != null}
                     />
                     {props.draftMode ? null : (
                       <ThreadSideChatsRow

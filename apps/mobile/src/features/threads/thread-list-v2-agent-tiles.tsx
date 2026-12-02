@@ -9,6 +9,8 @@ import { Pressable, View } from "react-native";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Menu } from "../../components/ui/Menu";
 import { cn } from "../../lib/cn";
+import { scopedThreadKey } from "../../lib/scopedEntities";
+import { readAloudSupported, requestVoiceMode } from "../voice-mode/voiceModeStore";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { AgentIcon } from "./AgentIcon";
@@ -124,9 +126,20 @@ function AgentTile(props: {
     },
     m,
   );
-  const menuActions: MenuAction[] = props.pinningSupported
-    ? [{ id: "unpin", title: gt("Unpin", { $context: "verb, thread action" }), image: "pin.slash" }]
-    : [];
+  const menuActions: MenuAction[] = [
+    ...(readAloudSupported
+      ? [{ id: "voice-mode", title: gt("Voice mode"), image: "headphones" }]
+      : []),
+    ...(props.pinningSupported
+      ? [
+          {
+            id: "unpin",
+            title: gt("Unpin", { $context: "verb, thread action" }),
+            image: "pin.slash",
+          },
+        ]
+      : []),
+  ];
   const tile = (
     <Pressable
       accessibilityRole="button"
@@ -175,6 +188,10 @@ function AgentTile(props: {
           actions={menuActions}
           onPressAction={({ nativeEvent }) => {
             if (nativeEvent.event === "unpin") props.onUnpinThread(thread);
+            if (nativeEvent.event === "voice-mode") {
+              requestVoiceMode(scopedThreadKey(thread.environmentId, thread.id));
+              props.onSelectThread(thread);
+            }
           }}
           shouldOpenOnLongPress
         >

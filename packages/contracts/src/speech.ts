@@ -330,6 +330,13 @@ export type EnvironmentSpeechPostProcessingRequest =
   typeof EnvironmentSpeechPostProcessingRequest.Type;
 export const EnvironmentSpeechPostProcessingResult = Schema.Struct({ text: Schema.String });
 
+/** Fork: a message as written for the screen, to be reworded for a voice to read aloud. */
+export const EnvironmentSpokenRewriteRequest = Schema.Struct({
+  markdown: Schema.String.check(Schema.isMaxLength(100_000)),
+});
+export type EnvironmentSpokenRewriteRequest = typeof EnvironmentSpokenRewriteRequest.Type;
+export const EnvironmentSpokenRewriteResult = Schema.Struct({ text: Schema.String });
+
 export const DEFAULT_SPEECH_POST_PROCESSING_PROMPT = `Clean this speech-to-text transcript. Fix punctuation, capitalization, and obvious spelling errors. Convert spoken numbers and punctuation where appropriate. Remove hesitation sounds and filler words, except when they contribute to the speaker's meaning. For example, keep words such as "like" when they serve a purpose in the sentence, and keep repetition used for emphasis.
 
 Resolve clear spoken corrections. "Make it 42, sorry, 24" becomes "Make it 24". Keep contrasts such as "42, not 24".
