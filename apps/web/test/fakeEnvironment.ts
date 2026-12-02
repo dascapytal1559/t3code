@@ -439,6 +439,7 @@ let pendingDispatches: Array<{
   readonly reply: Deferred.Deferred<never, OrchestrationV2DispatchCommandError>;
 }> = [];
 let pendingAssetUrls: Array<Deferred.Deferred<AssetCreateUrlResult>> = [];
+let shellSnapshotGate: Deferred.Deferred<void> | null = null;
 let sequence = 1;
 let vcsStatusSubscriber: Queue.Queue<VcsStatusStreamEvent> | null = null;
 
@@ -499,26 +500,31 @@ const handlers: Record<string, (input: never) => unknown> = {
       };
     }),
   [ORCHESTRATION_V2_WS_METHODS.subscribeShell]: () =>
-    subscribe<OrchestrationV2ShellStreamItem>(
-      [
-        {
-          kind: "snapshot",
-          snapshot: {
-            schemaVersion: 1,
-            snapshotSequence: sequence,
-            projects,
-            threads: threads.filter((thread) => !thread.olderSettled).map(shellOf),
-            archivedThreads: [],
+    Stream.unwrap(
+      Effect.gen(function* () {
+        if (shellSnapshotGate !== null) yield* Deferred.await(shellSnapshotGate);
+        return subscribe<OrchestrationV2ShellStreamItem>(
+          [
+            {
+              kind: "snapshot",
+              snapshot: {
+                schemaVersion: 1,
+                snapshotSequence: sequence,
+                projects,
+                threads: threads.filter((thread) => !thread.olderSettled).map(shellOf),
+                archivedThreads: [],
+              },
+            },
+            { kind: "synchronized" },
+          ],
+          (queue) => {
+            shellSubscriber = queue;
+            return () => {
+              if (shellSubscriber === queue) shellSubscriber = null;
+            };
           },
-        },
-        { kind: "synchronized" },
-      ],
-      (queue) => {
-        shellSubscriber = queue;
-        return () => {
-          if (shellSubscriber === queue) shellSubscriber = null;
-        };
-      },
+        );
+      }),
     ),
   [ORCHESTRATION_V2_WS_METHODS.subscribeThread]: (input: { readonly threadId: ThreadId }) => {
     const thread = threads.find((candidate) => candidate.id === input.threadId);
@@ -627,6 +633,8 @@ export function installFakeEnvironment(
     /** Commands left unanswered even when accepting, until `rejectPendingCommand`. */
     readonly holdCommand?: (command: OrchestrationV2Command) => boolean;
     readonly providers?: ReadonlyArray<unknown>;
+    /** Leaves the shell subscription without its snapshot until `releaseShellSnapshot`. */
+    readonly holdShellSnapshot?: boolean;
   },
 ): Disposable {
   threads = fixtures;
@@ -648,6 +656,7 @@ export function installFakeEnvironment(
     })),
   ];
   holdCommand = options?.holdCommand ?? (() => false);
+  shellSnapshotGate = options?.holdShellSnapshot ? Deferred.makeUnsafe<void>() : null;
   globalThis.fetch = async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input), window.location.href);
     if (url.origin !== window.location.origin) return realFetch(input, init);
@@ -677,8 +686,19 @@ export function installFakeEnvironment(
       holdCommand = () => false;
       pendingDispatches = [];
       pendingAssetUrls = [];
+      shellSnapshotGate = null;
     },
   };
+}
+
+export function isThreadSubscribed(threadId: ThreadId): boolean {
+  return threadSubscribers.has(threadId);
+}
+
+/** Sends the shell snapshot a `holdShellSnapshot` environment held back. */
+export async function releaseShellSnapshot(): Promise<void> {
+  if (shellSnapshotGate === null) throw new Error("No held shell snapshot");
+  await Effect.runPromise(Deferred.succeed(shellSnapshotGate, undefined));
 }
 
 /** Answers the oldest unanswered command with the server's rejection. */

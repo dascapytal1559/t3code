@@ -41,7 +41,16 @@ vi.mock("../../state/threads", async () => {
   };
 });
 
+vi.mock("../../state/shell", async () => {
+  const { Atom } = await import("effect/reactivity");
+  const status = Atom.make<string>("live");
+  return { environmentShell: { statusAtom: () => status }, fixtureShellStatus: status };
+});
+
 const { appAtomRegistry } = await import("../../state/atom-registry");
+const { fixtureShellStatus } = (await import("../../state/shell")) as unknown as {
+  fixtureShellStatus: Atom.Writable<string>;
+};
 const { fixtureDetail, fixtureDetailSource, fixtureShell } =
   (await import("../../state/threads")) as unknown as {
     fixtureShell: Atom.Writable<object | null>;
@@ -55,6 +64,7 @@ function setup() {
   fixture.root = undefined;
   appAtomRegistry.reset();
   appAtomRegistry.set(fixtureShell, null);
+  appAtomRegistry.set(fixtureShellStatus, "live");
   appAtomRegistry.set(fixtureDetailSource, AsyncResult.success({ data: Option.none() }));
   fixture.detailOpens = 0;
 }
@@ -118,6 +128,21 @@ describe("takeThreadPromptLink", () => {
     expect(fixture.applied).toEqual([]);
 
     appAtomRegistry.set(fixtureDetailSource, loadedDetail);
+    expect(fixture.applied).toEqual([{ threadId: "thread-1", text: "Fix the bug" }]);
+  });
+
+  it("waits for the live thread list before filling a draft its screen shows from detail", () => {
+    setup();
+    // A cold launch: the screen loads the thread's detail before the list says it is a worker.
+    appAtomRegistry.set(fixtureShellStatus, "cached");
+    takeThreadPromptLink(linkedState());
+    fixture.root = threadRoute;
+    using _screen = { [Symbol.dispose]: appAtomRegistry.mount(fixtureDetail) };
+    resolvePendingThreadPromptLink(threadRoute);
+    appAtomRegistry.set(fixtureDetailSource, loadedDetail);
+    expect(fixture.applied).toEqual([]);
+
+    appAtomRegistry.set(fixtureShellStatus, "live");
     expect(fixture.applied).toEqual([{ threadId: "thread-1", text: "Fix the bug" }]);
   });
 

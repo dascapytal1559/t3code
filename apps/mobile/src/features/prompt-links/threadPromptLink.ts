@@ -11,6 +11,7 @@ import { m } from "../../i18n/messages";
 import { findStackRoute } from "../../lib/appLinking";
 import { rootNavigationRef } from "../../lib/rootNavigation";
 import { appAtomRegistry } from "../../state/atom-registry";
+import { environmentShell } from "../../state/shell";
 import { environmentThreadShells, environmentThreads } from "../../state/threads";
 import { applyLinkedPromptToThreadDraft } from "./prompt-link-actions";
 import {
@@ -31,6 +32,7 @@ function firstString(value: unknown): string | null {
 let pendingLink: PendingThreadLink | null = null;
 let stopWaitingForShell: (() => void) | null = null;
 let stopWaitingForDetail: (() => void) | null = null;
+let stopWaitingForLiveShell: (() => void) | null = null;
 
 /**
  * `threads/<environment>/<thread>?prompt=…` fills that thread's composer draft. The param is
@@ -82,6 +84,10 @@ export function resolvePendingThreadPromptLink(state: NavigationState | undefine
   // Read detail only while the screen holds it: opening it here for an unknown thread would keep
   // retrying with no screen to close it.
   const screenHoldsDetail = appAtomRegistry.getNodes().has(detailAtom);
+  // Until the environment's list is live, a worker's thread shown from its detail reads as an
+  // ordinary one, and its hidden draft would take the prompt.
+  const statusAtom = environmentShell.statusAtom(ref.environmentId);
+  const shellLive = appAtomRegistry.get(statusAtom) === "live";
   const step = stepPendingPromptLink(pendingLink, {
     screenOnStack:
       findStackRoute(
@@ -93,7 +99,7 @@ export function resolvePendingThreadPromptLink(state: NavigationState | undefine
       ) !== undefined,
     ready:
       appAtomRegistry.get(shellAtom) !== null ||
-      (screenHoldsDetail && detailLoaded(appAtomRegistry.get(detailAtom))),
+      (screenHoldsDetail && shellLive && detailLoaded(appAtomRegistry.get(detailAtom))),
   });
   if (step.pending === null) dropPendingLink();
   if (step.resolve !== null) {
@@ -111,6 +117,9 @@ export function resolvePendingThreadPromptLink(state: NavigationState | undefine
       stopWaitingForDetail ??= appAtomRegistry.subscribe(detailAtom, (detail) => {
         if (detailLoaded(detail)) resolvePendingThreadPromptLink(rootNavigationRef.getRootState());
       });
+      stopWaitingForLiveShell ??= appAtomRegistry.subscribe(statusAtom, (status) => {
+        if (status === "live") resolvePendingThreadPromptLink(rootNavigationRef.getRootState());
+      });
     }
   }
 }
@@ -127,4 +136,6 @@ function dropPendingLink(): void {
   stopWaitingForShell = null;
   stopWaitingForDetail?.();
   stopWaitingForDetail = null;
+  stopWaitingForLiveShell?.();
+  stopWaitingForLiveShell = null;
 }

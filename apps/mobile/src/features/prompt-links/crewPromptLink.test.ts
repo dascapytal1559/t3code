@@ -101,6 +101,11 @@ vi.mock("../../state/server", async () => {
   const { Atom } = await import("effect/reactivity");
   return { environmentServerConfigsAtom: Atom.make(new Map()) };
 });
+vi.mock("../../state/shell", async () => {
+  const { Atom } = await import("effect/reactivity");
+  const live = Atom.make("live");
+  return { environmentShell: { statusAtom: () => live } };
+});
 vi.mock("../../state/workspace", async () => {
   const { Atom } = await import("effect/reactivity");
   return {

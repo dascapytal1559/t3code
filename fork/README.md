@@ -1382,7 +1382,8 @@ thread. On the phone, a PR's Ask, Fix and Address feedback skip workers, and a
 worker's thread offers no diff comment, no Add to chat from a zip, no terminal
 Attach output and no Use template on an artifact template card while the box is
 there. On both, a prompt link to a worker, named directly or through its PR, says
-why it was not added. The user's own unsent words still come back to the draft: a send that
+why it was not added; a link to a thread waits for the environment's live thread
+list, since before it a worker reads as an ordinary thread. The user's own unsent words still come back to the draft: a send that
 failed, or an answer to a question the worker no longer asks. The server takes
 messages for crew as before, so FirstMate's MCP messages arrive unchanged.
 

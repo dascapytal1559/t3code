@@ -6,7 +6,8 @@ import { msg } from "gt-react";
 import { useEffect } from "react";
 
 import { m } from "../../i18n/messages";
-import { isThreadRoutePathname } from "../../threadRoutes";
+import { useEnvironmentShellStatus } from "../../state/shell";
+import { isThreadRouteSnapshotAuthoritative, isThreadRoutePathname } from "../../threadRoutes";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { placeLinkedPrompt } from "./linkedPrompt";
 
@@ -22,12 +23,18 @@ export function ThreadLinkPrompt({ threadRef }: { readonly threadRef: ScopedThre
     }),
     structuralSharing: true,
   });
+  // Until the shell is live a worker thread reads as an ordinary one, and its hidden draft would
+  // take the prompt.
+  const shellLive = isThreadRouteSnapshotAuthoritative(
+    useEnvironmentShellStatus(threadRef.environmentId),
+  );
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- places a ?prompt link into the composer once per location and strips it from the URL via the router
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- places a ?prompt link into the composer once per location, after the shell is live, and strips it from the URL via the router
   useEffect(() => {
     // A pending navigation shows the next location while the params still name this thread.
     if (!isThreadRoutePathname(location.pathname, threadRef)) return;
     if (!new URLSearchParams(location.search).has("prompt")) return;
+    if (!shellLive) return;
     if (!handledLinkKeys.has(location.key)) {
       handledLinkKeys.add(location.key);
       const parsed = parseThreadLinkPrompt(location.search, m);
@@ -47,7 +54,7 @@ export function ThreadLinkPrompt({ threadRef }: { readonly threadRef: ScopedThre
       href: `${location.pathname}${withoutPromptLinkParams(location.search)}`,
       replace: true,
     });
-  }, [location, navigate, threadRef]);
+  }, [location, navigate, shellLive, threadRef]);
 
   return null;
 }
