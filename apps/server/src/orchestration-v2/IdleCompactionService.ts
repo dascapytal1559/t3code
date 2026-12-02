@@ -40,11 +40,9 @@ export const make = Effect.gen(function* () {
       while (true) {
         const current = yield* settings.getSettings;
         const thread = yield* projections.getThread(threadId);
-        // Fork: a project the store can't read leaves the instance and environment settings.
-        const projectIdleCompaction = yield* projects.get(thread.projectId).pipe(
-          Effect.map((project) => Option.getOrUndefined(project)?.idleCompaction),
-          Effect.orElseSucceed(() => undefined),
-        );
+        const projectIdleCompaction = Option.getOrUndefined(
+          yield* projects.get(thread.projectId),
+        )?.idleCompaction;
         const claudeInstance = Object.hasOwn(current.providerInstances, thread.providerInstanceId)
           ? current.providerInstances[thread.providerInstanceId]?.driver === "claudeAgent"
           : thread.providerInstanceId === "claudeAgent";

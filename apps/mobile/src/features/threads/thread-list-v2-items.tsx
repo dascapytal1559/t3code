@@ -895,8 +895,10 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     thread: EnvironmentThreadShell,
     direction: ThreadMoveDestination,
   ) => void;
-  readonly canMoveUp?: boolean;
-  readonly canMoveDown?: boolean;
+  /** The key of the card Move up places this one before; none when it can't move up. */
+  readonly moveUpTarget?: string | null;
+  /** The key of the card Move down places this one after; none when it can't move down. */
+  readonly moveDownTarget?: string | null;
   readonly onSwipeableWillOpen: (methods: SwipeableMethods) => void;
   readonly onSwipeableClose: (methods: SwipeableMethods) => void;
   readonly activationKey?: string;
@@ -1061,8 +1063,17 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   const handleUnsnooze = useCallback(() => onUnsnoozeThread(thread), [onUnsnoozeThread, thread]);
   const handlePin = useCallback(() => onPinThread(thread), [onPinThread, thread]);
   const handleUnpin = useCallback(() => onUnpinThread(thread), [onUnpinThread, thread]);
-  const handleMoveUp = useCallback(() => onMoveThread?.(thread, "up"), [onMoveThread, thread]);
-  const handleMoveDown = useCallback(() => onMoveThread?.(thread, "down"), [onMoveThread, thread]);
+  const { moveUpTarget, moveDownTarget } = props;
+  const handleMoveUp = useCallback(() => {
+    if (moveUpTarget != null) {
+      onMoveThread?.(thread, { targetId: moveUpTarget, placement: "before" });
+    }
+  }, [onMoveThread, thread, moveUpTarget]);
+  const handleMoveDown = useCallback(() => {
+    if (moveDownTarget != null) {
+      onMoveThread?.(thread, { targetId: moveDownTarget, placement: "after" });
+    }
+  }, [onMoveThread, thread, moveDownTarget]);
   const handleArchive = useCallback(() => onArchiveThread(thread), [onArchiveThread, thread]);
 
   // The gate's only time-dependent edge is the queued-turn grace window, so its
@@ -1111,17 +1122,17 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
               id: "move-up",
               title: gt("Move up"),
               image: "arrow.up",
-              attributes: { disabled: props.canMoveUp !== true },
+              attributes: { disabled: moveUpTarget == null },
             } satisfies MenuAction,
             {
               id: "move-down",
               title: gt("Move down"),
               image: "arrow.down",
-              attributes: { disabled: props.canMoveDown !== true },
+              attributes: { disabled: moveDownTarget == null },
             } satisfies MenuAction,
           ]
         : [],
-    [gt, props.canMoveDown, props.canMoveUp, props.reorderSupported],
+    [gt, moveDownTarget, moveUpTarget, props.reorderSupported],
   );
   const pinMenuItems = useMemo<MenuAction[]>(
     () =>

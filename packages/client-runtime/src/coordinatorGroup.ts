@@ -80,48 +80,6 @@ export function isCrewOf<T extends CrewThread>(thread: T, coordinator: T | null)
   return coordinator !== null && resolveAppCoordinatorGroup([thread, coordinator]).crew.has(thread);
 }
 
-const newestFirst = (
-  left: Pick<EnvironmentThreadShell, "createdAt">,
-  right: Pick<EnvironmentThreadShell, "createdAt">,
-) => right.createdAt.localeCompare(left.createdAt);
-
-/**
- * The group as a tree one level deep: each coordinator, newest first, with its crew, newest
- * first. A secondmate's own workers hang beside it under the coordinator it works for, as the
- * desktop sidebar lists every crewmate in one tree.
- */
-export function crewTree<T extends CrewThread & Pick<EnvironmentThreadShell, "createdAt">>(
-  group: CoordinatorGroup<T>,
-): ReadonlyArray<{ readonly coordinator: T; readonly crew: ReadonlyArray<T> }> {
-  const crewByKey = new Map([...group.crew].map((thread) => [threadKey(thread), thread] as const));
-  const coordinatorByKey = new Map(
-    [...group.coordinators].map((thread) => [threadKey(thread), thread] as const),
-  );
-  const crewByCoordinator = new Map<T, T[]>(
-    [...group.coordinators].map((coordinator) => [coordinator, []] as const),
-  );
-  for (const member of group.crew) {
-    const seen = new Set<T>();
-    let current: T | undefined = member;
-    while (current !== undefined && !seen.has(current)) {
-      seen.add(current);
-      const parentKey =
-        current.crewOf === undefined ? null : `${current.environmentId}:${current.crewOf}`;
-      if (parentKey === null) break;
-      const coordinator = coordinatorByKey.get(parentKey);
-      if (coordinator !== undefined) {
-        crewByCoordinator.get(coordinator)?.push(member);
-        break;
-      }
-      current = crewByKey.get(parentKey);
-    }
-  }
-  return [...group.coordinators].sort(newestFirst).map((coordinator) => ({
-    coordinator,
-    crew: [...(crewByCoordinator.get(coordinator) ?? [])].sort(newestFirst),
-  }));
-}
-
 /** The label FirstMate puts on a crewmate that is waiting for the user. */
 export const CREW_LABEL_WAITING_FOR_USER = "Waiting for captain";
 /** The label FirstMate puts on a crewmate in a validation run. */

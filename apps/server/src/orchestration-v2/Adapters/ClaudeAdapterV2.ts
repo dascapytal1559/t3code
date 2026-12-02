@@ -14219,17 +14219,20 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               }
               const projectIdleCompaction = (yield* Ref.get(activeTurn))?.input.runtimePolicy
                 .idleCompaction;
-              const idleCompaction =
-                projectIdleCompaction !== undefined && projectIdleCompaction !== "default"
-                  ? projectIdleCompaction
-                  : Option.isSome(serverSettings)
-                    ? yield* serverSettings.value.getSettings.pipe(
-                        Effect.map((settings) =>
-                          resolveIdleCompaction(settings, adapterOptions.instanceId, undefined),
-                        ),
-                        Effect.orElseSucceed(() => adapterOptions.settings.idleCompaction),
-                      )
-                    : adapterOptions.settings.idleCompaction;
+              const fallbackIdleCompaction =
+                projectIdleCompaction ?? adapterOptions.settings.idleCompaction;
+              const idleCompaction = Option.isSome(serverSettings)
+                ? yield* serverSettings.value.getSettings.pipe(
+                    Effect.map((settings) =>
+                      resolveIdleCompaction(
+                        settings,
+                        adapterOptions.instanceId,
+                        projectIdleCompaction,
+                      ),
+                    ),
+                    Effect.orElseSucceed(() => fallbackIdleCompaction),
+                  )
+                : fallbackIdleCompaction;
               if (idleCompaction === "off") {
                 return { behavior: "completed" as const, result: "continue" as const };
               }

@@ -275,7 +275,8 @@ describe("IdleCompactionService", () => {
     { mode: "beforeCacheExpires", project: "off", reads: 0 },
     { mode: "onReturn", override: "beforeCacheExpires", project: "onReturn", reads: 0 },
     { mode: "off", override: "beforeCacheExpires", project: "default", reads: 1 },
-    { mode: "off", project: "beforeCacheExpires", projectUnreadable: true, reads: 0 },
+    // A project the store can't read skips the compaction rather than inherit a lower level.
+    { mode: "beforeCacheExpires", projectUnreadable: true, reads: 0 },
     {
       mode: "beforeCacheExpires",
       project: "beforeCacheExpires",

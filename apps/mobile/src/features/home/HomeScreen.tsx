@@ -581,8 +581,8 @@ export function HomeScreen(props: HomeScreenProps) {
             ? pinReorderEnvironmentIds.has(thread.environmentId)
             : !workingShelfEnabled && activeReorderEnvironmentIds.has(thread.environmentId)
         }
-        canMoveUp={item.canMoveUp}
-        canMoveDown={item.canMoveDown}
+        moveUpTarget={item.moveUpTarget}
+        moveDownTarget={item.moveDownTarget}
         onSnoozeThread={handleSnoozeThread}
         onUnsnoozeThread={handleUnsnoozeThread}
         onPinThread={handlePinThread}

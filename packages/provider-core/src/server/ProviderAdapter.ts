@@ -3,6 +3,7 @@ import {
   type AgentFeedbackMode,
   ChatAttachment,
   CheckpointId,
+  IdleCompactionMode,
   MessageId,
   ModelSelection,
   NodeId,
@@ -26,7 +27,6 @@ import {
   ProviderInstanceId,
   ProviderMcpSignInError,
   PositiveInt,
-  ProjectIdleCompaction,
   ProviderUserInputAnswers,
   ProviderSessionId,
   ProviderThreadId,
@@ -76,7 +76,7 @@ export const ProviderAdapterV2RuntimePolicy = Schema.Struct({
   /** Fork: the project's lean Claude startup; other adapters ignore it. */
   leanClaudeStartup: Schema.optional(Schema.Boolean),
   /** Fork: the project's idle compaction, read by Claude's resume dialog; other adapters ignore it. */
-  idleCompaction: Schema.optional(ProjectIdleCompaction),
+  idleCompaction: Schema.optional(IdleCompactionMode),
   /**
    * The administrator's ceiling, when a managed policy sets one. `runtimeMode` is already under
    * it; adapters use it to refuse native mode choices a user makes beside T3 Code's own.

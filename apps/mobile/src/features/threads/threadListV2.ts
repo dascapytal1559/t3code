@@ -47,14 +47,13 @@ import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import type { MenuAction } from "@react-native-menu/menu";
 
 import type { ThreadListProvider } from "../../state/thread-list-environments";
-import type { ThreadMoveAvailability } from "./threadOrder";
-
 import { relativeTime } from "../../lib/time";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
 import { m, type MessageResolver } from "../../i18n/messages";
 
 import {
   applyPendingThreadOrder,
+  computeThreadMoveAvailability,
   reconcilePendingThreadOrder,
   type PendingThreadOrder,
 } from "./threadOrder";
@@ -431,6 +430,52 @@ export function getThreadListV2OrderedSection(input: {
   return applyPendingThreadOrder(ordered, input.section, pending);
 }
 
+/** Where a card's Move up and Move down land: past the card it shows above or below it. */
+export interface ThreadListV2RowMoves {
+  readonly moveUpTarget: string | null;
+  readonly moveDownTarget: string | null;
+}
+
+/**
+ * Fork: the agent tiles sit outside the list, so a card steps past the next card the list shows
+ * while the move still plans against the whole section.
+ */
+export function resolveThreadListV2RowMoves(input: {
+  readonly threads: readonly EnvironmentThreadShell[];
+  readonly section: "pinned" | "active";
+  readonly pendingOrder?: PendingThreadOrder | null;
+  readonly now: string;
+  readonly snoozeEnvironmentIds?: ReadonlySet<EnvironmentId>;
+  readonly reorderableEnvironmentIds: ReadonlySet<EnvironmentId>;
+  readonly agents?: ReadonlySet<EnvironmentThreadShell>;
+}): Map<string, ThreadListV2RowMoves> {
+  const shown = getThreadListV2OrderedSection(input).filter(
+    (thread) => input.agents?.has(thread) !== true,
+  );
+  const availability = computeThreadMoveAvailability({
+    ordered: shown,
+    allThreads: input.threads,
+    section: input.section,
+    reorderableEnvironmentIds: input.reorderableEnvironmentIds,
+    pendingOrder: input.pendingOrder ?? null,
+  });
+  const keyOf = (thread: EnvironmentThreadShell) => `${thread.environmentId}:${thread.id}`;
+  return new Map(
+    shown.map((thread, index) => {
+      const move = availability.get(keyOf(thread));
+      const above = shown[index - 1];
+      const below = shown[index + 1];
+      return [
+        keyOf(thread),
+        {
+          moveUpTarget: move?.canMoveUp === true && above !== undefined ? keyOf(above) : null,
+          moveDownTarget: move?.canMoveDown === true && below !== undefined ? keyOf(below) : null,
+        },
+      ];
+    }),
+  );
+}
+
 export interface ThreadListV2Item {
   readonly thread: EnvironmentThreadShell;
   readonly variant: "card" | "slim";
@@ -466,8 +511,8 @@ export interface ThreadListV2ThreadListItem {
   readonly showTrailingDivider: boolean;
   /** Include queued state in item equality; outbox writes do not update thread shells. */
   readonly hasQueuedMessages: boolean;
-  readonly canMoveUp: boolean;
-  readonly canMoveDown: boolean;
+  readonly moveUpTarget: string | null;
+  readonly moveDownTarget: string | null;
 }
 
 /** Fork: the agent tiles at the top of the list. */
@@ -540,8 +585,8 @@ export function threadListV2ListItemsAreEqual(
         previous.snoozePresetMinute === item.snoozePresetMinute &&
         previous.showTrailingDivider === item.showTrailingDivider &&
         previous.hasQueuedMessages === item.hasQueuedMessages &&
-        previous.canMoveUp === item.canMoveUp &&
-        previous.canMoveDown === item.canMoveDown
+        previous.moveUpTarget === item.moveUpTarget &&
+        previous.moveDownTarget === item.moveDownTarget
       );
     case "v2-agent-tiles":
       return (
@@ -635,7 +680,7 @@ export function buildThreadListV2ListItems(input: {
   readonly snoozeLabelNow?: string;
   readonly snoozeEnvironmentIds?: ReadonlySet<EnvironmentId>;
   readonly queuedThreadKeys?: ReadonlySet<string>;
-  readonly moveAvailability?: ReadonlyMap<string, ThreadMoveAvailability>;
+  readonly moveTargets?: ReadonlyMap<string, ThreadListV2RowMoves>;
   readonly shelfPreferencesLoading?: boolean;
   readonly resolve?: MessageResolver;
 }): ThreadListV2ListItem[] {
@@ -656,7 +701,7 @@ export function buildThreadListV2ListItems(input: {
         : undefined;
     const move =
       item.variant === "card"
-        ? input.moveAvailability?.get(`${item.thread.environmentId}:${item.thread.id}`)
+        ? input.moveTargets?.get(`${item.thread.environmentId}:${item.thread.id}`)
         : undefined;
     return {
       type: "v2-thread",
@@ -668,8 +713,8 @@ export function buildThreadListV2ListItems(input: {
       showTrailingDivider: false,
       hasQueuedMessages:
         queuedThreadKeys?.has(`${item.thread.environmentId}:${item.thread.id}`) === true,
-      canMoveUp: move?.canMoveUp === true,
-      canMoveDown: move?.canMoveDown === true,
+      moveUpTarget: move?.moveUpTarget ?? null,
+      moveDownTarget: move?.moveDownTarget ?? null,
     };
   });
   const pendingItems = input.pendingTasks.map((pendingTask, index): ThreadListV2ListItem => ({

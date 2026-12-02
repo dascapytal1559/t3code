@@ -5,7 +5,6 @@ import {
   coordinatorGroupSlot,
   crewCoordinatorOf,
   crewStatusLabelShowsElapsed,
-  crewTree,
   formatCrewLabelElapsed,
   isCrewOf,
   resolveAppCoordinatorGroup,
@@ -32,7 +31,6 @@ const thread = (
     forkOf?: string;
     status?: "running" | "idle" | "completed" | "cancelled" | "failed" | null;
     updatedAt?: string;
-    createdAt?: string;
   } = {},
 ) => ({
   environmentId,
@@ -42,7 +40,6 @@ const thread = (
   archivedAt: overrides.archivedAt ?? null,
   ...(overrides.crewOf === undefined ? {} : { crewOf: ThreadId.make(overrides.crewOf) }),
   ...(overrides.coordinator === undefined ? {} : { coordinator: overrides.coordinator }),
-  createdAt: overrides.createdAt ?? "2026-10-20T10:00:00.000Z",
   lineage:
     overrides.forkOf !== undefined
       ? {
@@ -209,57 +206,6 @@ describe("isCrewOf", () => {
     const main = thread("Captain's session", { archivedAt: "2026-10-28T11:00:00.000Z" });
     const crew = thread("Fix the docs", { crewOf: "Captain's session" });
     expect(crewmatesOf([main, crew])).toEqual([]);
-  });
-});
-
-describe("crewTree", () => {
-  const at = (day: number) => `2026-10-${String(day).padStart(2, "0")}T10:00:00.000Z`;
-  const titlesOf = (threads: readonly ReturnType<typeof thread>[]) =>
-    crewTree(resolveAppCoordinatorGroup(threads)).map((branch) => ({
-      coordinator: branch.coordinator.title,
-      crew: branch.crew.map((member) => member.title),
-    }));
-
-  it("hangs each crewmate under its own coordinator, newest first on both levels", () => {
-    expect(
-      titlesOf([
-        thread("Firstmate", { coordinator: true, createdAt: at(1) }),
-        thread("Albert", { coordinator: true, createdAt: at(2) }),
-        thread("Docs fix", { crewOf: "Firstmate", createdAt: at(3) }),
-        thread("Login fix", { crewOf: "Firstmate", createdAt: at(5), projectId: appId }),
-        thread("Diary import", { crewOf: "Albert", createdAt: at(4) }),
-        thread("Refactor login", { createdAt: at(6) }),
-      ]),
-    ).toEqual([
-      { coordinator: "Albert", crew: ["Diary import"] },
-      { coordinator: "Firstmate", crew: ["Login fix", "Docs fix"] },
-    ]);
-  });
-
-  it("keeps a coordinator with no crew as a branch of its own", () => {
-    expect(titlesOf([thread("Albert", { coordinator: true }), thread("other")])).toEqual([
-      { coordinator: "Albert", crew: [] },
-    ]);
-  });
-
-  it("puts a secondmate's workers beside it under the coordinator it works for", () => {
-    expect(
-      titlesOf([
-        thread("Firstmate", { createdAt: at(1) }),
-        thread("Secondmate", { crewOf: "Firstmate", createdAt: at(2) }),
-        thread("Port the API", { crewOf: "Secondmate", createdAt: at(3) }),
-      ]),
-    ).toEqual([{ coordinator: "Firstmate", crew: ["Port the API", "Secondmate"] }]);
-  });
-
-  it("drops crew whose links run in a circle", () => {
-    expect(
-      titlesOf([
-        thread("Firstmate", { coordinator: true }),
-        thread("a", { crewOf: "b" }),
-        thread("b", { crewOf: "a" }),
-      ]),
-    ).toEqual([{ coordinator: "Firstmate", crew: [] }]);
   });
 });
 

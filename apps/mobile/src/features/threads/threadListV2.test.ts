@@ -11,7 +11,6 @@ import {
   threadDropLifecycle,
   reconcilePendingThreadOrder,
   type PendingThreadOrder,
-  type ThreadMoveAvailability,
 } from "./threadOrder";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { canSnooze, resolveSnoozePresets } from "@t3tools/client-runtime/state/thread-settled";
@@ -48,10 +47,12 @@ import {
   resolveThreadListV2Status,
   resolveThreadListV2WokeAt,
   resolveThreadListV2Agents,
+  resolveThreadListV2RowMoves,
   threadListV2ListItemsAreEqual,
   threadListV2RowAccessibilityLabel,
   threadHasUnseenCompletion,
   type ThreadListV2ListItem,
+  type ThreadListV2RowMoves,
 } from "./threadListV2";
 
 const environmentId = EnvironmentId.make("environment-1");
@@ -1349,7 +1350,7 @@ function buildTickList(
   options?: {
     readonly snoozeEnvironmentIds?: ReadonlySet<EnvironmentId>;
     readonly queuedThreadKeys?: ReadonlySet<string>;
-    readonly moveAvailability?: ReadonlyMap<string, ThreadMoveAvailability>;
+    readonly moveTargets?: ReadonlyMap<string, ThreadListV2RowMoves>;
     readonly shelfPreferencesLoading?: boolean;
   },
 ): ThreadListV2ListItem[] {
@@ -1372,7 +1373,7 @@ function buildTickList(
       ? { snoozeEnvironmentIds: options.snoozeEnvironmentIds }
       : {}),
     ...(options?.queuedThreadKeys ? { queuedThreadKeys: options.queuedThreadKeys } : {}),
-    ...(options?.moveAvailability ? { moveAvailability: options.moveAvailability } : {}),
+    ...(options?.moveTargets ? { moveTargets: options.moveTargets } : {}),
     ...(options?.shelfPreferencesLoading !== undefined
       ? { shelfPreferencesLoading: options.shelfPreferencesLoading }
       : {}),
@@ -1685,30 +1686,29 @@ describe("buildThreadListV2ListItems row-state stamps", () => {
     expect(threadListV2ListItemsAreEqual(snoozedQueued, snoozedPlain)).toBe(true);
   });
 
-  it("notices move-availability changes on card rows without a shell update", () => {
+  it("notices move-target changes on card rows without a shell update", () => {
+    const movable = { moveUpTarget: "above", moveDownTarget: "below" };
     const permissive = new Map([
-      [`${environmentId}:stamp-ready`, { canMoveUp: true, canMoveDown: true }],
-      [`${environmentId}:stamp-snoozed`, { canMoveUp: true, canMoveDown: true }],
+      [`${environmentId}:stamp-ready`, movable],
+      [`${environmentId}:stamp-snoozed`, movable],
     ]);
-    const blocked = new Map([
-      [`${environmentId}:stamp-snoozed`, { canMoveUp: true, canMoveDown: true }],
-    ]);
+    const blocked = new Map([[`${environmentId}:stamp-snoozed`, movable]]);
     const open = buildTickList([readyThread, snoozedThread], BASE_MS, [], {
-      moveAvailability: permissive,
+      moveTargets: permissive,
       snoozeEnvironmentIds: allEnvironments,
     });
     const closed = buildTickList([readyThread, snoozedThread], BASE_MS, [], {
-      moveAvailability: blocked,
+      moveTargets: blocked,
       snoozeEnvironmentIds: allEnvironments,
     });
     const readyOpen = itemsByThreadKey(open).get(`v2-thread:${environmentId}:stamp-ready`)!;
     const readyClosed = itemsByThreadKey(closed).get(`v2-thread:${environmentId}:stamp-ready`)!;
-    expect(readyOpen.type === "v2-thread" && readyOpen.canMoveUp).toBe(true);
-    expect(readyClosed.type === "v2-thread" && readyClosed.canMoveUp).toBe(false);
+    expect(readyOpen.type === "v2-thread" && readyOpen.moveUpTarget).toBe("above");
+    expect(readyClosed.type === "v2-thread" && readyClosed.moveUpTarget).toBe(null);
     expect(threadListV2ListItemsAreEqual(readyOpen, readyClosed)).toBe(false);
     const snoozedOpen = itemsByThreadKey(open).get(`v2-thread:${environmentId}:stamp-snoozed`)!;
     const snoozedClosed = itemsByThreadKey(closed).get(`v2-thread:${environmentId}:stamp-snoozed`)!;
-    expect(snoozedOpen.type === "v2-thread" && snoozedOpen.canMoveUp).toBe(false);
+    expect(snoozedOpen.type === "v2-thread" && snoozedOpen.moveUpTarget).toBe(null);
     expect(threadListV2ListItemsAreEqual(snoozedOpen, snoozedClosed)).toBe(true);
   });
 });
@@ -2009,6 +2009,52 @@ describe("agent tiles and Workers", () => {
       "tiles firstmate",
       "workers 1 true false",
       "albert false",
+    ]);
+  });
+
+  it("moves a pinned Workers card past the next card Workers shows, not an agent tile", () => {
+    const pinnedTests = worker("pinned-tests", 7, { pinnedAt: at(0), pinOrderKey: "t" });
+    const before = [...threads, pinnedTests];
+    const agents = new Set(
+      resolveThreadListV2Agents({
+        threads: before,
+        environmentId: null,
+        searchQuery: "",
+        now: NOW,
+      }).map((agent) => agent.thread),
+    );
+    const moves = resolveThreadListV2RowMoves({
+      threads: before,
+      section: "pinned",
+      now: NOW,
+      reorderableEnvironmentIds: new Set([environmentId]),
+      agents,
+    });
+    expect(moves.get(key(pinnedWorker))).toEqual({
+      moveUpTarget: null,
+      moveDownTarget: key(pinnedTests),
+    });
+    expect(moves.get(key(pinnedTests))).toEqual({
+      moveUpTarget: key(pinnedWorker),
+      moveDownTarget: null,
+    });
+
+    const assignments = createThreadMovePlanner({
+      ordered: getThreadListV2OrderedSection({ threads: before, section: "pinned", now: NOW }),
+      allThreads: before,
+      section: "pinned",
+      reorderableEnvironmentIds: new Set([environmentId]),
+    })(key(pinnedWorker), { targetId: key(pinnedTests), placement: "after" });
+    const orderKeys = new Map(assignments?.map(({ id, orderKey }) => [id, orderKey]));
+    const after = before.map((thread) => ({
+      ...thread,
+      pinOrderKey: orderKeys.get(key(thread)) ?? thread.pinOrderKey,
+    }));
+    expect(describeList(list({ threads: after, expanded: true })).slice(0, 4)).toEqual([
+      "tiles firstmate,albert",
+      "workers 5 true false",
+      "pinned-tests crew true",
+      "pinned-worker crew true",
     ]);
   });
 

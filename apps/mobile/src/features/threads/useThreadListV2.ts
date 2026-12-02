@@ -10,13 +10,12 @@ import type { PendingNewTask } from "../../state/use-pending-new-tasks";
 import {
   buildThreadListV2Items,
   buildThreadListV2ListItems,
-  getThreadListV2OrderedSection,
   resolveThreadListV2Agents,
+  resolveThreadListV2RowMoves,
   resolveThreadListV2SnoozePresetsByEnvironment,
   threadListInboxReturns,
   threadListV2LayoutTime,
 } from "./threadListV2";
-import { computeThreadMoveAvailability } from "./threadOrder";
 
 /**
  * Screens' select handlers read the content-only key set; a fresh one per list rebuild gave
@@ -100,36 +99,6 @@ export function useThreadListV2(input: {
     () => observeInbox(workingShelfEnabled ? threads : null, inboxVersion),
     [threads, workingShelfEnabled, inboxVersion],
   );
-  // Compute move availability per section; per-row planning is quadratic.
-  const moveAvailability = useMemo(() => {
-    const sectionAvailability = (section: "pinned" | "active") =>
-      computeThreadMoveAvailability({
-        allThreads: threads,
-        section,
-        pendingOrder: input.pendingOrder,
-        reorderableEnvironmentIds:
-          section === "pinned" ? input.pinReorderEnvironmentIds : input.activeReorderEnvironmentIds,
-        ordered: getThreadListV2OrderedSection({
-          threads,
-          section,
-          pendingOrder: input.pendingOrder,
-          now: layoutTime,
-          snoozeEnvironmentIds: input.snoozeEnvironmentIds,
-        }),
-      });
-    return new Map([
-      ...sectionAvailability("pinned"),
-      ...(workingShelfEnabled ? [] : sectionAvailability("active")),
-    ]);
-  }, [
-    threads,
-    input.pendingOrder,
-    input.pinReorderEnvironmentIds,
-    input.activeReorderEnvironmentIds,
-    layoutTime,
-    input.snoozeEnvironmentIds,
-    workingShelfEnabled,
-  ]);
   const agents = useMemo(
     () =>
       resolveThreadListV2Agents({
@@ -141,6 +110,34 @@ export function useThreadListV2(input: {
       }),
     [threads, input.environmentId, input.projectRefs, input.searchQuery, layoutTime],
   );
+  const agentThreads = useMemo(() => new Set(agents.map((agent) => agent.thread)), [agents]);
+  // Compute move targets per section; per-row planning is quadratic.
+  const moveTargets = useMemo(() => {
+    const sectionMoves = (section: "pinned" | "active") =>
+      resolveThreadListV2RowMoves({
+        threads,
+        section,
+        pendingOrder: input.pendingOrder,
+        now: layoutTime,
+        snoozeEnvironmentIds: input.snoozeEnvironmentIds,
+        reorderableEnvironmentIds:
+          section === "pinned" ? input.pinReorderEnvironmentIds : input.activeReorderEnvironmentIds,
+        agents: agentThreads,
+      });
+    return new Map([
+      ...sectionMoves("pinned"),
+      ...(workingShelfEnabled ? [] : sectionMoves("active")),
+    ]);
+  }, [
+    threads,
+    input.pendingOrder,
+    input.pinReorderEnvironmentIds,
+    input.activeReorderEnvironmentIds,
+    layoutTime,
+    input.snoozeEnvironmentIds,
+    workingShelfEnabled,
+    agentThreads,
+  ]);
   const layout = useMemo(
     () =>
       buildThreadListV2Items({
@@ -158,7 +155,7 @@ export function useThreadListV2(input: {
         isWorking: inbox.isWorking,
         snoozedShelfExpanded: input.snoozedShelfExpanded,
         selectedThreadKey: input.selectedThreadKey,
-        agents: new Set(agents.map((agent) => agent.thread)),
+        agents: agentThreads,
       }),
     [
       input.pendingOrder,
@@ -175,7 +172,7 @@ export function useThreadListV2(input: {
       inbox.isWorking,
       input.snoozedShelfExpanded,
       input.selectedThreadKey,
-      agents,
+      agentThreads,
     ],
   );
   const contentOnlyThreadKeys = useKeySet([...layout.contentOnlyThreadKeys].sort().join("\n"));
@@ -217,7 +214,7 @@ export function useThreadListV2(input: {
         snoozeLabelNow: threadListMinute(input.now),
         snoozeEnvironmentIds: input.snoozeEnvironmentIds,
         queuedThreadKeys: input.queuedThreadKeys,
-        moveAvailability,
+        moveTargets,
         shelfPreferencesLoading: !input.shelfPreferencesLoaded,
         resolve: keepMarked,
       }),
@@ -229,7 +226,7 @@ export function useThreadListV2(input: {
       input.now,
       input.snoozeEnvironmentIds,
       input.queuedThreadKeys,
-      moveAvailability,
+      moveTargets,
       input.shelfPreferencesLoaded,
       agents,
       input.searchQuery,

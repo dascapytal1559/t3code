@@ -440,8 +440,8 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
                 ? pinReorderEnvironmentIds.has(thread.environmentId)
                 : !workingShelfEnabled && activeReorderEnvironmentIds.has(thread.environmentId)
             }
-            canMoveUp={item.canMoveUp}
-            canMoveDown={item.canMoveDown}
+            moveUpTarget={item.moveUpTarget}
+            moveDownTarget={item.moveDownTarget}
             onSnoozeThread={snoozeThread}
             onUnsnoozeThread={unsnoozeThread}
             onPinThread={pinThread}
