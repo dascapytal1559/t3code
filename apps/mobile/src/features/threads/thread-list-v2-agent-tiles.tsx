@@ -2,7 +2,6 @@ import type {
   EnvironmentProject,
   EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
-import { resolveThreadWorkingStartedAt } from "@t3tools/client-runtime/state/models";
 import type { MenuAction } from "@react-native-menu/menu";
 import { useGT, useMessages } from "gt-react-native";
 import { Pressable, View } from "react-native";
@@ -17,7 +16,11 @@ import {
 } from "../../lib/projectIcon";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { ThreadRowStatus, threadRowStatusLabel } from "./thread-list-v2-items";
+import {
+  ThreadRowStatus,
+  threadRowStatusLabel,
+  type ThreadRowStatusValue,
+} from "./thread-list-v2-items";
 import {
   resolveThreadListV2CardHeading,
   resolveThreadListV2RowStatus,
@@ -55,8 +58,8 @@ export function ThreadListV2AgentTiles(props: {
               agent={agent}
               pane={props.pane}
               selected={agentKey(agent) === props.selectedThreadKey}
-              project={props.projectOf(agent.item.thread)}
-              pinningSupported={props.pinningSupported(agent.item.thread)}
+              project={props.projectOf(agent.thread)}
+              pinningSupported={props.pinningSupported(agent.thread)}
               onSelectThread={props.onSelectThread}
               onUnpinThread={props.onUnpinThread}
             />
@@ -69,7 +72,7 @@ export function ThreadListV2AgentTiles(props: {
 }
 
 function agentKey(agent: Agent) {
-  return `${agent.item.thread.environmentId}:${agent.item.thread.id}`;
+  return `${agent.thread.environmentId}:${agent.thread.id}`;
 }
 
 function AgentTile(props: {
@@ -83,7 +86,7 @@ function AgentTile(props: {
 }) {
   const gt = useGT();
   const m = useMessages();
-  const { thread, wokeAt } = props.agent.item;
+  const { thread, wokeAt } = props.agent;
   const heading = resolveThreadListV2CardHeading(thread.title, props.project).heading;
   const glyph = props.project
     ? (resolveProjectIconGlyph(props.project.projectIcon, props.project.title) ??
@@ -104,7 +107,12 @@ function AgentTile(props: {
       input: { threadId: thread.id, visitedAt: wokeAt },
     });
   };
-  const timeLabel = props.agent.timeLabel && m(props.agent.timeLabel);
+  // The captain wants no time on a tile: no age, and no timer beside the status.
+  const statusValue: ThreadRowStatusValue | null = woke
+    ? { kind: "woke", onDismiss: dismissWoke }
+    : statusEntry
+      ? { kind: "run", label: statusEntry, timerStartedAt: null }
+      : null;
   const accessibilityLabel = threadListV2RowAccessibilityLabel(
     {
       title: heading,
@@ -117,7 +125,7 @@ function AgentTile(props: {
             ? gt("Waiting", { $context: "thread status" })
             : gt("Working", { $context: "thread status" })
           : m(statusEntry.label)),
-      timeLabel,
+      timeLabel: "",
       snoozeWakeLabel: undefined,
       providerNameLabel: null,
       hasQueuedMessages: false,
@@ -141,48 +149,32 @@ function AgentTile(props: {
       }}
       onPress={() => props.onSelectThread(thread)}
       className={cn(
-        "aspect-square justify-between rounded-3xl p-4",
+        "aspect-square items-center justify-center gap-3 rounded-3xl p-4",
         props.pane === "sidebar" ? "bg-drawer-border/40" : "bg-grouped-card",
         props.selected && "border-2 border-primary",
       )}
       style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
     >
+      {statusValue ? (
+        <View className="absolute right-4 top-4">
+          <ThreadRowStatus
+            environmentId={thread.environmentId}
+            selected={false}
+            value={statusValue}
+          />
+        </View>
+      ) : null}
       <View className={cn("h-14 w-14 items-center justify-center rounded-2xl", colors.background)}>
         <Text className={cn("text-3xl font-t3-bold", colors.text)}>
           {Array.from(heading.trim())[0]?.toLocaleUpperCase() ?? "?"}
         </Text>
       </View>
-      <View className="gap-1">
-        <Text className="text-lg font-t3-medium text-foreground" numberOfLines={1}>
-          {heading}
-        </Text>
-        <View className="min-h-4 flex-row">
-          {woke ? (
-            <ThreadRowStatus
-              environmentId={thread.environmentId}
-              selected={false}
-              value={{ kind: "woke", onDismiss: dismissWoke }}
-            />
-          ) : statusEntry ? (
-            <ThreadRowStatus
-              environmentId={thread.environmentId}
-              selected={false}
-              value={{
-                kind: "run",
-                label: statusEntry,
-                timerStartedAt:
-                  status === "working"
-                    ? resolveThreadWorkingStartedAt(thread)
-                    : status === "waiting"
-                      ? (thread.latestRun?.completedAt ?? null)
-                      : null,
-              }}
-            />
-          ) : (
-            <Text className="text-xs text-foreground-tertiary">{timeLabel}</Text>
-          )}
-        </View>
-      </View>
+      <Text
+        className="self-stretch text-center text-lg font-t3-medium text-foreground"
+        numberOfLines={1}
+      >
+        {heading}
+      </Text>
     </Pressable>
   );
   return (

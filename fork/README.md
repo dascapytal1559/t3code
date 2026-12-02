@@ -99,7 +99,7 @@ and a worker's thread answering FirstMate ([Reply box goes to FirstMate](#reply-
 T3 Fork's home is the captain's agents as big tiles, then everything else in one
 Workers section, with only Chats, Usage and Settings in the bar below.
 
-<img src="media/phone-home.png" width="300" alt="The phone home: two square tiles, Firstmate with a letter F and Approval, Albert with a letter A and 2m, then a closed Workers (7) section header, and a bar with only Chats, Usage and Settings">
+<img src="media/phone-home.png" width="300" alt="The phone home: two square tiles, each a centred letter icon with the name below it, Approval in Firstmate's top-right corner and nothing in Albert's, then a closed Workers (7) section header, and a bar with only Chats, Usage and Settings">
 
 The captain's words (3 Dec): "the top two... Firstmate and Albert, whitelisted,
 two big square tiles", then "a section title and then... worker as a card...
@@ -112,8 +112,11 @@ each with 2 lines, you know, their usual styling, unmodified", and of the bar:
   Settings keep their headers.
 - **Tiles:** every pinned top-level thread that is not crew is an agent tile, in
   pin order, two to a row: the first letter of its name (agent name or title)
-  in its project's monogram colour, the name, and its status (Working, Waiting,
-  Approval, Done) or, when idle, its age. Tapping a tile opens the thread. So
+  in its project's monogram colour, centred, with the name below it. Its status
+  (Working, Waiting, Approval, Done) sits in the top-right corner, only when it
+  has one, and a tile shows no time at all: no age and no timer ("icon centre,
+  name below icon. status top right, only show if has content. remove "2m" or
+  when started label entirely"). Tapping a tile opens the thread. So
   adding an agent is pinning its thread (long-press a card → Pin), and
   long-pressing a tile → Unpin returns it to Workers. An agent never also lists
   among the workers. A snoozed agent stays a tile.

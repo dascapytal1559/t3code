@@ -1956,7 +1956,7 @@ describe("agent tiles and Workers", () => {
   const describeList = (items: ReadonlyArray<ThreadListV2ListItem>) =>
     items.map((item) =>
       item.type === "v2-agent-tiles"
-        ? `tiles ${item.agents.map((agent) => agent.item.thread.id).join(",")}`
+        ? `tiles ${item.agents.map((agent) => agent.thread.id).join(",")}`
         : item.type === "v2-workers-shelf"
           ? `workers ${item.count} ${item.expanded} ${item.disabled}`
           : item.type === "v2-thread"

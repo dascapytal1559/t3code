@@ -474,7 +474,7 @@ export interface ThreadListV2ThreadListItem {
 export interface ThreadListV2AgentTilesListItem {
   readonly type: "v2-agent-tiles";
   readonly key: "v2-agent-tiles";
-  readonly agents: ReadonlyArray<{ readonly item: ThreadListV2Item; readonly timeLabel: string }>;
+  readonly agents: ReadonlyArray<ThreadListV2Item>;
 }
 
 /** Fork: the Workers section header, right after the agent tiles. */
@@ -549,12 +549,7 @@ export function threadListV2ListItemsAreEqual(
         previous.agents.length === item.agents.length &&
         previous.agents.every((agent, index) => {
           const next = item.agents[index];
-          return (
-            next !== undefined &&
-            agent.item.thread === next.item.thread &&
-            agent.item.wokeAt === next.item.wokeAt &&
-            agent.timeLabel === next.timeLabel
-          );
+          return next !== undefined && agent.thread === next.thread && agent.wokeAt === next.wokeAt;
         })
       );
     case "v2-workers-shelf":
@@ -730,10 +725,7 @@ export function buildThreadListV2ListItems(input: {
           {
             type: "v2-agent-tiles" as const,
             key: "v2-agent-tiles" as const,
-            agents: input.agents.map((item) => ({
-              item,
-              timeLabel: resolveThreadListV2ItemTimeLabel(item, false, resolve),
-            })),
+            agents: input.agents,
           },
         ]
       : []),
