@@ -223,10 +223,10 @@ export function createEnvironmentSpeechEngine(
       return;
     }
     current = null;
-    emit({ type: event.type, id });
+    emit(event.type === "stopped" ? { ...event, id } : { type: event.type, id });
   });
 
-  const stop = async () => {
+  const stop = async (replaced: boolean) => {
     const stopped = current;
     current = null;
     if (stopped === null) return;
@@ -236,12 +236,12 @@ export function createEnvironmentSpeechEngine(
     } else {
       await fallback.stop().catch(() => {});
     }
-    emit({ type: "stopped", id: stopped.id });
+    emit({ type: "stopped", id: stopped.id, replaced });
   };
 
   return {
     speak: async (utterance) => {
-      await stop();
+      await stop(true);
       const { id, text, environmentId, agent } = utterance;
       const request =
         environmentId === null ? null : dependencies.request({ environmentId, agent });
@@ -258,7 +258,7 @@ export function createEnvironmentSpeechEngine(
       current = reading;
       void ask(reading, request);
     },
-    stop,
+    stop: () => stop(false),
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);

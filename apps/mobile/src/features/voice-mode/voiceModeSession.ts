@@ -211,8 +211,14 @@ export class VoiceModeSession {
       speech.subscribe((event) => {
         if (event.type === "progress") {
           this.dispatch({ type: "speechProgress", utteranceId: event.id, offset: event.offset });
-        } else {
+        } else if (event.type === "finished") {
           this.dispatch({ type: "speechFinished", utteranceId: event.id });
+        } else {
+          this.dispatch({
+            type: "speechStopped",
+            utteranceId: event.id,
+            replaced: event.replaced,
+          });
         }
       }),
       recorder.subscribe((event) => this.handleRecorder(event)),

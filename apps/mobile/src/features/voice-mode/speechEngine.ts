@@ -10,7 +10,8 @@ export type SpeechEvent =
   /** The voice reached `offset`, a UTF-16 position in the text it was given. */
   | { readonly type: "progress"; readonly id: string; readonly offset: number }
   | { readonly type: "finished"; readonly id: string }
-  | { readonly type: "stopped"; readonly id: string };
+  /** `replaced` when another utterance took the voice, rather than the voice falling silent. */
+  | { readonly type: "stopped"; readonly id: string; readonly replaced: boolean };
 
 export interface SpeechUtterance {
   readonly id: string;

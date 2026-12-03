@@ -325,15 +325,37 @@ describe("VoiceModeSession", () => {
     expect(h.log.some((entry) => entry.startsWith("speak"))).toBe(false);
   });
 
-  it("reads on when something else, such as a voice preview, stops the message being read", async () => {
+  it("lets a voice preview play out, then picks the message it cut off back up before the next", async () => {
     const h = await harness();
     await h.run(
       () => h.session.receive("A", A),
       () => h.session.receive("B", "Message B."),
-      () => h.speech({ type: "stopped", id: "A#1" }),
+      () => h.speech({ type: "progress", id: "A#1", offset: 30 }),
+      () => h.speech({ type: "stopped", id: "A#1", replaced: true }),
+      () => h.speech({ type: "stopped", id: "preview", replaced: true }),
     );
-    expect(h.log).toEqual([`speak A#1: ${A}`, "speak B#2: Message B."]);
-    expect(h.views.at(-1)).toMatchObject({ status: "reading", readingId: "B" });
+    expect(h.log).toEqual([`speak A#1: ${A}`]);
+    expect(h.views.at(-1)).toMatchObject({ readingId: "A", waiting: 1 });
+
+    await h.run(
+      () => h.speech({ type: "finished", id: "preview" }),
+      () => h.speech({ type: "finished", id: "A#2" }),
+    );
+    expect(h.log).toEqual([
+      `speak A#1: ${A}`,
+      "speak A#2: Second sentence of A. Third.",
+      "speak B#3: Message B.",
+    ]);
+  });
+
+  it("reads on at once when something else silences the message being read", async () => {
+    const h = await harness();
+    await h.run(
+      () => h.session.receive("A", A),
+      () => h.speech({ type: "progress", id: "A#1", offset: 30 }),
+      () => h.speech({ type: "stopped", id: "A#1", replaced: false }),
+    );
+    expect(h.log).toEqual([`speak A#1: ${A}`, "speak A#2: Second sentence of A. Third."]);
   });
 
   it("stops reading when the headphones leave and picks up when they return", async () => {

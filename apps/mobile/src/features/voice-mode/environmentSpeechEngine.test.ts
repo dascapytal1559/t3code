@@ -191,7 +191,7 @@ describe("the environment's voice", () => {
     h.requests[1]!.resolve(sound());
     await h.settle();
     expect(h.log).toEqual(["queue m1/0 (3) x1.15", "clips stop"]);
-    expect(h.events.at(-1)).toEqual({ type: "stopped", id: "m1" });
+    expect(h.events.at(-1)).toEqual({ type: "stopped", id: "m1", replaced: false });
   });
 
   it("replaces what is being said when asked to say something else", async () => {
@@ -202,7 +202,7 @@ describe("the environment's voice", () => {
     h.requests[1]!.resolve(sound(7));
     await h.settle();
     expect(h.log).toEqual(["clips stop", "queue m2/0 (7) x1.15"]);
-    expect(h.events).toEqual([{ type: "stopped", id: "m1" }]);
+    expect(h.events).toEqual([{ type: "stopped", id: "m1", replaced: true }]);
   });
 });
 
@@ -260,9 +260,9 @@ describe("the phone's voice as the fallback", () => {
     const h = harness({ voiced: false });
     await h.engine.speak({ id: "m1", text: TEXT, environmentId: MAC, agent: null });
     await h.engine.stop();
-    h.phone({ type: "stopped", id: "m1~phone" });
+    h.phone({ type: "stopped", id: "m1~phone", replaced: false });
     expect(h.log.at(-1)).toBe("phone stops");
-    expect(h.events).toEqual([{ type: "stopped", id: "m1" }]);
+    expect(h.events).toEqual([{ type: "stopped", id: "m1", replaced: false }]);
   });
 
   it("asks for the agent's voice, and the phone reads on in that same agent's voice", async () => {

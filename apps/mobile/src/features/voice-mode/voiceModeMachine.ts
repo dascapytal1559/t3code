@@ -65,6 +65,8 @@ export interface VoiceModeState {
   readonly draftEmpty: boolean;
   /** The sound has nowhere to go: the headphones left, or a call took the audio. */
   readonly suspended: boolean;
+  /** Something else in the app, such as a voice preview, took the voice: reading waits until it is done. */
+  readonly interrupted: boolean;
   readonly utterances: number;
 }
 
@@ -84,6 +86,8 @@ export type VoiceModeEvent =
   | { readonly type: "pause" }
   | { readonly type: "speechProgress"; readonly utteranceId: string; readonly offset: number }
   | { readonly type: "speechFinished"; readonly utteranceId: string }
+  /** `replaced` when another utterance took the voice. */
+  | { readonly type: "speechStopped"; readonly utteranceId: string; readonly replaced: boolean }
   | { readonly type: "recordingStarted" }
   /** The recorder stopped by itself: the time limit, or the system took the microphone. */
   | { readonly type: "recordingEnded" }
@@ -132,6 +136,7 @@ export function initialVoiceModeState(
     recordings: 0,
     draftEmpty,
     suspended: false,
+    interrupted: false,
     utterances: 0,
   };
 }
@@ -144,6 +149,7 @@ function speak(state: VoiceModeState, message: VoiceModeMessage, from: number): 
   return {
     state: {
       ...state,
+      interrupted: false,
       utterances: state.utterances + 1,
       reader: { kind: "speaking", message, utteranceId, from, offset: from },
     },
@@ -153,7 +159,9 @@ function speak(state: VoiceModeState, message: VoiceModeMessage, from: number): 
 
 /** Gives the floor back to the reader, if it is free and there is anything to say. */
 function read(state: VoiceModeState): VoiceModeStep {
-  if (state.reply.kind !== "none" || state.suspended) return unchanged(state);
+  if (state.reply.kind !== "none" || state.suspended || state.interrupted) {
+    return unchanged(state);
+  }
   if (state.reader.kind === "speaking") return unchanged(state);
   if (state.reader.kind === "held") {
     const { message, offset } = state.reader;
@@ -185,6 +193,11 @@ function holdReader(state: VoiceModeState): VoiceModeStep {
     state: { ...state, reader: { kind: "held", message, offset } },
     effects: [{ type: "stopSpeech" }],
   };
+}
+
+/** Speech voice mode did not start has ended; with nothing taking over, reading picks up again. */
+function otherSpeechEnded(state: VoiceModeState, replaced: boolean): VoiceModeStep {
+  return state.interrupted && !replaced ? read({ ...state, interrupted: false }) : unchanged(state);
 }
 
 function skip(state: VoiceModeState): VoiceModeStep {
@@ -339,9 +352,18 @@ export function reduceVoiceMode(state: VoiceModeState, event: VoiceModeEvent): V
 
     case "speechFinished":
       if (state.reader.kind !== "speaking" || state.reader.utteranceId !== event.utteranceId) {
-        return unchanged(state);
+        return otherSpeechEnded(state, false);
       }
       return read(dropCurrent(state));
+
+    case "speechStopped": {
+      if (state.reader.kind !== "speaking" || state.reader.utteranceId !== event.utteranceId) {
+        return otherSpeechEnded(state, event.replaced);
+      }
+      const { message, offset } = state.reader;
+      const held = { ...state, reader: { kind: "held", message, offset } } as const;
+      return event.replaced ? unchanged({ ...held, interrupted: true }) : read(held);
+    }
 
     case "recordingStarted":
       if (state.reply.kind !== "starting") return unchanged(state);
