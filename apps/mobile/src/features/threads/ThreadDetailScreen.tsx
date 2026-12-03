@@ -20,11 +20,12 @@ import {
   useThreadReportedModelSelection,
 } from "../../state/entities";
 import { UsageLimitRecoveryCard } from "./UsageLimitRecoveryCard";
-import { CiteComposer, citeCommentVoiceKey } from "./CiteComposer";
-import { citationFitsDraft, finalizePendingCite } from "./citeDraft";
+import { CiteComposer } from "./CiteComposer";
+import { citationFitsDraft, finalizePendingCite, useCiteDictationPending } from "./citeDraft";
 import { CrewReplyComposer } from "./CrewReplyComposer";
 import { useArtifactTemplateInsertion } from "./useArtifactTemplateInsertion";
 import { useCrewReplyCoordinator } from "./useCrewReplyCoordinator";
+import { citeCommentVoiceKey } from "../../state/cite-comment-voice-key";
 import { crewReplyDraftKey } from "../../state/crew-reply-draft-key";
 import {
   clearPendingCite,
@@ -238,7 +239,6 @@ import { resolveThreadFeedSubmissionAnchor } from "./thread-feed-scroll-position
 import { useOpenLinkedThread } from "./useOpenLinkedThread";
 import { useGlobalVoiceInput } from "../voice-input/VoiceInputProvider";
 import type { OrchestrationV2ProviderSession } from "@t3tools/contracts";
-import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
 
 export interface ThreadDetailScreenProps {
   readonly draftMode?: {
@@ -571,6 +571,7 @@ function ThreadDetailBody(
   );
   const citeDraftKey =
     crewCoordinator === null ? props.composerDraftKey : crewReplyDraftKey(selectedThreadKey);
+  const citeDictationPending = useCiteDictationPending(selectedThreadKey, citeDraftKey);
   // Fork: while a quote is being cited its comment box stands in for the composer.
   const pendingCitation = usePendingCitation(selectedThreadKey);
   const citing = pendingCitation !== null && !isProviderSubagent;
@@ -1488,11 +1489,7 @@ function ThreadDetailBody(
     !composerSlotHidden &&
     !props.isSavingQueuedEdit &&
     !props.draftMode?.interactionLocked &&
-    !(
-      (voiceInputSession.ownerKey === citeDraftKey ||
-        voiceInputSession.ownerKey === citeCommentVoiceKey(selectedThreadKey)) &&
-      voiceInputBlocksSubmission(voiceInputSession.controller.currentState)
-    );
+    !citeDictationPending;
   const handleFinalizeCite = (keepKeyboard: boolean) => {
     if (!finalizePendingCite(selectedThreadKey, citeDraftKey)) return;
     // Before the comment box unmounts, so the keyboard passes to the draft without closing.

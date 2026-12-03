@@ -20,6 +20,7 @@ const harness = vi.hoisted(() => ({
   composerNeeded: null as boolean | null,
   queuedRunId: null as string | null,
   requests: { approvals: [] as unknown[], userInputs: [] as unknown[] },
+  voice: null as import("../voice-input/voiceInputSession").VoiceInputSession | null,
 }));
 
 vi.mock("../../components/ui/Dialog", () => ({
@@ -46,6 +47,18 @@ vi.mock("../../state/queued-run-edit", () => ({
 vi.mock("../../state/use-thread-detail", () => ({
   useSelectedThreadPendingRequests: () => harness.requests,
 }));
+vi.mock("../voice-input/VoiceInputProvider", async () => {
+  const { useSyncExternalStore } = await import("react");
+  const { voiceInputBlocksSubmission } = await import("@t3tools/client-runtime/voice-input");
+  return {
+    // The real hook's shape over a session the test drives: what it publishes, and the session.
+    useGlobalVoiceInput: () => {
+      const session = harness.voice!;
+      const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot);
+      return { ...snapshot, isBusy: voiceInputBlocksSubmission(snapshot.state), session };
+    },
+  };
+});
 vi.mock("./useCrewReplyCoordinator", () => ({
   useCrewReplyCoordinator: (_thread: unknown, composerNeeded: boolean) => {
     harness.composerNeeded = composerNeeded;
@@ -59,14 +72,17 @@ import {
   setPendingCiteComment,
   startPendingCite,
 } from "../../state/pending-cite";
+import { citeCommentVoiceKey } from "../../state/cite-comment-voice-key";
 import { crewReplyDraftKey } from "../../state/crew-reply-draft-key";
 import { queuedEditDraftKey } from "../../state/queued-edit-draft-key";
 import {
   addPendingCiteToDraft,
   citationFitsDraft,
   finalizePendingCite,
+  useCiteDictationPending,
   useThreadCiteDraftKey,
 } from "./citeDraft";
+import { createVoiceInputTarget, VoiceInputSession } from "../voice-input/voiceInputSession";
 
 const THREAD = "env-1:thread-1";
 const fileQuote: FileCitation = {
@@ -219,5 +235,78 @@ describe("useThreadCiteDraftKey", () => {
         thread({ lineage: { relationshipToParent: "subagent" }, creationSource: "provider" }),
       ),
     ).toBeNull();
+  });
+});
+
+describe("useCiteDictationPending", () => {
+  function setup() {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    const session = new VoiceInputSession({
+      recorder: {
+        uri: "file:///voice.m4a",
+        prepareToRecordAsync: async () => {},
+        record: () => {},
+        stop: async () => {},
+      },
+      getTranscriber: () => ({
+        prepare: async () => ({ locale: "en-US", transcribe: async () => "spoken text" }),
+      }),
+      requestPermission: async () => ({ granted: true, canAskAgain: true }),
+      configureRecording: async () => {},
+      releaseRecording: async () => {},
+      deleteRecording: () => {},
+      sampleRecording: () => null,
+      recordsInBackground: true,
+      publishAudioLevels: () => {},
+      keepAwake: () => () => {},
+    });
+    harness.voice = session;
+    let pending: boolean | undefined;
+    // One mounted screen across the dictation, as the thread is: the compiled hook keeps its cache.
+    function Probe() {
+      pending = useCiteDictationPending(THREAD, THREAD);
+      return null;
+    }
+    const root = createRoot(document.createElement("div"));
+    act(() => root.render(<Probe />));
+    return {
+      pending: () => pending,
+      dictateInto: (ownerKey: string) =>
+        act(() =>
+          session.start(createVoiceInputTarget(ownerKey, () => "", vi.fn(), { start: 0, end: 0 })),
+        ),
+      finish: () => act(() => session.controller.stop()),
+      phase: () => session.controller.currentState.phase,
+      [Symbol.dispose]: () => {
+        act(() => root.unmount());
+        session.dispose();
+        harness.voice = null;
+      },
+    };
+  }
+
+  it.each([
+    { into: "the thread's draft", ownerKey: THREAD },
+    { into: "the open quote's comment", ownerKey: citeCommentVoiceKey(THREAD) },
+  ])("holds while a dictation into $into is under way, and no longer", async ({ ownerKey }) => {
+    using voice = setup();
+    expect(voice.pending()).toBe(false);
+
+    await voice.dictateInto(ownerKey);
+    expect(voice.phase()).toBe("recording");
+    expect(voice.pending()).toBe(true);
+
+    // The session keeps its last owner, so only the dictation's state says it is over.
+    await voice.finish();
+    expect(voice.phase()).toBe("idle");
+    expect(voice.pending()).toBe(false);
+  });
+
+  it("ignores a dictation into another draft", async () => {
+    using voice = setup();
+    await voice.dictateInto("env-1:thread-2");
+    expect(voice.phase()).toBe("recording");
+    expect(voice.pending()).toBe(false);
+    await voice.finish();
   });
 });

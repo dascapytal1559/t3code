@@ -14,6 +14,7 @@ import * as Dialog from "../../components/ui/Dialog";
 import { m } from "../../i18n/messages";
 import { assistantCitationDraftInsertion } from "../../lib/composerContext";
 import { scopedThreadKey } from "../../lib/scopedEntities";
+import { citeCommentVoiceKey } from "../../state/cite-comment-voice-key";
 import { crewReplyDraftKey } from "../../state/crew-reply-draft-key";
 import { clearPendingCite, readPendingCite } from "../../state/pending-cite";
 import { queuedEditDraftKey } from "../../state/queued-edit-draft-key";
@@ -24,6 +25,7 @@ import {
   insertComposerDraftText,
 } from "../../state/use-composer-drafts";
 import { useSelectedThreadPendingRequests } from "../../state/use-thread-detail";
+import { useGlobalVoiceInput } from "../voice-input/VoiceInputProvider";
 import { useCrewReplyCoordinator } from "./useCrewReplyCoordinator";
 
 /**
@@ -95,4 +97,20 @@ export function useThreadCiteDraftKey(thread: EnvironmentThreadShell | null): st
   }
   if (coordinator !== null) return crewReplyDraftKey(threadKey);
   return queuedRunEdit === null ? threadKey : queuedEditDraftKey(threadKey, queuedRunEdit.runId);
+}
+
+/**
+ * Fork: whether a dictation into the draft a quote would join, or into the open quote's comment,
+ * is still writing there, so a new quote must wait. Read from the voice state the hook publishes:
+ * the session object never changes, so the React Compiler keeps what a render read off it.
+ */
+export function useCiteDictationPending(
+  threadKey: string | null,
+  draftKey: string | null,
+): boolean {
+  const { isBusy, ownerKey } = useGlobalVoiceInput();
+  if (!isBusy || ownerKey === null) return false;
+  return (
+    ownerKey === draftKey || (threadKey !== null && ownerKey === citeCommentVoiceKey(threadKey))
+  );
 }

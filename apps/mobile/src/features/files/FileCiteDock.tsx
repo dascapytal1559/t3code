@@ -1,5 +1,4 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
 import type { FileCitation } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { useCallback, useEffect, useState } from "react";
@@ -13,6 +12,7 @@ import { scopedThreadKey } from "../../lib/scopedEntities";
 import { NativeLayoutObserver } from "../../native/NativeLayoutObserver";
 import { useNativeWorkspaceColumnsSupported } from "../../native/NativeWorkspaceColumns";
 import { useDeviceType, useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
+import { citeCommentVoiceKey } from "../../state/cite-comment-voice-key";
 import {
   clearPendingCite,
   startPendingCite,
@@ -20,11 +20,12 @@ import {
   type CitedFile,
   type HeldCiteSelection,
 } from "../../state/pending-cite";
-import { CiteComposer, citeCommentVoiceKey } from "../threads/CiteComposer";
+import { CiteComposer } from "../threads/CiteComposer";
 import {
   addPendingCiteToDraft,
   citationFitsDraft,
   finalizePendingCite,
+  useCiteDictationPending,
   useThreadCiteDraftKey,
 } from "../threads/citeDraft";
 import { useGlobalVoiceInput } from "../voice-input/VoiceInputProvider";
@@ -42,20 +43,13 @@ export function useFileCite(thread: EnvironmentThreadShell | null, file: CitedFi
   const draftKey = useThreadCiteDraftKey(thread);
   const threadKey = thread === null ? null : scopedThreadKey(thread.environmentId, thread.id);
   const citing = useCitingFile(threadKey, file);
-  const { session: voiceInputSession } = useGlobalVoiceInput();
+  const dictationPending = useCiteDictationPending(threadKey, draftKey);
   if (thread === null || threadKey === null || draftKey === null || file === null) return null;
   const target: FileCiteTarget = {
     threadKey,
     file,
     onCite: (citation: FileCitation, held: HeldCiteSelection | null) => {
-      // Dictation into the draft or the open quote's comment is still writing there.
-      if (
-        (voiceInputSession.ownerKey === draftKey ||
-          voiceInputSession.ownerKey === citeCommentVoiceKey(threadKey)) &&
-        voiceInputBlocksSubmission(voiceInputSession.controller.currentState)
-      ) {
-        return;
-      }
+      if (dictationPending) return;
       // A quote still being cited is kept: it goes into the draft before the next one starts.
       if (!finalizePendingCite(threadKey, draftKey)) return;
       if (!citationFitsDraft(draftKey, citation)) {

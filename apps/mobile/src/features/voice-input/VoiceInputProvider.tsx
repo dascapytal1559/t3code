@@ -183,6 +183,10 @@ export const voiceInputAtom = Atom.make((get) => {
   return { session, audioLevels };
 }).pipe(Atom.keepAlive, Atom.withLabel("mobile:voice-input"));
 
+/**
+ * Render from the published fields (`state`, `ownerKey`, `isBusy`); `session` is for acting. It is
+ * one object for the app's life, so the React Compiler never recomputes what a render read off it.
+ */
 export function useGlobalVoiceInput() {
   const { session, audioLevels } = useAtomValue(voiceInputAtom);
   const isTranscriberAvailable = useAtomValue(voiceInputAvailableAtom);

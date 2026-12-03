@@ -16,6 +16,7 @@ import {
 import { ComposerActionButton, ComposerToolbarRow } from "../../components/ComposerToolbar";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
+import { citeCommentVoiceKey } from "../../state/cite-comment-voice-key";
 import {
   readPendingCite,
   setPendingCiteComment,
@@ -36,11 +37,6 @@ import { resolveVoiceComposerPresentation } from "../voice-input/voiceInputPrese
 import { resolveComposerMenuSelection } from "./use-composer-command-menu";
 
 const CITE_BORDER_WIDTH = 2;
-
-/** The voice session's owner for a thread's quote comment, apart from the thread's own draft. */
-export function citeCommentVoiceKey(threadKey: string): string {
-  return `${threadKey}~cite-comment`;
-}
 
 /**
  * Fork: the composer while a quote is being cited: its comment, delete where the attachment
