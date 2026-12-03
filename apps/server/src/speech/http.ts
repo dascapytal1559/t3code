@@ -311,7 +311,7 @@ export const speechHttpApiLayer = HttpApiBuilder.group(
             Effect.catchTags({
               SpeechSynthesisUnavailableError: (error) =>
                 failEnvironmentInvalidRequest(
-                  error.reason === "missing-model" ? "speech_unavailable" : "invalid_command",
+                  error.reason === "unknown-voice" ? "invalid_command" : "speech_unavailable",
                 ),
               SpeechSynthesisError: (error) => failEnvironmentInternal("internal_error", error),
             }),

@@ -14,6 +14,7 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
+import * as ElevenLabsSpeech from "./ElevenLabsSpeech.ts";
 import { loadPhonon, type Phonon } from "./phonon.ts";
 import * as SpeechModelStore from "./SpeechModelStore.ts";
 import { toSpokenForm } from "./spokenForm.ts";
@@ -26,12 +27,14 @@ const AAC_BITS_PER_SECOND = "48000";
 
 export class SpeechSynthesisUnavailableError extends Schema.TaggedError<SpeechSynthesisUnavailableError>()(
   "SpeechSynthesisUnavailableError",
-  { reason: Schema.Literals(["missing-model", "unknown-voice"]) },
+  { reason: Schema.Literals(["missing-model", "missing-key", "unknown-voice"]) },
 ) {
   override get message(): string {
     return this.reason === "missing-model"
       ? "The speech model is not downloaded."
-      : "The speech model has no such voice.";
+      : this.reason === "missing-key"
+        ? "No ElevenLabs key is set for this voice."
+        : "The speech model has no such voice.";
   }
 }
 
@@ -49,7 +52,8 @@ export class SpeechSynthesisError extends Schema.TaggedError<SpeechSynthesisErro
 
 /**
  * Fork: reads text aloud with a model this server downloads and runs itself, so the words never
- * leave the machine. Clients play the sound it returns.
+ * leave the machine, or, for a voice of the ElevenLabs account whose key is set, with ElevenLabs.
+ * Clients play the sound it returns.
  */
 export class SpeechSynthesis extends Context.Service<
   SpeechSynthesis,
@@ -59,8 +63,9 @@ export class SpeechSynthesis extends Context.Service<
     readonly download: Effect.Effect<EnvironmentSpeechSynthesisStatus, SpeechSynthesisError>;
     readonly remove: Effect.Effect<EnvironmentSpeechSynthesisStatus, SpeechSynthesisError>;
     /**
-     * The sound of this prose: an MPEG-4 AAC file where the host can encode one, else WAV, and
-     * no bytes at all when nothing in it can be said. A voice not yet used is fetched first.
+     * The sound of this prose: an MPEG-4 AAC file where the host can encode one, else WAV, or
+     * MP3 from ElevenLabs, and no bytes at all when nothing in it can be said. A Phonon voice not
+     * yet used is fetched first.
      */
     readonly speak: (
       request: EnvironmentSpeakRequest,
@@ -128,6 +133,7 @@ const make = Effect.gen(function* () {
   const path = yield* Path.Path;
   const platform = yield* HostProcess.Platform;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const elevenLabs = yield* ElevenLabsSpeech.ElevenLabsSpeech;
   const scope = yield* Effect.scope;
   const unloadTimer = yield* FiberHandle.make();
   // Two sentences asked for at once in a voice not yet used would otherwise write one file twice.
@@ -164,7 +170,7 @@ const make = Effect.gen(function* () {
       size: MODEL_SIZE,
       ...(transfer ? { downloaded: transfer.downloaded } : {}),
       defaultVoiceId: catalog.voices.default,
-      voices: WIRE_VOICES,
+      voices: [...WIRE_VOICES, ...(yield* elevenLabs.voices)],
     };
   });
 
@@ -274,6 +280,20 @@ const make = Effect.gen(function* () {
 
   const speak: SpeechSynthesis["Service"]["speak"] = Effect.fn("SpeechSynthesis.speak")(
     function* (request) {
+      const cloud = ElevenLabsSpeech.findElevenLabsVoice(request.voiceId);
+      if (cloud) {
+        const text = toSpokenForm(request.text, cloud);
+        if (!/\p{L}/u.test(text)) return new Uint8Array();
+        return yield* elevenLabs
+          .speak(cloud, text)
+          .pipe(
+            Effect.mapError((error) =>
+              error._tag === "ElevenLabsSpeechError" && error.reason === "missing-key"
+                ? new SpeechSynthesisUnavailableError({ reason: "missing-key" })
+                : new SpeechSynthesisError({ operation: "speak", cause: error }),
+            ),
+          );
+      }
       const voice = VOICES.find(
         (entry) => entry.id === (request.voiceId ?? catalog.voices.default),
       );

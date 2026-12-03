@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
-import { TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { ProjectId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 
 export const CloudSpeechApiKey = TrimmedNonEmptyString.check(
   Schema.isMaxLength(4096),
@@ -330,20 +330,22 @@ export type EnvironmentSpeechPostProcessingRequest =
   typeof EnvironmentSpeechPostProcessingRequest.Type;
 export const EnvironmentSpeechPostProcessingResult = Schema.Struct({ text: Schema.String });
 
-/** Fork: a message as written for the screen, to be reworded for a voice to read aloud. */
-export const EnvironmentSpokenRewriteRequest = Schema.Struct({
-  markdown: Schema.String.check(Schema.isMaxLength(100_000)),
-});
-export type EnvironmentSpokenRewriteRequest = typeof EnvironmentSpokenRewriteRequest.Type;
-export const EnvironmentSpokenRewriteResult = Schema.Struct({ text: Schema.String });
-
-/** Fork: a voice the environment's speech model can speak in. */
+/** Fork: a voice the environment can read aloud in, its own model's or a cloud one's. */
 export const SpeechVoiceId = Schema.String.check(
   Schema.isMinLength(1),
   Schema.isMaxLength(64),
   Schema.isPattern(/^[\w-]+$/),
 );
 export type SpeechVoiceId = typeof SpeechVoiceId.Type;
+/** Fork: a message as written for the screen, to be reworded for a voice to read aloud. */
+export const EnvironmentSpokenRewriteRequest = Schema.Struct({
+  markdown: Schema.String.check(Schema.isMaxLength(100_000)),
+  /** The voice that will read it; a voice that performs cues gets them placed for it. */
+  voiceId: Schema.optionalKey(SpeechVoiceId),
+});
+export type EnvironmentSpokenRewriteRequest = typeof EnvironmentSpokenRewriteRequest.Type;
+export const EnvironmentSpokenRewriteResult = Schema.Struct({ text: Schema.String });
+
 export const EnvironmentSpeechVoice = Schema.Struct({
   id: SpeechVoiceId,
   name: Schema.String,
@@ -351,6 +353,10 @@ export const EnvironmentSpeechVoice = Schema.Struct({
   locale: Schema.String,
   gender: Schema.optionalKey(Schema.Literals(["female", "male"])),
   description: Schema.String,
+  /** Cues such as `laughs` that this voice performs when written as `[laughs]`; others get none. */
+  cues: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** Projects whose threads read in this voice unless they chose another. */
+  defaultForProjects: Schema.optionalKey(Schema.Array(ProjectId)),
 });
 export type EnvironmentSpeechVoice = typeof EnvironmentSpeechVoice.Type;
 

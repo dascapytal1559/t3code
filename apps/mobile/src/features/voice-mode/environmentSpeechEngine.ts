@@ -1,4 +1,5 @@
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import { keepSpeechCues } from "@t3tools/shared/speech";
 
 import type { SpeechEngine, SpeechEvent, SpeechUtterance } from "./speechEngine";
 
@@ -22,7 +23,8 @@ const CLIPS_AHEAD = 3;
  */
 export function splitForSpeech(text: string): ReadonlyArray<SpokenPiece> {
   const sentences: SpokenPiece[] = [];
-  const boundary = /[.!?…]+["')\]]*\s+|\n+/g;
+  // A line break right after a cue is no boundary: a cue ending a piece would shape nothing.
+  const boundary = /[.!?…]+["')\]]*\s+|(?<!\[[a-z ]{1,31}\][ \t]*)\n+/g;
   let start = 0;
   const push = (end: number) => {
     let from = start;
@@ -124,12 +126,19 @@ export function createEnvironmentSpeechEngine(
   /** What is being read: by the environment's voice, or handed to the phone's from `base` on. */
   let current: Reading | { readonly id: string; readonly base: number } | null = null;
 
-  /** The phone's voice reads on from `base`, in the voice the same agent has on the phone. */
+  /**
+   * The phone's voice reads on from `base`, in the voice the same agent has on the phone. It
+   * performs no cues, so none reach it.
+   */
   const handToPhone = async (utterance: SpeechUtterance, base: number) => {
     const { id, text } = utterance;
     current = { id, base };
     try {
-      await fallback.speak({ ...utterance, id: fallbackId(id), text: text.slice(base) });
+      await fallback.speak({
+        ...utterance,
+        id: fallbackId(id),
+        text: keepSpeechCues(text.slice(base)),
+      });
     } catch {
       if (current?.id !== id) return;
       current = null;

@@ -1,25 +1,33 @@
 import type { PreparedConnection } from "@t3tools/client-runtime/connection";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
-import { benefitsFromRewrite, prepareSpokenText } from "./spokenText";
+import { benefitsFromRewrite, prepareSpokenText, type SpokenTextDependencies } from "./spokenText";
 
 const connection = {} as PreparedConnection;
 const LIST = "Results:\n\n- **lint** passed\n- tests passed";
 
+const dependencies = (overrides: Partial<SpokenTextDependencies>): SpokenTextDependencies => ({
+  rewriteEnabled: () => true,
+  performer: async () => null,
+  rewriteConnection: () => connection,
+  rewrite: () => Promise.reject(new Error("not asked")),
+  ...overrides,
+});
+
 describe("prepareSpokenText", () => {
   it("cleans a message up on the phone when rewording is off", async () => {
-    const spoken = await prepareSpokenText(LIST, {
-      rewriteConnection: () => null,
-      rewrite: () => Promise.reject(new Error("not asked")),
-    });
+    const spoken = await prepareSpokenText(LIST, dependencies({ rewriteEnabled: () => false }));
     expect(spoken).toBe("Results:\nlint passed.\ntests passed.");
   });
 
   it("says the environment's rewording, with any markdown it left behind stripped", async () => {
-    const spoken = await prepareSpokenText(LIST, {
-      rewriteConnection: () => connection,
-      rewrite: async (_, markdown) => `**Lint and tests passed** (${markdown.length} characters).`,
-    });
+    const spoken = await prepareSpokenText(
+      LIST,
+      dependencies({
+        rewrite: async (_, markdown) =>
+          `**Lint and tests passed** (${markdown.length} characters).`,
+      }),
+    );
     expect(spoken).toBe(`Lint and tests passed (${LIST.length} characters).`);
   });
 
@@ -27,21 +35,61 @@ describe("prepareSpokenText", () => {
     { name: "fails", rewrite: () => Promise.reject(new Error("offline")) },
     { name: "comes back empty", rewrite: async () => "  " },
   ])("falls back to the phone's version when rewording $name", async ({ rewrite }) => {
-    const spoken = await prepareSpokenText(LIST, { rewriteConnection: () => connection, rewrite });
+    const spoken = await prepareSpokenText(LIST, dependencies({ rewrite }));
     expect(spoken).toBe("Results:\nlint passed.\ntests passed.");
   });
 
   it("leaves short plain prose alone", async () => {
     let asked = false;
-    await prepareSpokenText("All done, nothing to report.", {
-      rewriteConnection: () => {
-        asked = true;
-        return connection;
-      },
-      rewrite: async () => "reworded",
-    });
+    await prepareSpokenText(
+      "All done, nothing to report.",
+      dependencies({
+        rewriteConnection: () => {
+          asked = true;
+          return connection;
+        },
+        rewrite: async () => "reworded",
+      }),
+    );
     expect(asked).toBe(false);
     expect(benefitsFromRewrite("```sh\nvp check\n```")).toBe(true);
     expect(benefitsFromRewrite("word ".repeat(80))).toBe(true);
+  });
+
+  it("rewords even a short message for a voice that performs cues, keeping them", async () => {
+    const asked: Array<string | undefined> = [];
+    const spoken = await prepareSpokenText(
+      "Well done, sir.",
+      dependencies({
+        rewriteEnabled: () => false,
+        performer: async () => "warm-london",
+        rewrite: async (_, __, voiceId) => {
+          asked.push(voiceId);
+          return "[laughs] Well DONE, sir...";
+        },
+      }),
+    );
+    expect(asked).toEqual(["warm-london"]);
+    expect(spoken).toBe("[laughs] Well DONE, sir...");
+  });
+
+  it("reads a performer's message plainly once its rewording is five seconds late", async () => {
+    vi.useFakeTimers();
+    try {
+      const spoken = prepareSpokenText(
+        "**Logged.**",
+        dependencies({
+          performer: async () => "warm-london",
+          rewrite: (_, __, ___, signal) =>
+            new Promise((_resolve, reject) =>
+              signal.addEventListener("abort", () => reject(new Error("aborted"))),
+            ),
+        }),
+      );
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(await spoken).toBe("Logged.");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

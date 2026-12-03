@@ -5602,6 +5602,7 @@
   "82021d9756f6fe04": "Stimme für {agent}",
   "0500ea6e5ef17ba6": "diesen Agenten",
   "7a4da4dcc039dac1": "Die Stimme, in der die Nachrichten dieses Agenten vorgelesen werden, mit der Lautsprechertaste und im Sprachmodus. Wie in Einstellungen folgt Einstellungen, Spracheingabe.",
+  "b14e2e70f4daca12": "Stimme des Projekts",
   "63bbd3cf9c3e50f3": "Wie in Einstellungen",
   "5b072635d2690050": "Liest diesen Agenten, wann immer {environment} es nicht kann.",
   "5eddfeacd56aa141": "Einstellungen, Spracheingabe ist auf die Stimme dieses Telefons gestellt, daher liest diese hier diesen Agenten.",

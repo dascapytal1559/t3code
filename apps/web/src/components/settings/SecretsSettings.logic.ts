@@ -126,5 +126,9 @@ export function secretProviderUses(
           ]
         : [];
     }),
+    ...(isSecretReference(settings.cloudSpeechCredentials.elevenlabs) &&
+    settings.cloudSpeechCredentials.elevenlabs.provider === providerId
+      ? [{ id: "voice:elevenlabs", label: resolve(msg("Voice · ElevenLabs")) }]
+      : []),
   ];
 }

@@ -292,6 +292,7 @@ export const postProcessEnvironmentTranscript = (
 export const rewriteEnvironmentMessageForListening = (
   prepared: PreparedConnection,
   markdown: string,
+  voiceId?: string,
 ) =>
   request({
     group: "voice",
@@ -299,7 +300,11 @@ export const rewriteEnvironmentMessageForListening = (
     method: "POST",
     path: (urls) => urls.rewriteForListening(),
     timeoutMs: INFERENCE_OR_DOWNLOAD_TIMEOUT_MS,
-    run: ({ client, headers }) => client.rewriteForListening({ headers, payload: { markdown } }),
+    run: ({ client, headers }) =>
+      client.rewriteForListening({
+        headers,
+        payload: voiceId === undefined ? { markdown } : { markdown, voiceId },
+      }),
   });
 
 /** Fork: whether `prepared`'s server can read aloud with its own model, and in which voices. */

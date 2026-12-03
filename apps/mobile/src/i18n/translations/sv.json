@@ -5602,6 +5602,7 @@
   "82021d9756f6fe04": "Röst för {agent}",
   "0500ea6e5ef17ba6": "den här agenten",
   "7a4da4dcc039dac1": "Rösten som den här agentens meddelanden läses med, med högtalarknappen och i röstläge. Samma som Inställningar följer Inställningar, Röst.",
+  "b14e2e70f4daca12": "Projektets röst",
   "63bbd3cf9c3e50f3": "Samma som Inställningar",
   "5b072635d2690050": "Läser den här agenten när {environment} inte kan.",
   "5eddfeacd56aa141": "Inställningar, Röst använder den här telefonens röst, så den här läser agenten.",

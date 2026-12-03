@@ -573,7 +573,8 @@ played on the phone.
 - **Made on the computer.** The thread's environment turns the text into sound
   with [Phonon 31m](https://huggingface.co/gradium/phonon-31m-en), a small
   open speech model (Apache 2.0) that runs on the processor, and the phone
-  plays what comes back. The words never leave that computer and the phone.
+  plays what comes back. The words never leave that computer and the phone,
+  except for an ElevenLabs voice (below).
   The default voice is Hugh; Settings → Voice → Voice lists all 37 (British,
   American and character voices), each with a preview. The choice is kept on
   the phone and sent with each request, so two phones can differ.
@@ -592,6 +593,32 @@ played on the phone.
   with the voice-input models in the server's own state folder. Another voice
   is fetched the first time it is used (a quarter of a megabyte). Remove
   Phonon 31m deletes all of it. Both need a connection that may change settings there.
+- **Albert speaks in his own ElevenLabs voice, Warm London.** The captain's
+  words (4 Dec): "ElevenLabs is for Albert only; FirstMate stays on Phonon."
+  With an ElevenLabs key set on the environment (Settings → Voice → Read aloud
+  → ElevenLabs key, kept in the secret store like the transcription keys), the
+  voice list gains the ElevenLabs voices `voiceCatalog.json` names, and the
+  threads of the project a voice names (Albert's) read in it until the agent
+  picks another; the agent's voice list then offers Project's voice where Same
+  as Settings was. Only a piece read in such a voice leaves the computer, for
+  ElevenLabs' Eleven v4 Turbo model, which returns MP3 in about two seconds.
+  The characters sent are counted per day in
+  `speech/elevenlabs-characters.json` in the server's state folder and logged
+  ("ElevenLabs read aloud"), so real use can size the plan. A refusal (out of
+  credits, a bad key) or no answer within nine seconds fails the piece, and the
+  phone's own voice reads on.
+- **Cues for a voice that performs them.** A voice's catalog entry declares the
+  cues it performs (Warm London: `[softly]`, `[sighs]`, `[laughs]`); Eleven v4
+  acts them out, where a word-reading voice would say "laughs". For such a
+  voice every message, short ones included, is reworded for listening with a
+  few added rules: at most one cue and none on a plain confirmation or list,
+  capitals on one word the message already emphasised, one ellipsis. That
+  rewording gets five seconds; past it the message is read plainly. The server
+  keeps a declared cue only before words it can shape, and removes every other
+  `[cue]` for every voice, so none is ever said; the phone's own voice gets
+  none either. The same voice says "plank 1:24" as "plank, one minute
+  twenty-four", and can carry respellings for words it says wrong. The screen
+  shows the message as written.
 - **The phone's own voice is the fallback.** It reads when the model is not
   downloaded, the environment is not connected or runs a version without a
   voice, a piece fails, or a piece takes more than ten seconds: the whole
@@ -691,7 +718,13 @@ in [SpokenRewrite.ts](../apps/server/src/textGeneration/SpokenRewrite.ts). The
 rewrite reuses upstream's transcript cleanup operation with its own prompt
 rather than adding a text generation operation to every provider. Changing the
 speech model is a change to `phonon.ts` and `voiceCatalog.json`; changing the
-default voice is `voices.default` in the catalog.
+default voice is `voices.default` in the catalog. ElevenLabs voices are the
+catalog's `elevenlabs` list (model, cues, durations, respellings and the
+projects each voice is the default for by title), spoken by
+[ElevenLabsSpeech.ts](../apps/server/src/speech/ElevenLabsSpeech.ts) with the
+key in `cloudSpeechCredentials.elevenlabs`; cues are kept or removed by
+`keepSpeechCues` in `packages/shared/src/speech.ts` and `toSpokenForm`, and
+placed by the rewrite prompt's performance rules.
 
 Upstream: none.
 

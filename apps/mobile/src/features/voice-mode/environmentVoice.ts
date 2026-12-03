@@ -37,7 +37,10 @@ export const environmentVoiceConnectionAtom = Atom.family((id: EnvironmentId) =>
 
 /** An environment's voice model and voices; null while it cannot be asked. */
 export const environmentVoiceStatusAtom = Atom.family((id: EnvironmentId) =>
-  speechAtom(id, getEnvironmentSpeechSynthesisStatus, environmentVoiceConnectionAtom),
+  // Kept: every piece read aloud looks up its agent's voice here.
+  speechAtom(id, getEnvironmentSpeechSynthesisStatus, environmentVoiceConnectionAtom).pipe(
+    Atom.keepAlive,
+  ),
 );
 
 /** One environment's own voice: whether its model is there, its voices, and fetching or removing the model. */

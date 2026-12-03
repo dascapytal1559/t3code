@@ -356,5 +356,21 @@
         "sha256": "f390c09f5e279c0f2171995a534b92f5ca5c83443906879da68fc27445f89d89"
       }
     ]
+  },
+  "elevenlabs": {
+    "model": "eleven_v4_turbo",
+    "voices": [
+      {
+        "id": "W9jn8ZGU7y0dumvEsxPL",
+        "name": "Warm London",
+        "locale": "en-gb",
+        "gender": "male",
+        "description": "An older Londoner, warm, gravelly and unhurried. ElevenLabs, from your own account.",
+        "cues": ["softly", "sighs", "laughs"],
+        "durations": true,
+        "respellings": {},
+        "defaultForProjects": ["Albert"]
+      }
+    ]
   }
 }

@@ -246,6 +246,7 @@ import * as RuntimeLayer from "./orchestration-v2/runtimeLayer.ts";
 import * as ThreadViewers from "./orchestration-v2/ThreadViewers.ts";
 import * as WorkflowForge from "./workflows/WorkflowForge.ts";
 import * as ProjectStore from "./orchestration-v2/ProjectStore.ts";
+import * as ElevenLabsSpeech from "./speech/ElevenLabsSpeech.ts";
 import * as ThreadSearch from "./orchestration-v2/ThreadSearch.ts";
 import * as PendingSettleScripts from "./orchestration-v2/PendingSettleScripts.ts";
 import * as ThreadSettlementService from "./orchestration-v2/ThreadSettlementService.ts";
@@ -1009,7 +1010,13 @@ const layerMakeRoutes = Layer.mergeAll(
   Layer.provide(
     Layer.mergeAll(
       SpeechService.layer.pipe(Layer.provide(layerServerSettings)),
-      SpeechSynthesis.layer,
+      SpeechSynthesis.layer.pipe(
+        Layer.provide(
+          ElevenLabsSpeech.layer.pipe(
+            Layer.provide(Layer.merge(SecretResolver.layer, ProjectStore.layer)),
+          ),
+        ),
+      ),
     ).pipe(Layer.provide(SpeechModelStore.layer)),
   ),
   Layer.provide(CloudSpeech.layer.pipe(Layer.provide(SecretResolver.layer))),

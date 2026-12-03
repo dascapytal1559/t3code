@@ -5604,6 +5604,7 @@
   "82021d9756f6fe04": "Voice for {agent}",
   "0500ea6e5ef17ba6": "this agent",
   "7a4da4dcc039dac1": "The voice this agent's messages are read in, by the speaker button and in voice mode. Same as Settings follows Settings, Voice.",
+  "b14e2e70f4daca12": "Project's voice",
   "63bbd3cf9c3e50f3": "Same as Settings",
   "5b072635d2690050": "Reads this agent whenever {environment} can't.",
   "5eddfeacd56aa141": "Settings, Voice is set to this phone's voice, so this one reads this agent.",

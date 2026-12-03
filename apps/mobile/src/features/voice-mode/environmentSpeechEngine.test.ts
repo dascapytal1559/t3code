@@ -46,6 +46,13 @@ describe("splitForSpeech", () => {
   it("has nothing to say for blank text", () => {
     expect(splitForSpeech(" \n ")).toEqual([]);
   });
+
+  it("never ends a piece on a cue, which would then shape nothing", () => {
+    expect(splitForSpeech("Logged. [softly]\nNow rest.").map((piece) => piece.text)).toEqual([
+      "Logged. ",
+      "[softly]\nNow rest.",
+    ]);
+  });
 });
 
 function harness(options: { readonly voiced?: boolean } = {}) {
@@ -210,6 +217,15 @@ describe("the phone's voice as the fallback", () => {
       { type: "progress", id: "m1", offset: 11 },
       { type: "finished", id: "m1" },
     ]);
+  });
+
+  it("hands the phone's voice the message with no cues, which it would read out", async () => {
+    const h = harness();
+    const text = "[softly] Now, listen. Logged... [laughs] and splendid.";
+    await h.engine.speak({ id: "m1", text, environmentId: MAC, agent: null });
+    h.requests[0]!.reject(new Error("ElevenLabs is out of credits"));
+    await h.settle();
+    expect(h.log).toEqual(["phone speaks m1~phone: Now, listen. Logged... and splendid."]);
   });
 
   it("reads the whole message when the first piece cannot be fetched", async () => {

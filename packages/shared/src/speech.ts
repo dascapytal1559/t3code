@@ -223,3 +223,21 @@ export function decodeSpeechPcmRequest(body: Uint8Array) {
   );
   return { pcm: body.subarray(4 + length), options };
 }
+
+/** A performance cue such as `[laughs]`: a few lowercase words in square brackets. */
+const SPEECH_CUE = /[ \t]*\[([a-z][a-z ]{0,30})\][ \t]*/g;
+
+/**
+ * Fork: text with its performance cues kept only where the voice performs them. A cue the voice
+ * does not declare is removed whole, never turned into a spoken word.
+ */
+export function keepSpeechCues(text: string, cues: ReadonlyArray<string> = []): string {
+  return text.replace(SPEECH_CUE, (written, cue: string, offset: number) => {
+    if (cues.includes(cue)) return written;
+    const before = text.slice(0, offset);
+    const after = text.slice(offset + written.length);
+    return before === "" || before.endsWith("\n") || after === "" || /^[\n,.;:!?)]/.test(after)
+      ? ""
+      : " ";
+  });
+}

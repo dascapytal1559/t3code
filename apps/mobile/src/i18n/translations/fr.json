@@ -5596,6 +5596,7 @@
   "82021d9756f6fe04": "Voix de {agent}",
   "0500ea6e5ef17ba6": "cet agent",
   "7a4da4dcc039dac1": "La voix dans laquelle les messages de cet agent sont lus, par le bouton haut-parleur et en mode vocal. Comme dans Paramètres suit Paramètres, Voix.",
+  "b14e2e70f4daca12": "Voix du projet",
   "63bbd3cf9c3e50f3": "Comme dans Paramètres",
   "5b072635d2690050": "Lit cet agent chaque fois que {environment} ne le peut pas.",
   "5eddfeacd56aa141": "Paramètres, Voix utilise la voix de ce téléphone : c’est donc celle-ci qui lit cet agent.",

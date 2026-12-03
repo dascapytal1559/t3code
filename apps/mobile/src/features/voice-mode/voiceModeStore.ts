@@ -32,7 +32,7 @@ import { addPendingCiteToDraft } from "../threads/citeDraft";
 import { createAgentMessageTracker } from "./agentMessages";
 import { createReplyRecorder, voiceModeMicrophone } from "./replyRecorder";
 import { toSpeakableText } from "./speakableText";
-import { readAloudPreferences, speechEngine } from "./activeSpeechEngine";
+import { environmentVoiceFor, readAloudPreferences, speechEngine } from "./activeSpeechEngine";
 import { sendVoiceReply } from "./sendVoiceReply";
 import { prepareSpokenText } from "./spokenText";
 import { voiceModeAtom } from "./voiceModeAtom";
@@ -96,10 +96,15 @@ let wanted: ScopedThreadRef | null = null;
 /** A message asked for by its button while voice mode prepares it. */
 let requested: string | null = null;
 
-function spokenText(markdown: string, environmentId: EnvironmentId): Promise<string> {
+function spokenText(markdown: string, agent: ScopedThreadRef): Promise<string> {
+  const { environmentId } = agent;
   return prepareSpokenText(markdown, {
+    rewriteEnabled: () => readAloudPreferences().readAloudRewrite === true,
+    performer: async () => {
+      const voice = await environmentVoiceFor(environmentId, agent);
+      return voice.cues.length > 0 && voice.id !== undefined ? voice.id : null;
+    },
     rewriteConnection: () => {
-      if (readAloudPreferences().readAloudRewrite !== true) return null;
       const environment = appAtomRegistry.get(
         environmentPresentations.presentationAtom(environmentId),
       );
@@ -113,8 +118,9 @@ function spokenText(markdown: string, environmentId: EnvironmentId): Promise<str
         appAtomRegistry.get(environmentSession.preparedConnectionValueAtom(environmentId)),
       );
     },
-    rewrite: async (prepared, text, signal) =>
-      (await runSpeech(rewriteEnvironmentMessageForListening(prepared, text), signal)).text,
+    rewrite: async (prepared, text, voiceId, signal) =>
+      (await runSpeech(rewriteEnvironmentMessageForListening(prepared, text, voiceId), signal))
+        .text,
   });
 }
 
@@ -158,7 +164,10 @@ async function readSingle(input: ReadAloudRequest): Promise<void> {
   const utteranceId = `read:${input.id}#${request}`;
   single = { utteranceId, token };
   appAtomRegistry.set(readAloudAtom, { id: input.id, phase: "preparing" });
-  const text = await spokenText(input.markdown, input.environmentId);
+  const text = await spokenText(input.markdown, {
+    environmentId: input.environmentId,
+    threadId: input.threadId,
+  });
   if (request !== singleRequests) return;
   if (text.trim().length === 0) return endSingle();
   appAtomRegistry.set(readAloudAtom, { id: input.id, phase: "speaking" });
@@ -377,7 +386,7 @@ async function startVoiceMode(threadRef: ScopedThreadRef): Promise<void> {
           }
           return sendVoiceReply(threadRef, draftKey);
         },
-        prepare: (markdown) => spokenText(markdown, threadRef.environmentId),
+        prepare: (markdown) => spokenText(markdown, threadRef),
         threadRef,
         onChange: (view) => publish(threadKey, view),
       },

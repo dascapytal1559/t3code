@@ -165,3 +165,41 @@ describe("toSpokenForm", () => {
     expect(toSpokenForm(once)).toBe(once);
   });
 });
+
+describe("toSpokenForm cues and holds", () => {
+  const warmLondon = { cues: ["softly", "sighs", "laughs"], durations: true };
+
+  it("removes every cue for a voice that performs none, never saying it", () => {
+    expect(
+      toSpokenForm("[softly] Now, listen. Logged... [laughs] and, if I may, rather splendid."),
+    ).toBe("Now, listen. Logged... and, if I may, rather splendid.");
+    expect(toSpokenForm("Done [sighs].\n[laughs] Right.")).toBe("Done.\nRight.");
+  });
+
+  it("keeps only the cues a voice declares, and none where they would shape nothing", () => {
+    expect(
+      toSpokenForm(
+        "[softly] Now, listen. [slow] Logged... [laughs] and splendid [sighs].",
+        warmLondon,
+      ),
+    ).toBe("[softly] Now, listen. Logged... [laughs] and splendid.");
+    expect(toSpokenForm("Well [laughs]", warmLondon)).toBe("Well");
+    expect(toSpokenForm("[sighs]", warmLondon)).toBe("");
+  });
+
+  it("says a held time as a duration only for a voice that asks for it", () => {
+    expect(toSpokenForm("Plank 1:24, logged at 7:09 pm.", warmLondon)).toBe(
+      "Plank, one minute twenty-four, logged at seven oh nine in the evening.",
+    );
+    expect(toSpokenForm("Held for 0:45, then hold 2:00.", warmLondon)).toBe(
+      "Held for forty-five seconds, then hold, two minutes.",
+    );
+    expect(toSpokenForm("Plank 1:24.")).toBe("Plank one twenty-four.");
+  });
+
+  it("respells a word the voice says wrong, only as a whole word", () => {
+    expect(toSpokenForm("Saturday, Saturdays.", { respellings: { Saturday: "Satter-day" } })).toBe(
+      "Satter-day, Saturdays.",
+    );
+  });
+});

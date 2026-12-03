@@ -8,6 +8,7 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
 
+import * as ElevenLabsSpeech from "./ElevenLabsSpeech.ts";
 import * as SpeechModelStore from "./SpeechModelStore.ts";
 import * as SpeechSynthesis from "./SpeechSynthesis.ts";
 import catalog from "./voiceCatalog.json" with { type: "json" };
@@ -47,9 +48,27 @@ const store = Layer.succeed(
       }),
   }),
 );
+const WARM_LONDON = catalog.elevenlabs.voices[0]!;
+const MP3 = new Uint8Array([0xff, 0xfb, 0x90]);
+const elevenLabsSpeak = vi.fn(
+  (
+    _voice: ElevenLabsSpeech.ElevenLabsVoice,
+    _text: string,
+  ): ReturnType<ElevenLabsSpeech.ElevenLabsSpeech["Service"]["speak"]> => Effect.succeed(MP3),
+);
+const elevenLabs = Layer.succeed(
+  ElevenLabsSpeech.ElevenLabsSpeech,
+  ElevenLabsSpeech.ElevenLabsSpeech.of({
+    voices: Effect.succeed([
+      { id: WARM_LONDON.id, name: WARM_LONDON.name, locale: "en-gb", description: "", cues: [] },
+    ]),
+    speak: (voice, text) => elevenLabsSpeak(voice, text),
+  }),
+);
 // Off the Mac the sound is not compressed, so the bytes here are the WAV the service made.
 const layer = SpeechSynthesis.layer.pipe(
   Layer.provide(store),
+  Layer.provide(elevenLabs),
   Layer.provide(Layer.succeed(HostProcess.Platform, "linux")),
   Layer.provide(NodeServices.layer),
 );
@@ -85,7 +104,8 @@ it.effect("reports the model as missing until every one of its files is here", (
       defaultVoiceId: "YyKcxPG7iIgS3jsK",
     });
     const { voices } = yield* synthesis.status;
-    expect(voices).toHaveLength(catalog.voices.list.length);
+    expect(voices).toHaveLength(catalog.voices.list.length + 1);
+    expect(voices.at(-1)?.name).toBe("Warm London");
     expect(voices.find((voice) => voice.id === "YyKcxPG7iIgS3jsK")).toMatchObject({
       name: "Hugh",
       locale: "en-gb",
@@ -240,7 +260,66 @@ it.live.skipIf(HostProcess.Platform.defaultValue() !== "darwin")("sends AAC from
     expect(sound.length).toBeLessThan(44 + 24_000 * 2);
   }).pipe(
     Effect.provide(
-      SpeechSynthesis.layer.pipe(Layer.provide(store), Layer.provide(NodeServices.layer)),
+      SpeechSynthesis.layer.pipe(
+        Layer.provide(store),
+        Layer.provide(elevenLabs),
+        Layer.provide(NodeServices.layer),
+      ),
     ),
   ),
+);
+
+it.effect("reads a Phonon voice with every cue removed, never spoken", () =>
+  Effect.gen(function* () {
+    const synthesis = yield* SpeechSynthesis.SpeechSynthesis;
+    yield* synthesis.speak({ text: "[softly] Now, listen. Logged... [laughs] and splendid." });
+    expect(engine.speak).toHaveBeenCalledWith(
+      "Now, listen. Logged... and splendid.",
+      expect.any(String),
+    );
+    expect(elevenLabsSpeak).not.toHaveBeenCalled();
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("sends an ElevenLabs voice to ElevenLabs with only the cues it performs", () =>
+  Effect.gen(function* () {
+    const synthesis = yield* SpeechSynthesis.SpeechSynthesis;
+    const sound = yield* synthesis.speak({
+      text: "[softly] Now, listen. Plank 1:24 at 7:09 pm, logged. [slow] Done [laughs] and dusted [laughs].",
+      voiceId: WARM_LONDON.id,
+    });
+    expect(sound).toBe(MP3);
+    expect(elevenLabsSpeak).toHaveBeenCalledWith(
+      WARM_LONDON,
+      "[softly] Now, listen. Plank, one minute twenty-four at seven oh nine in the evening, logged. Done [laughs] and dusted.",
+    );
+    expect(loadPhonon).not.toHaveBeenCalled();
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("sends nothing to ElevenLabs for a piece that is only a cue", () =>
+  Effect.gen(function* () {
+    const synthesis = yield* SpeechSynthesis.SpeechSynthesis;
+    expect(yield* synthesis.speak({ text: "[laughs]", voiceId: WARM_LONDON.id })).toHaveLength(0);
+    expect(elevenLabsSpeak).not.toHaveBeenCalled();
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("fails an ElevenLabs refusal, so the phone's own voice reads on", () =>
+  Effect.gen(function* () {
+    const synthesis = yield* SpeechSynthesis.SpeechSynthesis;
+    elevenLabsSpeak.mockReturnValueOnce(
+      Effect.fail(new ElevenLabsSpeech.ElevenLabsSpeechError({ reason: "refused", status: 401 })),
+    );
+    expect(
+      yield* synthesis.speak({ text: "Hello.", voiceId: WARM_LONDON.id }).pipe(Effect.flip),
+    ).toMatchObject({ _tag: "SpeechSynthesisError", operation: "speak" });
+    elevenLabsSpeak.mockReturnValueOnce(
+      Effect.fail(new ElevenLabsSpeech.ElevenLabsSpeechError({ reason: "missing-key" })),
+    );
+    expect(
+      yield* synthesis.speak({ text: "Hello.", voiceId: WARM_LONDON.id }).pipe(Effect.flip),
+    ).toMatchObject({ _tag: "SpeechSynthesisUnavailableError", reason: "missing-key" });
+    expect(loadPhonon).not.toHaveBeenCalled();
+  }).pipe(Effect.provide(layer)),
 );

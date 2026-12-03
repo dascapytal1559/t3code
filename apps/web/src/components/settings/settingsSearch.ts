@@ -687,6 +687,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("speech voice transcript cleanup provider model post-processing")],
   },
   {
+    id: "elevenlabs-api-key",
+    title: msg("ElevenLabs key"),
+    to: "/settings/voice",
+    scope: "environment",
+    searchTerms: [msg("voice read aloud speech elevenlabs api key text to speech albert")],
+  },
+  {
     id: "speech-correction-word",
     title: msg("Correction cue"),
     to: "/settings/voice",

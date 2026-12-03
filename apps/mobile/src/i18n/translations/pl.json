@@ -5604,6 +5604,7 @@
   "82021d9756f6fe04": "Głos dla {agent}",
   "0500ea6e5ef17ba6": "tego agenta",
   "7a4da4dcc039dac1": "Głos, którym czytane są wiadomości tego agenta, przyciskiem głośnika i w trybie głosowym. Tak jak w Ustawieniach podąża za Ustawienia, Głos.",
+  "b14e2e70f4daca12": "Głos projektu",
   "63bbd3cf9c3e50f3": "Tak jak w Ustawieniach",
   "5b072635d2690050": "Czyta tego agenta zawsze, gdy {environment} nie może.",
   "5eddfeacd56aa141": "Ustawienia, Głos używają głosu tego telefonu, więc ten głos czyta tego agenta.",

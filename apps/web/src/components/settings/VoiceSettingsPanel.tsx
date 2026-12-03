@@ -147,6 +147,7 @@ import {
 import { useSearchableSetting } from "./settingsSearch";
 import { useOptionalSettingsScope, useSettingsScope } from "./SettingsScopeContext";
 import { useScopedModelDisabledReason } from "./useScopedModelAvailability";
+import { SecretInput } from "./SecretInput";
 import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
@@ -683,6 +684,50 @@ function CleanupModelRow() {
             />
           </div>
         )
+      }
+    />
+  );
+}
+
+/** Fork: the key of the ElevenLabs account whose voices read aloud on the phone, such as Albert's. */
+function ElevenLabsKeyRow() {
+  const setting = useSearchableSetting();
+  const gt = useGT();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const configured = settings.cloudSpeechCredentials.elevenlabs !== "";
+  const save = (elevenlabs: string) => updateSettings({ cloudSpeechCredentials: { elevenlabs } });
+  return (
+    <SettingsRow
+      serverScoped
+      settingKeys={["cloudSpeechCredentials"]}
+      {...setting("elevenlabs-api-key")}
+      title={gt("ElevenLabs key")}
+      description={gt(
+        "Lets the phone read aloud in this account's ElevenLabs voices. Only messages read in one of those voices are sent to ElevenLabs.",
+      )}
+      control={
+        <div className="flex w-full min-w-0 items-center gap-2 @min-[32rem]/settings-row:w-56">
+          <SecretInput
+            size="sm"
+            className="min-w-0 flex-1"
+            aria-label={gt("ElevenLabs key")}
+            configured={configured}
+            value=""
+            onCommit={save}
+          />
+          {configured ? (
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="ghost-destructive"
+              onClick={() => save("")}
+              aria-label={gt("Remove the ElevenLabs key")}
+            >
+              <XIcon className="size-3.5" />
+            </Button>
+          ) : null}
+        </div>
       }
     />
   );
@@ -1936,6 +1981,12 @@ export function VoiceSettingsPanel() {
           />
         ) : null}
       </SettingsSection>
+
+      {settingsScope !== null ? (
+        <SettingsSection id="voice-read-aloud" title={gt("Read aloud")}>
+          <ElevenLabsKeyRow />
+        </SettingsSection>
+      ) : null}
     </SettingsPageContainer>
   );
 }

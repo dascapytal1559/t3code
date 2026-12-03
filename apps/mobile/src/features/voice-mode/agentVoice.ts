@@ -1,4 +1,4 @@
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { EnvironmentSpeechVoice, ProjectId, ScopedThreadRef } from "@t3tools/contracts";
 
 import { scopedThreadKey } from "../../lib/scopedEntities";
 
@@ -24,18 +24,29 @@ export function agentVoiceKey(agent: ScopedThreadRef): string {
   return scopedThreadKey(agent.environmentId, agent.threadId);
 }
 
+/** The environment voice its catalog gives a project's threads, such as Albert's own. */
+export function projectVoice(
+  voices: ReadonlyArray<EnvironmentSpeechVoice> | undefined,
+  projectId: ProjectId | undefined,
+): string | undefined {
+  if (projectId === undefined) return undefined;
+  return voices?.find((voice) => voice.defaultForProjects?.includes(projectId))?.id;
+}
+
 /**
- * The voices that read a message: the agent's own where it chose one, the phone-wide choice
- * otherwise. Undefined leaves the pick to the engine: the environment's default voice, or the
- * phone's best.
+ * The voices that read a message: the agent's own where it chose one, then the voice its
+ * environment gives the agent's project, then the phone-wide choice. Undefined leaves the pick to
+ * the engine: the environment's default voice, or the phone's best.
  */
 export function readAloudVoices(
   preferences: ReadAloudVoicePreferences,
   agent: ScopedThreadRef | null,
+  projectDefault?: string,
 ): { readonly environmentVoice: string | undefined; readonly phoneVoice: string | undefined } {
   const own = agent === null ? undefined : preferences.readAloudAgentVoices?.[agentVoiceKey(agent)];
   return {
-    environmentVoice: own?.environmentVoice ?? preferences.readAloudEnvironmentVoice,
+    environmentVoice:
+      own?.environmentVoice ?? projectDefault ?? preferences.readAloudEnvironmentVoice,
     phoneVoice: own?.phoneVoice ?? preferences.readAloudVoice,
   };
 }

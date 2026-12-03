@@ -17,7 +17,7 @@ const textGenerationSelection = {
 
 type Generation = { readonly prompt: string; readonly modelSelection: ModelSelection };
 
-const rewriteWith = (reply: string, markdown: string) =>
+const rewriteWith = (reply: string, markdown: string, voiceId?: string) =>
   Effect.gen(function* () {
     const calls = yield* Ref.make<ReadonlyArray<Generation>>([]);
     const layer = SpokenRewrite.layer.pipe(
@@ -48,7 +48,10 @@ const rewriteWith = (reply: string, markdown: string) =>
     );
     const result = yield* Effect.gen(function* () {
       const spokenRewrite = yield* SpokenRewrite.SpokenRewrite;
-      return yield* spokenRewrite.rewrite({ markdown });
+      return yield* spokenRewrite.rewrite({
+        markdown,
+        ...(voiceId === undefined ? {} : { voiceId }),
+      });
     }).pipe(Effect.provide(layer));
     return { result, calls: yield* Ref.get(calls) };
   });
@@ -77,5 +80,22 @@ it.effect("an empty reply keeps the message as written, and an empty message ask
     const blank = yield* rewriteWith("ignored", "   ");
     assert.strictEqual(blank.result.text, "   ");
     assert.strictEqual(blank.calls.length, 0);
+  }),
+);
+
+it.effect("only a voice that performs cues is told it may have them", () =>
+  Effect.gen(function* () {
+    const plain = yield* rewriteWith("Logged.", "Logged.", "YyKcxPG7iIgS3jsK");
+    assert.notInclude(plain.calls[0]!.prompt, "[laughs]");
+    assert.notInclude(plain.calls[0]!.prompt, "At most one cue");
+
+    const performed = yield* rewriteWith("[laughs] Splendid.", "Splendid.", "W9jn8ZGU7y0dumvEsxPL");
+    assert.strictEqual(performed.result.text, "[laughs] Splendid.");
+    const prompt = performed.calls[0]!.prompt;
+    assert.include(prompt, "[softly], [sighs], [laughs]");
+    assert.include(prompt, "At most one cue in the whole message");
+    assert.include(prompt, "Capitals on at most one word");
+    assert.include(prompt, "At most one ellipsis");
+    assert.isBelow(prompt.indexOf("At most one cue"), prompt.indexOf("<message>"));
   }),
 );

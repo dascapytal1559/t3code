@@ -1,18 +1,21 @@
 import { speakEnvironmentText } from "@t3tools/client-runtime/voice-input";
-import { AsyncResult } from "effect/reactivity";
+import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import { AsyncResult, AtomRegistry } from "effect/reactivity";
 
 import { voiceModeNative } from "../../native/voiceMode";
 import type { Preferences } from "../../persistence/mobile-preferences";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { mobilePreferencesAtom } from "../../state/preferences";
+import { environmentThreadShells } from "../../state/threads";
 import { runSpeech } from "../voice-input/voiceDestination";
-import { readAloudVoices } from "./agentVoice";
+import { projectVoice, readAloudVoices } from "./agentVoice";
 import { createAppleSpeechEngine } from "./appleSpeechEngine";
 import {
   createEnvironmentSpeechEngine,
   type EnvironmentSpeechDependencies,
 } from "./environmentSpeechEngine";
-import { environmentVoiceConnectionAtom } from "./environmentVoice";
+import { environmentVoiceConnectionAtom, environmentVoiceStatusAtom } from "./environmentVoice";
 import {
   clipRate,
   deviceLanguage,
@@ -38,12 +41,42 @@ export function phoneVoices(): ReadonlyArray<SpeechVoice> {
   return voiceModeNative?.voices() ?? [];
 }
 
+/**
+ * The environment voice an agent is read in, with the cues it performs: its own choice, else the
+ * voice its environment gives its project, else Settings. No cues while the phone reads instead.
+ */
+export async function environmentVoiceFor(
+  environmentId: EnvironmentId,
+  agent: ScopedThreadRef | null,
+): Promise<{ readonly id: string | undefined; readonly cues: ReadonlyArray<string> }> {
+  const status = await Effect.runPromise(
+    AtomRegistry.getResult(appAtomRegistry, environmentVoiceStatusAtom(environmentId)).pipe(
+      Effect.orElseSucceed(() => null),
+    ),
+  );
+  const projectId =
+    agent === null
+      ? undefined
+      : appAtomRegistry.get(environmentThreadShells.threadShellAtom(agent))?.projectId;
+  const preferences = readAloudPreferences();
+  const id = readAloudVoices(
+    preferences,
+    agent,
+    projectVoice(status?.voices, projectId),
+  ).environmentVoice;
+  const reads = status?.voices.find((voice) => voice.id === (id ?? status.defaultVoiceId));
+  const usesEnvironment =
+    preferences.readAloudSource !== "phone" &&
+    appAtomRegistry.get(environmentVoiceConnectionAtom(environmentId)) !== null;
+  return { id, cues: usesEnvironment ? (reads?.cues ?? []) : [] };
+}
+
 const environmentVoice: EnvironmentSpeechDependencies["request"] = (speaker) => {
   if (readAloudPreferences().readAloudSource === "phone") return null;
   const prepared = appAtomRegistry.get(environmentVoiceConnectionAtom(speaker.environmentId));
   if (prepared === null) return null;
-  return (text) => {
-    const voice = readAloudVoices(readAloudPreferences(), speaker.agent).environmentVoice;
+  return async (text) => {
+    const voice = (await environmentVoiceFor(speaker.environmentId, speaker.agent)).id;
     const timeout = Promise.withResolvers<never>();
     const timer = setTimeout(
       () => timeout.reject(new Error("The environment's voice took too long.")),

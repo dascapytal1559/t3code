@@ -5596,6 +5596,7 @@
   "82021d9756f6fe04": "Voz de {agent}",
   "0500ea6e5ef17ba6": "este agente",
   "7a4da4dcc039dac1": "A voz em que as mensagens deste agente são lidas, pelo botão de alto-falante e no modo de voz. Igual às Configurações segue Configurações, Voz.",
+  "b14e2e70f4daca12": "Voz do projeto",
   "63bbd3cf9c3e50f3": "Igual às Configurações",
   "5b072635d2690050": "Lê este agente sempre que {environment} não puder.",
   "5eddfeacd56aa141": "Configurações, Voz usa a voz deste telefone, então esta lê este agente.",

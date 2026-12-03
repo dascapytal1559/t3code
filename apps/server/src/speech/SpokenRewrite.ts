@@ -9,6 +9,7 @@ import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { buildSpokenRewritePrompt } from "../textGeneration/SpokenRewrite.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
+import { findElevenLabsVoice } from "./ElevenLabsSpeech.ts";
 import { SpeechOperationError } from "./SpeechService.ts";
 
 /** Fork: rewords a message for reading aloud, on the model that cleans up dictation. */
@@ -37,7 +38,10 @@ const make = Effect.gen(function* () {
         // Rewording is the cleanup operation with another prompt: one text in, one text out.
         const generated = yield* textGeneration.generateTranscriptionPostProcessing({
           cwd,
-          prompt: buildSpokenRewritePrompt(input.markdown),
+          prompt: buildSpokenRewritePrompt(
+            input.markdown,
+            findElevenLabsVoice(input.voiceId)?.cues,
+          ),
           modelSelection: resolveSpeechPostProcessingModelSelection(settings, providers),
         });
         const text = generated.transcription.trim();

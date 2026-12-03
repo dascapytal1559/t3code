@@ -5,6 +5,8 @@
  * symbols are worded or dropped.
  */
 
+import { keepSpeechCues } from "@t3tools/shared/speech";
+
 const ONES = [
   "zero",
   "one",
@@ -399,13 +401,61 @@ const RULES: ReadonlyArray<Rule> = [
   [/[*_`~^\\#<>{}[\]|=$]|(?<!\w)\/|\/(?!\w)/g, () => " "],
 ];
 
-/** English prose as the words a voice should say. Line breaks survive: they mark its sentences. */
-export function toSpokenForm(text: string): string {
-  let spoken = text.normalize("NFC").replace(/ /g, " ");
+/** What a voice's catalog entry says it does beyond reading plain words. */
+export interface SpokenVoice {
+  /** Cues it performs, such as `laughs` for `[laughs]`. Every other cue is removed. */
+  readonly cues?: ReadonlyArray<string>;
+  /** Says a minutes-and-seconds hold, such as "plank 1:24", as a duration rather than a time. */
+  readonly durations?: boolean;
+  /** Whole words it says wrong, each with a spelling it says right. */
+  readonly respellings?: Readonly<Record<string, string>>;
+}
+
+/** Stands in for a kept cue while the rules run, as no rule reads a private-use character. */
+const CUE_MARK = "\uE000";
+const KEPT_CUE = /\[[a-z][a-z ]{0,30}\]/g;
+const HOLD =
+  /\b(planks?|held|holds?|holding)\s+(for\s+)?(\d{1,2}):([0-5]\d)\b(?!:|\s*[ap]\.?m\b)/gi;
+
+function spokenDuration(minutes: number, seconds: number): string {
+  const minuteWords =
+    minutes === 0 ? "" : `${cardinal(String(minutes))} minute${minutes === 1 ? "" : "s"}`;
+  if (seconds === 0) return minuteWords || "zero seconds";
+  return minutes === 0
+    ? `${cardinal(String(seconds))} seconds`
+    : `${minuteWords} ${cardinal(String(seconds))}`;
+}
+
+/**
+ * English prose as the words a voice should say. Line breaks survive: they mark its sentences.
+ * Cues stay only where `voice` performs them, and never at the end of a line, where they would
+ * shape nothing.
+ */
+export function toSpokenForm(text: string, voice: SpokenVoice = {}): string {
+  const cues: string[] = [];
+  let spoken = keepSpeechCues(text.normalize("NFC").replace(/\u00A0/g, " "), voice.cues).replace(
+    KEPT_CUE,
+    (cue) => {
+      cues.push(cue);
+      return ` ${CUE_MARK} `;
+    },
+  );
+  for (const [word, spelling] of Object.entries(voice.respellings ?? {})) {
+    spoken = spoken.replace(new RegExp(String.raw`\b${word}\b`, "gi"), spelling);
+  }
+  if (voice.durations) {
+    spoken = spoken.replace(
+      HOLD,
+      (_, hold: string, isFor: string | undefined, minutes: string, seconds: string) =>
+        `${hold}${isFor ? " for" : ","} ${spokenDuration(Number(minutes), Number(seconds))}`,
+    );
+  }
   for (const [pattern, replace] of RULES) {
     spoken = spoken.replace(pattern, (...match) => replace(...(match as string[])));
   }
+  let cue = 0;
   return spoken
+    .replace(new RegExp(CUE_MARK, "g"), () => cues[cue++]!)
     .split("\n")
     .map((line) =>
       line
@@ -414,6 +464,7 @@ export function toSpokenForm(text: string): string {
         .replace(/([(])\s+/g, "$1")
         .replace(/,(?:\s*,)+/g, ",")
         .replace(/^[\s,;:]+/, "")
+        .replace(/\s*\[[a-z][a-z ]*\]([,.;:!?]*)\s*$/, "$1")
         .trim(),
     )
     .filter((line) => line.length > 0)

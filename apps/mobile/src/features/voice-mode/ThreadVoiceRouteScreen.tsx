@@ -17,7 +17,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { SettingsSection } from "../settings/components/SettingsSection";
 import { phoneVoices, speechEngine } from "./activeSpeechEngine";
-import { type AgentVoice, agentVoiceKey, withAgentVoice } from "./agentVoice";
+import { type AgentVoice, agentVoiceKey, projectVoice, withAgentVoice } from "./agentVoice";
 import { ENVIRONMENT_VOICE_SAMPLE, useEnvironmentVoice } from "./environmentVoice";
 import { deviceLanguage, offeredVoices, pickDefaultVoice } from "./speechEngine";
 import { EnvironmentVoiceGroups, PhoneVoiceRows } from "./VoiceChoices";
@@ -74,7 +74,10 @@ export function ThreadVoiceRouteScreen({
       )
       .catch(() => {});
 
-  const settingsEnvironmentVoice =
+  const projectDefault = projectVoice(status?.voices, thread?.projectId);
+  // A project with a voice of its own reads in it until the agent picks another.
+  const defaultEnvironmentVoice =
+    status?.voices.find((voice) => voice.id === projectDefault) ??
     status?.voices.find((voice) => voice.id === readAloudEnvironmentVoice) ??
     status?.voices.find((voice) => voice.id === status.defaultVoiceId);
   const settingsPhoneVoice =
@@ -99,8 +102,8 @@ export function ThreadVoiceRouteScreen({
             <>
               <SettingsSection title={gt("Voice on {environment}", { environment: label })}>
                 <ListChoiceRow
-                  label={gt("Same as Settings")}
-                  description={settingsEnvironmentVoice?.name}
+                  label={projectDefault ? gt("Project's voice") : gt("Same as Settings")}
+                  description={defaultEnvironmentVoice?.name}
                   selected={own?.environmentVoice === undefined}
                   onPress={() => choose({ environmentVoice: undefined })}
                 />
