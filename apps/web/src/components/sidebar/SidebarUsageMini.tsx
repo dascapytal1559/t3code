@@ -112,15 +112,12 @@ export function SidebarUsageMini() {
           />
         }
       >
-        {todayTokens === null ? null : (
+        {today === null ? null : (
           <span
             data-usage-today
-            className="flex items-baseline gap-2 text-2xs text-sidebar-muted-foreground"
+            className="text-right text-2xs text-sidebar-muted-foreground tabular-nums"
           >
-            <T>Today</T>
-            <span className="tabular-nums">
-              {gt("{tokens} tokens", { tokens: formatTokens(todayTokens) })}
-            </span>
+            {today}
           </span>
         )}
         {rows.map((row) => (

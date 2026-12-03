@@ -1,3 +1,5 @@
+import "~/index.css";
+
 import {
   EnvironmentId,
   ProviderDriverKind,
@@ -112,7 +114,9 @@ describe("SidebarUsageMini", () => {
       )
       .toBeVisible();
     const today = screen.container.querySelector("[data-usage-today]");
-    expect(today?.textContent).toBe("Today12.4M tokens");
+    expect(today?.textContent).toBe("12.4M tokens today");
+    const percent = screen.container.querySelector("[data-usage-segment]")?.nextElementSibling;
+    expect(today?.getBoundingClientRect().right).toBe(percent?.getBoundingClientRect().right);
     expect(today?.nextElementSibling?.querySelector("[data-usage-segment]")).not.toBeNull();
   });
 
