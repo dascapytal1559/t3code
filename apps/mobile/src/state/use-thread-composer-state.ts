@@ -71,6 +71,7 @@ import {
 } from "../lib/composerImages";
 import { retainComposerAttachmentFileForPreview } from "../lib/composerAttachmentPreviewRetention";
 import { scopedThreadKey } from "../lib/scopedEntities";
+import { useRestartRequest } from "./restart-request";
 import { buildThreadFeed, createThreadFeedCache } from "../lib/threadActivity";
 import {
   acknowledgedThreadMessagesAtom,
@@ -428,14 +429,16 @@ export function useThreadComposerState(input: {
     run: selectedThreadProjection?.projection.runs.find((run) => run.id === activeRunId),
     messages: selectedThreadMessages,
   });
+  // A pending restart grows no running turn: the server queues a steer, so the composer offers Queue.
+  const restartPending = useRestartRequest(selectedThreadShell?.environmentId ?? null) !== null;
   const canSteerActiveTurn =
+    !restartPending &&
     queueWorkflow?.canPromoteToSteer === true &&
     !compactionBlocksSteer &&
     !runStopRequested(selectedThreadProjection?.projection, activeRunId);
   // A stop or a restart holds the queue, completion wakes included, until it
   // is resumed; the queue sheet lists only the user's own messages.
   const queueHeld = queueWorkflow?.isHeld === true;
-  const queueRestartHeld = queueWorkflow?.isRestartHeld === true;
   const resumableRunId = selectedThreadProjection
     ? deriveResumableRunId(selectedThreadProjection.projection, selectedThreadRuntime)
     : null;
@@ -1049,7 +1052,7 @@ export function useThreadComposerState(input: {
     followUpBehavior,
     canSteerActiveTurn,
     queueHeld,
-    queueRestartHeld,
+    restartPending,
     resumableRunId,
     canResume,
     queuedRunEdit,

@@ -8,6 +8,7 @@ type Children = { readonly children?: ReactNode };
 const harness = vi.hoisted(() => ({
   shells: new Map<string, unknown>(),
   workflow: null as unknown,
+  restartRequest: null as unknown,
   beginEdit: vi.fn(),
   goBack: vi.fn(),
 }));
@@ -89,6 +90,7 @@ vi.mock("../../state/entities", () => ({
 }));
 vi.mock("../../state/query", () => ({ useEnvironmentQuery: () => ({ data: null }) }));
 vi.mock("../../state/server", () => ({ serverEnvironment: {} }));
+vi.mock("../../state/restart-request", () => ({ useRestartRequest: () => harness.restartRequest }));
 vi.mock("../../state/atom-registry", () => ({ appAtomRegistry: { get: () => null } }));
 vi.mock("../../state/queued-run-edit", () => ({
   beginQueuedRunEdit: harness.beginEdit,
@@ -127,6 +129,8 @@ function renderQueue(threadId: string) {
         title: entry.dataset.menuAction,
         enabled: !entry.disabled,
       })),
+    text: () => container.textContent ?? "",
+    sendNowButtons: () => container.querySelectorAll('button[aria-label^="Send now"]').length,
     pressRow: () =>
       act(() =>
         container
@@ -169,4 +173,34 @@ it.each([
   ]);
   queue.pressRow();
   expect(harness.beginEdit).toHaveBeenCalledTimes(editable ? 1 : 0);
+});
+
+// 3 Dec: on an idle FirstMate thread the phone offered Send now on messages a pending restart held.
+// Each tap only re-held the queue, so nothing happened; the desktop offers neither Send now nor Resume.
+it("offers no Send now or Resume queue while a restart is pending", () => {
+  harness.shells = new Map([["plain", shell("plain")]]);
+  harness.workflow = {
+    activeRun: null,
+    canPromoteToSteer: false,
+    canSendNow: true,
+    isHeld: true,
+    queuedRuns: [
+      {
+        run: { id: "run-queued" },
+        messageId: "message-queued",
+        text: "Use the other branch",
+        attachments: [],
+      },
+    ],
+  };
+  harness.restartRequest = { reason: "install build 0.1.8" };
+  using pending = renderQueue("plain");
+  expect(pending.sendNowButtons()).toBe(0);
+  expect(pending.menu().map(({ title }) => title)).not.toContain("Send now");
+  expect(pending.text()).toContain("Queue paused until T3 Code restarts");
+
+  harness.restartRequest = null;
+  using released = renderQueue("plain");
+  expect(released.sendNowButtons()).toBe(1);
+  expect(released.menu()).toContainEqual({ title: "Send now", enabled: true });
 });

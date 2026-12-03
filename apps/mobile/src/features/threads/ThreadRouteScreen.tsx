@@ -1369,7 +1369,7 @@ function ThreadRouteContent(
         onRemoveDraftImage={composer.onRemoveDraftImage}
         serverConfig={serverConfig}
         onStopThread={awaitingBootstrapTurn ? handleCancelWorktreeSetup : handleStopThread}
-        onResumeQueue={!composer.queueRestartHeld && composer.canResume ? handleResumeQueue : null}
+        onResumeQueue={!composer.restartPending && composer.canResume ? handleResumeQueue : null}
         onSendMessage={composer.onSendMessage}
         offersSideChat={composer.sideChatUnavailableReason === null}
         onSendCommand={composer.onSendCommand}

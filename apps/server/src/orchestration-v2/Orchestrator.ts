@@ -1167,7 +1167,7 @@ function nextQueuedRun(
   return queuedRunsInDeliveryOrder(projection).find((run) => run.queueHeld !== true);
 }
 
-const RESTART_PENDING_STEER_REFUSAL =
+const RESTART_PENDING_SEND_NOW_REFUSAL =
   "T3 Code is waiting to restart for an update. This message stays queued and sends after the restart.";
 
 /** Only a restart's own hold carries `restartHold`, so its release never lifts a Stop. */
@@ -13172,7 +13172,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       return yield* new OrchestratorDispatchError({
         commandId: command.commandId,
         commandType: command.type,
-        cause: RESTART_PENDING_STEER_REFUSAL,
+        cause: RESTART_PENDING_SEND_NOW_REFUSAL,
       });
     }
     if (projection.thread.archivedAt !== null || projection.thread.deletedAt !== null) {
@@ -17555,6 +17555,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             commandId: command.commandId,
             commandType: command.type,
             cause: `Thread ${command.threadId} is not active.`,
+          });
+        }
+        // Send now cannot start a run while a restart holds every turn; saying so beats a silent re-hold.
+        if (command.type === "queued-run.start" && (yield* restartPending)) {
+          return yield* new OrchestratorDispatchError({
+            commandId: command.commandId,
+            commandType: command.type,
+            cause: RESTART_PENDING_SEND_NOW_REFUSAL,
           });
         }
         const selectedRunId = command.type === "queued-run.start" ? command.runId : undefined;

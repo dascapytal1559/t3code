@@ -9,6 +9,7 @@ import { formatContextWindowPercentage } from "../../lib/threadContextWindow";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { AsyncResult } from "effect/reactivity";
 import { isSkillReloadCommand } from "@t3tools/client-runtime/providerSkills";
+import { useRestartRequest } from "../../state/restart-request";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useAtomValue } from "@effect/atom-react";
@@ -399,6 +400,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     codexFeedback: selectedProviderStatus?.driver === "codex",
     freshSession: props.onFreshSession !== undefined && draftContext === undefined,
   });
+  // The server holds every send until it restarts, as the notice above says.
+  const restartPending = useRestartRequest(props.environmentId) !== null;
   const sendPresentation = resolveComposerSendPresentation(
     {
       editingQueuedMessage: queuedEdit !== null,
@@ -407,7 +410,10 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       followUpBehavior: props.followUpBehavior,
       deliveryDeferred:
         !draftRunsLocally &&
-        (props.connectionState !== "connected" || props.queueCount > 0 || attachmentsUploading),
+        (props.connectionState !== "connected" ||
+          props.queueCount > 0 ||
+          attachmentsUploading ||
+          restartPending),
     },
     messages,
   );

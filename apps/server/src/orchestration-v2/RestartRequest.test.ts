@@ -318,6 +318,44 @@ it.effect("a cancel and the next server start release only the restart's holds",
   ),
 );
 
+// The phone offered Send now on a held message of an idle thread; each tap re-held the queue and
+// reported success, so nothing visibly happened until the restart was cancelled (3 Dec).
+it.effect(
+  "Send now during a pending restart is refused, and the message runs after the cancel",
+  () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const threadId = ThreadId.make("thread:restart-send-now");
+      yield* createThread(threadId);
+      yield* requestRestart;
+      yield* mcpSend(threadId, "a wake");
+      yield* dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make("phone-send"),
+        threadId,
+        messageId: MessageId.make("message:phone"),
+        text: "from the phone",
+        attachments: [],
+        dispatchMode: { type: "start_immediately" },
+        createdBy: "user",
+        creationSource: "mobile",
+      });
+      const phoneRun = (yield* orchestrator.getThreadProjection(threadId)).runs[1]!;
+
+      const sendNow = yield* dispatch({
+        type: "queued-run.start",
+        commandId: CommandId.make("send-now"),
+        threadId,
+        runId: phoneRun.id,
+      }).pipe(Effect.flip);
+      assert.include(String(sendNow.cause), "waiting to restart");
+      assert.deepEqual(yield* runs(threadId), ["queued:restart", "queued:restart"]);
+
+      yield* orchestrator.cancelRestart;
+      assert.deepEqual(yield* runs(threadId), ["starting", "queued"]);
+    }).pipe(Effect.provide(layerServer(SqlitePersistence.layerMemory))),
+);
+
 it.effect("a workspace launch prepares during a pending restart and waits to start", () =>
   Effect.gen(function* () {
     const orchestrator = yield* Orchestrator.OrchestratorV2;

@@ -39,6 +39,7 @@ import { ScreenContent } from "../../components/ui/ScreenContent";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { useAssetUrl } from "../../state/assets";
 import { useQuietThreadShell } from "../../state/entities";
+import { useRestartRequest } from "../../state/restart-request";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { assetImageSource } from "../../lib/assetImageSource";
@@ -144,6 +145,10 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
   const gt = useGT();
   const m = useMessages();
   const workflow = useThreadQueueWorkflow(target);
+  // A pending restart starts nothing, so nothing here can be sent early or resumed.
+  const restartPending = useRestartRequest(target.environmentId) !== null;
+  const canSendNow = !restartPending && workflow?.canSendNow === true;
+  const canPromoteToSteer = !restartPending && workflow?.canPromoteToSteer === true;
   const threadKey = scopedThreadKey(target.environmentId, target.threadId);
   const editing = useQueuedRunEdit(threadKey);
   const pendingRequests = useAtomValue(environmentThreadDetails.pendingRequestsAtom(target));
@@ -224,9 +229,9 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
     const result =
       action === "remove"
         ? await cancel(buildCancelQueuedRunCommand({ ...target, runId }))
-        : workflow?.canSendNow
+        : canSendNow
           ? await resume({ ...target, input: { threadId: target.threadId, runId } })
-          : workflow?.activeRun && workflow.canPromoteToSteer
+          : workflow?.activeRun && canPromoteToSteer
             ? await promote({
                 ...target,
                 input: {
@@ -256,7 +261,7 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
       contentContainerClassName="px-5 pb-6"
       contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
     >
-      {workflow?.isRestartHeld && queuedRuns.length > 0 ? (
+      {restartPending && queuedRuns.length > 0 ? (
         <View className="py-3">
           <Text className="text-sm text-foreground-muted">
             <T>Queue paused until T3 Code restarts</T>
@@ -305,10 +310,10 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
           busy: busyRunId !== null,
           // A fresh message starts its own turn: it may skip compaction, but not steer into a turn.
           canPromoteToSteer:
-            (workflow?.canPromoteToSteer ?? false) &&
+            canPromoteToSteer &&
             !queuedRuns[index]!.stopBlocksPromotion &&
             (run.freshContext !== true || workflow?.promoteSkipsCompaction === true),
-          canSendNow: workflow?.canSendNow ?? false,
+          canSendNow,
           editBlocked: !editOffered || editBlockedReason !== null,
           isEditing: editing?.runId === run.id,
           isGuestMessage: context?.guest !== undefined,
@@ -332,7 +337,7 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
                   shouldOpenOnLongPress
                   style={{ flex: 1 }}
                   actions={[
-                    ...(workflow?.canPromoteToSteer || workflow?.canSendNow
+                    ...(canPromoteToSteer || canSendNow
                       ? [
                           {
                             id: "steer",
@@ -408,7 +413,7 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
                     ) : null}
                   </Pressable>
                 </Menu>
-                {workflow?.canPromoteToSteer || workflow?.canSendNow ? (
+                {canPromoteToSteer || canSendNow ? (
                   // Outside the edit row and full row height, so a near miss never opens the editor.
                   <Pressable
                     accessibilityRole="button"

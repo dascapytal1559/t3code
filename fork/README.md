@@ -96,6 +96,7 @@ the message box while it is cited ([Cite on the phone](#cite-on-the-phone)),
 Markdown files that open rendered and can be cited ([Markdown files on the phone](#markdown-files-on-the-phone)), a
 project's agent name heading its thread cards ([Agent names on cards](#agent-names-on-cards)),
 a worker's thread answering FirstMate ([Reply box goes to FirstMate](#reply-box-goes-to-firstmate)),
+T3's restart notice ([Clean restarts](#clean-restarts)),
 and reading an agent aloud with replies by headphone ([Voice mode](#voice-mode)).
 
 ### Phone home
@@ -2529,10 +2530,12 @@ so no new turn starts and nobody's message is cut off. While it is pending:
   Messages already queued are held too. Nothing is dropped. A workspace launch
   still prepares its worktree and is held when it would start. The one refusal
   is a fork's first message, which needs the immediate start path; promoting a
-  queued message to a steer is refused too.
+  queued message to a steer, or sending one now, is refused too, saying it
+  sends after the restart.
 - Turns already running finish normally.
-- The web app shows a notice naming the reason, with Cancel restart, and the
-  composer's send button reads as Queue.
+- The web app and the phone show a notice naming the reason, with Cancel
+  restart; the composer's send button reads as Queue, and neither offers Send
+  now or Resume queue.
 
 The restart's holds are kept apart from Stop's and failures': a run held for
 the restart has `queueHeld: true` and `restartHold: true`. Only the restart
@@ -2580,10 +2583,11 @@ own, takes the request's. Code: `RestartRequestFile.ts`, `cutRunCause` in
 Clients read it on the `subscribeRestartRequest` stream (`{ request: {
 reason, requestedBy, requestedAt, causedBy? } | null }`) and cancel with
 `server.cancelRestartRequest`. The web app follows only its primary
-environment. Mobile gets the server-side queueing but shows no notice yet; it
-hides Resume on a thread whose queue holds a restart-held run, and its queue
-sheet says the queue waits for the restart (`isRestartHeld` in
-`packages/client-runtime/src/state/threadWorkflows.ts`).
+environment; the phone follows each thread's own environment
+(`apps/mobile/src/state/restart-request.ts`, `RestartPendingNotice.tsx`).
+Before the phone hid Send now, its queue sheet offered it on an idle thread
+during a hold, and the server re-held the message without a word, so taps did
+nothing until the cancel; the server now refuses that start instead.
 
 Code: `packages/contracts/src/restartRequest.ts`, the `restartHold` run field
 in `orchestrationV2.ts`, the two RPCs in `rpc.ts` (with their scopes in
@@ -2591,7 +2595,7 @@ in `orchestrationV2.ts`, the two RPCs in `rpc.ts` (with their scopes in
 and `ws.ts`. In `Orchestrator.ts`: the request state and `requestRestart`,
 `cancelRestart`, `restartStatus` and `releaseRestartHolds`; the gate in
 `startNextQueuedRun`, `dispatchMessage` (idle threads queue, steers and `/goal`
-stops queue) and `prepared-run.release`; the steer-promotion refusal;
+stops queue) and `prepared-run.release`; the steer-promotion and Send now refusals;
 `withQueueHold` at the release sites (unattended release, user send,
 preparation retry, Stop, queue resume). The recovery kinds in
 `ProjectionStore.ts` (also listed in `apps/server/scripts/migrate-dev-db.ts`,
