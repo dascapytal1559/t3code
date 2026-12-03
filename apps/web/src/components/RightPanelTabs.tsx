@@ -1748,7 +1748,8 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
               clearSelection();
             }}
           >
-            <div className="flex h-full w-max min-w-full items-end px-2 in-data-dragging-selection:overflow-x-clip">
+            {/* Clips the + button's 44px touch area, which would otherwise scroll and fade the strip. */}
+            <div className="flex h-full w-max min-w-full items-end overflow-y-clip px-2 in-data-dragging-selection:overflow-x-clip">
               <SortableTabList
                 key={props.selectionScope}
                 surfaces={props.surfaces}
@@ -1809,7 +1810,8 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                     render={
                       <Button
                         aria-label={gt("Add panel surface")}
-                        className="mb-1.5 ml-1 shrink-0 self-end"
+                        // Centred half a tab up from the bottom, on the tab labels, at either button size.
+                        className="mb-[calc(var(--panel-tab-height)/2)] ml-1 shrink-0 translate-y-1/2 self-end"
                         size="icon-xs"
                         variant="ghost-muted"
                       />
