@@ -126,7 +126,7 @@ Dictate into the composer with the microphone button or `mod+shift+d` (web and d
 
 ## Queued messages
 
-Queued messages appear at the end of the thread (web/desktop) or above the composer (mobile). Queueing another message while yours is still waiting adds it to that one as a new paragraph, with all its attachments, so the agent reads both in a single turn; the newer message's model and settings apply. Slash commands, and messages from an agent or a guest, always queue on their own.
+Queued messages appear at the end of the thread (web/desktop) or above the composer (mobile). Queueing another message while yours is the last one waiting adds it to that one as a new paragraph, with all its attachments, so the agent reads both in a single turn; the newer message's model and settings apply. Slash commands, guest messages, and a message that would make the joined one too long queue on their own, and a message from another sender, such as an agent, never joins yours.
 
 From a queued message you can:
 
