@@ -11,6 +11,7 @@ import {
   ThreadId,
   TurnItemId,
   type ModelSelection,
+  type ProjectIdleCompaction,
   type OrchestrationMessageContext,
   type OrchestrationV2ThreadProjection,
   type RuntimeMode,
@@ -46,6 +47,7 @@ const state = vi.hoisted(() => ({
   enqueue: vi.fn(async () => undefined),
   freshPending: false,
   compactModel: null as string | null,
+  projectIdleCompaction: undefined as ProjectIdleCompaction | undefined,
   compactDueAt: "",
   setFreshPending: vi.fn(),
   clearDraft: vi.fn(),
@@ -103,8 +105,14 @@ vi.mock("gt-react-native", async (importOriginal) => {
 });
 vi.mock("@t3tools/client-runtime/state/context-window", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@t3tools/client-runtime/state/context-window")>()),
-  compactBeforeSendTokens: (input: { readonly selection: ModelSelection; readonly now: string }) =>
-    input.selection.model === state.compactModel && input.now >= state.compactDueAt
+  compactBeforeSendTokens: (input: {
+    readonly selection: ModelSelection;
+    readonly projectIdleCompaction: ProjectIdleCompaction | undefined;
+    readonly now: string;
+  }) =>
+    input.projectIdleCompaction !== "off" &&
+    input.selection.model === state.compactModel &&
+    input.now >= state.compactDueAt
       ? 248_000
       : null,
 }));
@@ -149,7 +157,13 @@ vi.mock("@effect/atom-react", async () => {
   const { appAtomRegistry } = await import("./atom-registry");
   return { useAtomValue: <A>(atom: Atom.Atom<A>) => appAtomRegistry.get(atom) };
 });
-vi.mock("./entities", () => ({ useServerConfigs: () => new Map() }));
+vi.mock("./entities", () => ({
+  useServerConfigs: () => new Map(),
+  useProject: (ref: { readonly environmentId: string; readonly projectId: string } | null) =>
+    ref?.environmentId === state.thread.environmentId && ref.projectId === state.thread.projectId
+      ? { idleCompaction: state.projectIdleCompaction }
+      : null,
+}));
 vi.mock("./session", () => ({
   readEnvironmentScope: (environmentId: string, scope: string) =>
     scope === AuthOrchestrationOperateScope && state.grantedEnvironments.has(environmentId),
@@ -265,6 +279,7 @@ beforeEach(() => {
   state.freshPending = false;
   state.questionDrafts = {};
   state.compactModel = null;
+  state.projectIdleCompaction = undefined;
   state.compactDueAt = "";
   state.thread.latestRun = null;
   state.projection = null;
@@ -386,6 +401,10 @@ describe("mobile task permissions", () => {
       expect.not.objectContaining({ compactBeforeSend: true }),
     );
     state.compactDueAt = "";
+    // The thread's own project mode decides before the environment's.
+    state.projectIdleCompaction = "off";
+    expect(useThreadComposerState(NO_SIDE_CHATS).compactBeforeSend).toBeNull();
+    state.projectIdleCompaction = "default";
     const composer = useThreadComposerState(NO_SIDE_CHATS);
     expect(composer.compactBeforeSend?.tokens).toBe(248_000);
     await composer.onSendMessage();
