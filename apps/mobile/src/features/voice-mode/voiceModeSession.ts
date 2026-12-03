@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts";
 
 import type { SpeechEngine } from "./speechEngine";
 import {
@@ -79,8 +79,8 @@ export interface VoiceModeSessionDependencies {
   readonly send: () => Promise<boolean>;
   /** Turns a message's markdown into words to say. Must not reject. */
   readonly prepare: (markdown: string) => Promise<string>;
-  /** The environment the thread runs on, whose own voice may read its messages. */
-  readonly environmentId: EnvironmentId | null;
+  /** The agent's thread: its environment's voice reads its messages, in the agent's own choice. */
+  readonly threadRef: ScopedThreadRef | null;
   readonly onChange: (view: VoiceModeView) => void;
 }
 
@@ -154,6 +154,7 @@ export class VoiceModeSession {
   private problem: string | null = null;
   private needsAudio = false;
   private stopped = false;
+  private writingReplyBox = false;
 
   constructor(
     dependencies: VoiceModeSessionDependencies,
@@ -169,7 +170,8 @@ export class VoiceModeSession {
     return this.view;
   }
 
-  async start(): Promise<void> {
+  /** `announce` false takes over from another agent's session without the on sound. */
+  async start(options: { readonly announce?: boolean } = {}): Promise<void> {
     const { audio, speech, recorder, replyBox } = this.dependencies;
     await audio.start();
     if (this.stopped) return;
@@ -189,17 +191,22 @@ export class VoiceModeSession {
       this.output = output;
       this.publish();
     });
-    this.enqueue(() => audio.playCue("on"));
+    if (options.announce !== false) this.enqueue(() => audio.playCue("on"));
     this.publish(true);
   }
 
-  async stop(): Promise<void> {
+  /**
+   * Ends this session: what is being read stops and a recording is thrown away. `handOver` leaves
+   * the sound on, with no off sound, for the next agent's session to carry on with.
+   */
+  async stop(options: { readonly handOver?: boolean } = {}): Promise<void> {
     if (this.stopped) return;
     this.stopped = true;
     for (const unsubscribe of this.subscriptions.splice(0)) unsubscribe();
     const { audio, speech, recorder } = this.dependencies;
     recorder.cancel();
     await speech.stop().catch(() => {});
+    if (options.handOver) return;
     await audio.playCue("off").catch(() => {});
     await audio.stop().catch(() => {});
   }
@@ -270,7 +277,8 @@ export class VoiceModeSession {
           await speech.speak({
             id: effect.utteranceId,
             text: effect.text,
-            environmentId: this.dependencies.environmentId,
+            environmentId: this.dependencies.threadRef?.environmentId ?? null,
+            agent: this.dependencies.threadRef,
           });
         } catch {
           // A message that cannot be spoken must not hold up the ones behind it.
@@ -289,11 +297,11 @@ export class VoiceModeSession {
         const segment = this.segments.pop();
         if (!segment) return;
         const current = replyBox.read();
-        if (current === segment.after) return replyBox.write(segment.before);
+        if (current === segment.after) return this.writeReplyBox(segment.before);
         // The box was edited since: take out just the recording's own words, if still there.
         const words = insertedText(segment.before, segment.after);
         const at = words.length > 0 ? current.lastIndexOf(words) : -1;
-        if (at >= 0) replyBox.write(current.slice(0, at) + current.slice(at + words.length));
+        if (at >= 0) this.writeReplyBox(current.slice(0, at) + current.slice(at + words.length));
         return;
       }
       case "send": {
@@ -349,9 +357,8 @@ export class VoiceModeSession {
         this.dispatch({ type: "recordingEnded" });
         return;
       case "transcribed": {
-        const { replyBox } = this.dependencies;
-        this.segments.push({ before: replyBox.read(), after: event.text });
-        replyBox.write(event.text);
+        this.segments.push({ before: this.dependencies.replyBox.read(), after: event.text });
+        this.writeReplyBox(event.text);
         this.dispatch({ type: "transcribed" });
         return;
       }
@@ -369,10 +376,23 @@ export class VoiceModeSession {
     return this.dependencies.replyBox.read().trim().length === 0;
   }
 
-  private handleReplyBox(): void {
+  /** Voice mode's own change to the reply box, told apart from any other whether the box reports it at once or later. */
+  private writeReplyBox(text: string): void {
+    this.writingReplyBox = true;
+    try {
+      this.dependencies.replyBox.write(text);
+    } finally {
+      this.writingReplyBox = false;
+    }
+    this.handleReplyBox(true);
+  }
+
+  private handleReplyBox(byVoiceMode = this.writingReplyBox): void {
     const empty = this.isReplyBoxEmpty();
     if (empty) this.segments.length = 0;
-    if (empty !== this.state.draftEmpty) this.dispatch({ type: "draftChanged", empty });
+    if (empty !== this.state.draftEmpty) {
+      this.dispatch({ type: "draftChanged", empty, byVoiceMode });
+    }
   }
 
   private buildView(): VoiceModeView {

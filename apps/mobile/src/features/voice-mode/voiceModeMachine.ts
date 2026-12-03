@@ -88,7 +88,12 @@ export type VoiceModeEvent =
   | { readonly type: "recordingFailed" }
   | { readonly type: "transcribed" }
   | { readonly type: "noSpeech" }
-  | { readonly type: "draftChanged"; readonly empty: boolean }
+  | {
+      readonly type: "draftChanged";
+      readonly empty: boolean;
+      /** Voice mode's own write, taking a recording back out, rather than anything else's. */
+      readonly byVoiceMode: boolean;
+    }
   | { readonly type: "sent" }
   | { readonly type: "sendFailed" }
   | { readonly type: "outputLost" }
@@ -196,6 +201,14 @@ function startRecording(state: VoiceModeState): VoiceModeStep {
     state: { ...held, reply: { kind: "starting" } },
     effects: [{ type: "startRecording" }],
   }));
+}
+
+/**
+ * The reply went out, from voice mode or any other way the box was emptied of it. Answering a
+ * message finishes it, however much of it was read, so it is never picked up again unasked.
+ */
+function answered(state: VoiceModeState): VoiceModeStep {
+  return read({ ...dropCurrent(state), reply: { kind: "none" }, recordings: 0, draftEmpty: true });
 }
 
 /** The reply is over without being sent: back to what was being read, if the box is empty. */
@@ -363,27 +376,21 @@ export function reduceVoiceMode(state: VoiceModeState, event: VoiceModeEvent): V
 
     case "draftChanged": {
       const next = { ...state, draftEmpty: event.empty };
-      return event.empty && state.reply.kind === "ready" ? settleReply(next) : unchanged(next);
+      if (!event.empty || state.reply.kind !== "ready") return unchanged(next);
+      // Only voice mode taking its own recording back out returns to the message it cut off. The
+      // box emptied any other way, such as by the message box's own Send, means that reply is dealt with.
+      return event.byVoiceMode ? settleReply(next) : answered(next);
     }
 
     case "sent":
       if (state.reply.kind !== "sending") return unchanged(state);
-      // Answering a message finishes it, however much of it was read.
-      return andThen(
-        {
-          state: {
-            ...dropCurrent(state),
-            reply: { kind: "none" },
-            recordings: 0,
-            draftEmpty: true,
-          },
-          effects: [cue("sent")],
-        },
-        read,
-      );
+      return andThen({ state, effects: [cue("sent")] }, answered);
 
     case "sendFailed":
       if (state.reply.kind !== "sending") return unchanged(state);
+      // A send that took the words without a message to show for them, such as an approval
+      // answered with them, still answered: only a box given back means nothing went out.
+      if (state.draftEmpty) return andThen({ state, effects: [cue("sent")] }, answered);
       return andThen({ state, effects: [cue("error")] }, settleReply);
 
     case "outputLost": {

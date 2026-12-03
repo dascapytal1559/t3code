@@ -1,0 +1,159 @@
+import { useAtomValue } from "@effect/atom-react";
+import type { StaticScreenProps } from "@react-navigation/native";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { AsyncResult } from "effect/reactivity";
+import { useGT } from "gt-react-native";
+import { useState } from "react";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { AppText as Text } from "../../components/ui/AppText";
+import { ListActionRow } from "../../components/ui/ListActionRow";
+import { ListChoiceRow } from "../../components/ui/ListChoiceRow";
+import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
+import { useEnvironments } from "../../state/environments";
+import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
+import { environmentThreadShells } from "../../state/threads";
+import { useAtomCommand } from "../../state/use-atom-command";
+import { SettingsScreen } from "../settings/components/SettingsScreen";
+import { SettingsSection } from "../settings/components/SettingsSection";
+import { phoneVoices, speechEngine } from "./activeSpeechEngine";
+import { type AgentVoice, agentVoiceKey, withAgentVoice } from "./agentVoice";
+import { ENVIRONMENT_VOICE_SAMPLE, useEnvironmentVoice } from "./environmentVoice";
+import { deviceLanguage, offeredVoices, pickDefaultVoice } from "./speechEngine";
+import { EnvironmentVoiceGroups, PhoneVoiceRows } from "./VoiceChoices";
+
+/**
+ * One agent's own read-aloud voice: which of its environment's voices reads it, and which of the
+ * phone's own takes over when that environment can't. Either left on "Same as Settings" follows
+ * Settings, Voice. Choosing one plays it.
+ */
+export function ThreadVoiceRouteScreen({
+  route,
+}: StaticScreenProps<{ readonly environmentId: EnvironmentId; readonly threadId: ThreadId }>) {
+  const gt = useGT();
+  const insets = useSafeAreaInsets();
+  const { environmentId, threadId } = route.params;
+  const agent = { environmentId, threadId };
+  const key = agentVoiceKey(agent);
+  const thread = useAtomValue(environmentThreadShells.threadShellAtom(agent));
+  const { environments } = useEnvironments();
+  const environment = environments.find((entry) => entry.environmentId === environmentId);
+  const label = environment?.label ?? gt("This environment");
+  const environmentVoice = useEnvironmentVoice(environmentId, label);
+  const { status } = environmentVoice;
+  const preferences = useAtomValue(mobilePreferencesAtom);
+  const savePreferences = useAtomCommand(saveMobilePreferences);
+  const language = deviceLanguage();
+  // Read once per visit: the list changes only when a voice is downloaded in iOS Settings.
+  const [voices] = useState(() => offeredVoices(phoneVoices(), language));
+  if (!speechEngine || !AsyncResult.isSuccess(preferences)) return null;
+  const engine = speechEngine;
+  const { readAloudSource, readAloudVoice, readAloudEnvironmentVoice, readAloudAgentVoices } =
+    preferences.value;
+  const own = readAloudAgentVoices?.[key];
+  const voiced = environment?.serverConfig?.environment.capabilities.speechSynthesis === true;
+  const usesEnvironment = voiced && readAloudSource !== "phone";
+
+  // Spoken once the change is saved: the engine reads the saved choice for each utterance.
+  const choose = (change: { readonly [Field in keyof AgentVoice]?: string | undefined }) =>
+    void savePreferences({
+      transform: (current) => ({
+        readAloudAgentVoices: withAgentVoice(current.readAloudAgentVoices, key, change),
+      }),
+    })
+      .then(() =>
+        engine.speak({
+          id: "preview",
+          text:
+            "environmentVoice" in change
+              ? ENVIRONMENT_VOICE_SAMPLE
+              : gt("This is how your messages will sound."),
+          environmentId: "environmentVoice" in change ? environmentId : null,
+          agent,
+        }),
+      )
+      .catch(() => {});
+
+  const settingsEnvironmentVoice =
+    status?.voices.find((voice) => voice.id === readAloudEnvironmentVoice) ??
+    status?.voices.find((voice) => voice.id === status.defaultVoiceId);
+  const settingsPhoneVoice =
+    voices.find((voice) => voice.id === readAloudVoice) ?? pickDefaultVoice(voices, language);
+
+  return (
+    <SettingsScreen title={gt("Voice for {agent}", { agent: thread?.title ?? gt("this agent") })}>
+      <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
+        showsVerticalScrollIndicator={false}
+        className="flex-1"
+        contentContainerClassName="gap-3 px-screen-edge pt-4"
+        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
+      >
+        <Text className="px-4 text-sm text-foreground-muted">
+          {gt(
+            "The voice this agent's messages are read in, by the speaker button and in voice mode. Same as Settings follows Settings, Voice.",
+          )}
+        </Text>
+        {usesEnvironment ? (
+          status?.state === "ready" ? (
+            <>
+              <SettingsSection title={gt("Voice on {environment}", { environment: label })}>
+                <ListChoiceRow
+                  label={gt("Same as Settings")}
+                  description={settingsEnvironmentVoice?.name}
+                  selected={own?.environmentVoice === undefined}
+                  onPress={() => choose({ environmentVoice: undefined })}
+                />
+              </SettingsSection>
+              <EnvironmentVoiceGroups
+                voices={status.voices}
+                defaultVoiceId={status.defaultVoiceId}
+                selectedId={own?.environmentVoice ?? null}
+                onChoose={(voice) => choose({ environmentVoice: voice.id })}
+              />
+            </>
+          ) : (
+            <SettingsSection title={gt("Voice on {environment}", { environment: label })}>
+              <ListActionRow
+                label={gt("No voices to choose from")}
+                description={
+                  environmentVoice.loading
+                    ? gt("Checking…")
+                    : gt("{environment} is not connected, or its voice model is not downloaded.", {
+                        environment: label,
+                      })
+                }
+                disabled
+                onPress={() => {}}
+              />
+            </SettingsSection>
+          )
+        ) : null}
+        <SettingsSection
+          title={gt("This phone's voice")}
+          footer={
+            usesEnvironment
+              ? gt("Reads this agent whenever {environment} can't.", { environment: label })
+              : voiced
+                ? gt("Settings, Voice is set to this phone's voice, so this one reads this agent.")
+                : gt("{environment} has no voice of its own, so this one reads this agent.", {
+                    environment: label,
+                  })
+          }
+        >
+          <ListChoiceRow
+            label={gt("Same as Settings")}
+            description={settingsPhoneVoice?.name ?? gt("The phone's standard voice")}
+            selected={own?.phoneVoice === undefined}
+            onPress={() => choose({ phoneVoice: undefined })}
+          />
+          <PhoneVoiceRows
+            voices={voices}
+            selectedId={own?.phoneVoice ?? null}
+            onChoose={(voice) => choose({ phoneVoice: voice.id })}
+          />
+        </SettingsSection>
+      </ScrollView>
+    </SettingsScreen>
+  );
+}

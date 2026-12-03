@@ -136,6 +136,7 @@ import { SettingsLegalRouteScreen } from "./features/settings/SettingsLegalRoute
 import { SettingsVoiceRouteScreen } from "./features/settings/SettingsVoiceRouteScreen";
 import { SettingsVoiceModelsRouteScreen } from "./features/settings/SettingsVoiceModelsRouteScreen";
 import { SettingsReadAloudVoiceRouteScreen } from "./features/voice-mode/SettingsReadAloudVoiceRouteScreen";
+import { ThreadVoiceRouteScreen } from "./features/voice-mode/ThreadVoiceRouteScreen";
 import {
   SettingsOpenSourceLicenseRouteScreen,
   SettingsOpenSourceLicensesRouteScreen,
@@ -200,6 +201,7 @@ const ROUTE_TITLES: Readonly<Record<string, string>> = {
   SettingsKeyboard: msg("Keyboard"),
   SettingsVoice: msg("Voice"),
   SettingsReadAloudVoice: msg("Voice", { $context: "the voice that reads aloud" }),
+  ThreadVoice: msg("Voice", { $context: "the voice that reads aloud" }),
   SettingsFollowUp: msg("Chat", { $context: "noun, settings page title" }),
   SettingsScheduledTasks: msg("Scheduled tasks"),
   SettingsScheduledTaskNew: msg("New scheduled task"),
@@ -798,6 +800,11 @@ const RootStackConfig = createWorkspaceStackNavigator({
     ThreadSettingsSheet: createNativeStackScreen({
       screen: ExistingThreadSettingsRouteScreen,
       options: THREAD_SETTINGS_ROUTE,
+    }),
+    ThreadVoice: createNativeStackScreen({
+      screen: ThreadVoiceRouteScreen,
+      linking: `${THREAD_LINKING_PREFIX}/voice`,
+      options: settingsPage(),
     }),
     ThreadQueue: createNativeStackScreen({
       screen: ThreadQueueSheet,

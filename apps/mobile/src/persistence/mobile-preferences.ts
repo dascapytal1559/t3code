@@ -23,6 +23,7 @@ import {
   type SidebarProjectGroupingMode,
 } from "@t3tools/contracts";
 import { ToolCallVisibility } from "@t3tools/contracts/settings";
+import { type AgentVoices, sanitizeAgentVoices } from "../features/voice-mode/agentVoice";
 import type { AndroidNavigationStyle } from "../lib/androidNavigationStyle";
 import type { MobileFontId, MobileMonoFontId } from "../lib/fontFamilies";
 import type { ComposerEnterBehavior } from "../lib/composerEnterBehavior";
@@ -194,6 +195,8 @@ export interface Preferences {
   readonly readAloudSource?: ReadAloudSource;
   /** Fork: which of the environment's voices reads aloud. Unset is the environment's default. */
   readonly readAloudEnvironmentVoice?: string;
+  /** Fork: voices some agents read in instead of the two above, by thread key. */
+  readonly readAloudAgentVoices?: AgentVoices;
   readonly readAloudSpeed?: ReadAloudSpeed;
   /** Fork: have the agent's environment rewrite a message for the ear before it is read. */
   readonly readAloudRewrite?: boolean;
@@ -305,6 +308,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     readAloudVoice?: string;
     readAloudSource?: ReadAloudSource;
     readAloudEnvironmentVoice?: string;
+    readAloudAgentVoices?: AgentVoices;
     readAloudSpeed?: ReadAloudSpeed;
     readAloudRewrite?: boolean;
     readAloudWakeUps?: boolean;
@@ -490,6 +494,8 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   ) {
     preferences.readAloudEnvironmentVoice = parsed.readAloudEnvironmentVoice;
   }
+  const readAloudAgentVoices = sanitizeAgentVoices(parsed.readAloudAgentVoices);
+  if (readAloudAgentVoices) preferences.readAloudAgentVoices = readAloudAgentVoices;
   const readAloudSpeed = READ_ALOUD_SPEEDS.find((speed) => speed === parsed.readAloudSpeed);
   if (readAloudSpeed) preferences.readAloudSpeed = readAloudSpeed;
   if (typeof parsed.readAloudRewrite === "boolean") {

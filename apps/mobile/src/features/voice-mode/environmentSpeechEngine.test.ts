@@ -1,4 +1,4 @@
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -6,7 +6,7 @@ import {
   splitForSpeech,
   type ClipPlayer,
 } from "./environmentSpeechEngine";
-import type { SpeechEngine, SpeechEvent } from "./speechEngine";
+import type { SpeechEngine, SpeechEvent, SpeechUtterance } from "./speechEngine";
 
 const MAC = EnvironmentId.make("environment-mac");
 const TEXT = "First one. Second one. Third one.\nA new paragraph here.";
@@ -54,8 +54,13 @@ function harness(options: { readonly voiced?: boolean } = {}) {
   const clipListeners = new Set<Parameters<ClipPlayer["subscribe"]>[0]>();
   const phoneListeners = new Set<(event: SpeechEvent) => void>();
   const requests: Array<{ readonly text: string } & PromiseWithResolvers<Uint8Array>> = [];
+  const speakers: Array<ScopedThreadRef | null> = [];
+  const phoneUtterances: SpeechUtterance[] = [];
   const phone: SpeechEngine = {
-    speak: async ({ id, text }) => void log.push(`phone speaks ${id}: ${text}`),
+    speak: async (utterance) => {
+      phoneUtterances.push(utterance);
+      log.push(`phone speaks ${utterance.id}: ${utterance.text}`);
+    },
     stop: async () => void log.push("phone stops"),
     subscribe: (listener) => {
       phoneListeners.add(listener);
@@ -72,14 +77,16 @@ function harness(options: { readonly voiced?: boolean } = {}) {
       },
     },
     fallback: phone,
-    request: () =>
-      options.voiced === false
+    request: ({ agent }) => {
+      speakers.push(agent);
+      return options.voiced === false
         ? null
         : (text) => {
             const request = { text, ...Promise.withResolvers<Uint8Array>() };
             requests.push(request);
             return request.promise;
-          },
+          };
+    },
     rate: () => 1.15,
   });
   engine.subscribe((event) => events.push(event));
@@ -88,6 +95,8 @@ function harness(options: { readonly voiced?: boolean } = {}) {
     log,
     events,
     requests,
+    speakers,
+    phoneUtterances,
     clip: (type: "start" | "finish" | "cancel" | "error", id: string) => {
       for (const listener of clipListeners) listener({ type, id });
     },
@@ -104,7 +113,7 @@ const sound = (length = 3) => new Uint8Array(length).fill(1);
 describe("the environment's voice", () => {
   it("asks for pieces ahead of the one playing and reports where the reading has got to", async () => {
     const h = harness();
-    await h.engine.speak({ id: "m1", text: TEXT, environmentId: MAC });
+    await h.engine.speak({ id: "m1", text: TEXT, environmentId: MAC, agent: null });
     expect(h.requests.map((request) => request.text)).toEqual([
       "First one. ",
       "Second one. Third one.\n",
@@ -139,7 +148,7 @@ describe("the environment's voice", () => {
   it("holds only a few clips ready behind the one playing", async () => {
     const h = harness();
     const text = Array.from({ length: 12 }, (_, index) => `Paragraph ${index}.`).join("\n");
-    await h.engine.speak({ id: "m1", text, environmentId: MAC });
+    await h.engine.speak({ id: "m1", text, environmentId: MAC, agent: null });
     for (let turn = 0; turn < 12; turn += 1) {
       for (const request of h.requests) request.resolve(sound());
       await h.settle();
@@ -155,7 +164,7 @@ describe("the environment's voice", () => {
 
   it("skips a piece with nothing to say", async () => {
     const h = harness();
-    await h.engine.speak({ id: "m1", text: "One.\n***\nTwo.", environmentId: MAC });
+    await h.engine.speak({ id: "m1", text: "One.\n***\nTwo.", environmentId: MAC, agent: null });
     h.requests[0]!.resolve(sound());
     h.requests[1]!.resolve(new Uint8Array());
     await h.settle();
@@ -166,7 +175,7 @@ describe("the environment's voice", () => {
 
   it("stops at once, forgets what was on its way and says so", async () => {
     const h = harness();
-    await h.engine.speak({ id: "m1", text: TEXT, environmentId: MAC });
+    await h.engine.speak({ id: "m1", text: TEXT, environmentId: MAC, agent: null });
     h.requests[0]!.resolve(sound());
     await h.settle();
     h.clip("start", "m1/0");
@@ -180,8 +189,8 @@ describe("the environment's voice", () => {
 
   it("replaces what is being said when asked to say something else", async () => {
     const h = harness();
-    await h.engine.speak({ id: "m1", text: "One.", environmentId: MAC });
-    await h.engine.speak({ id: "m2", text: "Two.", environmentId: MAC });
+    await h.engine.speak({ id: "m1", text: "One.", environmentId: MAC, agent: null });
+    await h.engine.speak({ id: "m2", text: "Two.", environmentId: MAC, agent: null });
     h.requests[0]!.resolve(sound());
     h.requests[1]!.resolve(sound(7));
     await h.settle();
@@ -193,7 +202,7 @@ describe("the environment's voice", () => {
 describe("the phone's voice as the fallback", () => {
   it("reads the whole message when the environment has no voice to offer", async () => {
     const h = harness({ voiced: false });
-    await h.engine.speak({ id: "m1", text: TEXT, environmentId: MAC });
+    await h.engine.speak({ id: "m1", text: TEXT, environmentId: MAC, agent: null });
     expect(h.log).toEqual([`phone speaks m1~phone: ${TEXT}`]);
     h.phone({ type: "progress", id: "m1~phone", offset: 11 });
     h.phone({ type: "finished", id: "m1~phone" });
@@ -205,7 +214,7 @@ describe("the phone's voice as the fallback", () => {
 
   it("reads the whole message when the first piece cannot be fetched", async () => {
     const h = harness();
-    await h.engine.speak({ id: "m1", text: TEXT, environmentId: MAC });
+    await h.engine.speak({ id: "m1", text: TEXT, environmentId: MAC, agent: null });
     h.requests[0]!.reject(new Error("unreachable"));
     await h.settle();
     expect(h.log).toEqual([`phone speaks m1~phone: ${TEXT}`]);
@@ -213,7 +222,7 @@ describe("the phone's voice as the fallback", () => {
 
   it("lets the clips already made play out, then reads on from the piece that failed", async () => {
     const h = harness();
-    await h.engine.speak({ id: "m1", text: TEXT, environmentId: MAC });
+    await h.engine.speak({ id: "m1", text: TEXT, environmentId: MAC, agent: null });
     h.requests[0]!.resolve(sound());
     await h.settle();
     h.clip("start", "m1/0");
@@ -233,16 +242,26 @@ describe("the phone's voice as the fallback", () => {
 
   it("stops the phone's voice when it is the one speaking", async () => {
     const h = harness({ voiced: false });
-    await h.engine.speak({ id: "m1", text: TEXT, environmentId: MAC });
+    await h.engine.speak({ id: "m1", text: TEXT, environmentId: MAC, agent: null });
     await h.engine.stop();
     h.phone({ type: "stopped", id: "m1~phone" });
     expect(h.log.at(-1)).toBe("phone stops");
     expect(h.events).toEqual([{ type: "stopped", id: "m1" }]);
   });
 
+  it("asks for the agent's voice, and the phone reads on in that same agent's voice", async () => {
+    const h = harness();
+    const agent = { environmentId: MAC, threadId: ThreadId.make("thread-firstmate") };
+    await h.engine.speak({ id: "m1", text: TEXT, environmentId: MAC, agent });
+    expect(h.speakers).toEqual([agent]);
+    h.requests[0]!.reject(new Error("offline"));
+    await h.settle();
+    expect(h.phoneUtterances).toEqual([{ id: "m1~phone", text: TEXT, environmentId: MAC, agent }]);
+  });
+
   it("reads with the phone's voice when the text came from no environment", async () => {
     const h = harness();
-    await h.engine.speak({ id: "preview", text: "Hello.", environmentId: null });
+    await h.engine.speak({ id: "preview", text: "Hello.", environmentId: null, agent: null });
     expect(h.requests).toHaveLength(0);
     expect(h.log).toEqual(["phone speaks preview~phone: Hello."]);
   });

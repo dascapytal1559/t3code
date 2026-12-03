@@ -106,6 +106,18 @@ describe("createAgentMessageTracker", () => {
     ]);
   });
 
+  it("never reports a message that was there at the start, even when the newest one is briefly hidden", () => {
+    const tracker = createAgentMessageTracker();
+    tracker.next(thread([{ id: "a" }, { id: "b" }, { id: "user", type: "user_message" }]));
+    // A new turn starting re-derives the visible rows; the newest message may drop out for an update.
+    expect(tracker.next(thread([{ id: "a" }, { id: "user", type: "user_message" }])).fresh).toEqual(
+      [],
+    );
+    expect(
+      tracker.next(thread([{ id: "a" }, { id: "b" }, { id: "user", type: "user_message" }])).fresh,
+    ).toEqual([]);
+  });
+
   it("reads a message that was still arriving when following started", () => {
     const tracker = createAgentMessageTracker();
     tracker.next(thread([{ id: "a" }, { id: "b", streaming: true }]));

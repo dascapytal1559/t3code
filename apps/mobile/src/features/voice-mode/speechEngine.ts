@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 
 import type { ReadAloudSpeed } from "../../persistence/mobile-preferences";
 
@@ -12,14 +12,18 @@ export type SpeechEvent =
   | { readonly type: "finished"; readonly id: string }
   | { readonly type: "stopped"; readonly id: string };
 
+export interface SpeechUtterance {
+  readonly id: string;
+  readonly text: string;
+  /** The environment whose own voice may read the text; null for the phone's voice alone. */
+  readonly environmentId: EnvironmentId | null;
+  /** The agent's thread the text belongs to, whose own voice choice reads it. */
+  readonly agent: ScopedThreadRef | null;
+}
+
 export interface SpeechEngine {
   /** Starts speaking, replacing anything already being said. Resolves once speech is queued. */
-  speak(utterance: {
-    readonly id: string;
-    readonly text: string;
-    /** The environment the text came from, whose own voice may read it. */
-    readonly environmentId: EnvironmentId | null;
-  }): Promise<void>;
+  speak(utterance: SpeechUtterance): Promise<void>;
   stop(): Promise<void>;
   subscribe(listener: (event: SpeechEvent) => void): () => void;
 }

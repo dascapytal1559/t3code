@@ -1,4 +1,4 @@
-import type { OrchestrationMessageContext } from "@t3tools/contracts";
+import type { OrchestrationMessageContext, ScopedThreadRef } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
 import { appAtomRegistry } from "../../state/atom-registry";
@@ -6,10 +6,11 @@ import type { VoiceModeView } from "./voiceModeSession";
 
 export interface ActiveVoiceMode {
   readonly threadKey: string;
+  readonly threadRef: ScopedThreadRef;
   readonly view: VoiceModeView;
 }
 
-/** The thread voice mode is running on, with what it is doing. One at a time. */
+/** The agent's thread voice mode is running on, with what it is doing. One at a time. */
 export const voiceModeAtom = Atom.make<ActiveVoiceMode | null>(null).pipe(
   Atom.keepAlive,
   Atom.withLabel("mobile:voice-mode"),

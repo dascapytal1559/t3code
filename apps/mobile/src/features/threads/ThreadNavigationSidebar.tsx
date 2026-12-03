@@ -74,6 +74,7 @@ import {
   ThreadListV2WorkingShelfHeader,
 } from "./thread-list-v2-items";
 import { ThreadListV2AgentTiles } from "./thread-list-v2-agent-tiles";
+import { VoiceModeHomeBar } from "../voice-mode/VoiceModePanel";
 import { useThreadRowProviderInstanceResolver } from "./thread-provider-instance";
 import type { ThreadPrPresentation } from "../../state/thread-pr-presentation";
 import { ThreadPrDemandProvider } from "../../state/thread-pr-demand";
@@ -455,17 +456,21 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
       }
       case "v2-agent-tiles":
         return (
-          <ThreadListV2AgentTiles
-            agents={item.agents}
-            pane="sidebar"
-            selectedThreadKey={activeNewTask ? null : selectedThreadKey}
-            projectOf={(thread) =>
-              projectByKey.get(scopedProjectKey(thread.environmentId, thread.projectId)) ?? null
-            }
-            pinningSupported={(thread) => pinningEnvironmentIds.has(thread.environmentId)}
-            onSelectThread={handleSelectThread}
-            onUnpinThread={unpinThread}
-          />
+          <>
+            {/* Fork: voice mode stays on away from its agent's thread; this says so and ends it. */}
+            <VoiceModeHomeBar onOpen={handleSelectThread} className="px-3 pt-2" />
+            <ThreadListV2AgentTiles
+              agents={item.agents}
+              pane="sidebar"
+              selectedThreadKey={activeNewTask ? null : selectedThreadKey}
+              projectOf={(thread) =>
+                projectByKey.get(scopedProjectKey(thread.environmentId, thread.projectId)) ?? null
+              }
+              pinningSupported={(thread) => pinningEnvironmentIds.has(thread.environmentId)}
+              onSelectThread={handleSelectThread}
+              onUnpinThread={unpinThread}
+            />
+          </>
         );
       case "v2-workers-shelf":
         return (

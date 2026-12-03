@@ -1,5 +1,5 @@
 import type { VoiceModeNativeModule } from "../../native/voiceMode";
-import type { SpeechEngine } from "./speechEngine";
+import type { SpeechEngine, SpeechUtterance } from "./speechEngine";
 
 /**
  * iOS's built-in voices (AVSpeechSynthesizer): on the phone, free, and working while locked and
@@ -7,12 +7,19 @@ import type { SpeechEngine } from "./speechEngine";
  */
 export function createAppleSpeechEngine(
   native: VoiceModeNativeModule,
-  settings: () => { readonly voice: string | null; readonly rate: number },
+  settings: (utterance: SpeechUtterance) => {
+    readonly voice: string | null;
+    readonly rate: number;
+  },
 ): SpeechEngine {
   return {
-    speak: ({ id, text }) => {
-      const { voice, rate } = settings();
-      return native.speak(id, text, voice === null ? { rate } : { voice, rate });
+    speak: (utterance) => {
+      const { voice, rate } = settings(utterance);
+      return native.speak(
+        utterance.id,
+        utterance.text,
+        voice === null ? { rate } : { voice, rate },
+      );
     },
     stop: () => native.stopSpeaking(),
     subscribe: (listener) => {

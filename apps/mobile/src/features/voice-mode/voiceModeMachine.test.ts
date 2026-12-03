@@ -41,7 +41,11 @@ const triplePress: VoiceModeEvent = { type: "triplePress" };
 const recordingStarted: VoiceModeEvent = { type: "recordingStarted" };
 const transcribed: VoiceModeEvent = { type: "transcribed" };
 const sent: VoiceModeEvent = { type: "sent" };
-const draft = (empty: boolean): VoiceModeEvent => ({ type: "draftChanged", empty });
+const draft = (empty: boolean, byVoiceMode = false): VoiceModeEvent => ({
+  type: "draftChanged",
+  empty,
+  byVoiceMode,
+});
 const finished = (utteranceId: string): VoiceModeEvent => ({ type: "speechFinished", utteranceId });
 const progress = (utteranceId: string, offset: number): VoiceModeEvent => ({
   type: "speechProgress",
@@ -174,8 +178,22 @@ describe("replying", () => {
     expect(dropped.effects).toEqual(["dropLastRecording", "cue:discarded"]);
     expect(dropped.status).toBe("ready");
 
-    const resumed = play([draft(true)], dropped.state);
+    const resumed = play([draft(true, true)], dropped.state);
     expect(resumed.effects).toEqual(["speak:Second sentence of A. Third."]);
+  });
+
+  it("finishes the interrupted message when the reply box is emptied outside voice mode", () => {
+    const elsewhere = play([...repliedOnce, message(B), draft(true)]);
+    expect(elsewhere.effects).toEqual([`speak:${B.text}`]);
+    expect(elsewhere.state.lastRead).toEqual(A);
+    expect(play([draft(true)], play([...repliedOnce, draft(true)]).state).effects).toEqual([]);
+  });
+
+  it("counts a send that took the words without a message to show as sent", () => {
+    const sending = play([...repliedOnce, doublePress, draft(true)]);
+    const taken = play([{ type: "sendFailed" }], sending.state);
+    expect(taken.effects).toEqual(["cue:sent"]);
+    expect(taken.status).toBe("waiting");
   });
 
   it("holds several recordings, dropping only the newest on a triple press", () => {

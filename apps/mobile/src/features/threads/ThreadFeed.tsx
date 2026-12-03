@@ -2772,6 +2772,7 @@ function renderFeedEntry(
                 messageId={message.id}
                 text={presentation.text}
                 environmentId={props.environmentId}
+                threadId={props.threadId}
                 tintColor={iconSubtleColor}
                 buttonSize={MESSAGE_MARK_SIZE.button}
                 iconSize={MESSAGE_MARK_SIZE.icon}
@@ -2851,6 +2852,7 @@ function renderFeedEntry(
               messageId={message.id}
               text={renderedText}
               environmentId={props.environmentId}
+              threadId={props.threadId}
               tintColor={iconSubtleColor}
               buttonSize={props.replyActionSize.button}
               iconSize={props.replyActionSize.icon}

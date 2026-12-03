@@ -36,7 +36,7 @@ export const environmentVoiceConnectionAtom = Atom.family((id: EnvironmentId) =>
 );
 
 /** An environment's voice model and voices; null while it cannot be asked. */
-const environmentVoiceStatusAtom = Atom.family((id: EnvironmentId) =>
+export const environmentVoiceStatusAtom = Atom.family((id: EnvironmentId) =>
   speechAtom(id, getEnvironmentSpeechSynthesisStatus, environmentVoiceConnectionAtom),
 );
 

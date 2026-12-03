@@ -168,7 +168,7 @@ then: "Build both and give me a toggle in settings so i can test drive both".
 - **The switch:** the choice is kept on the phone (`homeStyle`) and Tiles stays
   the default until he picks. Only the agents are redrawn: the Workers section,
   the bar, a tap opening the agent's thread and its long-press menu (voice mode,
-  Unpin) are the same in all three. A sidebar (an iPad's) keeps the tiles,
+  the agent's voice, Unpin) are the same in all three. A sidebar (an iPad's) keeps the tiles,
   because a world needs the phone's width.
 - **Who gets a grid:** a coordinator, which is an agent some thread names as its
   coordinator or one flagged as a coordinator, is drawn with its workers joined
@@ -387,19 +387,36 @@ so a thread can be followed and answered with the phone locked and only
 headphones to hand. The voice is made on the computer the thread runs on and
 played on the phone.
 
-<img src="media/voice-mode-phone.png" width="300" alt="The phone in an agent's thread with voice mode on: under the agent's message the speaker button has become a stop square, and above the reply box a panel says Reading, Speaker, with End and three buttons: Skip under 3 presses, Reply under 1 press and Skip under 2 presses">
+<img src="media/voice-mode-button.png" width="300" alt="An agent's message box with a round headphones button to its left">
+<img src="media/voice-mode-phone.png" width="300" alt="With voice mode on, a panel stands where the message box was: Waiting for the next message, with End; under it Speaker and a This phone's voice button; then three buttons, a dash under 3 presses, Reply under 1 press and a dash under 2 presses">
+<img src="media/voice-mode-home.png" width="300" alt="The phone's home with a bar above the agents: Albert, Voice mode, Waiting for the next message, with End">
 
 - **Read aloud:** every message of yours, and every answer of the agent's, has
   a speaker button beside Copy. It reads that one message; a second tap stops
   it. Other apps' audio is lowered while it reads, not stopped.
-- **Voice mode:** the Voice mode button above the reply box of an agent's
-  thread (a pinned thread, the ones the home shows as tiles), or Voice mode in
-  a tile's long-press menu. While it is on, each new message of that agent is
-  read once it has finished arriving, in order, also with the phone locked.
-  Nothing already on screen is read unasked, and nothing is read unasked while
-  it is off. It ends with End on the panel, or on leaving the thread. It takes
-  the phone's audio, so music stops while it is on. The button is not in the
-  header: a fourth header button cut the thread's title to five letters.
+- **Voice mode:** the round headphones button left of the message box in an
+  agent's thread (a pinned thread, the ones the home shows as tiles), or Voice
+  mode in a tile's long-press menu. While it is on, each new message of that
+  agent is read once it has finished arriving, in order, also with the phone
+  locked. Nothing already on screen is read unasked, and nothing is read
+  unasked while it is off. It takes the phone's audio, so music stops while it
+  is on. The button is not in the header: a fourth header button cut the
+  thread's title to five letters.
+- **It stays on until ended:** End on the panel, End on the home's voice mode
+  bar, or End voice mode in the agent's long-press menu. Leaving the thread
+  leaves it on: from the home the agent is still read and the headphone
+  gestures still work, and a reply goes out queued behind a turn still
+  running. A reply holding files waits for the thread to be opened, since only
+  the thread uploads them. While it is on, the home shows a bar above the
+  agents with the agent's name and what voice mode is doing; a tap opens the
+  thread.
+- **Moving to another agent:** opening another agent's thread moves voice
+  mode to it, with no off and on sounds, in that agent's own voice. A message
+  being read stops there, and what the first agent still had queued is
+  dropped; nothing already on the new agent's screen is read unasked. A
+  recording in progress is thrown away, and words already in the first
+  agent's reply box stay there as its draft. Opening a thread that is not an
+  agent's (a worker's) leaves voice mode with its agent.
 - **Replies to automatic wake-ups stay silent.** A message the agent writes
   because a scheduled task ran, another agent wrote to it or a background job
   finished is not read; only an answer to a message of yours is. Settings →
@@ -420,9 +437,11 @@ played on the phone.
 - **A reply** is the thread's own reply box. Each recording is transcribed and
   added to it, by the transcriber chosen under Settings → Voice. Sending goes
   through the same send as the button, and ends the message that was
-  interrupted. If the reply box ends up empty instead (the recordings taken
-  out, or the text deleted by hand), reading resumes from the start of the
-  sentence it was cut in.
+  interrupted. Only taking the recordings back out (three presses) resumes
+  that message, from the start of the sentence it was cut in. The box emptied
+  any other way, such as by the message box's own Send, also ends it, so a
+  message is never read again unasked; three presses with nothing to act on
+  read the last one again.
 - **With a quote open** ([Cite on the phone](#cite-on-the-phone) turns the
   message box into a quote box), starting a reply first puts the quote into the
   reply box, as the quote box's tick would, so a recording never lands in a
@@ -431,10 +450,16 @@ played on the phone.
 - **Every action has its own sound:** on, off, microphone open, recording
   kept, sent, thrown away, skipped, nothing to act on, and failed. They are a
   few struck notes synthesised in the app, so they need no sound files.
-- **The panel** above the reply box shows what voice mode is doing and the
-  three gestures as buttons, each labelled with what it would do right now, so
-  everything works without headphones too. It also names the last control the
-  headphones sent, which shows what a given pair really sends.
+- **The panel takes the message box's place** while voice mode is on, as
+  both are ways to reply. It shows what voice mode is doing, the agent's
+  voice (a tap changes it), End, the reply so far in a small scrolling box
+  (read out whole to VoiceOver), and the three gestures as buttons, each
+  labelled with what it would do right now, so everything works without
+  headphones too. It also names the last control the headphones sent, which
+  shows what a given pair really sends. To type or edit the reply, end voice
+  mode: the message box comes back holding it. A quote being made shows in
+  its place, and a question waiting for an answer hides it, as each does the
+  message box.
 
 #### The voice
 
@@ -447,6 +472,15 @@ played on the phone.
   The default voice is Hugh; Settings → Voice → Voice lists all 37 (British,
   American and character voices), each with a preview. The choice is kept on
   the phone and sent with each request, so two phones can differ.
+- **Each agent can have its own,** so FirstMate and Albert sound different.
+  Voice in an agent's long-press menu, or the voice's name on the voice mode
+  panel, opens the same list for that agent alone, with Same as Settings on
+  top, plus a list of the phone's own voices for when the computer can't read.
+  Each is a separate choice: one left on Same as Settings follows Settings →
+  Voice. The speaker button reads in the agent's voice too, the user's own
+  messages included. The choices are kept on the phone by thread
+  (`readAloudAgentVoices`), so they survive restarts and need nothing on the
+  server.
 - **Downloaded once, from the phone.** Settings → Voice → Download Phonon 31m
   has the environment fetch the model and Hugh (62 MB) from Hugging Face.
   Every file is pinned to a revision and checked against its SHA-256, and sits
@@ -456,8 +490,9 @@ played on the phone.
 - **The phone's own voice is the fallback.** It reads when the model is not
   downloaded, the environment is not connected or runs a version without a
   voice, a piece fails, or a piece takes more than ten seconds: the whole
-  message if the first piece fails, the rest of it otherwise. Settings → Voice
-  → This phone's voice uses it always. Automatic picks a downloaded Enhanced or
+  message if the first piece fails, the rest of it otherwise, in the agent's
+  own phone voice if it has one. Settings → Voice → This phone's voice uses it
+  always. Automatic picks a downloaded Enhanced or
   Premium voice when there is one; the standard voices are robotic, so
   download one in the Settings app under Accessibility, Spoken Content (Read &
   Speak on some iOS versions), Voices.
@@ -514,9 +549,15 @@ is the gesture table as a pure reducer,
 [activeSpeechEngine.ts](../apps/mobile/src/features/voice-mode/activeSpeechEngine.ts)
 is the one file that picks the text-to-speech engine and
 [environmentSpeechEngine.ts](../apps/mobile/src/features/voice-mode/environmentSpeechEngine.ts)
-asks an environment for its voice with the phone's as fallback; the calls into
-it from `ThreadFeed.tsx`, `ThreadDetailScreen.tsx`,
-`thread-list-v2-agent-tiles.tsx` and `SettingsVoiceRouteScreen.tsx`; the
+asks an environment for its voice with the phone's as fallback,
+[agentVoice.ts](../apps/mobile/src/features/voice-mode/agentVoice.ts) picks an
+agent's voice and
+[voiceModeStore.ts](../apps/mobile/src/features/voice-mode/voiceModeStore.ts)
+keeps voice mode running across screens and agents; the calls into it from
+`ThreadFeed.tsx`, `ThreadDetailScreen.tsx` (the button beside the message box
+through `ThreadComposer.tsx`'s `leading`, and the panel in the message box's
+place), `home-agent.tsx`, `HomeScreen.tsx`, `ThreadNavigationSidebar.tsx`,
+`SettingsVoiceRouteScreen.tsx` and the `ThreadVoice` route in `Stack.tsx`; the
 `listening` mark added in `threadOutboxDelivery.ts`; and the `readAloud*` phone
 preferences.
 

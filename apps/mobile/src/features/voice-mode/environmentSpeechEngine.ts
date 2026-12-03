@@ -1,6 +1,6 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 
-import type { SpeechEngine, SpeechEvent } from "./speechEngine";
+import type { SpeechEngine, SpeechEvent, SpeechUtterance } from "./speechEngine";
 
 /** A stretch of an utterance voiced in one request, with where it starts in the utterance. */
 export interface SpokenPiece {
@@ -79,15 +79,21 @@ export interface EnvironmentSpeechDependencies {
   readonly player: ClipPlayer;
   /** The voice that speaks when the environment cannot: the phone's own. */
   readonly fallback: SpeechEngine;
-  /** How to ask an environment for its voice, or null when it has none to offer right now. */
-  readonly request: (environmentId: EnvironmentId) => VoiceRequest | null;
+  /**
+   * How to ask an environment for the voice its agent reads in, or null when it has none to offer
+   * right now.
+   */
+  readonly request: (speaker: {
+    readonly environmentId: EnvironmentId;
+    readonly agent: ScopedThreadRef | null;
+  }) => VoiceRequest | null;
   /** How fast clips play, as a multiple of their own speed. */
   readonly rate: () => number;
 }
 
 interface Reading {
+  readonly utterance: SpeechUtterance;
   readonly id: string;
-  readonly text: string;
   readonly pieces: ReadonlyArray<SpokenPiece>;
   /** Clips handed to the player and not yet ended, by clip id, with the piece each one voices. */
   readonly queued: Map<string, number>;
@@ -118,10 +124,12 @@ export function createEnvironmentSpeechEngine(
   /** What is being read: by the environment's voice, or handed to the phone's from `base` on. */
   let current: Reading | { readonly id: string; readonly base: number } | null = null;
 
-  const handToPhone = async (id: string, text: string, base: number) => {
+  /** The phone's voice reads on from `base`, in the voice the same agent has on the phone. */
+  const handToPhone = async (utterance: SpeechUtterance, base: number) => {
+    const { id, text } = utterance;
     current = { id, base };
     try {
-      await fallback.speak({ id: fallbackId(id), text: text.slice(base), environmentId: null });
+      await fallback.speak({ ...utterance, id: fallbackId(id), text: text.slice(base) });
     } catch {
       if (current?.id !== id) return;
       current = null;
@@ -133,7 +141,7 @@ export function createEnvironmentSpeechEngine(
   const settle = (reading: Reading) => {
     if (current !== reading || reading.asking || reading.queued.size > 0) return;
     if (reading.failedAt !== null) {
-      void handToPhone(reading.id, reading.text, reading.pieces[reading.failedAt]!.start);
+      void handToPhone(reading.utterance, reading.pieces[reading.failedAt]!.start);
       return;
     }
     current = null;
@@ -223,13 +231,15 @@ export function createEnvironmentSpeechEngine(
   };
 
   return {
-    speak: async ({ id, text, environmentId }) => {
+    speak: async (utterance) => {
       await stop();
-      const request = environmentId === null ? null : dependencies.request(environmentId);
-      if (request === null) return handToPhone(id, text, 0);
+      const { id, text, environmentId, agent } = utterance;
+      const request =
+        environmentId === null ? null : dependencies.request({ environmentId, agent });
+      if (request === null) return handToPhone(utterance, 0);
       const reading: Reading = {
+        utterance,
         id,
-        text,
         pieces: splitForSpeech(text),
         queued: new Map(),
         asking: true,

@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import * as Haptics from "expo-haptics";
 import { useGT } from "gt-react-native";
 import { memo } from "react";
@@ -15,6 +15,7 @@ export const ReadAloudButton = memo(function ReadAloudButton(props: {
   /** The message as written, markdown and all. */
   readonly text: string;
   readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
   readonly tintColor: ColorValue;
   readonly buttonSize: number;
   readonly iconSize: number;
@@ -34,6 +35,7 @@ export const ReadAloudButton = memo(function ReadAloudButton(props: {
           id: props.messageId,
           markdown: props.text,
           environmentId: props.environmentId,
+          threadId: props.threadId,
         });
       }}
       style={({ pressed }) => ({

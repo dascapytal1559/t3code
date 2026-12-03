@@ -20,19 +20,14 @@ import { SettingsSection } from "../settings/components/SettingsSection";
 import { SettingsSwitchRow } from "../settings/components/SettingsSwitchRow";
 import { phoneVoices, speechEngine } from "./activeSpeechEngine";
 import { ENVIRONMENT_VOICE_SAMPLE, useEnvironmentVoice } from "./environmentVoice";
-import { deviceLanguage, offeredVoices, pickDefaultVoice, type SpeechVoice } from "./speechEngine";
+import { deviceLanguage, offeredVoices, pickDefaultVoice } from "./speechEngine";
+import { PhoneVoiceRows } from "./VoiceChoices";
 
 const SPEED_LABEL: Record<ReadAloudSpeed, string> = {
   slow: msg("Slow", { $context: "reading speed" }),
   normal: msg("Normal", { $context: "reading speed" }),
   fast: msg("Fast", { $context: "reading speed" }),
   faster: msg("Faster", { $context: "reading speed" }),
-};
-
-const QUALITY_LABEL: Record<SpeechVoice["quality"], string> = {
-  premium: msg("Premium", { $context: "voice quality" }),
-  enhanced: msg("Enhanced", { $context: "voice quality" }),
-  default: msg("Standard", { $context: "voice quality" }),
 };
 
 /** One environment's own voice: its model's download, and which of its voices reads. */
@@ -158,6 +153,7 @@ export function ReadAloudSettings() {
               ? gt("This is how your messages will sound.")
               : ENVIRONMENT_VOICE_SAMPLE,
           environmentId,
+          agent: null,
         }),
       )
       .catch(() => {});
@@ -165,7 +161,12 @@ export function ReadAloudSettings() {
 
   return (
     <>
-      <SettingsSection title={gt("Read aloud voice")}>
+      <SettingsSection
+        title={gt("Read aloud voice")}
+        footer={gt(
+          "These voices read every agent that has none of its own. To give an agent its own voice, press and hold it on the home screen and choose Voice.",
+        )}
+      >
         <ListChoiceRow
           label={gt("An environment's voice")}
           description={
@@ -215,16 +216,11 @@ export function ReadAloudSettings() {
             preview(savePreferences({ transform: () => ({ readAloudVoice: undefined }) }), null)
           }
         />
-        {voices.map((voice) => (
-          <ListChoiceRow
-            key={voice.id}
-            label={voice.name}
-            description={`${m(QUALITY_LABEL[voice.quality])} · ${voice.language}`}
-            separated
-            selected={chosen?.id === voice.id}
-            onPress={() => preview(savePreferences({ readAloudVoice: voice.id }), null)}
-          />
-        ))}
+        <PhoneVoiceRows
+          voices={voices}
+          selectedId={chosen?.id ?? null}
+          onChoose={(voice) => preview(savePreferences({ readAloudVoice: voice.id }), null)}
+        />
       </SettingsSection>
       <Text className="px-4 text-sm text-foreground-muted">
         {gt(

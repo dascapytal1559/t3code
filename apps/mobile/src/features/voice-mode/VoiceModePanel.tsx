@@ -1,14 +1,21 @@
 import { useAtomValue } from "@effect/atom-react";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import { useNavigation } from "@react-navigation/native";
+import type { ScopedThreadRef } from "@t3tools/contracts";
 import * as Haptics from "expo-haptics";
 import { msg, useGT, useMessages } from "gt-react-native";
-import { Pressable, View } from "react-native";
-import Animated, { FadeInDown, FadeOut } from "react-native-reanimated";
+import { Pressable, ScrollView, View } from "react-native";
+import Animated, { FadeIn, FadeInDown, FadeOut } from "react-native-reanimated";
 
+import { ComposerSurface, useComposerChrome } from "../../components/ComposerSurface";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { cn } from "../../lib/cn";
-import type { VoiceModeAction } from "./voiceModeMachine";
+import { environmentThreadShells } from "../../state/threads";
+import { useComposerDraft } from "../../state/use-composer-drafts";
+import { useAgentVoiceName } from "./useAgentVoice";
+import type { VoiceModeAction, VoiceModeStatus } from "./voiceModeMachine";
 import { voiceModeAtom } from "./voiceModeAtom";
 import type { RemoteCommand } from "./voiceModeSession";
 import {
@@ -108,36 +115,99 @@ function GestureButton(props: {
 }
 
 /**
- * Voice mode's face above the reply box. Off, it is the button that turns it on. On, it shows
- * what voice mode is doing and the three headphone gestures as buttons, each labelled with what
- * that gesture does right now.
+ * Voice mode's button, round, at the left of an agent's message box. Pressed, voice mode starts
+ * and its panel takes the message box's place.
+ */
+export function VoiceModeButton(props: {
+  readonly threadRef: ScopedThreadRef;
+  readonly threadKey: string;
+}) {
+  const gt = useGT();
+  const hosts = useAtomValue(voiceModeHostsAtom);
+  const { usesLargeControls, paddingVertical } = useComposerChrome();
+  if (!hosts.has(props.threadKey)) return null;
+  // As tall as the one-line message box beside it: its 44 pt controls and their padding.
+  const size = (usesLargeControls ? 62 : 44) + 2 * paddingVertical;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={gt("Start voice mode")}
+      onPress={() => {
+        void Haptics.selectionAsync();
+        requestVoiceMode(props.threadRef);
+      }}
+      style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+    >
+      <ComposerSurface
+        animateLayout={false}
+        style={{
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <SymbolView
+          name="headphones"
+          size={usesLargeControls ? 22 : 19}
+          tintColorClassName="accent-foreground"
+        />
+      </ComposerSurface>
+    </Pressable>
+  );
+}
+
+/** Which voice reads this agent; pressed, it opens the agent's voice choice. */
+function AgentVoiceButton(props: { readonly threadRef: ScopedThreadRef }) {
+  const gt = useGT();
+  const navigation = useNavigation();
+  const name = useAgentVoiceName(props.threadRef);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={gt("Voice: {name}", { name })}
+      accessibilityHint={gt("Chooses the voice this agent is read in")}
+      hitSlop={8}
+      onPress={() =>
+        navigation.navigate("ThreadVoice", {
+          environmentId: props.threadRef.environmentId,
+          threadId: props.threadRef.threadId,
+        })
+      }
+      className="max-w-[180px] flex-row items-center gap-1 rounded-full bg-subtle-strong px-2.5 py-1 active:opacity-70"
+    >
+      <SymbolView
+        name={{ ios: "waveform", android: "chat" }}
+        size={11}
+        tintColorClassName="accent-foreground"
+        type="monochrome"
+      />
+      <Text className="shrink text-xs font-t3-medium text-foreground" numberOfLines={1}>
+        {name}
+      </Text>
+    </Pressable>
+  );
+}
+
+/**
+ * Voice mode on an agent's thread, in the message box's place: what it is doing, the voice, the
+ * reply being made, and the three headphone gestures as buttons, each labelled with what that
+ * gesture does right now. Null while voice mode is elsewhere or off.
  */
 export function VoiceModePanel(props: {
   readonly threadKey: string;
-  /** Whether this thread gets the button: an agent's thread, which is a pinned one. */
-  readonly offered: boolean;
+  /** The reply box a spoken reply is written into, shown here while the panel covers it. */
+  readonly draftKey: string | null;
+  readonly bottomInset: number;
+  readonly contentMaxWidth: number | undefined;
+  readonly onHeightChange: (height: number) => void;
 }) {
   const gt = useGT();
   const m = useMessages();
   const active = useAtomValue(voiceModeAtom);
-  const hosts = useAtomValue(voiceModeHostsAtom);
-  if (active?.threadKey !== props.threadKey) {
-    if (!props.offered || !hosts.has(props.threadKey)) return null;
-    return (
-      <View className="mx-3 mb-2 shrink-0 flex-row justify-end">
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={gt("Start voice mode")}
-          hitSlop={8}
-          onPress={() => requestVoiceMode(props.threadKey)}
-          className="flex-row items-center gap-1.5 rounded-full border border-border-subtle bg-screen px-3 py-1.5 active:opacity-70"
-        >
-          <SymbolView name="headphones" size={13} tintColorClassName="accent-foreground" />
-          <Text className="text-xs font-t3-medium text-foreground">{gt("Voice mode")}</Text>
-        </Pressable>
-      </View>
-    );
-  }
+  const reply = useComposerDraft(props.draftKey).text.trim();
+  if (active?.threadKey !== props.threadKey) return null;
   const { view } = active;
   const detail = [
     view.output === null ? null : view.output.name || gt("This phone"),
@@ -158,35 +228,49 @@ export function VoiceModePanel(props: {
 
   return (
     <Animated.View
-      className="shrink-0"
-      entering={FadeInDown.duration(180)}
+      className="px-[12px]"
+      style={{ paddingTop: 6, paddingBottom: props.bottomInset + 6 }}
+      entering={FadeIn.duration(180)}
       exiting={FadeOut.duration(120)}
+      onLayout={(event) => props.onHeightChange(event.nativeEvent.layout.height)}
     >
-      <View className="mx-3 mb-2 gap-3 rounded-xl border border-border-subtle bg-screen p-3">
-        <View className="flex-row items-center gap-2.5">
-          <SymbolView name="headphones" size={18} tintColorClassName="accent-foreground" />
-          <View className="min-w-0 flex-1">
+      <View
+        className="w-full gap-3 self-center rounded-3xl border border-border-subtle bg-screen p-3"
+        style={{ maxWidth: props.contentMaxWidth }}
+      >
+        <View className="gap-1">
+          <View className="flex-row items-center gap-2.5">
+            <SymbolView name="headphones" size={18} tintColorClassName="accent-foreground" />
             <Text
               accessibilityLiveRegion="polite"
-              className="text-sm font-t3-bold text-foreground"
+              className="min-w-0 flex-1 text-sm font-t3-bold text-foreground"
               numberOfLines={1}
             >
               {m(VOICE_MODE_STATUS_LABEL[view.status])}
             </Text>
-            {detail.length > 0 ? (
-              <Text className="text-xs text-foreground-muted" numberOfLines={1}>
-                {detail.join(" · ")}
-              </Text>
-            ) : null}
+            <Button
+              label={gt("End", { $context: "ends voice mode" })}
+              tone="text"
+              size="compact"
+              accessibilityLabel={gt("End voice mode")}
+              onPress={() => void stopVoiceMode()}
+            />
           </View>
-          <Button
-            label={gt("End", { $context: "ends voice mode" })}
-            tone="text"
-            size="compact"
-            accessibilityLabel={gt("End voice mode")}
-            onPress={() => void stopVoiceMode()}
-          />
+          <View className="flex-row items-center gap-2 pl-7">
+            <Text className="min-w-0 flex-1 text-xs text-foreground-muted" numberOfLines={1}>
+              {detail.join(" · ")}
+            </Text>
+            <AgentVoiceButton threadRef={active.threadRef} />
+          </View>
         </View>
+        {reply.length > 0 ? (
+          <ScrollView
+            className="max-h-24 rounded-xl bg-subtle px-3 py-2"
+            accessibilityLabel={gt("Your reply: {text}", { text: reply })}
+          >
+            <Text className="text-sm text-foreground">{reply}</Text>
+          </ScrollView>
+        ) : null}
         <View className="flex-row gap-2">
           <GestureButton
             action={view.gestures.triplePress}
@@ -210,6 +294,79 @@ export function VoiceModePanel(props: {
             {view.problem}
           </Text>
         ) : null}
+      </View>
+    </Animated.View>
+  );
+}
+
+/**
+ * On the home, the agent voice mode runs on and what it is doing. Pressed, it opens the agent's
+ * thread; End turns voice mode off.
+ */
+export function VoiceModeHomeBar(props: {
+  readonly onOpen: (thread: EnvironmentThreadShell) => void;
+  readonly className?: string;
+}) {
+  const active = useAtomValue(voiceModeAtom);
+  if (active === null) return null;
+  return (
+    <HomeBar
+      threadRef={active.threadRef}
+      status={active.view.status}
+      onOpen={props.onOpen}
+      className={props.className}
+    />
+  );
+}
+
+function HomeBar(props: {
+  readonly threadRef: ScopedThreadRef;
+  readonly status: VoiceModeStatus;
+  readonly onOpen: (thread: EnvironmentThreadShell) => void;
+  readonly className: string | undefined;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const thread = useAtomValue(environmentThreadShells.threadShellAtom(props.threadRef));
+  const status = m(VOICE_MODE_STATUS_LABEL[props.status]);
+  const title = thread?.title ?? gt("Agent");
+  return (
+    <Animated.View
+      className={props.className}
+      entering={FadeInDown.duration(180)}
+      exiting={FadeOut.duration(120)}
+    >
+      <View className="flex-row items-center gap-2 rounded-2xl bg-grouped-card py-1.5 pl-3 pr-1.5">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={gt("Voice mode on {agent}: {status}", { agent: title, status })}
+          accessibilityHint={gt("Opens the agent's thread")}
+          onPress={() => {
+            if (thread) props.onOpen(thread);
+          }}
+          className="min-w-0 flex-1 flex-row items-center gap-2.5 py-1 active:opacity-70"
+        >
+          <SymbolView name="headphones" size={16} tintColorClassName="accent-foreground" />
+          <View className="min-w-0 flex-1">
+            <Text className="text-sm font-t3-bold text-foreground" numberOfLines={1}>
+              {title}
+            </Text>
+            <Text
+              accessibilityLiveRegion="polite"
+              className="text-xs text-foreground-muted"
+              numberOfLines={1}
+            >
+              {gt("Voice mode · {status}", { status })}
+            </Text>
+          </View>
+        </Pressable>
+        <Button
+          label={gt("End", { $context: "ends voice mode" })}
+          tone="text"
+          size="compact"
+          accessibilityLabel={gt("End voice mode")}
+          onPress={() => void stopVoiceMode()}
+        />
       </View>
     </Animated.View>
   );

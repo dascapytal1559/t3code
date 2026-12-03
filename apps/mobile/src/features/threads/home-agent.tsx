@@ -2,13 +2,16 @@ import type {
   EnvironmentProject,
   EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
+import { useAtomValue } from "@effect/atom-react";
 import type { MenuAction } from "@react-native-menu/menu";
+import { useNavigation } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
 import { Pressable, type PressableProps } from "react-native";
 
 import { Menu } from "../../components/ui/Menu";
 import { scopedThreadKey } from "../../lib/scopedEntities";
-import { readAloudSupported, requestVoiceMode } from "../voice-mode/voiceModeStore";
+import { voiceModeAtom } from "../voice-mode/voiceModeAtom";
+import { readAloudSupported, requestVoiceMode, stopVoiceMode } from "../voice-mode/voiceModeStore";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { threadRowStatusLabel, type ThreadRowStatusValue } from "./thread-list-v2-items";
@@ -93,7 +96,8 @@ export type HomeAgentPresentation = ReturnType<typeof useHomeAgent>;
 
 /**
  * Fork: an agent's touch target on the home. A tap opens its thread; a long press offers voice
- * mode and Unpin, which returns the agent to the Workers section.
+ * mode (or ending it), the agent's own read-aloud voice, and Unpin, which returns the agent to
+ * the Workers section.
  */
 export function HomeAgentPressable(props: {
   readonly agent: ThreadListV2Agent;
@@ -108,11 +112,23 @@ export function HomeAgentPressable(props: {
   readonly children?: PressableProps["children"];
 }) {
   const gt = useGT();
+  const navigation = useNavigation();
   const { thread } = props.agent;
   const { accessibilityLabel, woke, dismissWoke } = props.presentation;
+  const threadKey = scopedThreadKey(thread.environmentId, thread.id);
+  const voiceModeOn = useAtomValue(voiceModeAtom)?.threadKey === threadKey;
   const menuActions: MenuAction[] = [
     ...(readAloudSupported
-      ? [{ id: "voice-mode", title: gt("Voice mode"), image: "headphones" }]
+      ? [
+          voiceModeOn
+            ? { id: "end-voice-mode", title: gt("End voice mode"), image: "headphones" }
+            : { id: "voice-mode", title: gt("Voice mode"), image: "headphones" },
+          {
+            id: "voice",
+            title: gt("Voice", { $context: "the voice that reads aloud" }),
+            image: "waveform",
+          },
+        ]
       : []),
     ...(props.pinningSupported
       ? [
@@ -152,8 +168,15 @@ export function HomeAgentPressable(props: {
       onPressAction={({ nativeEvent }) => {
         if (nativeEvent.event === "unpin") props.onUnpinThread(thread);
         if (nativeEvent.event === "voice-mode") {
-          requestVoiceMode(scopedThreadKey(thread.environmentId, thread.id));
+          requestVoiceMode({ environmentId: thread.environmentId, threadId: thread.id });
           props.onSelectThread(thread);
+        }
+        if (nativeEvent.event === "end-voice-mode") void stopVoiceMode();
+        if (nativeEvent.event === "voice") {
+          navigation.navigate("ThreadVoice", {
+            environmentId: thread.environmentId,
+            threadId: thread.id,
+          });
         }
       }}
       shouldOpenOnLongPress

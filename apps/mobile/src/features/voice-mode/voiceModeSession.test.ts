@@ -23,7 +23,9 @@ function emitter<T>() {
   };
 }
 
-async function harness(options: { readonly draft?: string; readonly sends?: boolean } = {}) {
+async function harness(
+  options: { readonly draft?: string; readonly sends?: boolean; readonly announce?: boolean } = {},
+) {
   const log: string[] = [];
   const views: VoiceModeView[] = [];
   const speech = emitter<SpeechEvent>();
@@ -74,15 +76,16 @@ async function harness(options: { readonly draft?: string; readonly sends?: bool
       return true;
     },
     prepare: (markdown) => preparing.get(markdown)?.promise ?? Promise.resolve(markdown),
-    environmentId: null,
+    threadRef: null,
     onChange: (view) => views.push(view),
   });
-  await session.start();
+  await session.start({ announce: options.announce });
   await session.whenIdle();
-  log.length = 0;
+  const started = log.splice(0);
   return {
     session,
     log,
+    started,
     views,
     draft: () => draft,
     type: (text: string) => {
@@ -185,18 +188,53 @@ describe("VoiceModeSession", () => {
     expect(h.draft()).toBe("Typed. More typing.");
   });
 
-  it("resumes reading when the reply box is cleared by hand", async () => {
-    const h = await harness();
-    await h.run(
-      () => h.session.receive("A", A),
-      () => h.remote("toggle"),
-      () => h.recorder({ type: "started" }),
-      () => h.remote("toggle"),
-      () => h.recorder({ type: "transcribed", text: "Never mind." }),
-    );
-    h.log.length = 0;
-    await h.run(() => h.type(""));
-    expect(h.log).toEqual([`speak A#2: ${A}`]);
+  describe("a reply sent while the agent's new turn has no output yet", () => {
+    /** A read and answered by voice: A is cut off mid-read, a reply is recorded and ready. */
+    async function replyReady(options: { readonly interrupted: boolean }) {
+      const h = await harness();
+      await h.run(
+        () => h.session.receive("A", A),
+        () => h.speech({ type: "progress", id: "A#1", offset: 30 }),
+        ...(options.interrupted ? [] : [() => h.speech({ type: "finished", id: "A#1" })]),
+        () => h.remote("toggle"),
+        () => h.recorder({ type: "started" }),
+        () => h.remote("toggle"),
+        () => h.recorder({ type: "transcribed", text: "Ship it." }),
+      );
+      h.log.length = 0;
+      return h;
+    }
+
+    it("does not read the interrupted message again when the message box's own Send sends it", async () => {
+      const h = await replyReady({ interrupted: true });
+      // The composer's Send clears the reply box; voice mode never sees a send of its own.
+      await h.run(() => h.type(""));
+      expect(h.log).toEqual([]);
+      expect(h.views.at(-1)?.status).toBe("waiting");
+    });
+
+    it("reads nothing again when the message had been read to the end", async () => {
+      const h = await replyReady({ interrupted: false });
+      await h.run(() => h.type(""));
+      expect(h.log).toEqual([]);
+    });
+
+    it("reads nothing again when the send is voice mode's own, and reads the answer once it arrives", async () => {
+      const h = await replyReady({ interrupted: true });
+      await h.run(() => h.remote("next"));
+      expect(h.log).toEqual(["send: Ship it.", "cue sent"]);
+      await h.run(() => h.session.receive("B", "Message B."));
+      expect(h.log.slice(2)).toEqual(["speak B#2: Message B."]);
+    });
+
+    it("keeps the interrupted message to be asked for again", async () => {
+      const h = await replyReady({ interrupted: true });
+      await h.run(
+        () => h.type(""),
+        () => h.remote("previous"),
+      );
+      expect(h.log).toEqual([`speak A#2: ${A}`]);
+    });
   });
 
   it("lets a cue finish before the next sound starts", async () => {
@@ -285,5 +323,16 @@ describe("VoiceModeSession", () => {
     await h.session.stop();
     h.remote("toggle");
     expect(h.log).toEqual(["discard recording", "stop speech", "cue off", "release audio"]);
+  });
+
+  it("hands the sound to the next agent's session without the off and on sounds", async () => {
+    const before = await harness();
+    expect(before.started).toEqual(["claim audio", "cue on"]);
+    await before.run(() => before.session.receive("A", A));
+    before.log.length = 0;
+    await before.session.stop({ handOver: true });
+    expect(before.log).toEqual(["discard recording", "stop speech"]);
+    const after = await harness({ announce: false });
+    expect(after.started).toEqual(["claim audio"]);
   });
 });

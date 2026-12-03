@@ -63,6 +63,7 @@ export function createAgentMessageTracker() {
       const fresh: AgentMessage[] = [];
       let latest: AgentMessage | null = null;
       // New items land at the end, so the walk back stops at the newest message already known.
+      // The first walk goes all the way, so a known message briefly missing never uncovers older ones.
       for (let index = rows.length - 1; index >= 0; index -= 1) {
         const message = finishedAgentMessage(rows, index);
         if (message === null) continue;
@@ -70,7 +71,6 @@ export function createAgentMessageTracker() {
         if (seen.has(message.id)) break;
         seen.add(message.id);
         if (seeded) fresh.unshift(message);
-        else break;
       }
       seeded = true;
       return { fresh, latest };

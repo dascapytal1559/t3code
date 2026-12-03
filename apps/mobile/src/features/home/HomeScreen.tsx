@@ -85,6 +85,7 @@ import {
 import { HomeWorldChart } from "../threads/home-world-chart";
 import { HomeWorldDeck } from "../threads/home-world-deck";
 import { ThreadListV2AgentTiles } from "../threads/thread-list-v2-agent-tiles";
+import { VoiceModeHomeBar } from "../voice-mode/VoiceModePanel";
 import { useThreadRowProviderInstanceResolver } from "../threads/thread-provider-instance";
 import { useOpenThreadPullRequests } from "../threads/use-open-thread-pull-requests";
 import type { ThreadPrPresentation } from "../../state/thread-pr-presentation";
@@ -485,14 +486,36 @@ export function HomeScreen(props: HomeScreenProps) {
         onSelectThread: selectThread,
         onUnpinThread: handleUnpinThread,
       };
+      // Fork: voice mode stays on away from its agent's thread; the home says so and ends it.
+      const voiceModeBar = (
+        <VoiceModeHomeBar
+          onOpen={selectThread}
+          className={sidebarSurface ? "px-3 pt-2" : "px-screen-edge pt-2"}
+        />
+      );
       // A world needs the phone's width; a sidebar keeps the tiles.
       if (!sidebarSurface && homeStyle === "seaChart") {
-        return <HomeWorldChart {...agents} onPressWorkers={toggleWorkers} />;
+        return (
+          <>
+            {voiceModeBar}
+            <HomeWorldChart {...agents} onPressWorkers={toggleWorkers} />
+          </>
+        );
       }
       if (!sidebarSurface && homeStyle === "commandDeck") {
-        return <HomeWorldDeck {...agents} onPressWorkers={toggleWorkers} />;
+        return (
+          <>
+            {voiceModeBar}
+            <HomeWorldDeck {...agents} onPressWorkers={toggleWorkers} />
+          </>
+        );
       }
-      return <ThreadListV2AgentTiles {...agents} pane={sidebarSurface ? "sidebar" : "screen"} />;
+      return (
+        <>
+          {voiceModeBar}
+          <ThreadListV2AgentTiles {...agents} pane={sidebarSurface ? "sidebar" : "screen"} />
+        </>
+      );
     }
     if (item.type === "v2-workers-shelf") {
       return (

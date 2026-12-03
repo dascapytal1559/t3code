@@ -233,7 +233,8 @@ import { ComposerQueuedEditBanner } from "./ComposerQueuedEdit";
 import { useThreadQueuedCount } from "./ThreadQueueControl";
 import { ThreadGuestShareBar } from "./ThreadGuestShareBar";
 import { useVoiceModeHost } from "../voice-mode/useVoiceMode";
-import { VoiceModePanel } from "../voice-mode/VoiceModePanel";
+import { voiceModeAtom } from "../voice-mode/voiceModeAtom";
+import { VoiceModeButton, VoiceModePanel } from "../voice-mode/VoiceModePanel";
 import { ThreadSideChatsRow } from "./ThreadSideChatsRow";
 import type { ThreadContentPresentation } from "./threadContentPresentation";
 import { resolveThreadFeedSubmissionAnchor } from "./thread-feed-scroll-position";
@@ -576,6 +577,13 @@ function ThreadDetailBody(
   // Fork: while a quote is being cited its comment box stands in for the composer.
   const pendingCitation = usePendingCitation(selectedThreadKey);
   const citing = pendingCitation !== null && !isProviderSubagent;
+  // Fork: voice mode on this agent takes the composer's place; a quote being cited still shows.
+  const voiceModeHere =
+    useAtomValue(voiceModeAtom)?.threadKey === selectedThreadKey &&
+    crewCoordinator === null &&
+    !isProviderSubagent &&
+    !props.draftMode;
+  const composerParked = citing || voiceModeHere;
   const editingRunId = props.queuedRunEdit?.runId ?? null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- focuses the composer editor on the next animation frame when a queued run edit starts
   useEffect(() => {
@@ -607,8 +615,18 @@ function ThreadDetailBody(
   const draftComposerHeight = useRef<number | null>(null);
   const handleDraftComposerHeightChange = (height: number) => {
     draftComposerHeight.current = height;
-    if (!citing) handleComposerHeightChange(height);
+    if (!composerParked) handleComposerHeightChange(height);
   };
+  const restoreDraftComposerHeight = useEffectEvent(() => {
+    if (!citing && draftComposerHeight.current !== null) {
+      handleComposerHeightChange(draftComposerHeight.current);
+    }
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- voice mode starts and ends from outside this screen (the home, headphones, the lock screen); the composer it covers lets go of the keyboard and takes its height back
+  useEffect(() => {
+    if (voiceModeHere) Keyboard.dismiss();
+    else restoreDraftComposerHeight();
+  }, [voiceModeHere]);
   const leaveCiteMode = () => {
     clearPendingCite(selectedThreadKey);
     if (draftComposerHeight.current !== null)
@@ -1530,7 +1548,7 @@ function ThreadDetailBody(
         : null,
     threadKey: selectedThreadKey,
     draftKey: props.composerDraftKey,
-    title: props.selectedThread.title,
+    agent: props.selectedThread.pinnedAt != null,
     openReplyBox: () => void closeQuoteIntoReply(),
     send: async () => closeQuoteIntoReply() && (await handleSendMessage()) !== null,
   });
@@ -1839,10 +1857,6 @@ function ThreadDetailBody(
                       threadRef={props.selectedThreadDetailRef}
                       canOperateThread={props.canOperateThread}
                     />
-                    <VoiceModePanel
-                      threadKey={selectedThreadKey}
-                      offered={props.selectedThread.pinnedAt != null}
-                    />
                     {props.draftMode ? null : (
                       <ThreadSideChatsRow
                         environmentId={props.environmentId}
@@ -2035,16 +2049,24 @@ function ThreadDetailBody(
                           onFinalize={handleFinalizeCite}
                           onDelete={handleDeleteCite}
                         />
+                      ) : voiceModeHere ? (
+                        <VoiceModePanel
+                          threadKey={selectedThreadKey}
+                          draftKey={props.composerDraftKey}
+                          bottomInset={composerBottomInset}
+                          contentMaxWidth={contentMaxWidth}
+                          onHeightChange={handleComposerHeightChange}
+                        />
                       ) : null}
-                      {/* Fork: parked under the comment box, not unmounted, so the draft keeps its
-                        editor and takes the keyboard back without it closing. Never flattened:
-                        that would re-create the editor. */}
+                      {/* Fork: parked under the comment box or voice mode's panel, not unmounted,
+                        so the draft keeps its editor and takes the keyboard back without it
+                        closing. Never flattened: that would re-create the editor. */}
                       <View
                         collapsable={false}
-                        style={citing ? PARKED_COMPOSER_STYLE : undefined}
-                        pointerEvents={citing ? "none" : "auto"}
-                        accessibilityElementsHidden={citing}
-                        importantForAccessibility={citing ? "no-hide-descendants" : "auto"}
+                        style={composerParked ? PARKED_COMPOSER_STYLE : undefined}
+                        pointerEvents={composerParked ? "none" : "auto"}
+                        accessibilityElementsHidden={composerParked}
+                        importantForAccessibility={composerParked ? "no-hide-descendants" : "auto"}
                       >
                         {crewCoordinator !== null ? (
                           <CrewReplyComposer
@@ -2151,6 +2173,15 @@ function ThreadDetailBody(
                             canSwitchProvider={props.canSwitchThreadProvider}
                             onHeightChange={handleDraftComposerHeightChange}
                             onEditorFocusChange={handleOwnedInputFocusChange}
+                            leading={
+                              props.selectedThread.pinnedAt != null &&
+                              props.selectedThreadDetailRef !== null ? (
+                                <VoiceModeButton
+                                  threadRef={props.selectedThreadDetailRef}
+                                  threadKey={selectedThreadKey}
+                                />
+                              ) : null
+                            }
                           />
                         )}
                       </View>
