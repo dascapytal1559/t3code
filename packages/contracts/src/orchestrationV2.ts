@@ -4030,15 +4030,13 @@ export const OrchestrationV2Command = Schema.Union([
     ]),
   }),
   /**
-   * Fork: T3 sends FirstMate's main thread a short system note that starts a fresh session.
-   * `requested` starts one now; `cache_expired`, the server's clock, only if the cold rule holds.
-   * Either is dropped while the thread is busy.
+   * Fork: the user starts a fresh session on FirstMate's main thread, which T3 opens with a short
+   * system note. Refused while the thread is busy.
    */
   Schema.Struct({
     type: Schema.Literal("thread.session.rotate"),
     commandId: CommandId,
     threadId: ThreadId,
-    reason: Schema.Literals(["requested", "cache_expired"]),
   }),
   Schema.Struct({
     type: Schema.Literal("prepared-run.release"),

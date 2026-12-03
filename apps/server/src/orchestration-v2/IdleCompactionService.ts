@@ -2,7 +2,6 @@ import {
   CommandId,
   IDLE_COMPACTION_TEXT,
   MessageId,
-  resolveIdleCompaction,
   resolveProjectProviderInstanceEnabled,
   type RunId,
   type ThreadId,
@@ -16,16 +15,16 @@ import * as Stream from "effect/Stream";
 
 import { forkParked } from "../serverActivation.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import { idleCompactionWindow } from "./IdleCompaction.ts";
+import { idleCompactionWindow, threadIdleCompaction } from "./IdleCompaction.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 
 /**
- * Beta: when a Claude thread's project, instance or environment (first set wins) says to
- * compact before the cache expires, waits after each completed run until shortly before
- * its prompt cache expires and sends `/compact` as a visible T3 Code turn. Timers live
- * in memory, so a server restart skips compactions that were still waiting.
+ * Beta: when a Claude thread should compact before the cache expires (`threadIdleCompaction`),
+ * waits after each completed run until shortly before its prompt cache expires and sends
+ * `/compact` as a visible T3 Code turn. Timers live in memory, so a server restart skips
+ * compactions that were still waiting.
  */
 export const make = Effect.gen(function* () {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
@@ -48,8 +47,7 @@ export const make = Effect.gen(function* () {
           : thread.providerInstanceId === "claudeAgent";
         if (
           !claudeInstance ||
-          resolveIdleCompaction(current, thread.providerInstanceId, projectIdleCompaction) !==
-            "beforeCacheExpires" ||
+          threadIdleCompaction(current, thread, projectIdleCompaction) !== "beforeCacheExpires" ||
           !resolveProjectProviderInstanceEnabled(
             current,
             thread.projectId,
@@ -86,11 +84,8 @@ export const make = Effect.gen(function* () {
           },
         );
         if (
-          resolveIdleCompaction(
-            current,
-            records.thread.providerInstanceId,
-            projectIdleCompaction,
-          ) !== "beforeCacheExpires" ||
+          threadIdleCompaction(current, records.thread, projectIdleCompaction) !==
+            "beforeCacheExpires" ||
           !resolveProjectProviderInstanceEnabled(
             current,
             records.thread.projectId,

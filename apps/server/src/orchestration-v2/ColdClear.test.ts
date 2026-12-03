@@ -15,7 +15,7 @@ import * as DateTime from "effect/DateTime";
 
 import {
   coldClearRule,
-  sessionRotationNote,
+  SESSION_ROTATION_NOTE,
   startsFreshWhenCold,
   type ColdClearInput,
   type ColdClearRecords,
@@ -61,7 +61,7 @@ const USAGE = {
   promptCacheExpiresAt: iso(-MINUTE_MS),
   updatedAt: iso(-61 * MINUTE_MS),
 } satisfies OrchestrationV2ProviderTurnTokenUsage;
-type RuleThread = Parameters<typeof coldClearRule>[0];
+type RuleThread = Parameters<typeof coldClearRule>[0] & { readonly coordinator?: boolean };
 const LOGGER: RuleThread = {
   lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
 };
@@ -86,12 +86,19 @@ const withUsage = (...usages: ReadonlyArray<OrchestrationV2ProviderTurnTokenUsag
 const notification = (
   source: OrchestrationV2Notification["source"],
 ): OrchestrationV2Notification => ({ source, outcome: "updated", summary: "Woke" });
-const CACHE_RULE: ColdClearRule = { kind: "cache", minContextTokens: 0 };
+const CACHE_RULE: ColdClearRule = { kind: "cache" };
 const QUIET_RULE: ColdClearRule = { kind: "quiet", minutes: 10 };
 type Case = readonly [string, ColdClearRecords, Partial<ColdClearInput>];
-const FIRSTMATE_RULE = { nowMs: NOW_MS, rule: coldClearRule(FIRSTMATE, undefined) };
 const decide = (records: ColdClearRecords, input: Partial<ColdClearInput>) =>
-  startsFreshWhenCold(records, PROVIDER_THREAD, { ...INPUT, ...input }, FIRSTMATE_RULE);
+  startsFreshWhenCold(
+    records,
+    PROVIDER_THREAD,
+    { ...INPUT, ...input },
+    {
+      nowMs: NOW_MS,
+      rule: CACHE_RULE,
+    },
+  );
 
 describe("coldClearRule", () => {
   const cache = { clearAfterQuiet: "cache" as const };
@@ -99,13 +106,9 @@ describe("coldClearRule", () => {
   it.each<
     readonly [string, RuleThread, Parameters<typeof coldClearRule>[1], ColdClearRule | undefined]
   >([
-    ["FirstMate's main thread", FIRSTMATE, undefined, { kind: "cache", minContextTokens: 100_000 }],
-    [
-      "FirstMate's main thread in a project that sets its own",
-      FIRSTMATE,
-      tenMinutes,
-      { kind: "cache", minContextTokens: 100_000 },
-    ],
+    // A new FirstMate session is the user's call, so its main thread has no rule of its own.
+    ["FirstMate's main thread", FIRSTMATE, undefined, undefined],
+    ["FirstMate's main thread in a project that opts in", FIRSTMATE, tenMinutes, QUIET_RULE],
     ["a thread in a project that clears on cache expiry", LOGGER, cache, CACHE_RULE],
     ["a thread in a project that clears after quiet", LOGGER, tenMinutes, QUIET_RULE],
     ["a thread in a project that doesn't", LOGGER, { clearAfterQuiet: null }, undefined],
@@ -172,13 +175,7 @@ describe("startsFreshWhenCold", () => {
     runs: [{ ...RUN, completedAt: DateTime.makeUnsafe(NOW_MS - minutes * MINUTE_MS) }],
   });
 
-  it("starts fresh over FirstMate's floor, and not at or under it", () => {
-    const rule = { kind: "cache", minContextTokens: 100_000 } as const;
-    expect(withRule(rule, withUsage({ ...USAGE, usedTokens: 100_001 }))).toBe(true);
-    expect(withRule(rule, withUsage({ ...USAGE, usedTokens: 100_000 }))).toBe(false);
-  });
-
-  it("starts a project's small cold Claude session fresh too", () => {
+  it("starts a project's small cold Claude session fresh", () => {
     expect(withRule(CACHE_RULE, withUsage({ ...USAGE, usedTokens: 2_000 }))).toBe(true);
   });
 
@@ -269,7 +266,6 @@ describe("startsFreshWhenCold", () => {
       ),
       {},
     ],
-    ["a session of 100k tokens or less", withUsage({ ...USAGE, usedTokens: 100_000 }), {}],
     ["a session with no usage", { ...COLD, providerTurns: [] }, {}],
   ])("keeps the old session for %s", (_name, records, input) => {
     expect(decide(records, input)).toBe(false);
@@ -336,15 +332,11 @@ describe("startsFreshWhenCold", () => {
   });
 });
 
-describe("sessionRotationNote", () => {
-  it.each([
-    ["requested", "at the user's request."],
-    ["cache_expired", "because the previous one's prompt cache had expired."],
-  ] as const)("makes the %s rotation FirstMate's session start", (reason, why) => {
-    const { summary, text } = sessionRotationNote(reason);
-    expect(summary).toBe("T3 started a new session");
-    expect(text).toBe(
-      `T3 started a new session for this thread ${why} This turn is your session start: if your startup summary shows anything waiting under WAKE QUEUE, run \`bin/fm-wake-drain.sh\` now, handle what it shows, and run the acknowledgement it prints. Then reply briefly.`,
+describe("SESSION_ROTATION_NOTE", () => {
+  it("makes the requested new session FirstMate's session start", () => {
+    expect(SESSION_ROTATION_NOTE.summary).toBe("T3 started a new session");
+    expect(SESSION_ROTATION_NOTE.text).toBe(
+      "T3 started a new session for this thread at the user's request. This turn is your session start: if your startup summary shows anything waiting under WAKE QUEUE, run `bin/fm-wake-drain.sh` now, handle what it shows, and run the acknowledgement it prints. Then reply briefly.",
     );
   });
 });

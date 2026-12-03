@@ -147,11 +147,10 @@ import {
 import { CheckpointServiceV2 } from "./CheckpointService.ts";
 import {
   coldClearRule,
+  SESSION_ROTATION_NOTE,
   sessionRotationMessageId,
-  sessionRotationNote,
   startsFreshWhenCold,
   type ColdClearRule,
-  type SessionRotationReason,
 } from "./ColdClear.ts";
 import {
   CommandPolicyV2,
@@ -2053,12 +2052,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
 
   // Fork: a project the store can't read opts nothing in, so a message never fails on it.
   const threadColdClearRule = (thread: OrchestrationV2AppThread) =>
-    isPrimaryCoordinator(thread)
-      ? Effect.succeed(coldClearRule(thread, undefined))
-      : projects.get(thread.projectId).pipe(
-          Effect.map((project) => coldClearRule(thread, Option.getOrUndefined(project))),
-          Effect.orElseSucceed(() => undefined),
-        );
+    projects.get(thread.projectId).pipe(
+      Effect.map((project) => coldClearRule(thread, Option.getOrUndefined(project))),
+      Effect.orElseSucceed(() => undefined),
+    );
 
   const freshContextEndsBackgroundWork = Effect.fn("Orchestrator.freshContextEndsBackgroundWork")(
     function* (
@@ -7885,31 +7882,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     return thread;
   });
 
-  const declineSessionRotation = Effect.fn("Orchestrator.declineSessionRotation")(function* (
-    command: Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>,
-    rotation: SessionRotationReason,
-    thread: OrchestrationV2AppThread,
-    events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
-  ) {
-    if (rotation === "requested") {
-      return yield* new OrchestratorDispatchError({
-        commandId: command.commandId,
-        commandType: command.type,
-        cause: "FirstMate is busy. Start a new session once its turn ends.",
-      });
-    }
-    yield* emit(
-      events,
-      command,
-    )({
-      type: "thread.metadata-updated",
-      threadId: command.threadId,
-      occurredAt: yield* DateTime.now,
-      payload: thread,
-    });
-  });
-
-  /** Fork: FirstMate's main thread starts a fresh session from T3's own quiet note. */
+  /** Fork: FirstMate's main thread starts the new session the user asked for, from T3's quiet note. */
   const dispatchSessionRotate = Effect.fn("Orchestrator.dispatchSessionRotate")(function* (
     command: Extract<OrchestrationV2Command, { readonly type: "thread.session.rotate" }>,
     events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
@@ -7924,29 +7897,28 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         cause: "Only FirstMate's main thread starts a new session this way.",
       });
     }
-    const note = sessionRotationNote(command.reason);
     return yield* dispatchMessage(
       {
         type: "message.dispatch",
         commandId: command.commandId,
         threadId: command.threadId,
         messageId: sessionRotationMessageId(command.commandId),
-        text: note.text,
+        text: SESSION_ROTATION_NOTE.text,
         notification: {
           source: { kind: "system" },
           outcome: "updated",
-          summary: note.summary,
-          detail: note.text,
+          summary: SESSION_ROTATION_NOTE.summary,
+          detail: SESSION_ROTATION_NOTE.text,
         },
         attachments: [],
         createdBy: "agent",
         creationSource: "server",
-        ...(command.reason === "requested" ? { freshContext: true } : {}),
+        freshContext: true,
         dispatchMode: { type: "queue_after_active" },
       },
       events,
       effects,
-      command.reason,
+      true,
     );
   });
 
@@ -7969,7 +7941,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
     effects: Ref.Ref<Array<PendingOrchestrationEffectV2>>,
     /** Fork: the message is a session rotation's note (see `dispatchSessionRotate`). */
-    rotation?: SessionRotationReason,
+    rotatesSession = false,
   ) {
     // A compacted thread reads every run, but attempts, nodes, messages, provider turns and prompts
     // only for its recent runs and the runs this command names. An idle compaction reads in full:
@@ -8823,16 +8795,20 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       });
     }
     const shouldQueue = (queueBehindRun !== undefined && startsOrQueuesRun) || queuesForRestart;
-    // Fork: a session rotation never waits behind other work; that work's end re-arms the clock.
+    // Fork: a requested new session never waits behind other work.
     if (
-      rotation !== undefined &&
+      rotatesSession &&
       (shouldQueue ||
         projection.runs.some((run) => run.status === "queued") ||
         projection.runtimeRequests.some((request) => request.status === "pending") ||
         pendingForkTransferForThread(projection) !== undefined ||
         pendingMergeBackTransfers.length > 0)
     ) {
-      return yield* declineSessionRotation(command, rotation, projection.thread, events);
+      return yield* new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause: "FirstMate is busy. Start a new session once its turn ends.",
+      });
     }
     // Fork experiment: a plain message joins its sender's queued one (see QueuedMessageFold).
     const foldTarget =
@@ -9351,10 +9327,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         { nowMs: DateTime.toEpochMillis(now), rule: coldRule },
       ) && !(yield* freshContextEndsBackgroundWork(projection, activeProviderThread));
     if (coldClear) freshContext = true;
-    // Fork: the clock's note exists to start a fresh session, so it goes only where the rule does.
-    if (rotation === "cache_expired" && !coldClear) {
-      return yield* declineSessionRotation(command, rotation, projection.thread, events);
-    }
     if (
       freshContext &&
       (pendingForkTransfer !== undefined || pendingMergeBackTransfer !== undefined)

@@ -2468,30 +2468,26 @@ Upstream: none.
 
 ## Auto clearing (cold clear)
 
-FirstMate's thread starts a fresh session the moment its prompt cache expires,
-instead of paying to reload the old one later; the history stays on screen, and
-any project can opt its threads in.
+A project can opt its threads into a fresh session once they go cold; the
+history stays on screen.
 
 Upstream never drops a thread's context on its own: a fresh session is the
 user's `/clear` or a caller's `freshContext`, and for a large thread whose
 prompt cache has expired it offers compaction, which keeps a summary. That suits
-threads whose conversation is the only record of the work. On the pinned
-FirstMate thread, the session is replaced by a fresh one the moment its cache
-expires (see the clock below), and a new exchange that starts on a cold session
-any other way starts fresh too. FirstMate keeps its state in files and rebuilds its context
-at session start, about 71k tokens, while reloading or compacting the old
-session re-sends all of it, 120k to 750k. A project can opt its own threads in
-(**Settings → Projects → Fresh session after quiet**, or `clearAfterQuiet` on
-`t3_project_update`): `"cache"` clears when Claude's prompt cache has expired,
-and a number clears once the thread has been quiet that many minutes, on any
-provider. `null` turns it off. It suits a standing agent such as the life log,
-whose messages stand alone, or a search thread that needs no earlier context
-after a few minutes. Crew, secondmate and delegated threads stay out even then,
-since their context is another agent's work, and so do forks, side chats and
-subagents, which hold their parent's context only in the session a clear would
-drop; FirstMate's own thread keeps its rule whatever its project says. Every other thread keeps upstream's
-behaviour. For a Claude thread this relies on Compact idle threads being set to
-Never (see [Project idle compaction](#project-idle-compaction) below).
+threads whose conversation is the only record of the work. A project can opt its
+own threads in (**Settings → Projects → Fresh session after quiet**, or
+`clearAfterQuiet` on `t3_project_update`): `"cache"` clears when Claude's prompt
+cache has expired, and a number clears once the thread has been quiet that many
+minutes, on any provider. `null` turns it off. It suits a standing agent such as
+the life log, whose messages stand alone, or a search thread that needs no
+earlier context after a few minutes. Crew, secondmate and delegated threads stay
+out even then, since their context is another agent's work, and so do forks,
+side chats and subagents, which hold their parent's context only in the session
+a clear would drop. Every other thread keeps upstream's behaviour. FirstMate's
+main thread has no rule of its own: it starts a new session only when the user
+asks (below), and compacts before its cache expires instead (see
+[Project idle compaction](#project-idle-compaction)). For a Claude thread this
+relies on Compact idle threads being set to Never.
 
 The check runs when a run is about to start, at the two places a run starts, so
 every client and route is covered, the stock phone app included. It starts the
@@ -2502,64 +2498,48 @@ expiry at or before now; a request served fully from cache reports none, so its
 time plus one hour, Claude's longest cache lifetime, stands in. Only Claude
 reports an expiry, so the cache choice never clears another provider's thread:
 xAI documents no fixed cache lifetime for Grok, and OpenAI's depends on the
-model and retention policy, which Codex does not report. On FirstMate's thread
-the session must also be over 100k, since a smaller one reloads for about the
-price of its 71k fresh start; a project's cache choice has no size floor, since
-its fresh start is far smaller. Cold after quiet means no run on the thread has
-started or ended for that many minutes. Either way it applies only when the run
-stays on the same provider. A message from any client or over MCP, T3's restart
-note and a scheduled task begin an exchange. These continue the old session
-instead: a steer (also one a provider declined or a restart requeued, which
-keeps its follow-up mark on the queued run), anything while a run is active or a question or approval is
-pending, `/compact`, `/logout` and `/goal`, every other wake (background work, a
-delegated task or a pull request watch reporting in, and any wake the old
-session buffered), the continuations after a restart, a usage limit or a manual
-Continue, and any start while the old session still has background work
-running. An armed `/clear`, or a pending fork or merge-back, leaves the start
-as it is. Inputs on one thread run one at a time, so two that arrive together
-give one fresh session, and the second continues it. A cold scheduled task's
-session becomes the thread's conversation, unlike a fresh-session schedule's
-side conversation. The divider reads "New session · cache expired" or "New
-session · quiet 10 min", above a message or the restart note. The quiet mark
-travels in its own field, `freshContextQuietMinutes`, because clients reject a
-turn item whose `freshContextReason` holds a value they do not know. The stock
-phone app drops both marks, and the fork's phone app shows a plain "New
-session" for a quiet clear. If Compact idle threads is turned on, its "When you
-return" compaction runs first, reloads the session and leaves it warm, so a
-cache clear does not happen.
+model and retention policy, which Codex does not report. Cold after quiet means
+no run on the thread has started or ended for that many minutes. Either way it
+applies only when the run stays on the same provider. A message from any client
+or over MCP, T3's restart note and a scheduled task begin an exchange. These
+continue the old session instead: a steer (also one a provider declined or a
+restart requeued, which keeps its follow-up mark on the queued run), anything
+while a run is active or a question or approval is pending, `/compact`,
+`/logout` and `/goal`, every other wake (background work, a delegated task or a
+pull request watch reporting in, and any wake the old session buffered), the
+continuations after a restart, a usage limit or a manual Continue, and any start
+while the old session still has background work running. An armed `/clear`, or
+a pending fork or merge-back, leaves the start as it is. Inputs on one thread
+run one at a time, so two that arrive together give one fresh session, and the
+second continues it. A cold scheduled task's session becomes the thread's
+conversation, unlike a fresh-session schedule's side conversation. The divider
+reads "New session · cache expired" or "New session · quiet 10 min", above a
+message or the restart note. The quiet mark travels in its own field,
+`freshContextQuietMinutes`, because clients reject a turn item whose
+`freshContextReason` holds a value they do not know. The stock phone app drops
+both marks, and the fork's phone app shows a plain "New session" for a quiet
+clear. If Compact idle threads is turned on, its "When you return" compaction
+runs first, reloads the session and leaves it warm, so a cache clear does not
+happen.
 
-On FirstMate's thread a check at the next input is not enough: FirstMate's own
-worker notifications wake the session from inside its process, so T3 sees that
-turn only after the cold reload has been paid. So T3's server keeps a clock
-there. After every run ends, and at server start, it waits until the same rule
-would hold (`coldAtMs`) on an idle thread, then sends `thread.session.rotate`.
-That command becomes a short system note, "T3 started a new session for this
-thread…", that starts the run through the same rule, so one function still
-decides. The rotation ends the old process, and FirstMate's worker monitoring
-with it, so the note makes this turn FirstMate's real session start: if its
-startup summary shows anything waiting under WAKE QUEUE, it runs
-`bin/fm-wake-drain.sh`, handles what that shows and acknowledges it, then
-replies briefly. It is dropped without a turn if the thread has turned busy (a run, a
-queued message, a question, a fork or merge-back, or a pending restart) or the
-rule no longer holds, for example because the old session has background work.
-The clock does not arm again after the note's own run, however large the fresh
-session grows, so it waits for the next real run; and its command id names the
-run that ended, so a restart or a repeated event rotates an idle spell at most
-once. The at-input rule stays as a backstop and cannot clear twice: whichever
-input comes first leaves a small fresh session.
-The note's run is a coordinator's supervision run, so its end makes no sound,
-notification, toast or badge in any notification mode, and the relay does not
-push it. **Start a new session** in FirstMate's context window popover sends the
-same command with `requested`, which starts a fresh session at once however warm
-the cache, and is refused while FirstMate is busy; **Compact context** steps back
-to a link below it there. Other threads keep their popover and their at-input
-rule.
+**Start a new session** in FirstMate's context window popover (and the phone's
+context sheet) sends `thread.session.rotate`. That command becomes a short
+system note, "T3 started a new session for this thread at the user's request…",
+whose run starts fresh as an armed `/clear` does however warm the cache. The new
+session ends the old process, and FirstMate's worker monitoring with it, so the
+note makes this turn FirstMate's real session start: if its startup summary
+shows anything waiting under WAKE QUEUE, it runs `bin/fm-wake-drain.sh`, handles
+what that shows and acknowledges it, then replies briefly. It is refused while
+FirstMate is busy (a run, a queued message, a question, a fork or merge-back, or
+a pending restart). The note's run is a coordinator's supervision run, so its
+end makes no sound, notification, toast or badge in any notification mode, and
+the relay does not push it. **Compact context** steps back to a link below it
+there. Other threads keep their popover.
 
-Code: `coldClearRule`, `startsFreshWhenCold` and `coldAtMs` in
+Code: `coldClearRule` and `startsFreshWhenCold` in
 `apps/server/src/orchestration-v2/ColdClear.ts`, called where
 `startNextQueuedRun` and `message.dispatch` start a run in `Orchestrator.ts`;
-the clock in `SessionRotationService.ts` and `dispatchSessionRotate` in
-`Orchestrator.ts`;
+`dispatchSessionRotate` in `Orchestrator.ts`;
 `freshContextReason` and `freshContextQuietMinutes` on user-message and
 notification turn items in `packages/contracts/src/orchestrationV2.ts`; and
 `FreshSessionRow` in `apps/web/src/components/chat/V2LifecycleRow.tsx`. The
@@ -2568,8 +2548,7 @@ project's setting is the `clear_after_quiet_json` column, added by
 `cold_clear_min_tokens`, a size floor, and a project that had one set now
 clears on cache expiry.
 
-FirstMate halves, in the FirstMate fork:
-[Auto clearing on a notification](https://github.com/dascapytal1559/firstmate/blob/main/FORK.md#auto-clearing-on-a-notification),
+FirstMate half, in the FirstMate fork:
 [Pointer to the previous dialog](https://github.com/dascapytal1559/firstmate/blob/main/FORK.md#pointer-to-the-previous-dialog).
 
 Upstream: none. It offers compaction, which keeps a summary.
@@ -2585,6 +2564,19 @@ then environment, and `"default"` (or no value) skips to the next. It exists
 because a standing agent such as Albert moves between Claude accounts that other
 agents share, so neither upstream level can turn compaction on for it alone.
 
+FirstMate's main thread (`isPrimaryCoordinator`) compacts before its cache
+expires whatever the instance and environment say, unless its own project picks
+a mode. It never starts a new session on its own, so this is what makes the
+user's next message land on a warm, smaller context, unattended overnight
+included. The compaction keeps upstream's guards: it waits for the latest run
+to complete, never runs while a question, a merge-back or background work the
+turn started (a command, monitor or subagent) is pending, compacts at most once
+per idle spell, and the orchestrator drops it if a run or a delegated result
+lands before it starts. A server restart forgets a waiting timer, but T3's
+restart note gives FirstMate a run whose end arms it again. Secondmates follow
+the settings like any other thread. Only the server's before-expiry timer reads
+this; the "When you return" chip and Claude's resume dialog follow the settings.
+
 Every reader of the mode takes the project's: the server's before-expiry timer,
 Claude's own resume dialog (through the turn's runtime policy, like
 [Lean Claude startup](#lean-claude-startup)), and the web and phone "When you
@@ -2599,6 +2591,7 @@ goes cold again after it: when the compacted session's cache expires, or that
 many quiet minutes after the compaction.
 
 Code: `resolveIdleCompaction` in `packages/contracts/src/settings.ts`,
+`threadIdleCompaction` in `apps/server/src/orchestration-v2/IdleCompaction.ts`,
 `ProjectIdleCompaction` in `packages/contracts/src/project.ts`, the
 `idle_compaction` column added by `apps/server/src/persistence/forkSchema.ts`,
 and `IdleCompactionService.ts`.

@@ -9656,7 +9656,7 @@
   "bce705b18cc659f9": "Reset fresh session after quiet to default",
   "86bd8e876890244b": "Quiet minutes before a fresh session",
   "df5cc2ff88833f21": "Kompaktuj bezczynne wątki",
-  "25e834095270599d": "When this project's idle Claude threads compact. Before the cache expires keeps the session going instead of a fresh one. Use default follows the Claude provider, then Providers > Advanced.",
+  "5d320bc18de08200": "When this project's idle Claude threads compact. Before the cache expires keeps the session going instead of a fresh one. Use default follows the Claude provider, then Providers > Advanced, except FirstMate's main thread, which compacts before the cache expires.",
   "3e99c5c14f4939c8": "Zresetuj kompaktowanie bezczynnych wątków do domyślnych",
   "147f1106844be40f": "Lean Claude startup",
   "278cf1bfddcbcc28": "Claude threads here start with only this folder's .mcp.json servers and T3's own, and no skills list, so a fresh session costs less.",

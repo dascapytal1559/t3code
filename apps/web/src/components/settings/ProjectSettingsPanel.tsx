@@ -763,7 +763,7 @@ function ProjectDetail({
           <SettingsRow
             title={gt("Compact idle threads")}
             description={gt(
-              "When this project's idle Claude threads compact. Before the cache expires keeps the session going instead of a fresh one. Use default follows the Claude provider, then Providers > Advanced.",
+              "When this project's idle Claude threads compact. Before the cache expires keeps the session going instead of a fresh one. Use default follows the Claude provider, then Providers > Advanced, except FirstMate's main thread, which compacts before the cache expires.",
             )}
             resetAction={
               idleCompaction !== "default" ? (

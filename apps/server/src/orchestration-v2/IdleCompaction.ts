@@ -1,4 +1,12 @@
-import { isListedThreadLineage, type OrchestrationV2ThreadProjection } from "@t3tools/contracts";
+import {
+  type IdleCompactionMode,
+  isListedThreadLineage,
+  isPrimaryCoordinator,
+  type OrchestrationV2AppThread,
+  type OrchestrationV2ThreadProjection,
+  type ProjectIdleCompaction,
+  resolveIdleCompaction,
+} from "@t3tools/contracts";
 import { COMPACTION_SUGGESTION_MIN_TOKENS } from "@t3tools/shared/claudeCompaction";
 import { derivePendingBackgroundWork } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as DateTime from "effect/DateTime";
@@ -10,6 +18,21 @@ const MIN_CONTEXT_TOKENS = COMPACTION_SUGGESTION_MIN_TOKENS;
 // Start this long before the cache expires: enough for the session to resume
 // and send the compaction while the cache is still warm.
 const LEAD_MS = 2 * 60_000;
+
+/**
+ * Fork: the idle compaction mode a thread follows. FirstMate's main thread compacts before its
+ * cache expires unless its project picks a mode: it starts a new session only when the user asks,
+ * so this is what keeps its next turn on a warm, smaller context.
+ */
+export function threadIdleCompaction(
+  settings: Parameters<typeof resolveIdleCompaction>[0],
+  thread: Pick<OrchestrationV2AppThread, "coordinator" | "crewOf" | "providerInstanceId">,
+  projectIdleCompaction: ProjectIdleCompaction | undefined,
+): IdleCompactionMode {
+  return isPrimaryCoordinator(thread) && (projectIdleCompaction ?? "default") === "default"
+    ? "beforeCacheExpires"
+    : resolveIdleCompaction(settings, thread.providerInstanceId, projectIdleCompaction);
+}
 
 export type IdleCompactionRecords = Pick<
   OrchestrationV2ThreadProjection,

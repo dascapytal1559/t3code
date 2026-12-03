@@ -726,7 +726,6 @@ export const rotateThreadSession = Effect.fn("EnvironmentCommands.rotateThreadSe
     type: "thread.session.rotate",
     commandId: yield* allocateCommandId(input),
     threadId: input.threadId,
-    reason: "requested",
   });
 });
 

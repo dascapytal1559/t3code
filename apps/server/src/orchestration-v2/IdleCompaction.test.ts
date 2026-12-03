@@ -29,7 +29,11 @@ import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 
 import { coldClearRule, startsFreshWhenCold } from "./ColdClear.ts";
-import { idleCompactionWindow, type IdleCompactionRecords } from "./IdleCompaction.ts";
+import {
+  idleCompactionWindow,
+  threadIdleCompaction,
+  type IdleCompactionRecords,
+} from "./IdleCompaction.ts";
 
 const NOW_MS = Date.parse("2026-10-19T12:00:00.000Z");
 const MINUTE_MS = 60_000;
@@ -284,8 +288,16 @@ describe("IdleCompactionService", () => {
       instance: "codex",
       reads: 0,
     },
+    // FirstMate's main thread compacts with idle compaction off everywhere, unless its project
+    // picks a mode; a secondmate follows the settings like any other thread.
+    { mode: "off", override: "off", coordinator: "main", reads: 1 },
+    { mode: "off", coordinator: "main", project: "default", reads: 1 },
+    { mode: "beforeCacheExpires", coordinator: "main", project: "off", reads: 0 },
+    { mode: "off", coordinator: "secondmate", reads: 0 },
+    { mode: "off", coordinator: "main", driver: "codex", instance: "codex", reads: 0 },
+    { mode: "off", coordinator: "main", enabled: false, reads: 0 },
   ] as const)(
-    "loads history only for eligible idle compaction: $mode/$override/$project/$enabled/$projectDisabled/$instance/$unconfigured",
+    "loads history only for eligible idle compaction: $mode/$override/$project/$enabled/$projectDisabled/$instance/$unconfigured/$coordinator",
     (scenario) => {
       const test = {
         override: "default",
@@ -308,6 +320,10 @@ describe("IdleCompactionService", () => {
             ...base.thread,
             providerInstanceId: selectedInstance,
             modelSelection: { ...base.thread.modelSelection, instanceId: selectedInstance },
+            ...("coordinator" in test ? { coordinator: true } : {}),
+            ...("coordinator" in test && test.coordinator === "secondmate"
+              ? { crewOf: ThreadId.make("firstmate") }
+              : {}),
           },
           runs: base.runs.map((run) => ({
             ...run,
@@ -553,5 +569,23 @@ describe("a project that compacts before the cache expires", () => {
     expect(startsFreshWhenCold(warm, providerThread, nextMessage, { nowMs: NOW_MS, rule })).toBe(
       false,
     );
+  });
+});
+
+describe("threadIdleCompaction", () => {
+  const off = { ...DEFAULT_SERVER_SETTINGS, idleCompaction: "off" as const };
+  const firstmate = { coordinator: true, providerInstanceId: instanceId };
+
+  it("compacts FirstMate's main thread before its cache expires unless its project picks a mode", () => {
+    expect(threadIdleCompaction(off, firstmate, undefined)).toBe("beforeCacheExpires");
+    expect(threadIdleCompaction(off, firstmate, "default")).toBe("beforeCacheExpires");
+    expect(threadIdleCompaction(off, firstmate, "off")).toBe("off");
+    expect(threadIdleCompaction(off, firstmate, "onReturn")).toBe("onReturn");
+  });
+
+  it("leaves a secondmate and any other thread to the settings", () => {
+    const secondmate = { ...firstmate, crewOf: ThreadId.make("firstmate") };
+    expect(threadIdleCompaction(off, secondmate, undefined)).toBe("off");
+    expect(threadIdleCompaction(off, { providerInstanceId: instanceId }, undefined)).toBe("off");
   });
 });

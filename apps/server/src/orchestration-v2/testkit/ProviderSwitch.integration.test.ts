@@ -5524,37 +5524,31 @@ describe("orchestration v2 provider switching", () => {
       string,
       {
         readonly kind: Parameters<typeof coldCacheMessage>[2];
-        readonly cold: boolean;
         readonly fresh: boolean;
         readonly background?: true;
       },
     ]
   >([
-    ["a message from the web", { kind: "web", cold: true, fresh: true }],
-    ["a message an agent sent over MCP", { kind: "mcp", cold: true, fresh: true }],
-    ["T3's restart note", { kind: "restart-note", cold: true, fresh: true }],
-    ["a scheduled task", { kind: "scheduled", cold: true, fresh: true }],
-    ["an armed /clear", { kind: "clear", cold: true, fresh: true }],
-    ["a background wake", { kind: "wake", cold: true, fresh: false }],
-    ["a message while the cache is warm", { kind: "web", cold: false, fresh: false }],
-    [
-      "a message while the old session runs background work",
-      { kind: "web", cold: true, fresh: false, background: true },
-    ],
+    ["a message from the web", { kind: "web", fresh: false }],
+    ["a message an agent sent over MCP", { kind: "mcp", fresh: false }],
+    ["T3's restart note", { kind: "restart-note", fresh: false }],
+    ["a scheduled task", { kind: "scheduled", fresh: false }],
+    ["a background wake", { kind: "wake", fresh: false }],
+    ["an armed /clear", { kind: "clear", fresh: true }],
     [
       "an armed /clear while the old session runs background work",
-      { kind: "clear", cold: true, fresh: true, background: true },
+      { kind: "clear", fresh: true, background: true },
     ],
   ])(
-    "on FirstMate's thread after its first run, %s starts fresh only when it begins a new exchange on a cold cache",
-    ([, { kind, cold, fresh, background }]) =>
+    "on FirstMate's thread after its cache went cold, %s starts a fresh session only when the user asked for one",
+    ([, { kind, fresh, background }]) =>
       Effect.gen(function* () {
-        const key = `cold-cache-${kind}-${cold ? "cold" : "warm"}${background ? "-background" : ""}`;
+        const key = `cold-cache-${kind}${background ? "-background" : ""}`;
         const cwd = yield* checkpointWorkspace(key);
         const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
         const closedSessions = yield* Ref.make<ReadonlyArray<string>>([]);
         const harness = coldCacheHarness(key, cwd, {
-          cacheExpiresAt: cold ? COLD_CACHE_EXPIRY : "2999-01-01T00:00:00.000Z",
+          cacheExpiresAt: COLD_CACHE_EXPIRY,
           capturedTurns,
           closedSessions,
           nativeThreadGeneration: yield* Ref.make(0),
@@ -5588,7 +5582,7 @@ describe("orchestration v2 provider switching", () => {
             item?.type === "user_message" || item?.type === "notification"
               ? [item.freshContext === true, item.freshContextReason]
               : "missing",
-            [fresh, fresh && kind !== "clear" ? "cache_expired" : undefined],
+            [fresh, undefined],
           );
           const turns = yield* Ref.get(capturedTurns);
           const turnFor = (name: string) =>
@@ -5614,62 +5608,29 @@ describe("orchestration v2 provider switching", () => {
       }),
   );
 
-  const rotateSession = (
-    key: string,
-    name: string,
-    reason: "requested" | "cache_expired",
-  ): OrchestrationV2Command => ({
+  const rotateSession = (key: string, name: string): OrchestrationV2Command => ({
     type: "thread.session.rotate",
     commandId: CommandId.make(`command:${key}:${name}`),
     threadId: ThreadId.make(`thread:${key}`),
-    reason,
   });
   const rotationRun = (projection: OrchestrationV2ThreadProjection, key: string, name: string) =>
     projection.runs.find(
       (run) => run.userMessageId === `message:session-rotation:command:${key}:${name}`,
     );
 
-  it.live.each<
-    readonly [
-      string,
-      {
-        readonly reason: "requested" | "cache_expired";
-        readonly cold: boolean;
-        readonly background?: true;
-        readonly fresh: boolean;
-      },
-    ]
-  >([
-    [
-      "the clock's note on a cold cache starts fresh",
-      { reason: "cache_expired", cold: true, fresh: true },
-    ],
-    [
-      "the clock's note on a warm cache is dropped",
-      { reason: "cache_expired", cold: false, fresh: false },
-    ],
-    [
-      "the clock's note is dropped while the old session runs background work",
-      { reason: "cache_expired", cold: true, background: true, fresh: false },
-    ],
-    [
-      "Start a new session starts fresh on a warm cache",
-      { reason: "requested", cold: false, fresh: true },
-    ],
-    [
-      "Start a new session starts fresh while the old session runs background work",
-      { reason: "requested", cold: false, background: true, fresh: true },
-    ],
+  it.live.each<readonly [string, { readonly background?: true }]>([
+    ["on a warm cache", {}],
+    ["while the old session runs background work", { background: true }],
   ])(
-    "on FirstMate's idle thread, %s, with a quiet run",
-    ([, { reason, cold, background, fresh }]) =>
+    "on FirstMate's idle thread, Start a new session starts fresh %s, with a quiet run",
+    ([, { background }]) =>
       Effect.gen(function* () {
-        const key = `rotate-${reason}-${cold ? "cold" : "warm"}${background ? "-background" : ""}`;
+        const key = `rotate-requested${background ? "-background" : ""}`;
         const cwd = yield* checkpointWorkspace(key);
         const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
         const closedSessions = yield* Ref.make<ReadonlyArray<string>>([]);
         const harness = coldCacheHarness(key, cwd, {
-          cacheExpiresAt: cold ? COLD_CACHE_EXPIRY : "2999-01-01T00:00:00.000Z",
+          cacheExpiresAt: "2999-01-01T00:00:00.000Z",
           capturedTurns,
           closedSessions,
           nativeThreadGeneration: yield* Ref.make(0),
@@ -5687,16 +5648,11 @@ describe("orchestration v2 provider switching", () => {
           yield* worker.drain();
           const firstSession = (yield* orchestrator.getThreadProjection(threadId))
             .providerSessions[0]!;
-          yield* orchestrator.dispatch(rotateSession(key, "rotate", reason));
+          yield* orchestrator.dispatch(rotateSession(key, "rotate"));
           yield* worker.drain();
           const projection = yield* waitForIdle(threadId);
           const run = rotationRun(projection, key, "rotate");
-          assert.deepEqual(yield* Ref.get(closedSessions), fresh ? [firstSession.id] : []);
-          if (!fresh) {
-            assert.isUndefined(run);
-            assert.equal(projection.runs.length, 1);
-            return;
-          }
+          assert.deepEqual(yield* Ref.get(closedSessions), [firstSession.id]);
           assert.equal(run?.status, "completed");
           assert.equal(run?.freshContext, true);
           // regression: the new session's Working timer counted from the old session's turn.
@@ -5708,7 +5664,7 @@ describe("orchestration v2 provider switching", () => {
             item?.type === "notification"
               ? [item.source.kind, item.freshContext, item.freshContextReason]
               : "missing",
-            ["system", true, reason === "cache_expired" ? "cache_expired" : undefined],
+            ["system", true, undefined],
           );
           const turns = yield* Ref.get(capturedTurns);
           const noteTurn = turns.find((turn) => turn.text.includes("T3 started a new session"));
@@ -5723,45 +5679,39 @@ describe("orchestration v2 provider switching", () => {
       }),
   );
 
-  it.live.each(["requested", "cache_expired"] as const)(
-    "never queues a %s session rotation behind FirstMate's running turn",
-    (reason) =>
-      Effect.gen(function* () {
-        const key = `rotate-busy-${reason}`;
-        const cwd = yield* checkpointWorkspace(key);
-        const started = yield* Deferred.make<void>();
-        const release = yield* Deferred.make<void>();
-        const harness = coldCacheHarness(key, cwd, {
-          cacheExpiresAt: COLD_CACHE_EXPIRY,
-          capturedTurns: yield* Ref.make<ReadonlyArray<CapturedTurn>>([]),
-          closedSessions: yield* Ref.make<ReadonlyArray<string>>([]),
-          nativeThreadGeneration: yield* Ref.make(0),
-          holdFirstTurn: started,
-          releaseFirstTurn: release,
-        });
-        const threadId = ThreadId.make(`thread:${key}`);
-        yield* Effect.gen(function* () {
-          const orchestrator = yield* Orchestrator.OrchestratorV2;
-          const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
-          yield* createColdCacheCoordinator(key, cwd);
-          yield* orchestrator.dispatch(coldCacheMessage(key, "alpha", "web"));
-          yield* Deferred.await(started);
-          yield* worker.drain();
-          // The button says why; the clock's note is dropped, and the run's end re-arms the clock.
-          const rotate = orchestrator.dispatch(rotateSession(key, "rotate", reason));
-          if (reason === "requested") {
-            const refused = yield* rotate.pipe(Effect.flip);
-            assert.include(String(refused.cause), "FirstMate is busy");
-          } else {
-            yield* rotate;
-          }
-          yield* Deferred.succeed(release, undefined);
-          yield* worker.drain();
-          const projection = yield* waitForIdle(threadId);
-          assert.isUndefined(rotationRun(projection, key, "rotate"));
-          assert.equal(projection.runs.length, 1);
-        }).pipe(Effect.provide(harness));
-      }),
+  it.live("never queues a requested new session behind FirstMate's running turn", () =>
+    Effect.gen(function* () {
+      const key = "rotate-busy";
+      const cwd = yield* checkpointWorkspace(key);
+      const started = yield* Deferred.make<void>();
+      const release = yield* Deferred.make<void>();
+      const harness = coldCacheHarness(key, cwd, {
+        cacheExpiresAt: COLD_CACHE_EXPIRY,
+        capturedTurns: yield* Ref.make<ReadonlyArray<CapturedTurn>>([]),
+        closedSessions: yield* Ref.make<ReadonlyArray<string>>([]),
+        nativeThreadGeneration: yield* Ref.make(0),
+        holdFirstTurn: started,
+        releaseFirstTurn: release,
+      });
+      const threadId = ThreadId.make(`thread:${key}`);
+      yield* Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+        yield* createColdCacheCoordinator(key, cwd);
+        yield* orchestrator.dispatch(coldCacheMessage(key, "alpha", "web"));
+        yield* Deferred.await(started);
+        yield* worker.drain();
+        const refused = yield* orchestrator
+          .dispatch(rotateSession(key, "rotate"))
+          .pipe(Effect.flip);
+        assert.include(String(refused.cause), "FirstMate is busy");
+        yield* Deferred.succeed(release, undefined);
+        yield* worker.drain();
+        const projection = yield* waitForIdle(threadId);
+        assert.isUndefined(rotationRun(projection, key, "rotate"));
+        assert.equal(projection.runs.length, 1);
+      }).pipe(Effect.provide(harness));
+    }),
   );
 
   it.live("refuses a session rotation on a thread that isn't FirstMate's main thread", () =>
@@ -5791,12 +5741,77 @@ describe("orchestration v2 provider switching", () => {
           worktreePath: cwd,
         });
         const refused = yield* orchestrator
-          .dispatch(rotateSession(key, "rotate", "requested"))
+          .dispatch(rotateSession(key, "rotate"))
           .pipe(Effect.flip);
         assert.include(String(refused.cause), "Only FirstMate's main thread");
       }).pipe(Effect.provide(harness));
     }),
   );
+
+  /** An unpinned thread in a project with its own Fresh session after quiet setting. */
+  const createColdCacheProjectThread = (
+    key: string,
+    cwd: string,
+    setting: ProjectClearAfterQuiet | null,
+  ) =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const eventSink = yield* EventSink.EventSinkV2;
+      const loggerProjectId = ProjectId.make(`project:${key}`);
+      const acceptedAt = DateTime.makeUnsafe(Date.UTC(2026, 10, 16));
+      const occurredAt = DateTime.formatIso(acceptedAt);
+      const envelope = (name: string) =>
+        ({
+          eventId: EventId.make(`event:${key}:${name}`),
+          aggregateKind: "project",
+          aggregateId: loggerProjectId,
+          occurredAt,
+          commandId: CommandId.make(`command:${key}:${name}`),
+          causationEventId: null,
+          correlationId: null,
+          metadata: {},
+        }) as const;
+      const commit = (name: string, event: UnsequencedProjectEvent) =>
+        eventSink.commitProjectCommand({
+          commandId: CommandId.make(`command:${key}:${name}`),
+          projectId: loggerProjectId,
+          commandType: event.type,
+          acceptedAt,
+          event,
+        });
+      yield* commit("project", {
+        ...envelope("project"),
+        type: "project.created",
+        payload: {
+          projectId: loggerProjectId,
+          title: "Logger",
+          workspaceRoot: cwd,
+          defaultModelSelection: null,
+          scripts: [],
+          createdAt: occurredAt,
+          updatedAt: occurredAt,
+        },
+      });
+      yield* commit("setting", {
+        ...envelope("setting"),
+        type: "project.meta-updated",
+        payload: { projectId: loggerProjectId, clearAfterQuiet: setting, updatedAt: occurredAt },
+      });
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        createdBy: "user",
+        creationSource: "web",
+        commandId: CommandId.make(`command:${key}:create`),
+        threadId: ThreadId.make(`thread:${key}`),
+        projectId: loggerProjectId,
+        title: "Logger",
+        modelSelection: CLAUDE_MODEL_SELECTION,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: cwd,
+      });
+    });
 
   it.live.each<
     readonly [string, ProjectClearAfterQuiet | null, number, Record<string, unknown> | null]
@@ -5823,7 +5838,6 @@ describe("orchestration v2 provider switching", () => {
         nativeThreadGeneration: yield* Ref.make(0),
       });
       const threadId = ThreadId.make(`thread:${key}`);
-      const loggerProjectId = ProjectId.make(`project:${key}`);
       // Every fiber reads this clock, so the first exchange can run `quietMinutes` in the past.
       const clock = yield* Clock.Clock;
       let offsetMs = quietMinutes * 60_000;
@@ -5834,60 +5848,7 @@ describe("orchestration v2 provider switching", () => {
       yield* Effect.gen(function* () {
         const orchestrator = yield* Orchestrator.OrchestratorV2;
         const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
-        const eventSink = yield* EventSink.EventSinkV2;
-        const acceptedAt = DateTime.makeUnsafe(Date.UTC(2026, 10, 16));
-        const occurredAt = DateTime.formatIso(acceptedAt);
-        const envelope = (name: string) =>
-          ({
-            eventId: EventId.make(`event:${key}:${name}`),
-            aggregateKind: "project",
-            aggregateId: loggerProjectId,
-            occurredAt,
-            commandId: CommandId.make(`command:${key}:${name}`),
-            causationEventId: null,
-            correlationId: null,
-            metadata: {},
-          }) as const;
-        const commit = (name: string, event: UnsequencedProjectEvent) =>
-          eventSink.commitProjectCommand({
-            commandId: CommandId.make(`command:${key}:${name}`),
-            projectId: loggerProjectId,
-            commandType: event.type,
-            acceptedAt,
-            event,
-          });
-        yield* commit("project", {
-          ...envelope("project"),
-          type: "project.created",
-          payload: {
-            projectId: loggerProjectId,
-            title: "Logger",
-            workspaceRoot: cwd,
-            defaultModelSelection: null,
-            scripts: [],
-            createdAt: occurredAt,
-            updatedAt: occurredAt,
-          },
-        });
-        yield* commit("setting", {
-          ...envelope("setting"),
-          type: "project.meta-updated",
-          payload: { projectId: loggerProjectId, clearAfterQuiet: setting, updatedAt: occurredAt },
-        });
-        yield* orchestrator.dispatch({
-          type: "thread.create",
-          createdBy: "user",
-          creationSource: "web",
-          commandId: CommandId.make(`command:${key}:create`),
-          threadId,
-          projectId: loggerProjectId,
-          title: "Logger",
-          modelSelection: CLAUDE_MODEL_SELECTION,
-          runtimeMode: "full-access",
-          interactionMode: "default",
-          branch: null,
-          worktreePath: cwd,
-        });
+        yield* createColdCacheProjectThread(key, cwd, setting);
         yield* orchestrator.dispatch(coldCacheMessage(key, "alpha", "web"));
         yield* worker.drain();
         yield* waitForIdle(threadId);
@@ -5922,7 +5883,7 @@ describe("orchestration v2 provider switching", () => {
   it.live.each([
     ["starts a held queue fresh once", false],
     ["keeps a held queue in a session still running background work", true],
-  ] as const)("%s on FirstMate's thread after its cache expired", ([, background]) =>
+  ] as const)("%s on a thread that clears on cache expiry", ([, background]) =>
     Effect.gen(function* () {
       const key = `cold-cache-queue${background ? "-background" : ""}`;
       const cwd = yield* checkpointWorkspace(key);
@@ -5943,7 +5904,7 @@ describe("orchestration v2 provider switching", () => {
       yield* Effect.gen(function* () {
         const orchestrator = yield* Orchestrator.OrchestratorV2;
         const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
-        yield* createColdCacheCoordinator(key, cwd);
+        yield* createColdCacheProjectThread(key, cwd, "cache");
         yield* orchestrator.dispatch(coldCacheMessage(key, "alpha", "web"));
         yield* Deferred.await(started);
         yield* worker.drain();

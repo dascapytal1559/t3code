@@ -1,12 +1,10 @@
 import {
   type CommandId,
   isDelegatedAppThread,
-  isPrimaryCoordinator,
   parseGoalCommand,
   type ChatAttachment,
   type OrchestrationV2AppThread,
   MessageId,
-  type OrchestrationV2Command,
   type OrchestrationV2ContextTransfer,
   type OrchestrationV2Notification,
   type OrchestrationV2ProviderThread,
@@ -22,34 +20,29 @@ import * as DateTime from "effect/DateTime";
 
 import { isActiveRun, isNativeMaintenanceCommand } from "./CommandPolicy.ts";
 
-// FirstMate rebuilds about 71k tokens from its files at session start, so a
-// smaller session reloads cold for about the price of a fresh one.
-const COORDINATOR_MIN_CONTEXT_TOKENS = 100_000;
 // Claude's longest prompt cache lifetime. A request served fully from cache
 // writes no cache entry, so its usage reports no expiry.
 const MAX_PROMPT_CACHE_TTL_MS = 60 * 60_000;
 const MINUTE_MS = 60_000;
 
 /**
- * Fork: when a thread counts as cold. `cache` is when Claude's prompt cache has expired and the
- * session is over `minContextTokens`; other providers report no cache lifetime, so never.
- * `quiet` is when no run has started or ended on the thread for `minutes`, on any provider.
+ * Fork: when a thread counts as cold. `cache` is when Claude's prompt cache has expired; other
+ * providers report no cache lifetime, so never. `quiet` is when no run has started or ended on
+ * the thread for `minutes`, on any provider.
  */
 export type ColdClearRule =
-  | { readonly kind: "cache"; readonly minContextTokens: number }
+  | { readonly kind: "cache" }
   | { readonly kind: "quiet"; readonly minutes: number };
 
 /**
- * Fork: the cold-clear rule, or undefined where it is off: FirstMate's main thread always clears
- * on cache expiry over 100k, and a project's own top-level threads follow its `clearAfterQuiet`.
+ * Fork: the cold-clear rule, or undefined where it is off: a project's own top-level threads
+ * follow its `clearAfterQuiet`. FirstMate's main thread has no rule of its own; it compacts before
+ * its cache expires instead (see `threadIdleCompaction`), and starts a new session only when asked.
  */
 export function coldClearRule(
-  thread: Pick<OrchestrationV2AppThread, "coordinator" | "crewOf" | "lineage" | "delegatedFrom">,
+  thread: Pick<OrchestrationV2AppThread, "crewOf" | "lineage" | "delegatedFrom">,
   project: { readonly clearAfterQuiet?: ProjectClearAfterQuiet | null | undefined } | undefined,
 ): ColdClearRule | undefined {
-  if (isPrimaryCoordinator(thread)) {
-    return { kind: "cache", minContextTokens: COORDINATOR_MIN_CONTEXT_TOKENS };
-  }
   // Only top-level threads: crew and delegated threads carry another agent's work, and forks,
   // side chats and subagents hold their parent's context only in the session a clear would drop.
   if (
@@ -61,9 +54,7 @@ export function coldClearRule(
   }
   const setting = project?.clearAfterQuiet ?? undefined;
   if (setting === undefined) return undefined;
-  return setting === "cache"
-    ? { kind: "cache", minContextTokens: 0 }
-    : { kind: "quiet", minutes: setting };
+  return setting === "cache" ? { kind: "cache" } : { kind: "quiet", minutes: setting };
 }
 
 export interface ColdClearRecords {
@@ -114,8 +105,8 @@ export function startsFreshWhenCold(
     // Goal controls act on the old session's goal.
     parseGoalCommand(input) !== null ||
     input.delegatedCompletion !== undefined ||
-    // T3's own system notes (restart, session rotation) are the only wakes that begin an
-    // exchange; the rest report on old work, and a provider-buffered wake's lives in the old session.
+    // T3's restart note is the only wake that begins an exchange; the rest report on old work,
+    // and a provider-buffered wake's lives in the old session.
     (input.notification !== undefined && input.notification.source.kind !== "system") ||
     input.restartContinuationOfRunId !== undefined ||
     input.usageLimitContinuationOfRunId !== undefined ||
@@ -132,7 +123,7 @@ export function startsFreshWhenCold(
 }
 
 /** Fork: work that keeps the thread's session as it is: a live run, a question, a fork or merge. */
-export function coldClearWaits({
+function coldClearWaits({
   thread,
   runs,
   runtimeRequests,
@@ -152,9 +143,9 @@ export function coldClearWaits({
 
 /**
  * Fork: when `providerThread`'s session turns cold under `rule`, or undefined if it never does
- * on these records: no session yet, a small one, or a provider that reports no cache lifetime.
+ * on these records: no session yet, no usage, or a provider that reports no cache lifetime.
  */
-export function coldAtMs(
+function coldAtMs(
   { runs, providerTurns }: Pick<ColdClearRecords, "runs" | "providerTurns">,
   providerThread:
     | Pick<OrchestrationV2ProviderThread, "id" | "driver" | "nativeThreadRef">
@@ -177,7 +168,7 @@ export function coldAtMs(
     .filter((turn) => turn.providerThreadId === providerThread.id && turn.tokenUsage !== undefined)
     .map((turn) => turn.tokenUsage!)
     .toSorted((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt))[0];
-  if (usage === undefined || usage.usedTokens <= rule.minContextTokens) return undefined;
+  if (usage === undefined || usage.usedTokens <= 0) return undefined;
   const expiresMs =
     usage.promptCacheExpiresAt === undefined
       ? Date.parse(usage.updatedAt) + MAX_PROMPT_CACHE_TTL_MS
@@ -185,31 +176,16 @@ export function coldAtMs(
   return Number.isFinite(expiresMs) ? expiresMs : undefined;
 }
 
-export type SessionRotationReason = Extract<
-  OrchestrationV2Command,
-  { readonly type: "thread.session.rotate" }
->["reason"];
-
 const SESSION_ROTATION_MESSAGE_PREFIX = "message:session-rotation:";
 
 export const sessionRotationMessageId = (commandId: CommandId) =>
   MessageId.make(`${SESSION_ROTATION_MESSAGE_PREFIX}${commandId}`);
 
-export const isSessionRotationMessage = (messageId: MessageId) =>
-  messageId.startsWith(SESSION_ROTATION_MESSAGE_PREFIX);
-
-/** Fork: the note T3 sends FirstMate's main thread to start a fresh session. */
-export function sessionRotationNote(reason: SessionRotationReason): {
-  readonly summary: string;
-  readonly text: string;
-} {
-  return {
-    summary: "T3 started a new session",
-    text: [
-      reason === "requested"
-        ? "T3 started a new session for this thread at the user's request."
-        : "T3 started a new session for this thread because the previous one's prompt cache had expired.",
-      "This turn is your session start: if your startup summary shows anything waiting under WAKE QUEUE, run `bin/fm-wake-drain.sh` now, handle what it shows, and run the acknowledgement it prints. Then reply briefly.",
-    ].join(" "),
-  };
-}
+/** Fork: the note T3 sends FirstMate's main thread to start the new session the user asked for. */
+export const SESSION_ROTATION_NOTE = {
+  summary: "T3 started a new session",
+  text: [
+    "T3 started a new session for this thread at the user's request.",
+    "This turn is your session start: if your startup summary shows anything waiting under WAKE QUEUE, run `bin/fm-wake-drain.sh` now, handle what it shows, and run the acknowledgement it prints. Then reply briefly.",
+  ].join(" "),
+} as const;
