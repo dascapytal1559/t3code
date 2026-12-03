@@ -29,6 +29,7 @@ import {
 import { StyleSheet, View } from "react-native";
 import { Stack } from "react-native-screens";
 import { NativeScrollEdgeEffectsContext } from "./NativeScrollViewMarker";
+import { routeShowsInPlace } from "./in-place-routes";
 import { V5StackHeader } from "./V5StackHeader.ios";
 import type { AppNativeStackNavigationOptions } from "./StackHeader";
 import { NativeColumnContent } from "./NativeColumnContent.ios";
@@ -175,6 +176,7 @@ export function V5CardStackView(
               activityMode={
                 attached || screens.nativeCompletingPops.has(route.key) ? "attached" : "detached"
               }
+              animatesPush={!routeShowsInPlace(route.key)}
               preventNativeDismiss={
                 preventedRoutes[route.key]?.preventRemove || options.gestureEnabled === false
               }

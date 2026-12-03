@@ -35,6 +35,9 @@ import { useCompactWorkspaceTabs, useSystemWorkspaceTabBar } from "./useSystemWo
 import { useControlTheme } from "../../../components/ui/useControlTheme";
 import { useDeviceType } from "../../../native/native-layout-metrics";
 import { WorkspaceTabDock } from "./WorkspaceTabDock";
+import { BottomNav, useOpenFirstAgentAtLaunch } from "../../home/BottomNav";
+import { useLaunchPending } from "../../home/launch-pending";
+import { useNoHome } from "../../home/use-phone-home";
 import { useAdaptiveWorkspaceLayout, useWorkspacePaneState } from "../AdaptiveWorkspaceLayout";
 import { useSelectWorkspaceTab } from "./useSelectWorkspaceTab";
 
@@ -172,6 +175,10 @@ export function WorkspaceNativeTabs(props: {
   const compactTabs = useCompactWorkspaceTabs();
   const { layout } = useAdaptiveWorkspaceLayout();
   const { panes } = useWorkspacePaneState();
+  // Fork: without a home the iPhone's nav takes the dock's place.
+  const noHome = useNoHome();
+  useOpenFirstAgentAtLaunch(noHome);
+  const launchPending = useLaunchPending();
   // The tabs belong to the sidebar; over a page with the sidebar hidden they'd cover the composer.
   const hiddenWithSidebar =
     deviceType === "pad" &&
@@ -288,13 +295,25 @@ export function WorkspaceNativeTabs(props: {
           })}
         </Tabs.Host>
       </WorkspaceColumnMetricsContext>
-      {(deviceType === "pad" ||
-        compactTabs ||
-        (layout.variant === "medium" &&
-          !workspaceUsesColumns(selectedTab, workspace.settingsOpen))) &&
-      !props.hidden &&
-      !props.tabsInSidebarColumn &&
-      !hiddenWithSidebar ? (
+      {noHome ? (
+        props.hidden ? null : (
+          <BottomNav
+            current={
+              !workspace.settingsOpen && selectedTab === "usage"
+                ? "usage"
+                : launchPending
+                  ? null
+                  : "more"
+            }
+          />
+        )
+      ) : (deviceType === "pad" ||
+          compactTabs ||
+          (layout.variant === "medium" &&
+            !workspaceUsesColumns(selectedTab, workspace.settingsOpen))) &&
+        !props.hidden &&
+        !props.tabsInSidebarColumn &&
+        !hiddenWithSidebar ? (
         <WorkspaceTabDock placement="window" />
       ) : null}
     </View>

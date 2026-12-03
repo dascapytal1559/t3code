@@ -2,7 +2,7 @@ import { useGT, useMessages } from "gt-react-native";
 import { Platform } from "react-native";
 
 import { AppBar } from "../../components/ui/AppBar";
-import type { AppBarAction, AppBarMenu } from "../../components/ui/AppBar.types";
+import type { AppBarAction, AppBarMenu, AppBarMenuItem } from "../../components/ui/AppBar.types";
 import {
   useAdaptiveWorkspaceLayout,
   useWorkspacePaneState,
@@ -14,7 +14,9 @@ import {
   useThreadGitMenuDefinition,
   type ThreadGitControlsProps,
 } from "./ThreadGitControls";
-import { ThreadAgentTabs, useAgentTabs } from "./ThreadAgentTabs";
+import { ThreadAgentTabs, useAgentTabHeading, useAgentTabs } from "./ThreadAgentTabs";
+import { BottomNav } from "../home/BottomNav";
+import { useNoHome } from "../home/use-phone-home";
 
 type ThreadHeaderProps = {
   readonly title: string;
@@ -39,19 +41,19 @@ export function ThreadHeader(props: ThreadHeaderProps) {
   );
 }
 
-/**
- * Fork: an agent's thread shows the agents as tabs in place of its title. Every thread has no git
- * controls and keeps files and terminal behind one options menu. Back stays the native one: any
- * custom Back hides it, and UIKit then turns off the edge swipe.
- */
-function PhoneThreadHeader(props: ThreadHeaderProps) {
-  const gt = useGT();
-  const m = useMessages();
-  const goBack = useWorkspaceBackNavigation();
-  const agentTabs = useAgentTabs();
-  const agentKey = agentTabs.some((tab) => tab.key === props.threadKey) ? props.threadKey : null;
+type PhoneThreadActionsInput = Pick<
+  ThreadHeaderProps,
+  "gitControls" | "hasThreadCwd" | "onOpenFilesInspector"
+>;
+
+/** Fork: what an iPhone thread offers beyond its reply box: its files and its terminal. */
+function phoneThreadActions(
+  props: PhoneThreadActionsInput,
+  gt: ReturnType<typeof useGT>,
+  m: ReturnType<typeof useMessages>,
+): AppBarMenuItem[] {
   const terminalMenu = threadTerminalMenu(props.gitControls, m);
-  const items = [
+  return [
     ...(props.hasThreadCwd
       ? [
           {
@@ -67,12 +69,58 @@ function PhoneThreadHeader(props: ThreadHeaderProps) {
       ? [{ id: "terminal", title: terminalMenu.title, icon: "terminal", items: terminalMenu.items }]
       : []),
   ];
+}
+
+/** Fork: the nav under an iPhone thread without a home; its More offers the thread's tools. */
+export function ThreadBottomNav(props: {
+  readonly threadKey: string;
+  /** Absent while the thread loads. */
+  readonly actions?: PhoneThreadActionsInput;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  return (
+    <BottomNav
+      current={{ threadKey: props.threadKey }}
+      threadActions={props.actions ? phoneThreadActions(props.actions, gt, m) : undefined}
+      canvas
+    />
+  );
+}
+
+/**
+ * Fork: an agent's thread shows the agents as tabs in place of its title. Every thread has no git
+ * controls and keeps files and terminal behind one options menu. Back stays the native one: any
+ * custom Back hides it, and UIKit then turns off the edge swipe. Without a home the bottom nav
+ * carries the agents, files and terminal, and an agent's thread is a place with no Back.
+ */
+function PhoneThreadHeader(props: ThreadHeaderProps) {
+  const gt = useGT();
+  const m = useMessages();
+  const goBack = useWorkspaceBackNavigation();
+  const noHome = useNoHome();
+  const agentTab = useAgentTabs().find((tab) => tab.key === props.threadKey);
+  const agentHeading = useAgentTabHeading();
+  const agentKey = agentTab ? agentTab.key : null;
+  if (noHome) {
+    return (
+      <AppBar
+        title={agentTab ? agentHeading(agentTab).heading : props.title}
+        subtitle={agentTab ? null : props.subtitle}
+        onBackToList={agentTab ? undefined : goBack}
+        noBack={agentTab !== undefined}
+        hideBottomBorder
+      />
+    );
+  }
+  const items = phoneThreadActions(props, gt, m);
   return (
     <AppBar
       title={props.title}
       subtitle={agentKey ? null : props.subtitle}
       titleContent={agentKey ? <ThreadAgentTabs selectedThreadKey={agentKey} /> : undefined}
       onBackToList={goBack}
+      noBack={false}
       menus={items.length ? [{ title: gt("More actions"), icon: "ellipsis", items }] : []}
       hideBottomBorder
     />

@@ -89,8 +89,10 @@ ones handed to it, such as widget taps, but does not register `t3code://`, so
 the App Store app keeps that scheme on the phone. A pairing QR code scanned with
 the Camera app therefore opens the App Store app; scan it inside T3 Fork.
 
-Only T3 Fork carries the fork's phone-side changes, such as its home of agent
-tiles over a Workers section ([Phone home](#phone-home)), agent tabs in a
+Only T3 Fork carries the fork's phone-side changes, such as opening on an
+agent's thread with the agents, Usage and More in a bar at the bottom
+([Phone without a home](#phone-without-a-home)), or, when picked, a home of agent
+tiles over a Workers section ([Phone home](#phone-home)) and agent tabs in a
 thread's bar ([Phone thread bar](#phone-thread-bar)), a quote that takes over
 the message box while it is cited ([Cite on the phone](#cite-on-the-phone)),
 Markdown files that open rendered and can be cited ([Markdown files on the phone](#markdown-files-on-the-phone)), a
@@ -100,10 +102,78 @@ T3's restart notice ([Clean restarts](#clean-restarts)),
 reading an agent aloud with replies by headphone ([Voice mode](#voice-mode)),
 and screens whose parts share their edges ([Shared edges on the phone](#shared-edges-on-the-phone)).
 
+### Phone without a home
+
+T3 Fork has no home by default. It opens on the first agent's thread, and a bar
+at the bottom carries the first two agents, Usage and More.
+
+<img src="media/phone-no-home.png" width="300" alt="Firstmate's thread on an iPhone: Firstmate as the title with no Back, the thread, then two rows at the bottom: the reply box with a round headphones button to its left, and a bar with Firstmate (marked, its letter icon with an orange dot), Albert, Usage and More"> <img src="media/phone-no-home-dark.png" width="300" alt="The same thread in dark mode">
+
+<img src="media/phone-no-home-more.png" width="300" alt="Albert's thread with More open, a menu rising from the bottom right: Settings; Unpin, Terminal with a submenu, Files; Quill, Workers"> <img src="media/phone-no-home-more-dark.png" width="300" alt="The same menu in dark mode">
+
+The captain asked (3 Dec) for no home screen: the app opens on FirstMate's
+thread; a nav at the bottom holds FirstMate, Albert, Usage and More; the reply
+box, with the voice mode button at its left, sits above it in two clean rows;
+More opens the less-used things such as Terminal, Settings and the file
+explorer; and nothing floats at the top.
+
+- **Launch:** the app opens on the first agent's thread (agents are the pinned
+  threads, in pin order, as the tiles were), once per launch, as soon as the
+  thread list knows it. A link or notification that opened a thread first wins.
+  Until then the page under the thread stays blank, so the Workers list never
+  flashes.
+- **Nav:** the first two agents as seats, Usage and More. A seat is the agent's
+  letter icon, with a dot in its status's colour while it has one (an unread
+  finish counts). The page's own item is marked: an agent's seat on its thread,
+  Usage on Usage, and More on any page reached from More. A seat shows its
+  agent's thread in place, without the push slide, as a tab bar switches. A
+  long press on a seat offers what a tile's did: Voice mode (or End voice
+  mode), Voice and Unpin.
+- **Agent's thread:** the bar holds only the agent's name, with no Back, tabs or
+  ••• button. The reply box, with voice mode's round button at its left, sits
+  above the nav; with voice mode on, its panel takes that place. Usage shows the
+  nav and no reply box.
+- **More**, listed upward from the button: Workers, the agents past the first
+  two, the open thread's Files, Terminal and Unpin, then Settings. End voice
+  mode tops the menu while voice mode is on.
+- **Workers** is the home's list as a page of its own: the threads the Workers
+  section held, open, under a Workers title with search, and no agents. A
+  worker opens over it with Back, and More stays marked. It sits behind More
+  rather than in the nav because the captain named only two agents, Usage and
+  More for the bar, and the list already has search and the crew labels.
+- **A home instead:** Settings → Appearance → Home → Tiles, Sea chart or
+  Command deck brings back that home, with its Chats, Usage and Settings bar and
+  the agent tabs in a thread's bar ([Phone home](#phone-home),
+  [Phone thread bar](#phone-thread-bar)). No home returns to this. The choice is
+  kept on the phone as `phoneHome`, which replaced `homeStyle`, so a home picked
+  before is forgotten once.
+- **iPhone only.** An iPad, a Duo and Android keep the tiles; their layouts have
+  no single bottom bar to carry the nav.
+
+Not covered: a new thread's draft shows no nav (Back leaves it); unpinning from
+the nav shows no Undo notice, which only a home draws; More → Workers from a
+thread slides back to the list as Back would; and a worker's page slides in
+with its own copy of the nav.
+
+Code: [BottomNav.tsx](../apps/mobile/src/features/home/BottomNav.tsx) for the
+nav, its menus and the launch, with [launch-pending.ts](../apps/mobile/src/features/home/launch-pending.ts);
+`bottomNavThreadState` in [bottom-nav-navigation.ts](../apps/mobile/src/features/home/bottom-nav-navigation.ts)
+and [in-place-routes.ts](../apps/mobile/src/native/in-place-routes.ts) for
+switching in place; `ThreadBottomNav` and `PhoneThreadHeader` in
+[ThreadHeader.tsx](../apps/mobile/src/features/threads/ThreadHeader.tsx); the
+nav under a thread in [ThreadRouteScreen.tsx](../apps/mobile/src/features/threads/ThreadRouteScreen.tsx)
+and [ThreadScreenHost.tsx](../apps/mobile/src/features/threads/ThreadScreenHost.tsx);
+the reply box's lift in `useComposerBottomInset` in
+[ComposerSurface.tsx](../apps/mobile/src/components/ComposerSurface.tsx); the nav
+under Usage, Settings and Workers in [WorkspaceNativeTabs.ios.tsx](../apps/mobile/src/features/layout/workspace/WorkspaceNativeTabs.ios.tsx);
+and `useNoHome` in [use-phone-home.ts](../apps/mobile/src/features/home/use-phone-home.ts)
+over [phoneHome.ts](../apps/mobile/src/lib/phoneHome.ts).
+
 ### Phone home
 
-T3 Fork's home is the captain's agents as big tiles, then everything else in one
-Workers section, with only Chats, Usage and Settings in the bar below.
+With a home picked ([Phone without a home](#phone-without-a-home)), T3 Fork's
+home is the captain's agents as big tiles, then everything else in one Workers
+section, with only Chats, Usage and Settings in the bar below.
 
 <img src="media/phone-home.png" width="300" alt="The phone home: two square tiles, each a centred letter icon with the name below it, Approval in Firstmate's top-right corner and nothing in Albert's, then a closed Workers (7) section header, and a bar with only Chats, Usage and Settings">
 
@@ -148,9 +218,10 @@ and `FORK_HIDDEN_NAVIGATION_TABS` in [navigation-tab-order.ts](../apps/mobile/sr
 
 ### Phone home as a world
 
-Settings → Appearance → Home picks how the phone home draws the agents: Tiles
-(the default, above), Sea chart or Command deck. Both worlds also show each of
-a coordinator's workers as a small box that says whether it is working, waiting
+Settings → Appearance → Home picks the phone's home: none (the default,
+[Phone without a home](#phone-without-a-home)), Tiles (above), Sea chart or
+Command deck. The two worlds draw the agents as places, and also show each of a
+coordinator's workers as a small box that says whether it is working, waiting
 or holding something for the captain.
 
 <img src="media/phone-home-sea-chart.jpg" width="300" alt="The phone home as a sea chart: a paper chart named Home Waters, a three-masted ship named Firstmate with Done beside its mast, nine small berths joined to it by lines (four teal with sails, three dashed with anchors, two soft gold with flags) and one empty dashed berth, the three counts under them, a dotted route to a lighthouse island named Albert with its lamp lit, and a compass rose"> <img src="media/phone-home-command-deck.png" width="300" alt="The phone home as a command deck: three equal counts, 4 working, 3 waiting, 2 for you, a hexagon holding Firstmate's letter with Orchestrator and Done beside it, wires down to a three by three grid of units (four blue with bars, three dashed with pause marks, two soft amber with speech marks), and a card for Albert, single agent, with one blue unit">
@@ -165,8 +236,8 @@ the concepts: "W1 and w3 both good. I dont want "needs me" too emphasised, the
 feeling should be "good to know" rather than "oh i need to attend to this"", and
 then: "Build both and give me a toggle in settings so i can test drive both".
 
-- **The switch:** the choice is kept on the phone (`homeStyle`) and Tiles stays
-  the default until he picks. Only the agents are redrawn: the Workers section,
+- **The switch:** the choice is kept on the phone (`phoneHome`), and no home is
+  the default. Between the three homes only the agents are redrawn: the Workers section,
   the bar, a tap opening the agent's thread and its long-press menu (voice mode,
   the agent's voice, Unpin) are the same in all three. A sidebar (an iPad's) keeps the tiles,
   because a world needs the phone's width.
@@ -211,13 +282,14 @@ for the drawings over the measures in
 [home-world-layout.ts](../apps/mobile/src/features/threads/home-world-layout.ts),
 the press and menu every drawing of an agent shares in
 [home-agent.tsx](../apps/mobile/src/features/threads/home-agent.tsx), and the
-setting in [homeStyle.ts](../apps/mobile/src/lib/homeStyle.ts) and
+setting in [phoneHome.ts](../apps/mobile/src/lib/phoneHome.ts) and
 [HomeAppearanceSection.tsx](../apps/mobile/src/features/settings/appearance/sections/HomeAppearanceSection.tsx).
 
 ### Phone thread bar
 
-On an iPhone, an agent's thread trades its title for tabs of the agents, and a
-thread's bar and reply box drop the controls the captain did not use.
+On an iPhone with a home, an agent's thread trades its title for tabs of the
+agents; with or without one, a thread's bar and reply box drop the controls the
+captain did not use.
 
 <img src="media/phone-thread-bar.png" width="300" alt="An iPhone thread bar: Back on the left, two letter tabs in the middle, A for Albert and F for Firstmate with Firstmate's highlighted, and a ••• button on the right">
 
@@ -237,6 +309,10 @@ enough."
 - **Worker threads** keep their title and project line.
 - **Options:** the git menu is gone. Files and Terminal (its scripts and Open
   new terminal) sit behind one ••• button on every thread.
+- **Without a home** ([Phone without a home](#phone-without-a-home)) an agent's
+  thread shows only its name, with no Back, tabs or •••, and Files and
+  Terminal move to the nav's More. A worker's thread keeps Back, its title and
+  its project line.
 - **Back** stays the system Back. Hiding it for a quieter one of our own turns
   off iOS's edge swipe, and the system Back ignores the bar's tint, so a
   quieter Back needs a change to the bundled react-native-screens.
@@ -395,19 +471,20 @@ played on the phone.
   a speaker button beside Copy. It reads that one message; a second tap stops
   it. Other apps' audio is lowered while it reads, not stopped.
 - **Voice mode:** the round headphones button left of the message box in an
-  agent's thread (a pinned thread, the ones the home shows as tiles), or Voice
-  mode in a tile's long-press menu. While it is on, each new message of that
+  agent's thread (a pinned thread, the ones a home shows as tiles or the nav
+  as seats), or Voice mode in a tile's or seat's long-press menu. While it is on, each new message of that
   agent is read once it has finished arriving, in order, also with the phone
   locked. Nothing already on screen is read unasked, and nothing is read
   unasked while it is off. It takes the phone's audio, so music stops while it
   is on. The button is not in the header: a fourth header button cut the
   thread's title to five letters.
 - **It stays on until ended:** End on the panel, End on the home's voice mode
-  bar, or End voice mode in the agent's long-press menu. Leaving the thread
-  leaves it on: from the home the agent is still read and the headphone
+  bar, End voice mode in the agent's long-press menu, or, without a home, End
+  voice mode in More. Leaving the thread leaves it on: from any other page the
+  agent is still read and the headphone
   gestures still work, and a reply goes out queued behind a turn still
   running. A reply holding files waits for the thread to be opened, since only
-  the thread uploads them. While it is on, the home shows a bar above the
+  the thread uploads them. While it is on, a home shows a bar above the
   agents with the agent's name and what voice mode is doing; a tap opens the
   thread.
 - **Moving to another agent:** opening another agent's thread moves voice
@@ -1801,9 +1878,10 @@ launched without a parent stay out of the group. Code:
 `packages/client-runtime/src/coordinatorGroup.ts`, which web, desktop and the
 phone share.
 
-On the phone (T3 Fork) the crew is not grouped: FirstMate is a tile and its
-workers list among the other threads in the Workers section, each with its crew
-label ([Phone home](#phone-home)).
+On the phone (T3 Fork) the crew is not grouped: FirstMate is an agent (a nav
+seat, or a tile with a home) and its workers list among the other threads under
+Workers, each with its crew label ([Phone without a home](#phone-without-a-home),
+[Phone home](#phone-home)).
 
 A server restart ends the coordinator's session, and nothing inside it can wake
 it again. So after each start T3 sends a coordinator one note, attributed to

@@ -85,13 +85,13 @@ import {
 import { HomeWorldChart } from "../threads/home-world-chart";
 import { HomeWorldDeck } from "../threads/home-world-deck";
 import { ThreadListV2AgentTiles } from "../threads/thread-list-v2-agent-tiles";
-import { VoiceModeHomeBar } from "../voice-mode/VoiceModePanel";
+import { VoiceModeHomeBar } from "../voice-mode/VoiceModeHomeBar";
 import { useThreadRowProviderInstanceResolver } from "../threads/thread-provider-instance";
 import { useOpenThreadPullRequests } from "../threads/use-open-thread-pull-requests";
 import type { ThreadPrPresentation } from "../../state/thread-pr-presentation";
 import { threadListV2ListItemsAreEqual, type ThreadListV2ListItem } from "../threads/threadListV2";
 import { useThreadListV2ShelfPreferences } from "../threads/use-thread-list-v2-shelf-preferences";
-import { useHomeStyle } from "./use-home-style";
+import { useNoHome, usePhoneHome } from "./use-phone-home";
 import type { HomeListFilterMenuEnvironment } from "./home-list-filter-menu";
 import {
   buildHomeProjectScopes,
@@ -380,7 +380,8 @@ export function HomeScreen(props: HomeScreenProps) {
     workersExpanded,
     toggleWorkers,
   } = useThreadListV2ShelfPreferences();
-  const homeStyle = useHomeStyle();
+  const phoneHome = usePhoneHome();
+  const noHome = useNoHome();
   const now = useThreadListNow(props.threads);
   const listEnvironments = useAtomValue(threadListEnvironmentsAtom);
   const rowPermissionsByEnvironmentId = useAtomValue(threadRowPermissionsAtom);
@@ -417,6 +418,7 @@ export function HomeScreen(props: HomeScreenProps) {
     snoozedShelfExpanded,
     selectedThreadKey,
     workersExpanded,
+    noHome,
   });
   // Called as `props.onSelectThread(...)`, the compiler would cache this handler on the whole
   // props object, which is new on every render of Home's parent.
@@ -494,7 +496,7 @@ export function HomeScreen(props: HomeScreenProps) {
         />
       );
       // A world needs the phone's width; a sidebar keeps the tiles.
-      if (!sidebarSurface && homeStyle === "seaChart") {
+      if (!sidebarSurface && phoneHome === "seaChart") {
         return (
           <>
             {voiceModeBar}
@@ -502,7 +504,7 @@ export function HomeScreen(props: HomeScreenProps) {
           </>
         );
       }
-      if (!sidebarSurface && homeStyle === "commandDeck") {
+      if (!sidebarSurface && phoneHome === "commandDeck") {
         return (
           <>
             {voiceModeBar}

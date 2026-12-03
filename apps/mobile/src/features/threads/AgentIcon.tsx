@@ -9,11 +9,17 @@ import {
   resolveProjectIconGlyph,
 } from "../../lib/projectIcon";
 
-/** Fork: an agent's letter in its project's monogram colour, on its home tile and its tab. */
+const SIZE_CLASS_NAMES = {
+  tile: { box: "h-14 w-14 rounded-2xl", letter: "text-3xl" },
+  tab: { box: "h-8 w-8 rounded-[10px]", letter: "text-base" },
+  nav: { box: "h-6 w-6 rounded-[7px]", letter: "text-sm" },
+} as const;
+
+/** Fork: an agent's letter in its project's monogram colour, on its home tile, tab and nav seat. */
 export function AgentIcon(props: {
   readonly heading: string;
   readonly project: EnvironmentProject | null;
-  readonly size: "tile" | "tab";
+  readonly size: keyof typeof SIZE_CLASS_NAMES;
 }) {
   const glyph = props.project
     ? (resolveProjectIconGlyph(props.project.projectIcon, props.project.title) ??
@@ -24,17 +30,13 @@ export function AgentIcon(props: {
     <View
       className={cn(
         "items-center justify-center",
-        props.size === "tile" ? "h-14 w-14 rounded-2xl" : "h-8 w-8 rounded-[10px]",
+        SIZE_CLASS_NAMES[props.size].box,
         colors.background,
       )}
     >
       <Text
-        className={cn(
-          "font-t3-bold",
-          props.size === "tile" ? "text-3xl" : "text-base",
-          colors.text,
-        )}
-        // The bar has a fixed height, so the tab's letter stays the size of its square.
+        className={cn("font-t3-bold", SIZE_CLASS_NAMES[props.size].letter, colors.text)}
+        // A bar has a fixed height, so a tab's or seat's letter stays the size of its square.
         allowFontScaling={props.size === "tile"}
       >
         {Array.from(props.heading.trim())[0]?.toLocaleUpperCase() ?? "?"}

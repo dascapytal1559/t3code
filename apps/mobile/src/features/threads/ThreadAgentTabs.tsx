@@ -11,40 +11,79 @@ import { HeaderItemsWidthContext } from "../../native/header-items-width";
 import { cn } from "../../lib/cn";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { AgentIcon } from "./AgentIcon";
-import { resolveThreadListV2AgentThreads, resolveThreadListV2CardHeading } from "./threadListV2";
+import {
+  resolveThreadListV2AgentThreads,
+  resolveThreadListV2CardHeading,
+  resolveThreadListV2RowStatus,
+  threadHasUnseenCompletion,
+  type ThreadListV2Status,
+} from "./threadListV2";
+
+/** Fork: what an agent's nav seat says about it: its row's status, or "done" for an unread finish. */
+export type AgentTabStatus = Exclude<ThreadListV2Status, "ready"> | "done";
 
 type AgentTabRow = readonly [
   environmentId: string,
   threadId: string,
   projectId: string,
   title: string,
+  status: AgentTabStatus | null,
+  goalActive: boolean,
 ];
 
 // A string compares by value, so a thread's streaming leaves the tabs alone; only an agent's
-// pin, unpin or rename changes it.
+// pin, unpin, rename or change of status changes it.
 const agentTabRowsAtom = Atom.make((get) =>
   JSON.stringify(
     resolveThreadListV2AgentThreads(get(steadyNavigationThreadShellsAtom)).map(
-      (thread): AgentTabRow => [thread.environmentId, thread.id, thread.projectId, thread.title],
+      (thread): AgentTabRow => {
+        const status = resolveThreadListV2RowStatus(thread);
+        return [
+          thread.environmentId,
+          thread.id,
+          thread.projectId,
+          thread.title,
+          status !== "ready" ? status : threadHasUnseenCompletion(thread) ? "done" : null,
+          thread.goal?.status === "active",
+        ];
+      },
     ),
   ),
 ).pipe(Atom.withLabel("mobile-agent-tab-rows"));
 
 const agentTabsAtom = Atom.make((get) =>
   (JSON.parse(get(agentTabRowsAtom)) as AgentTabRow[]).map(
-    ([environmentId, threadId, projectId, title]) => ({
+    ([environmentId, threadId, projectId, title, status, goalActive]) => ({
       key: scopedThreadKey(EnvironmentId.make(environmentId), ThreadId.make(threadId)),
       environmentId: EnvironmentId.make(environmentId),
       threadId: ThreadId.make(threadId),
       projectId: ProjectId.make(projectId),
       title,
+      status,
+      goalActive,
     }),
   ),
 ).pipe(Atom.withLabel("mobile-agent-tabs"));
 
-/** Fork: the agents the home shows as tiles, which a phone's thread bar shows as tabs. */
+export type AgentTab = Atom.Type<typeof agentTabsAtom>[number];
+
+/** Fork: the agents the home shows as tiles, which a phone's thread bar or bottom nav shows. */
 export function useAgentTabs() {
   return useAtomValue(agentTabsAtom);
+}
+
+/** Fork: an agent's project and the name its tile, tab and nav seat show. */
+export function useAgentTabHeading() {
+  const projects = useProjects();
+  return (tab: AgentTab) => {
+    const project =
+      projects.find(
+        (candidate) =>
+          scopedProjectKey(candidate.environmentId, candidate.id) ===
+          scopedProjectKey(tab.environmentId, tab.projectId),
+      ) ?? null;
+    return { project, heading: resolveThreadListV2CardHeading(tab.title, project).heading };
+  };
 }
 
 const TAB_WIDTH = 52;
@@ -60,7 +99,7 @@ const TITLE_GAP = 12;
  */
 export function ThreadAgentTabs(props: { readonly selectedThreadKey: string }) {
   const tabs = useAgentTabs();
-  const projects = useProjects();
+  const agentHeading = useAgentTabHeading();
   const selectDetail = useSelectWorkspaceDetail();
   const { width } = useWindowDimensions();
   // The bar's title space, so the tabs sit centred between Back and the options button.
@@ -85,13 +124,7 @@ export function ThreadAgentTabs(props: { readonly selectedThreadKey: string }) {
         contentContainerStyle={{ flexGrow: 1, alignItems: "center", justifyContent: "center" }}
       >
         {tabs.map((tab) => {
-          const project =
-            projects.find(
-              (candidate) =>
-                scopedProjectKey(candidate.environmentId, candidate.id) ===
-                scopedProjectKey(tab.environmentId, tab.projectId),
-            ) ?? null;
-          const heading = resolveThreadListV2CardHeading(tab.title, project).heading;
+          const { project, heading } = agentHeading(tab);
           const selected = tab.key === props.selectedThreadKey;
           return (
             <Pressable

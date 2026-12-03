@@ -159,6 +159,7 @@ export function AppBar(props: AppBarProps) {
       <NativeStackScreenOptions
         optionsVersion={[
           props.optionsVersion,
+          props.noBack,
           compactSearch ? menu : undefined,
           locale,
           props.titleContent,
@@ -169,8 +170,13 @@ export function AppBar(props: AppBarProps) {
             props.onClose === undefined &&
             splitBack === null &&
             !listBeside &&
-            !(props.guardBack && props.onBack),
-          ...(props.guardBack ? { gestureEnabled: false } : undefined),
+            !(props.guardBack && props.onBack) &&
+            !props.noBack,
+          ...(props.guardBack
+            ? { gestureEnabled: false }
+            : props.noBack !== undefined
+              ? { gestureEnabled: !props.noBack }
+              : undefined),
           title: props.title,
           headerTitle: props.titleContent ? () => props.titleContent : undefined,
           unstable_headerSubtitle: props.subtitle || undefined,

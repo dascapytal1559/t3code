@@ -27,6 +27,8 @@ import {
   useNativeLayoutMetrics,
 } from "../../../native/native-layout-metrics";
 import { HomeRouteScreen } from "../../home/HomeRouteScreen";
+import { useLaunchPending } from "../../home/launch-pending";
+import { useNoHome } from "../../home/use-phone-home";
 import { WorkspaceConnectionTitle } from "../../home/WorkspaceConnectionTitle";
 import { useAdaptiveWorkspaceLayout } from "../AdaptiveWorkspaceLayout";
 import { PullRequestsScreen } from "../../pull-requests/PullRequestsScreen";
@@ -117,7 +119,13 @@ function WorkspaceRootContent() {
   const settingsOpen = workspace.settingsOpen;
   const headerOnly = use(NativeWorkspaceTabActivityContext)?.headerOnly === true;
   // Fork: the phone's home opens straight onto its agent tiles, with no title or search above.
-  const bareHome = !sidebarNavigation && !settingsOpen && state.selectedTab === "threads";
+  // Without a home the same list is the Workers page, a list like any other.
+  const noHome = useNoHome();
+  const launchPending = useLaunchPending();
+  const threadsRoot = !sidebarNavigation && !settingsOpen && state.selectedTab === "threads";
+  const bareHome = threadsRoot && !noHome;
+  // Without a home the app opens on the first agent, so the list stays blank until it has.
+  const launchHold = threadsRoot && noHome && launchPending;
   const renderHeaderTitle = () => (
     <WorkspaceRootTitle
       columnWidth={width}
@@ -152,16 +160,20 @@ function WorkspaceRootContent() {
             sidebarNavigation,
             enabled.length,
             bareHome,
+            noHome,
+            launchHold,
           ]}
           options={{
             title: settingsOpen
               ? gt("Settings")
-              : enabled.length
-                ? m(TAB_TITLES[state.selectedTab])
-                : gt("Navigation", {
-                    $context: "screen title when every navigation tab is hidden",
-                  }),
-            headerShown: !bareHome,
+              : threadsRoot && noHome
+                ? gt("Workers", { $context: "thread list section" })
+                : enabled.length
+                  ? m(TAB_TITLES[state.selectedTab])
+                  : gt("Navigation", {
+                      $context: "screen title when every navigation tab is hidden",
+                    }),
+            headerShown: !bareHome && !launchHold,
             headerTransparent: NATIVE_LIQUID_GLASS_SUPPORTED,
             headerStyle: NATIVE_LIQUID_GLASS_SUPPORTED
               ? { backgroundColor: "transparent" }
@@ -174,7 +186,8 @@ function WorkspaceRootContent() {
             // Beside a detail column the tab bar names the tab and the detail header the page,
             // so the sidebar keeps the brand.
             headerTitle:
-              sidebarNavigation || (!settingsOpen && workspaceUsesColumns(state.selectedTab))
+              !(threadsRoot && noHome) &&
+              (sidebarNavigation || (!settingsOpen && workspaceUsesColumns(state.selectedTab)))
                 ? renderHeaderTitle
                 : undefined,
           }}
@@ -186,7 +199,9 @@ function WorkspaceRootContent() {
           ) : enabled.length === 0 ? (
             <WorkspaceNoTabs />
           ) : state.selectedTab === "threads" ? (
-            <HomeRouteScreen />
+            launchHold ? null : (
+              <HomeRouteScreen />
+            )
           ) : state.selectedTab === "pullRequests" ? (
             <PullRequestsScreen />
           ) : state.selectedTab === "issues" ? (

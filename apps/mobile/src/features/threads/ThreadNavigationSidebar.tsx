@@ -74,7 +74,7 @@ import {
   ThreadListV2WorkingShelfHeader,
 } from "./thread-list-v2-items";
 import { ThreadListV2AgentTiles } from "./thread-list-v2-agent-tiles";
-import { VoiceModeHomeBar } from "../voice-mode/VoiceModePanel";
+import { VoiceModeHomeBar } from "../voice-mode/VoiceModeHomeBar";
 import { useThreadRowProviderInstanceResolver } from "./thread-provider-instance";
 import type { ThreadPrPresentation } from "../../state/thread-pr-presentation";
 import { ThreadPrDemandProvider } from "../../state/thread-pr-demand";
@@ -275,6 +275,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     snoozedShelfExpanded,
     selectedThreadKey,
     workersExpanded,
+    noHome: false,
   });
 
   const handleSwipeableWillOpen = (methods: SwipeableMethods) => {

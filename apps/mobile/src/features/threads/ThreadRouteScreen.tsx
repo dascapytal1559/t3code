@@ -12,6 +12,7 @@ import {
   useIsFocused,
   useNavigation,
   useRoute,
+  type RouteProp,
   type StaticScreenProps,
 } from "@react-navigation/native";
 import {
@@ -126,7 +127,8 @@ import {
   threadUnavailableReason,
   type ThreadUnavailableReason,
 } from "./thread-route-hydration";
-import { ThreadHeader } from "./ThreadHeader";
+import { ThreadBottomNav, ThreadHeader } from "./ThreadHeader";
+import { useNoHome } from "../home/use-phone-home";
 import { resumeThread } from "./resume-thread";
 import {
   useAndroidWorkspaceBack,
@@ -150,6 +152,22 @@ const UNREACHABLE_WAIT_SETTLE_MS = 1_000;
 // The inspector pane's bar belongs to ThreadInspectorHeader; the fallback must not draw its own.
 const InspectorHeaderShownContext = createContext(false);
 
+/**
+ * Fork: without a home an iPhone thread has the nav under its reply box, loading and failed
+ * states included, since an agent's thread has no Back. An inspector's thread has none.
+ */
+function useThreadBottomNavKey() {
+  const noHome = useNoHome();
+  const route = useRoute<RouteProp<ReactNavigation.RootParamList, "Thread">>();
+  const inspectorHeaderShown = use(InspectorHeaderShownContext);
+  if (!noHome || inspectorHeaderShown || route.name !== "Thread") return null;
+  const environmentId = firstRouteParam(route.params?.environmentId);
+  const threadId = firstRouteParam(route.params?.threadId);
+  return environmentId !== null && threadId !== null
+    ? scopedThreadKey(EnvironmentId.make(environmentId), ThreadId.make(threadId))
+    : "";
+}
+
 function ThreadRouteFallbackLayout(props: {
   readonly children: ReactNode;
   readonly subtitle?: string;
@@ -157,8 +175,10 @@ function ThreadRouteFallbackLayout(props: {
   const gt = useGT();
   const goBack = useWorkspaceBackNavigation();
   const inspectorHeaderShown = use(InspectorHeaderShownContext);
+  const bottomNavKey = useThreadBottomNavKey();
   return (
     <ThreadScreenFallback
+      bottomNav={bottomNavKey === null ? undefined : <ThreadBottomNav threadKey={bottomNavKey} />}
       header={
         inspectorHeaderShown ? undefined : (
           <AppBar
@@ -1247,6 +1267,7 @@ function ThreadRouteContent(
       {...props.inspectorPresentation}
     />
   ) : null;
+  const bottomNavKey = useThreadBottomNavKey();
   if (!environmentId || !threadId || !selectedThread) {
     return (
       <>
@@ -1277,6 +1298,18 @@ function ThreadRouteContent(
         onOpenPullRequest={openPullRequest}
       />
       <ThreadScreenBinding
+        bottomNav={
+          bottomNavKey === null ? undefined : (
+            <ThreadBottomNav
+              threadKey={bottomNavKey}
+              actions={{
+                gitControls: threadGitControlProps,
+                hasThreadCwd: selectedThreadCwd !== null,
+                onOpenFilesInspector: handleOpenFilesInspector,
+              }}
+            />
+          )
+        }
         header={
           props.inspectorPresentation ? null : (
             <ThreadHeader

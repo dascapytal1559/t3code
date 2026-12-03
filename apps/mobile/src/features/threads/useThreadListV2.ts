@@ -84,6 +84,8 @@ export function useThreadListV2(input: {
   readonly snoozedShelfExpanded: boolean;
   readonly selectedThreadKey: string | null;
   readonly workersExpanded: boolean;
+  /** Fork: without a home the list is the workers page, so it draws no tiles and no section. */
+  readonly noHome: boolean;
 }) {
   const { threads, workingShelfEnabled } = input;
   const layoutTime = useMemo(
@@ -199,9 +201,9 @@ export function useThreadListV2(input: {
       buildThreadListV2ListItems({
         items: layout.items,
         pendingTasks,
-        agents,
+        agents: input.noHome ? [] : agents,
         workers:
-          foldSearchQuery(input.searchQuery).length === 0
+          foldSearchQuery(input.searchQuery).length === 0 && !input.noHome
             ? { count: layout.listedCount, expanded: input.workersExpanded }
             : undefined,
         selectedThreadKey: input.selectedThreadKey,
@@ -232,6 +234,7 @@ export function useThreadListV2(input: {
       input.searchQuery,
       input.workersExpanded,
       input.selectedThreadKey,
+      input.noHome,
     ],
   );
   return { layout, items, contentOnlyThreadKeys };

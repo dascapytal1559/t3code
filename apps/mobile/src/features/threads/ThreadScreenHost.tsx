@@ -9,11 +9,18 @@ import {
 import { View } from "react-native";
 
 import { ScreenContent } from "../../components/ui/ScreenContent";
+import { BottomNavInsetContext } from "../home/bottom-nav-inset";
 import { ThreadDetailScreen, type ThreadDetailScreenProps } from "./ThreadDetailScreen";
 
+type ThreadScreenChrome = {
+  readonly header?: ReactNode;
+  /** Fork: the iPhone's nav without a home, under the reply box. */
+  readonly bottomNav?: ReactNode;
+};
+
 type ThreadScreenContent =
-  | { readonly props: ThreadDetailScreenProps; readonly header?: ReactNode }
-  | { readonly fallback: ReactNode; readonly header?: ReactNode };
+  | ({ readonly props: ThreadDetailScreenProps } & ThreadScreenChrome)
+  | ({ readonly fallback: ReactNode } & ThreadScreenChrome);
 
 type Handler = (...args: never[]) => unknown;
 
@@ -68,8 +75,13 @@ function createThreadScreenStore() {
         ) as unknown as ThreadDetailScreenProps;
         const sameProps = shown !== null && shallowEqual(shown.props, props);
         // Unchanged props keep their identity, so only the header re-renders when it alone changed.
-        if (sameProps && shown.header === content.header) return;
-        next = { props: sameProps ? shown.props : props, header: content.header };
+        if (sameProps && shown.header === content.header && shown.bottomNav === content.bottomNav)
+          return;
+        next = {
+          props: sameProps ? shown.props : props,
+          header: content.header,
+          bottomNav: content.bottomNav,
+        };
       }
       current = next;
       for (const listener of listeners) listener();
@@ -120,9 +132,12 @@ function ThreadScreenOutlet() {
   return (
     <>
       {content.header}
-      <ScreenContent surface="canvas">
-        {screenProps === null ? fallback : <ThreadDetailScreen {...screenProps} />}
-      </ScreenContent>
+      <BottomNavInsetContext value={content.bottomNav != null}>
+        <ScreenContent surface="canvas">
+          {screenProps === null ? fallback : <ThreadDetailScreen {...screenProps} />}
+        </ScreenContent>
+      </BottomNavInsetContext>
+      {content.bottomNav}
     </>
   );
 }
@@ -144,12 +159,13 @@ export function ThreadScreenHost({ children }: { readonly children: ReactNode })
 /** Handler props reach the screen as stable functions; call them from handlers and effects only. */
 export function ThreadScreenBinding({
   header,
+  bottomNav,
   ...props
-}: ThreadDetailScreenProps & { readonly header?: ReactNode }) {
+}: ThreadDetailScreenProps & ThreadScreenChrome) {
   const store = useContext(ThreadScreenContext)!;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the route's thread screen props to the external store the outlet reads
   useLayoutEffect(() => {
-    store.publish({ props, header });
+    store.publish({ props, header, bottomNav });
   });
   return null;
 }
@@ -157,14 +173,12 @@ export function ThreadScreenBinding({
 export function ThreadScreenFallback({
   children,
   header,
-}: {
-  readonly children: ReactNode;
-  readonly header?: ReactNode;
-}) {
+  bottomNav,
+}: { readonly children: ReactNode } & ThreadScreenChrome) {
   const store = useContext(ThreadScreenContext)!;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the fallback content and header to the external store the outlet reads
   useLayoutEffect(() => {
-    store.publish({ fallback: children, header });
+    store.publish({ fallback: children, header, bottomNav });
   });
   return null;
 }
