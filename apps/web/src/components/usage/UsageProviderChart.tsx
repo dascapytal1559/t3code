@@ -589,7 +589,6 @@ export function UsageStackedChart({
   timeZone,
   hour12,
   annotations = NO_ANNOTATIONS,
-  annotationToggle,
   transition = null,
   onTransitionEnd,
 }: UsageChartWindowProps & {
@@ -600,8 +599,6 @@ export function UsageStackedChart({
   /** Set while the chart moves from another breakdown to this one. */
   readonly transition?: ChartTransition | null;
   readonly onTransitionEnd?: (id: number) => void;
-  /** Drawn under the chart, where it stays whether or not the annotations show. */
-  readonly annotationToggle?: ReactNode;
 }) {
   const gt = useGT();
   const locale = useLocale();
@@ -680,7 +677,7 @@ export function UsageStackedChart({
   return (
     // The y-axis column is as wide as its widest label, ending flush with the chart's right edge;
     // the plot takes the rest. It fills a taller column and never shrinks below h-56.
-    // The chart keeps one height; the annotation toggle and the annotations go under it.
+    // The chart keeps one height; the annotations go under it (their toggle is after the title).
     <div className="flex min-w-0 flex-col gap-2">
       <UsageChartFrame
         plot={
@@ -759,7 +756,6 @@ export function UsageStackedChart({
           </div>
         }
       />
-      {annotationToggle === undefined ? null : <div className="flex">{annotationToggle}</div>}
       {annotations.length === 0 ? null : (
         // The same columns as the chart: the y-axis labels size the right one.
         <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2">

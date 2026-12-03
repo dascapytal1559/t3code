@@ -1060,6 +1060,21 @@ function UsageOverview({
               <h2 className="truncate text-sm font-medium text-foreground">
                 {usageChartTitle(metric, shownHourly, days.length, m)}
               </h2>
+              {/* Right after the title, as on the phone, whether or not the annotations show. */}
+              {!chartShown || annotations.length === 0 ? null : (
+                <ToggleButton
+                  aria-label={gt("Chart annotations")}
+                  title={
+                    showAnnotations ? gt("Hide chart annotations") : gt("Show chart annotations")
+                  }
+                  pressed={showAnnotations}
+                  onPressedChange={onShowAnnotationsChange}
+                  size="micro"
+                  variant="ghost"
+                >
+                  <MilestoneIcon aria-hidden />
+                </ToggleButton>
+              )}
             </div>
             {!chartShown ? (
               <p className="flex h-80 items-center justify-center text-sm text-muted-foreground">
@@ -1078,26 +1093,6 @@ function UsageOverview({
                 timeZone={shownWindow.timeZone}
                 hour12={hour12}
                 annotations={chartAnnotations}
-                {...(annotations.length === 0
-                  ? {}
-                  : {
-                      annotationToggle: (
-                        <ToggleButton
-                          aria-label={gt("Chart annotations")}
-                          title={
-                            showAnnotations
-                              ? gt("Hide chart annotations")
-                              : gt("Show chart annotations")
-                          }
-                          pressed={showAnnotations}
-                          onPressedChange={onShowAnnotationsChange}
-                          size="micro"
-                          variant="ghost"
-                        >
-                          <MilestoneIcon aria-hidden />
-                        </ToggleButton>
-                      ),
-                    })}
                 transition={transition}
                 onTransitionEnd={(id) =>
                   setTransition((current) => (current?.id === id ? null : current))
