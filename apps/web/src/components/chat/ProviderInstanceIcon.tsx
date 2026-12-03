@@ -6,7 +6,8 @@ import {
   providerInstanceInitials,
 } from "@t3tools/client-runtime/state/provider-instance-display";
 
-import { ProviderDriverKind } from "@t3tools/contracts";
+import { xaiIcon } from "@t3tools/client-runtime/provider-clients";
+import { GROK_USAGE_DRIVER, ProviderDriverKind } from "@t3tools/contracts";
 import {
   AnthropicIcon,
   AntigravityIcon,
@@ -102,7 +103,10 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
   indicatorBackground?: string;
 }) {
   const Icon = PROVIDER_ICON_BY_PROVIDER[props.driverKind] ?? null;
-  const packageIcon = providerClients.get(props.driverKind)?.icon;
+  // The retired Grok driver still names Grok's usage, its old threads and a hub's xAI accounts.
+  const packageIcon =
+    providerClients.get(props.driverKind)?.icon ??
+    (props.driverKind === GROK_USAGE_DRIVER ? xaiIcon : undefined);
   const indicatorBackground = props.indicatorBackground ?? "var(--card)";
   const accentColor = normalizeProviderAccentColor(props.accentColor);
   const accentStyle = accentColor

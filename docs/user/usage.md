@@ -8,14 +8,16 @@ On mobile, choose **Usage** in the workspace navigation.
 
 ## Understand your usage
 
-**Usage** combines Codex, Claude Code, Grok Build, OpenCode, Antigravity, Pi, and Muse Code history
+**Usage** combines Codex, Claude Code, Grok, Grok Build, OpenCode, Antigravity, Pi, and Muse Code history
 from your connected environments. It shows token use and estimated API-equivalent cost, split by
 token type and by speed. These estimates are not your subscription bill.
 **Premium** is what Fast and Ultrafast requests cost above standard rates. Cost that cannot be
 split, such as a provider-reported cost for a model without public rates, shows as **Other**.
 
-Totals depend on the history available on each server. History from the retired Grok Build ACP
-integration stays visible for instances previously granted usage access; its turns without a saved
+Totals depend on the history available on each server. **Grok** is xAI's Grok CLI, added as the
+ACP Registry's Grok Build agent; Usage reads its sessions in `~/.grok/sessions`. History from the
+retired Grok Build ACP integration ran the same CLI, so it counts toward the same Grok total, and
+instances previously granted usage access keep counting. Grok turns without a saved
 completed-turn record are missing from the totals.
 Text generation (thread titles, commit messages, PR text, branch names and review guides) is not in
 the totals for Codex or Claude Code 2.0.63 and newer, because those runs save no session history.
@@ -23,7 +25,7 @@ the totals for Codex or Claude Code 2.0.63 and newer, because those runs save no
 T3 Code reads an agent's local history only for agents you have turned on and allowed. The first
 time you open Usage, it asks which agents to include; change your answer per agent in
 **Settings → Providers → Usage access** (web/desktop). Folders listed in `usageArchiveDirs` are
-copies you placed there, so they are read without asking. Grok Build and OpenCode Go limits, Claude reset
+copies you placed there, so they are read without asking. Grok, Grok Build and OpenCode Go limits, Claude reset
 credits, Claude's live limit reading, and matching Claude limits to your account read the agent's
 sign-in, so they also wait for this permission; until then Claude's limits come from the CLI alone.
 
@@ -356,6 +358,11 @@ its monthly allowance, including separate Auto and API usage, for `CURSOR_AUTH_T
 otherwise for the account you signed in with in T3 or set as `CURSOR_API_KEY`.
 Sign-in and API keys report limits only with Cursor's default API endpoint. If you configure a custom
 Cursor endpoint, use an explicit `CURSOR_AUTH_TOKEN` for limits.
+
+Grok reports the weekly or monthly allowance of the account you signed in to with `grok login`.
+Grok signed in with an API key (`XAI_API_KEY`), or set up with a custom sign-in or endpoint in its
+config, reports no limits. When Grok's sign-in has expired, its limits show as unavailable until
+Grok runs again. The same account read through a CLIProxyAPI hub counts once.
 
 Muse Code reports its session and weekly windows and its tier once the Muse CLI has run in a thread.
 Until then it shows no limits. Readings are not kept across a server restart.

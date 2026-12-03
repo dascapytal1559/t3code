@@ -3379,6 +3379,92 @@ describe("UsageService", () => {
   );
 
   it.effect(
+    "counts the registry's Grok agent and the retired Grok driver as one Grok history",
+    () =>
+      Effect.gen(function* () {
+        const { settings, home } = yield* setup;
+        const sessions = NodePath.join(home, "grok", "sessions");
+        yield* Effect.promise(async () => {
+          await NodeFSP.mkdir(NodePath.join(sessions, "session"), { recursive: true });
+          await NodeFSP.writeFile(
+            NodePath.join(sessions, "session", "updates.jsonl"),
+            encodeUnknownJsonString({
+              timestamp: Date.parse("2026-08-01T10:00:00Z") / 1000,
+              method: "_x.ai/session/update",
+              params: {
+                sessionId: "grok-session",
+                update: {
+                  sessionUpdate: "turn_completed",
+                  prompt_id: "prompt-1",
+                  usage: { inputTokens: 10, outputTokens: 13 },
+                },
+              },
+            }) + "\n",
+          );
+        });
+        const registryId = ProviderInstanceId.make("acpRegistry_grok_build");
+        const registry = {
+          driver: ProviderDriverKind.make("acpRegistry"),
+          enabled: true,
+          config: { source: "registry", agentId: "grok-build" },
+        };
+        yield* Effect.gen(function* () {
+          const settingsService = yield* ServerSettings.ServerSettingsService;
+          const setInstances = (
+            providerInstances: Record<ProviderInstanceId, ProviderInstanceConfig>,
+          ) => settingsService.updateSettings({ providerInstances });
+          // layerService grants every initial instance, so the grant is withdrawn here.
+          yield* setInstances({ [registryId]: registry });
+          const service = yield* UsageService.make;
+          const asked = yield* service.readSummary(WINDOW);
+          assert.strictEqual(totalOutputTokens(asked), 0);
+          assert.deepStrictEqual(
+            asked.accessRequests.filter((request) => request.provider === "grok"),
+            [
+              {
+                instanceId: registryId,
+                driver: ProviderDriverKind.make("acpRegistry"),
+                provider: "grok",
+                paths: [sessions],
+              },
+            ],
+          );
+
+          yield* setInstances({
+            [registryId]: { ...registry, usageAccess: "allowed" },
+            [ProviderInstanceId.make("grok")]: {
+              driver: ProviderDriverKind.make("grok"),
+              enabled: true,
+              usageAccess: "allowed",
+            },
+          });
+          const allowed = yield* service.readSummary(WINDOW);
+          assert.strictEqual(totalOutputTokens(allowed), 13);
+          assert.deepStrictEqual(
+            allowed.buckets.map((bucket) => bucket.provider),
+            ["grok"],
+          );
+          assert.isFalse(allowed.accessRequests.some((request) => request.provider === "grok"));
+
+          // A local agent that happens to share the id is not xAI's Grok CLI.
+          yield* setInstances({
+            [registryId]: {
+              ...registry,
+              config: { source: "local", agentId: "grok-build" },
+              usageAccess: "allowed",
+            },
+          });
+          assert.strictEqual(totalOutputTokens(yield* service.readSummary(WINDOW)), 0);
+        }).pipe(
+          Effect.scoped,
+          Effect.provide(
+            layerService({ prefix: "usage-service-registry-grok-test", home, settings }),
+          ),
+        );
+      }),
+  );
+
+  it.effect(
     "uses explicit account settings before environment and default homes, then refreshes them",
     () =>
       Effect.gen(function* () {

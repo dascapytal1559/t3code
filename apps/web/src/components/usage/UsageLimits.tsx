@@ -13,6 +13,7 @@ import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/prov
 import { resetCreditFailureText } from "@t3tools/client-runtime/state/usage";
 import {
   type LimitPace,
+  limitsDriver,
   paceOf,
   paceRemainingPercent,
   remainingPercent,
@@ -419,7 +420,7 @@ export function useLimitPresentations(
             ...presentation,
             serverConfig: {
               ...config,
-              providers: config.providers.filter((provider) => isVisible(provider.driver)),
+              providers: config.providers.filter((provider) => isVisible(limitsDriver(provider))),
               usageLimitSources: config.usageLimitSources?.flatMap((source) => {
                 const accounts = source.accounts.filter((account) => isVisible(account.driver));
                 return accounts.length === 0 && source.accounts.length > 0

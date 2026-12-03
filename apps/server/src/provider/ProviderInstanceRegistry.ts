@@ -2,6 +2,7 @@ import {
   PROVIDER_DISPLAY_NAMES,
   providerInstanceConfigEnabledFlag,
   ProviderInstanceId,
+  providerInstanceUsageDriver,
   type ProviderInstanceConfig,
   type ProviderInstanceConfigMap,
   type ProviderInstanceEnvironment,
@@ -83,15 +84,18 @@ const runtimeEqual = (a: ProviderInstanceConfig, b: ProviderInstanceConfig): boo
   Equal.equals(withoutPresentation(a), withoutPresentation(b));
 
 // Drivers stamp the presentation they were created with into every snapshot, so a renamed
-// instance kept live restamps what it reports.
+// instance kept live restamps what it reports. The usage driver follows the config, whose changes
+// rebuild the instance.
 const withLivePresentation = (
   instance: ProviderInstance,
   created: ProviderInstanceConfig,
   defaultSnapshotDisplayName: string | undefined,
 ) => {
   let current = created;
+  const usageDriver = providerInstanceUsageDriver(created);
   const restamp = <S extends ServerProvider>(snapshot: S): S => {
     const next: { -readonly [K in keyof S]: S[K] } = { ...snapshot };
+    if (usageDriver !== snapshot.driver) next.usageDriver = usageDriver;
     for (const key of ["displayName", "accentColor"] as const) {
       const value = current[key];
       if (value === created[key]) continue;

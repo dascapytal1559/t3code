@@ -1,6 +1,8 @@
 import {
+  GROK_USAGE_DRIVER,
   officialAcpRegistryIconUrlForAgentId,
   ProviderDriverKind,
+  providerInstanceUsageDriver,
   resolveOfficialAcpRegistryIconUrl,
   type AcpRegistryOperationError,
   type AcpRegistryProbeModel,
@@ -26,10 +28,13 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import * as HttpClient from "effect/http/HttpClient";
+import { withUsageAccess } from "@t3tools/provider-core/server/usageLimits";
 
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import { AcpRegistryAdapterV2Driver, type AcpRegistryAdapterV2DriverEnv } from "./adapter.ts";
 import { makeAcpRegistryTextGeneration } from "./textGeneration.ts";
+import { readGrokAccount } from "./grokAcp.ts";
 import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
 import { makeManagedServerProvider } from "@t3tools/provider-core/server/managedProvider";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
@@ -611,6 +616,7 @@ export const checkAcpRegistryProviderReadiness = Effect.fn(
 export type AcpRegistryDriverEnv =
   | AcpRegistryAdapterV2DriverEnv
   | Digest.Digest
+  | HttpClient.HttpClient
   | ProviderHost.ProviderHost;
 
 export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryDriverEnv> = {
@@ -629,6 +635,7 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
     accentColor,
     environment,
     enabled,
+    usageAccess = Effect.succeed(false),
     config,
   }) {
     const catalog = yield* AcpRegistrySupport.AcpRegistryCatalog;
@@ -785,6 +792,37 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
     });
     // A local executable's version comes only from probing it, so readiness checks reuse the last report.
     const reportedLocalVersion = yield* Ref.make<string | null>(null);
+    // The registry's Grok agent is xAI's own CLI, so its account limits come from the CLI's sign-in.
+    const readsGrokAccount =
+      providerInstanceUsageDriver({ driver: DRIVER_KIND, config: effectiveConfig }) ===
+      GROK_USAGE_DRIVER;
+    const httpClient = yield* HttpClient.HttpClient;
+    // Probes rebuild auth without the e-mail, which names the account its limits belong to.
+    const grokAccountEmail = yield* Ref.make<string | undefined>(undefined);
+    const checkGrokAccount = Effect.gen(function* () {
+      const usageLimits = yield* withUsageAccess(
+        usageAccess,
+        readGrokAccount(processEnvironment).pipe(
+          Effect.tap(({ email }) => Ref.set(grokAccountEmail, email)),
+          Effect.map((account) => account.usageLimits),
+        ),
+      );
+      if (usageLimits.needsUsageAccess) yield* Ref.set(grokAccountEmail, undefined);
+      const email = yield* Ref.get(grokAccountEmail);
+      return { usageLimits, ...(email ? { auth: { email } } : {}) };
+    }).pipe(
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(Path.Path, path),
+      Effect.provideService(HttpClient.HttpClient, httpClient),
+    );
+    const withGrokAccountEmail = (provider: ServerProvider) =>
+      Ref.get(grokAccountEmail).pipe(
+        Effect.map((email) =>
+          email && provider.auth.status !== "unauthenticated" && !provider.auth.email
+            ? { ...provider, auth: { ...provider.auth, email } }
+            : provider,
+        ),
+      );
     const checkProvider = checkAcpRegistryProviderReadiness(readinessInput).pipe(
       Effect.provideService(AcpRegistrySupport.AcpRegistryCatalog, catalog),
       Effect.flatMap((provider) =>
@@ -796,7 +834,19 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
           ),
         ),
       ),
+      Effect.filterOrElse(
+        (provider) =>
+          !(
+            readsGrokAccount &&
+            provider.enabled &&
+            provider.installed &&
+            provider.auth.status !== "unauthenticated"
+          ),
+        (provider) =>
+          checkGrokAccount.pipe(Effect.map(({ usageLimits }) => ({ ...provider, usageLimits }))),
+      ),
       Effect.flatMap(withLiveRuntimeState),
+      Effect.flatMap(withGrokAccountEmail),
     );
     const modelsToDiscover = Effect.fn("AcpRegistryDriver.modelsToDiscover")(function* (
       provider: ServerProvider,
@@ -1000,6 +1050,7 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
       // Inspection may fetch the registry when its disk cache is missing; creation must not wait on that.
       initialSnapshot: () => buildInitialAcpRegistrySnapshot(readinessInput),
       checkProvider,
+      ...(readsGrokAccount ? { checkUsageLimits: checkGrokAccount } : {}),
       enrichSnapshot: Effect.fn("enrichSnapshot")(function* ({
         snapshot,
         getSnapshot,
@@ -1067,7 +1118,9 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
                   }
                 }
               }
-              yield* publishSnapshot(yield* withLiveRuntimeState(provider));
+              yield* publishSnapshot(
+                yield* withGrokAccountEmail(yield* withLiveRuntimeState(provider)),
+              );
             }),
           );
         const enrichment = enrichProviderCached(targetSnapshot, publishEnriched);

@@ -17,6 +17,8 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -1040,7 +1042,31 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 });
 `;
 
+const grokBillingRequests: Array<string> = [];
+const grokBillingLayer = Layer.succeed(
+  HttpClient.HttpClient,
+  HttpClient.make((request) =>
+    Effect.sync(() => {
+      grokBillingRequests.push(request.headers.authorization ?? "");
+      return HttpClientResponse.fromWeb(
+        request,
+        Response.json({
+          config: {
+            creditUsagePercent: 9,
+            currentPeriod: {
+              type: "USAGE_PERIOD_TYPE_WEEKLY",
+              start: "2026-11-27T06:18:14.039+00:00",
+              end: "2026-12-04T06:18:14.039+00:00",
+            },
+          },
+        }),
+      );
+    }),
+  ),
+);
+
 const driverLayer = TestProviderHost.layer({ runBackgroundWork: false }).pipe(
+  Layer.provideMerge(grokBillingLayer),
   Layer.provideMerge(AcpRegistryRuntimeCoordinator.layer),
   Layer.provideMerge(IdAllocator.layer),
   Layer.provideMerge(McpProviderSessions.layer),
@@ -1099,6 +1125,101 @@ it.layer(driverLayer, { excludeTestServices: true })("AcpRegistryDriver", (it) =
         message: "Checking ACP Registry agent readiness...",
       });
     }),
+  );
+
+  const createGrokAgent = Effect.fn("createGrokAgent")(function* (usageAccess: boolean) {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "acp-grok-" });
+    const agentPath = path.join(directory, "agent.mjs");
+    const modelsPath = path.join(directory, "models.json");
+    yield* fileSystem.writeFileString(agentPath, fakeAgentSource);
+    yield* fileSystem.writeFileString(modelsPath, JSON.stringify(["grok-model", "grok-fast"]));
+    yield* fileSystem.writeFileString(
+      path.join(directory, "auth.json"),
+      JSON.stringify({
+        "https://auth.x.ai::b1a00492-073a-47ea-816f-4c329264a828": {
+          key: "grok-token",
+          auth_mode: "oidc",
+          email: "ada@example.com",
+        },
+      }),
+    );
+    grokBillingRequests.length = 0;
+    return yield* AcpRegistryDriver.create({
+      instanceId: identity.instanceId,
+      displayName: "Grok Build",
+      enabled: true,
+      usageAccess: Effect.succeed(usageAccess),
+      environment: [{ name: "GROK_HOME", value: directory, sensitive: false }],
+      config: decodeSettings({ agentId: "grok-build" }),
+    }).pipe(
+      Effect.provideService(AcpRegistrySupport.AcpRegistryCatalog, {
+        ...catalogWithInspection({
+          status: "ready",
+          agentId: "grok-build",
+          version: "1.0.100",
+          distribution: "npx",
+        }),
+        resolve: () =>
+          Effect.succeed({
+            distribution: "npx" as const,
+            spawn: { command: process.execPath, args: [agentPath, modelsPath] },
+          }),
+      }),
+    );
+  });
+
+  it.effect("reads the Grok agent's account limits once usage access is allowed", () =>
+    Effect.gen(function* () {
+      const instance = yield* createGrokAgent(true);
+      const probed = yield* instance.snapshot.streamChanges.pipe(
+        Stream.filter((snapshot) => snapshot.models.some((model) => model.slug === "grok-model")),
+        Stream.runHead,
+        Effect.forkScoped({ startImmediately: true }),
+      );
+      const checked = yield* instance.snapshot.refresh;
+      expect(grokBillingRequests).toEqual(["Bearer grok-token"]);
+      expect(checked.auth.email).toBe("ada@example.com");
+      expect(checked.usageLimits?.windows).toEqual([
+        expect.objectContaining({ id: "subscription", kind: "weekly", usedPercent: 9 }),
+      ]);
+      // The background probe rebuilds auth; the account it belongs to must survive it.
+      const enriched = yield* Fiber.join(probed);
+      expect(Option.getOrThrow(enriched).auth.email).toBe("ada@example.com");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("never reads the Grok sign-in without usage access", () =>
+    Effect.gen(function* () {
+      const instance = yield* createGrokAgent(false);
+      const checked = yield* instance.snapshot.refresh;
+      expect(grokBillingRequests).toEqual([]);
+      expect(checked.auth.email).toBeUndefined();
+      expect(checked.usageLimits?.needsUsageAccess).toBe(true);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("reads no account limits for other registry agents", () =>
+    Effect.gen(function* () {
+      grokBillingRequests.length = 0;
+      const instance = yield* AcpRegistryDriver.create({
+        instanceId: identity.instanceId,
+        displayName: identity.displayName,
+        enabled: true,
+        usageAccess: Effect.succeed(true),
+        environment: [],
+        config: decodeSettings({ agentId: "test-agent" }),
+      }).pipe(
+        Effect.provideService(
+          AcpRegistrySupport.AcpRegistryCatalog,
+          catalogWithInspection({ status: "unconfigured" }),
+        ),
+      );
+      const checked = yield* instance.snapshot.refresh;
+      expect(grokBillingRequests).toEqual([]);
+      expect(checked.usageLimits).toBeUndefined();
+    }).pipe(Effect.scoped),
   );
 
   it.effect("drops cached and session-reported models when its caches are invalidated", () =>

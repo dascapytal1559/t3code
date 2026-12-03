@@ -150,6 +150,10 @@ function cursorUsageWindowRank(id: string): number {
   return rank < 0 ? CURSOR_USAGE_WINDOWS.length : rank;
 }
 
+/** The driver whose account pool an instance's limits join; see `providerInstanceUsageDriver`. */
+export const limitsDriver = (provider: Pick<ServerProvider, "driver" | "usageDriver">) =>
+  provider.usageDriver ?? provider.driver;
+
 export function providersWithLimits(
   providers: readonly ServerProvider[],
 ): readonly ServerProvider[] {
@@ -315,7 +319,7 @@ interface AccountReport {
 }
 
 const nativeReport = (provider: ServerProvider): AccountReport => ({
-  driver: provider.driver,
+  driver: limitsDriver(provider),
   email: provider.auth.email,
   workspaceId: provider.auth.workspaceId,
   usageLimits: provider.usageLimits,
@@ -511,7 +515,7 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
       if (!provider.usageLimits || limitsNotice(provider.usageLimits) !== null) continue;
       merge(nativeRowKey(resolveKey, environmentId, provider), {
         key: `${environmentId}:${provider.instanceId}`,
-        driver: provider.driver,
+        driver: limitsDriver(provider),
         displayName: provider.displayName?.trim() || null,
         email: provider.auth.email,
         plan: provider.auth.label,
@@ -996,7 +1000,7 @@ export function hasProviderUsageLimits(
   sources: UsageLimitSourceSnapshots,
 ): boolean {
   return (
-    providersWithLimits(providers).some((provider) => provider.driver === driver) ||
+    providersWithLimits(providers).some((provider) => limitsDriver(provider) === driver) ||
     sources.some(
       (source) =>
         source.accounts.some((account) => account.driver === driver) || unreadableHub(source),
@@ -1025,12 +1029,12 @@ export function withUsageLimitsCommands(
   sources: UsageLimitSourceSnapshots,
 ): ServerProvider[] {
   const supportedDrivers = new Set([
-    ...providersWithLimits(providers).map((provider) => provider.driver),
+    ...providersWithLimits(providers).map((provider) => limitsDriver(provider)),
     ...sources.flatMap((source) => source.accounts.map((account) => account.driver)),
   ]);
   const unreadableSource = sources.some(unreadableHub);
   return providers.map((provider) => {
-    if (!unreadableSource && !supportedDrivers.has(provider.driver)) return provider;
+    if (!unreadableSource && !supportedDrivers.has(limitsDriver(provider))) return provider;
     const commands = (items: readonly ServerProviderSlashCommand[]) => [
       ...items.filter((command) => command.name !== USAGE_LIMITS_COMMAND.name),
       USAGE_LIMITS_COMMAND,
@@ -1099,13 +1103,13 @@ export function collectProviderUsageLimits(
   const hubs = instanceHubs(selected, sources);
   const routes =
     hubs.length > 0
-      ? hubRoutes(hubs, selected.driver, model)
-      : (account: UsageLimitSourceAccount) => account.driver === selected.driver;
+      ? hubRoutes(hubs, limitsDriver(selected), model)
+      : (account: UsageLimitSourceAccount) => account.driver === limitsDriver(selected);
   const shownHubs = hubs.length > 0 ? hubs : sources;
   const drivers = new Set(
     shownHubs.flatMap((source) => source.accounts.filter(routes).map((account) => account.driver)),
   );
-  if (drivers.size === 0) drivers.add(selected.driver);
+  if (drivers.size === 0) drivers.add(limitsDriver(selected));
   if (![...drivers].some((driver) => hasProviderUsageLimits(driver, providers, sources))) {
     return null;
   }
@@ -1124,7 +1128,7 @@ export function collectProviderUsageLimits(
     { usage: NativeSnapshot; credits: NativeSnapshot | null }
   >();
   for (const provider of sortByProvidersTab(providersWithLimits(providers), providerInstances)) {
-    if (!drivers.has(provider.driver) || !provider.usageLimits) continue;
+    if (!drivers.has(limitsDriver(provider)) || !provider.usageLimits) continue;
     const accountKey = resolveKey(nativeReport(provider));
     if (routedKeys && (accountKey === null || !routedKeys.has(accountKey))) continue;
     const snapshot = { provider, limits: provider.usageLimits };
@@ -1188,7 +1192,7 @@ export function collectProviderUsageLimits(
       : credits?.limits.resetCredits;
     accounts.push({
       id: provider.instanceId,
-      driver: provider.driver,
+      driver: limitsDriver(provider),
       label: `${provider.displayName?.trim() || String(provider.driver)} [${provider.instanceId}]`,
       ...(provider.auth.label ? { plan: provider.auth.label } : {}),
       instanceId: provider.instanceId,

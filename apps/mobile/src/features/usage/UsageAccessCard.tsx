@@ -26,6 +26,7 @@ import { m } from "../../i18n/messages";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentPresentations } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";
+import { usageProviderDriver } from "./usageProviders";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { SettingsSection } from "../settings/components/SettingsSection";
 
@@ -128,9 +129,12 @@ export function UsageAccessCard({ prompts }: { readonly prompts: readonly UsageA
                   showEnvironment
                     ? gt("{environment} · {detail}", {
                         environment: prompt.environmentLabel,
-                        detail: usageAccessReadsLabel(prompt.driver, messages),
+                        detail: usageAccessReadsLabel(
+                          usageProviderDriver(prompt.provider),
+                          messages,
+                        ),
                       })
-                    : usageAccessReadsLabel(prompt.driver, messages)
+                    : usageAccessReadsLabel(usageProviderDriver(prompt.provider), messages)
                 }
                 disabled={saving}
                 accessory={

@@ -1,8 +1,10 @@
 import {
   type ProjectId,
   defaultInstanceIdForDriver,
+  GROK_USAGE_DRIVER,
   providerInstanceConfigEnabledFlag,
   ProviderInstanceId,
+  providerInstanceUsageDriver,
   resolveProviderInstanceEnabled,
   type UsageAccessRequest,
   USAGE_CONTRACT_VERSION,
@@ -44,6 +46,7 @@ import { BUILT_IN_USAGE_DRIVERS, type BuiltInUsageReadersEnv } from "../provider
 import type { ProviderDriver } from "@t3tools/provider-core/server/driver";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
+import { grokHome } from "@t3tools/provider-acp-registry/server";
 import type {
   ProviderUsageInstance,
   TranscriptUsageFormat,
@@ -452,6 +455,44 @@ export const make = Effect.gen(function* () {
     );
   });
 
+  /**
+   * Grok's session folders, one per Grok home: the registry's Grok agent and the retired driver run
+   * the same CLI. The retired driver is never asked again, but an earlier grant still counts.
+   */
+  const grokSessionDirectories = Effect.fn("UsageService.grokSessionDirectories")(function* (
+    settings: ServerSettingsValue,
+    access: "allowed" | "unasked",
+  ) {
+    const directories: Array<Omit<UsageAccessRequest, "provider" | "paths"> & { dir: string }> = [];
+    for (const [id, instance] of Object.entries(settings.providerInstances)) {
+      if (providerInstanceUsageDriver(instance) !== GROK_USAGE_DRIVER) continue;
+      const answered =
+        access === "allowed"
+          ? instance.usageAccess === "allowed"
+          : instance.usageAccess === undefined;
+      const configEnabled = providerInstanceConfigEnabledFlag(instance.config);
+      // The retired driver counts only where it was switched on explicitly.
+      const enabled =
+        instance.driver === GROK_USAGE_DRIVER
+          ? access === "allowed" &&
+            instance.enabled !== false &&
+            configEnabled !== false &&
+            (instance.enabled === true || configEnabled === true)
+          : resolveProviderInstanceEnabled(instance);
+      if (!answered || !enabled) continue;
+      const environment = yield* mergeProviderInstanceEnvironment(
+        instance.environment?.filter(({ name }) => name.toUpperCase() === "GROK_HOME"),
+        hostEnvironment,
+      );
+      directories.push({
+        instanceId: ProviderInstanceId.make(id),
+        driver: instance.driver,
+        dir: path.join(yield* grokHome(environment), "sessions"),
+      });
+    }
+    return directories;
+  });
+
   // Enabled instances nobody has answered for yet. Finding a transcript folder only resolves paths.
   const accessRequests = Effect.fn("UsageService.accessRequests")(function* (
     settings: ServerSettingsValue,
@@ -474,6 +515,9 @@ export const make = Effect.gen(function* () {
           paths,
         });
       }
+    }
+    for (const { dir, ...instance } of yield* grokSessionDirectories(settings, "unasked")) {
+      requests.push({ ...instance, provider: "grok", paths: [dir] });
     }
     return requests;
   });
@@ -499,33 +543,10 @@ export const make = Effect.gen(function* () {
         };
       }),
     );
-    // The retired ACP driver still has transcripts on disk. Honor existing usage grants.
-    const grokDirectories = yield* Effect.forEach(
-      Object.values(settings.providerInstances).filter(
-        (instance) =>
-          instance.driver === "grok" &&
-          instance.usageAccess === "allowed" &&
-          instance.enabled !== false &&
-          providerInstanceConfigEnabledFlag(instance.config) !== false &&
-          (instance.enabled === true ||
-            providerInstanceConfigEnabledFlag(instance.config) === true),
-      ),
-      (instance) =>
-        Effect.gen(function* () {
-          const environment = yield* mergeProviderInstanceEnvironment(
-            instance.environment?.filter(({ name }) => name.toUpperCase() === "GROK_HOME"),
-            hostEnvironment,
-          );
-          const home = yield* HostProcess.HomeDirectory;
-          return {
-            dir: path.resolve(
-              expandHomePath(environment.GROK_HOME?.trim() || path.join(home, ".grok"), home),
-              "sessions",
-            ),
-            fileName: "updates.jsonl",
-          };
-        }),
-    );
+    const grokDirectories = (yield* grokSessionDirectories(settings, "allowed")).map(({ dir }) => ({
+      dir,
+      fileName: "updates.jsonl",
+    }));
     sources.push({ provider: "grok", format: grokUsageFormat, directories: grokDirectories });
     for (const { provider, format, directories } of sources) {
       for (const { dir: directory, fileName, refreshing } of directories) {

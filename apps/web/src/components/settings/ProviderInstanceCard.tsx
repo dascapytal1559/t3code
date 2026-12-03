@@ -20,6 +20,7 @@ import { Fragment, useState, type ReactElement, type ReactNode } from "react";
 import { T, useGT, useMessages, Var } from "gt-react";
 import {
   isProviderDriverKind,
+  providerInstanceUsageDriver,
   resolveProviderInstanceEnabled,
   type ProviderInstanceConfig,
   type ProviderInstanceEnvironmentVariable,
@@ -996,8 +997,9 @@ export function ProviderInstanceCard({
     onUpdate({ ...instance, enabled: value });
   };
 
+  const usageDriver = providerInstanceUsageDriver(instance);
   const readsUsage = Object.values(PROVIDER_PRESENTATION).some(
-    (presentation) => presentation.driverKind === instance.driver,
+    (presentation) => presentation.driverKind === usageDriver,
   );
   const updateUsageAccess = (allowed: boolean) =>
     onUpdate({ ...instance, usageAccess: allowed ? "allowed" : "denied" });
@@ -1462,7 +1464,7 @@ export function ProviderInstanceCard({
         {readsUsage ? (
           <SettingsRow
             title={gt("Usage access")}
-            description={<UsageAccessReads driver={instance.driver} />}
+            description={<UsageAccessReads driver={usageDriver} />}
             control={
               <Switch
                 checked={instance.usageAccess === "allowed"}

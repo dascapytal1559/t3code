@@ -12,6 +12,7 @@ import {
   displayLimitWindows,
   hubRoutes,
   instanceHubs,
+  limitsDriver,
   type LimitPoolWindow,
 } from "@t3tools/shared/usageLimits";
 import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
@@ -42,7 +43,12 @@ export function resolveThreadDetailsLimits(
   const hubs = instanceHubs(provider, sources);
   if (limitsNotice(own) === null || hubs.length === 0) return { kind: "instance", limits: own };
   // An instance sent to a hub reads no limits of its own; its hub pools the accounts it spends.
-  return hubPool(provider.driver, model, providers, hubs, now) ?? { kind: "instance", limits: own };
+  return (
+    hubPool(limitsDriver(provider), model, providers, hubs, now) ?? {
+      kind: "instance",
+      limits: own,
+    }
+  );
 }
 
 export function resolveThreadHttpQuotas(
@@ -92,7 +98,7 @@ function hubPool(
   const signedIn = providers.filter((provider) =>
     readable.some(
       (account) =>
-        account.driver === provider.driver &&
+        account.driver === limitsDriver(provider) &&
         account.workspaceId === provider.auth.workspaceId &&
         account.email !== undefined &&
         account.email.toLowerCase() === provider.auth.email?.toLowerCase(),

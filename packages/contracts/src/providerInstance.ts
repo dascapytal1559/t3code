@@ -87,6 +87,28 @@ export const ProviderInstanceConfig = Schema.Struct({
 });
 export type ProviderInstanceConfig = typeof ProviderInstanceConfig.Type;
 
+/** The ACP Registry agent that runs xAI's Grok CLI, the same CLI the retired `grok` driver ran. */
+const GROK_REGISTRY_AGENT_ID = "grok-build";
+export const GROK_USAGE_DRIVER = ProviderDriverKind.make("grok");
+
+/**
+ * The driver an instance's usage history and limits count under. The registry's Grok agent counts
+ * as the retired `grok` driver, so both share one Grok total and a hub's xAI accounts pool with it.
+ */
+export const providerInstanceUsageDriver = (
+  instance: Pick<ProviderInstanceConfig, "driver" | "config">,
+): ProviderDriverKind => {
+  if (instance.driver !== "acpRegistry") return instance.driver;
+  const config = instance.config;
+  if (config === null || typeof config !== "object") return instance.driver;
+  const { source, agentId } = config as Readonly<Record<string, unknown>>;
+  return source !== "local" &&
+    typeof agentId === "string" &&
+    agentId.trim() === GROK_REGISTRY_AGENT_ID
+    ? GROK_USAGE_DRIVER
+    : instance.driver;
+};
+
 /** The user's answer recorded on an instance; a default instance with no entry gets one. */
 export const withProviderUsageAccess = (
   instance: ProviderInstanceConfig | undefined,

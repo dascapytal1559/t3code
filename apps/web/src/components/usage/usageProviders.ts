@@ -2,6 +2,7 @@ import type { UsageProviderKind } from "@t3tools/contracts";
 
 import { PROVIDER_DISPLAY_NAMES, ProviderDriverKind } from "@t3tools/contracts";
 
+import { providerClients } from "../settings/providerDriverMeta";
 import type { UsageMetric } from "./usageShortcuts";
 
 type UsageProviderPresentation = {
@@ -21,8 +22,9 @@ export const PROVIDER_PRESENTATION = {
     color: "#d97757",
     driverKind: ProviderDriverKind.make("claudeAgent"),
   },
+  // Every Grok instance and a hub's xAI accounts count here; see `providerInstanceUsageDriver`.
   grok: {
-    label: PROVIDER_DISPLAY_NAMES[ProviderDriverKind.make("grok")] ?? "Grok",
+    label: "Grok",
     color: "color-mix(in oklab, var(--contrast-foreground) 72%, var(--background))",
     driverKind: ProviderDriverKind.make("grok"),
   },
@@ -52,6 +54,15 @@ export const PROVIDER_PRESENTATION = {
     driverKind: ProviderDriverKind.make("muse"),
   },
 } satisfies Record<UsageProviderKind, UsageProviderPresentation>;
+
+/** What a limits pool or account of this driver is called; Grok has no provider of its own now. */
+export function limitsDriverLabel(driver: ProviderDriverKind): string {
+  return (
+    providerClients.get(driver)?.label ??
+    Object.values(PROVIDER_PRESENTATION).find((entry) => entry.driverKind === driver)?.label ??
+    String(driver)
+  );
+}
 
 export const PROVIDER_ORDER = Object.keys(PROVIDER_PRESENTATION) as UsageProviderKind[];
 

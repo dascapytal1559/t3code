@@ -298,6 +298,51 @@ describe("pools", () => {
     expect(accounts[0]?.limits.windows[0]?.usedPercent).toBe(55);
   });
 
+  it("pools the registry's Grok agent with a hub's xAI account as one Grok account", () => {
+    const grok = ProviderDriverKind.make("grok");
+    const registryGrok = provider({
+      driver: ProviderDriverKind.make("acpRegistry"),
+      usageDriver: grok,
+      instanceId: ProviderInstanceId.make("acpRegistry_grok_build"),
+      displayName: "Grok Build",
+      auth: { status: "authenticated", email: "grok@example.com" },
+      usageLimits: { checkedAt, windows: [{ ...weekly, usedPercent: 9 }] },
+    });
+    const input = new Map([
+      [
+        EnvironmentId.make("env-a"),
+        {
+          ...laptop,
+          serverConfig: {
+            providers: [registryGrok],
+            usageLimitSources: [
+              {
+                ...source,
+                accounts: [
+                  {
+                    id: "xai-grok@example.com.json",
+                    driver: grok,
+                    email: "Grok@example.com",
+                    usageLimits: { checkedAt, windows: [{ ...weekly, usedPercent: 5 }] },
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+    ]);
+    const accounts = collectLimitAccounts(input);
+    expect(accounts).toHaveLength(1);
+    expect(accounts[0]).toMatchObject({ driver: "grok", displayName: "Grok Build" });
+    const pools = collectLimitPools(accounts, now);
+    expect(pools.map((pool) => pool.driver)).toEqual(["grok"]);
+    expect(hasProviderUsageLimits(grok, [registryGrok], [])).toBe(true);
+    expect(hasProviderUsageLimits(ProviderDriverKind.make("acpRegistry"), [registryGrok], [])).toBe(
+      false,
+    );
+  });
+
   it("orders a provider's accounts as the providers tab lists them, in every row", () => {
     const instance = (id: string, displayName: string, sessionReset: string) =>
       provider({

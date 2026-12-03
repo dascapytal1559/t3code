@@ -42,11 +42,12 @@ function window(id: string, label: string, usedPercent: number): ServerProviderU
 
 function provider(
   instanceId: string,
-  driver: "codex" | "claudeAgent",
+  driver: "codex" | "claudeAgent" | "acpRegistry",
   email: string,
   windows: ServerProviderUsageWindow[],
 ): ServerProvider {
   return {
+    ...(driver === "acpRegistry" ? { usageDriver: ProviderDriverKind.make("grok") } : {}),
     instanceId: ProviderInstanceId.make(instanceId),
     driver: ProviderDriverKind.make(driver),
     displayName: instanceId,
@@ -122,6 +123,22 @@ describe("SidebarUsageMini", () => {
       .element(screen.getByRole("button", { name: "Usage: 0 tokens today" }))
       .toBeVisible();
     expect(screen.container.querySelector("[data-usage-segment]")).toBeNull();
+  });
+
+  it("shows the registry's Grok agent, and leaves it out when Grok is muted", async () => {
+    using _now = vi.spyOn(Date, "now").mockReturnValue(now);
+    setup([provider("GrokBuild", "acpRegistry", "g@example.com", [window("weekly", "Weekly", 9)])]);
+    await using screen = await render(ui());
+    await expect
+      .element(
+        screen.getByRole("button", { name: "Usage: GrokBuild 91% left, 43% of the window left" }),
+      )
+      .toBeVisible();
+
+    await act(() =>
+      saveUsagePagePreferences({ metric: "limits", windowDays: 30, hiddenProviders: ["grok"] }),
+    );
+    await expect.poll(() => screen.container.querySelector("[data-sidebar-usage]")).toBeNull();
   });
 
   it("leaves out a provider muted on the Usage page, and brings it back when unmuted", async () => {

@@ -18,12 +18,12 @@ import { useState } from "react";
 import { useTodayUsageTokens } from "../../state/usage";
 import { formatRelativeTimeLabel } from "../../timestampFormat";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
-import { providerClients } from "../settings/providerDriverMeta";
 import { useSidebar } from "../ui/sidebar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { onClientClock } from "../usage/LimitsUpdated";
 import { barColor, useLimitPresentations, usePaceMark } from "../usage/UsageLimits";
 import { useUsageHiddenProviders } from "../usage/usagePagePreferences";
+import { limitsDriverLabel } from "../usage/usageProviders";
 
 interface UsageRow {
   readonly account: LimitAccount;
@@ -40,7 +40,7 @@ interface UsageRow {
  */
 function usageRows(presentations: LimitPresentations, now: number): readonly UsageRow[] {
   return collectLimitPools(collectLimitAccounts(presentations), now).flatMap((pool) => {
-    const providerLabel = providerClients.get(pool.driver)?.label ?? String(pool.driver);
+    const providerLabel = limitsDriverLabel(pool.driver);
     return pool.accounts.flatMap((account) => {
       // A pool of one applies the page's per-driver window filtering and ordering to this account.
       const own = collectLimitPools([account], now)[0];

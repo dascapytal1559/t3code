@@ -105,7 +105,8 @@ export function ProviderIcon(props: ProviderIconProps) {
   const packageIcon =
     props.provider === "openrouter"
       ? openRouterIcon
-      : props.provider === "xai"
+      : // The retired Grok driver still names Grok's usage and a hub's xAI accounts.
+        props.provider === "xai" || props.provider === "grok"
         ? xaiIcon
         : getProviderClient(props.provider)?.icon;
   if (packageIcon) {
