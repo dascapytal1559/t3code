@@ -896,6 +896,21 @@ export const ClaudeSettings = makeProviderSettingsSchema(
         },
       }),
     ),
+    // Fork: only the context meter reads this; it never reaches Claude.
+    contextMeterTokens: TrimmedString.check(
+      Schema.isPattern(CLAUDE_AUTO_COMPACT_WINDOW_PATTERN),
+    ).pipe(
+      Schema.withDecodingDefault(Effect.succeed("400000")),
+      Schema.annotateKey({
+        title: "Context meter full at",
+        description:
+          "Tokens the context meter shows as 100%, from 100,000 to 1,000,000, capped at the model's window. Leave empty for 400,000. Does not change when Claude compacts.",
+        providerSettingsForm: {
+          placeholder: "400000",
+          clearWhenEmpty: "omit",
+        },
+      }),
+    ),
     idleCompaction: InstanceIdleCompaction.pipe(
       Schema.withDecodingDefault(Effect.succeed("default" as const)),
       Schema.annotateKey({
@@ -911,7 +926,14 @@ export const ClaudeSettings = makeProviderSettingsSchema(
     ),
   },
   {
-    order: ["binaryPath", "homePath", "autoCompactWindow", "idleCompaction", "launchArgs"],
+    order: [
+      "binaryPath",
+      "homePath",
+      "autoCompactWindow",
+      "contextMeterTokens",
+      "idleCompaction",
+      "launchArgs",
+    ],
   },
 );
 export type ClaudeSettings = typeof ClaudeSettings.Type;

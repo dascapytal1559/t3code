@@ -300,11 +300,27 @@ function isClaudeEnvTruthy(value: string | undefined): boolean {
   return value !== undefined && ["1", "true", "yes", "on"].includes(value.trim().toLowerCase());
 }
 
-function claudeAutoCompactThreshold(autoCompactWindow: string, maxTokens: number | null) {
+function claudeAutoCompactThreshold(autoCompactWindow: string, contextWindow: number | null) {
   const windowTokens = Number(autoCompactWindow);
-  return windowTokens > 0 && (maxTokens === null || windowTokens < maxTokens)
+  return windowTokens > 0 && (contextWindow === null || windowTokens < contextWindow)
     ? { autoCompactThreshold: windowTokens - CLAUDE_AUTO_COMPACT_RESERVE_TOKENS }
     : {};
+}
+
+/** The usage's `maxTokens` is the context meter's 100%: the meter setting, capped at the model's known window. */
+function claudeContextMeter(input: {
+  readonly contextMeterTokens: string;
+  readonly contextWindow: number | null;
+  readonly autoCompactWindow: string;
+}): { readonly maxTokens: number | null; readonly autoCompactThreshold?: number } {
+  const meterTokens = Number(input.contextMeterTokens);
+  return {
+    maxTokens:
+      meterTokens > 0 && input.contextWindow !== null
+        ? Math.min(meterTokens, input.contextWindow)
+        : input.contextWindow,
+    ...claudeAutoCompactThreshold(input.autoCompactWindow, input.contextWindow),
+  };
 }
 
 function optionalClaudeUsageTokenCount(value: unknown): number | undefined {
@@ -334,9 +350,8 @@ export function claudeProviderTurnTokenUsage(
     readonly cache_creation?: ClaudeCacheCreation | null | undefined;
     readonly output_tokens?: number | null | undefined;
   },
-  maxTokens: number | null,
+  meter: ReturnType<typeof claudeContextMeter>,
   updatedAt: string,
-  autoCompactWindow = "",
   requestedAt?: DateTime.Utc,
 ) {
   // After an advisor call, the response totals can count the same context twice.
@@ -352,13 +367,15 @@ export function claudeProviderTurnTokenUsage(
       : DateTime.formatIso(DateTime.add(requestedAt, { milliseconds: promptCacheTtlMs }));
   return {
     usedTokens: inputTokens + outputTokens,
-    maxTokens,
+    maxTokens: meter.maxTokens,
     inputTokens,
     cachedInputTokens,
     outputTokens,
     reasoningOutputTokens: 0,
     ...(promptCacheTtlMs === undefined ? {} : { promptCacheTtlMs }),
-    ...claudeAutoCompactThreshold(autoCompactWindow, maxTokens),
+    ...(meter.autoCompactThreshold === undefined
+      ? {}
+      : { autoCompactThreshold: meter.autoCompactThreshold }),
     ...(promptCacheExpiresAt === undefined ? {} : { promptCacheExpiresAt }),
     updatedAt,
   };
@@ -7380,20 +7397,18 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           // Only message_start marks the request start; an assistant snapshot
           // arrives after generation, so it leaves the cache expiry unknown.
           if (requestStarted && context.streamUsage !== null) context.streamUsage.requestedAt = now;
-          const maxTokens = claudeContextWindow(context.input.modelSelection);
+          const meter = claudeContextMeter({
+            contextMeterTokens: adapterOptions.settings.contextMeterTokens,
+            contextWindow: claudeContextWindow(context.input.modelSelection),
+            autoCompactWindow: context.autoCompactWindow,
+          });
           const tokenUsage =
             typeof usage === "number"
-              ? {
-                  usedTokens: usage,
-                  maxTokens,
-                  ...claudeAutoCompactThreshold(context.autoCompactWindow, maxTokens),
-                  updatedAt: DateTime.formatIso(now),
-                }
+              ? { usedTokens: usage, ...meter, updatedAt: DateTime.formatIso(now) }
               : claudeProviderTurnTokenUsage(
                   usage,
-                  maxTokens,
+                  meter,
                   DateTime.formatIso(now),
-                  context.autoCompactWindow,
                   context.streamUsage?.requestedAt,
                 );
           if ("inputTokens" in tokenUsage) {

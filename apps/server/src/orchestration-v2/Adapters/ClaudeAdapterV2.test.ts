@@ -1172,9 +1172,8 @@ describe("ClaudeAdapterV2 context usage", () => {
         output_tokens: 1,
         cache_creation: { ephemeral_1h_input_tokens: 0, ephemeral_5m_input_tokens: 300 },
       },
-      null,
+      { maxTokens: null },
       "2026-08-29T00:03:00.000Z",
-      "",
       DateTime.makeUnsafe("2026-08-29T00:00:00.000Z"),
     );
     assert.strictEqual(usage.promptCacheExpiresAt, "2026-08-29T00:05:00.000Z");
@@ -1188,7 +1187,7 @@ describe("ClaudeAdapterV2 context usage", () => {
         cache_read_input_tokens: -5,
         output_tokens: undefined,
       },
-      200_000,
+      { maxTokens: 200_000 },
       "2026-08-29T00:03:00.000Z",
     );
     assert.deepEqual(decodeProviderTurnTokenUsage(partialUsage), {
@@ -12123,7 +12122,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             ? [event.providerTurn.tokenUsage.maxTokens]
             : [],
         );
-        assert.deepEqual(windows, [null, 1_048_576]);
+        assert.deepEqual(windows, [null, 400_000]);
         assert.strictEqual(harness.runtime.getModelContextWindow?.(modelSelection), 1_048_576);
       }).pipe(
         Effect.provide(
@@ -12576,6 +12575,100 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           ),
           [threshold, threshold, threshold],
         );
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            IdAllocator.layer,
+            McpProviderSessions.layer,
+            NodeServices.layer,
+            NodeCrypto.layer,
+          ),
+        ),
+      ),
+  );
+
+  it.effect.each([
+    {
+      name: "with auto-compaction off",
+      settings: {},
+      environment: { DISABLE_AUTO_COMPACT: "1" },
+      model: "claude-opus-5-5",
+      maxTokens: 400_000,
+      threshold: undefined,
+    },
+    {
+      name: "with a compaction window set",
+      settings: { autoCompactWindow: "300000" },
+      model: "claude-opus-5-5",
+      maxTokens: 400_000,
+      threshold: 267_000,
+    },
+    {
+      name: "with the meter setting changed",
+      settings: { contextMeterTokens: "600000" },
+      environment: { DISABLE_AUTO_COMPACT: "1" },
+      model: "claude-opus-5-5",
+      maxTokens: 600_000,
+      threshold: undefined,
+    },
+    {
+      name: "capped at a smaller model window",
+      settings: {},
+      model: "claude-sonnet-4-6",
+      maxTokens: 200_000,
+      threshold: undefined,
+    },
+    {
+      name: "at the model window when the setting is empty",
+      settings: { contextMeterTokens: "" },
+      model: "claude-opus-5-5",
+      maxTokens: 1_000_000,
+      threshold: undefined,
+    },
+  ])(
+    "reports the context meter's 100% $name",
+    ({ settings, environment, model, maxTokens, threshold }) =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const home = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-claude-meter-" });
+        const harness = yield* makeWakeHarnessWithOptions({
+          settings: { ...DEFAULT_CLAUDE_SETTINGS, homePath: home, ...settings },
+          ...(environment === undefined ? {} : { environment }),
+        });
+        yield* harness.runtime.startTurn(
+          makeClaudeTestTurnInput({
+            threadId: harness.threadId,
+            providerThread: harness.providerThread,
+            now: yield* DateTime.now,
+            attemptId: RunAttemptId.make("attempt-context-meter"),
+            text: "Continue.",
+            attachments: [],
+            modelSelection: { ...CLAUDE_TEST_MODEL_SELECTION, model },
+          }),
+        );
+        const usage = { ...zeroUsage, input_tokens: 1_000, output_tokens: 75 };
+        for (const frame of [
+          usageSnapshotFrame("msg_meter", "00000000-0000-4000-8000-000000000795", usage),
+          makeResultFrame({ uuid: "00000000-0000-4000-8000-000000000796", result: "Done." }),
+        ])
+          yield* Queue.offer(harness.sdkMessages, frame);
+        const terminal = yield* Queue.take(harness.terminalReceipts);
+        assert.equal(terminal.status, "completed");
+        assert.deepEqual(
+          harness.events.flatMap((event) =>
+            event.type === "provider_turn.updated" && event.providerTurn.tokenUsage
+              ? [
+                  [
+                    event.providerTurn.tokenUsage.maxTokens,
+                    event.providerTurn.tokenUsage.autoCompactThreshold,
+                  ],
+                ]
+              : [],
+          ),
+          [[maxTokens, threshold]],
+        );
+        // The meter setting never reaches Claude.
+        assert.notInclude(JSON.stringify(harness.getOpenedOptions() ?? null), String(maxTokens));
       }).pipe(
         Effect.provide(
           Layer.mergeAll(

@@ -20,6 +20,7 @@ Add a second Claude instance in **Settings → Providers** (or **Add Claude acco
 ## Compact long conversations
 
 - **Auto-compact threshold**: Set **Auto-compact after** (`100000`–`1000000` tokens) in the Claude instance settings to trigger summarization earlier without changing the model's context window.
+- **Context meter**: The context ring shows **Context meter full at** (`400000` tokens unless you change it, up to the model's window) as 100%. It only changes the meter, not when Claude compacts.
 - **Manual compaction**: Send `/compact` in chat.
 - **Idle compaction (>200k tokens)**: Configure **Settings → Providers → Advanced → Compact idle threads** (overridable per instance, and per project in **Settings → Projects**, which wins over both):
   - **When you return** (default): Shows a **Compact** chip next to Send once Claude's prompt cache expires (~1 hour on subscriptions, 5 min on API/Bedrock/Vertex). Click it to switch to **Keep** if you want full history.

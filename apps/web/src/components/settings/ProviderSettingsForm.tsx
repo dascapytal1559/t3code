@@ -109,6 +109,7 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string> = new Map([
   ["Launch arguments", msg("Launch arguments")],
   ["CLAUDE_CONFIG_DIR path", msg("CLAUDE_CONFIG_DIR path")],
   ["Auto-compact after", msg("Auto-compact after")],
+  ["Context meter full at", msg("Context meter full at")],
   ["Compact idle threads", msg("Compact idle threads")],
   ["Sign-in method", msg("Sign-in method")],
   ["API key", msg("API key")],
@@ -154,6 +155,12 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string> = new Map([
   [
     "Compact after 100,000 to 1,000,000 tokens. Leave empty to use Claude's default.",
     msg("Compact after 100,000 to 1,000,000 tokens. Leave empty to use Claude's default."),
+  ],
+  [
+    "Tokens the context meter shows as 100%, from 100,000 to 1,000,000, capped at the model's window. Leave empty for 400,000. Does not change when Claude compacts.",
+    msg(
+      "Tokens the context meter shows as 100%, from 100,000 to 1,000,000, capped at the model's window. Leave empty for 400,000. Does not change when Claude compacts.",
+    ),
   ],
   [
     "When to compact an idle thread over 200,000 tokens: after you return, just before its prompt cache expires, or never. Overrides the default in Providers > Advanced.",

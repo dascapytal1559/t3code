@@ -2785,6 +2785,22 @@ fills a Claude thread's context ("feat(web): show what fills a Claude thread's
 context window"). If upstream ships a context view like it, drop this meter
 for theirs.
 
+For a Claude thread the ring's 100% is **Context meter full at** in the Claude
+instance settings, 400,000 tokens unless changed, capped at the model's window;
+upstream measures against the whole window, 1,000,000 for the 1M models. Claude
+Code compacts at about 367,000 tokens on those models when no compaction window
+is set (Claude Code 2.1.334, 2 Dec 2026), and someone who turns automatic
+compaction off and clears threads by hand wants a full ring to mean about that.
+The setting only changes the reported `maxTokens`, which web, desktop and the
+phone all read; T3 never passes it to Claude, so it does not change when or
+whether Claude compacts. An empty stored value means the model's window. Code:
+`contextMeterTokens` in [settings.ts](../packages/contracts/src/settings.ts) and
+`claudeContextMeter` in
+[ClaudeAdapterV2.ts](../apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts).
+Server code that reads a Claude turn's `maxTokens`, such as the context
+handoff budget ([handoffBudget.ts](../packages/provider-core/src/server/handoffBudget.ts)),
+sees the meter's 100% too.
+
 For syncs, the meter lives in `apps/web/src/components/chat/ContextWindowMeter.tsx`
 and `ContextWindowMeter.logic.ts`, both fork files. Upstream files it touches:
 `ComposerFooterControls.tsx` (renders it before the primary actions),
@@ -2799,7 +2815,7 @@ Upstream: partly: it had this ring and removed it
 ([#33131](https://github.com/pingdotgg/t3code/pull/33131)); its thread details
 card has an opt-in context row instead
 ([#26904](https://github.com/pingdotgg/t3code/pull/26904),
-[#27892](https://github.com/pingdotgg/t3code/pull/27892)).
+[#27892](https://github.com/pingdotgg/t3code/pull/27892)). The meter setting is fork-only.
 
 ## Window grows for the panel
 
