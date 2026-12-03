@@ -12918,7 +12918,6 @@
   "61571f4542da9903": "{count, plural, other {{formatted} 个会话}}",
   "b01bf98dd90ee819": "API 估算",
   "bab34b28e9ee8e88": "未定价用量的详情",
-  "93258fd90ff5fb18": "{share} 为缓存读取",
   "24c0c17ca8eaa0e5": "{count, plural, one {{sessions} session · {tokens} tokens} other {{sessions} sessions · {tokens} tokens}}",
   "e4f9fde741cf9454": "图表标注",
   "99a1fdbb7032fd69": "隐藏图表标注",

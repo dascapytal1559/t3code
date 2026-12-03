@@ -5,7 +5,6 @@ import type { UsageSource } from "@t3tools/contracts";
 import {
   formatDateTimeShort,
   formatHourShort,
-  formatCacheReadShare,
   formatPercent,
   formatTokens,
   formatUsdShort,
@@ -270,15 +269,5 @@ describe("localized usage source messages", () => {
   it("leaves the skipped-records sentence out in the fork's clients", () => {
     expect(localizedUsageSourceMessages([malformedSource(1)])).toEqual([]);
     expect(localizedUsageSourceMessages([malformedSource(2)])).toEqual([]);
-  });
-});
-
-describe("formatCacheReadShare", () => {
-  it("reads cache reads as a whole percent of processed tokens", () => {
-    expect(formatCacheReadShare({ cachedInputTokens: 913, totalTokens: 1000 })).toBe("91%");
-    expect(formatCacheReadShare({ cachedInputTokens: 0, totalTokens: 1000 })).toBe("0%");
-    // A window that is nearly all cache reads must not claim all of it.
-    expect(formatCacheReadShare({ cachedInputTokens: 998, totalTokens: 1000 })).toBe(">99%");
-    expect(formatCacheReadShare({ cachedInputTokens: 0, totalTokens: 0 })).toBeNull();
   });
 });

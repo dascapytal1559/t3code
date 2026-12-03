@@ -369,13 +369,3 @@ export function makeWindow(
     resolution,
   };
 }
-
-/** Fork: the share of processed tokens that were cache reads, whole percent; null with no tokens. */
-export function formatCacheReadShare(usage: {
-  readonly cachedInputTokens: number;
-  readonly totalTokens: number;
-}): string | null {
-  return usage.totalTokens > 0
-    ? formatPercent(usage.cachedInputTokens / usage.totalTokens, 0)
-    : null;
-}

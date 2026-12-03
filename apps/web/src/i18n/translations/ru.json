@@ -12893,7 +12893,6 @@
   "61571f4542da9903": "{count, plural, one {{formatted} сеанс} few {{formatted} сеанса} many {{formatted} сеансов} other {{formatted} сеанса}}",
   "b01bf98dd90ee819": "Оценка по API",
   "bab34b28e9ee8e88": "Подробности использования без цены",
-  "93258fd90ff5fb18": "{share} чтений из кэша",
   "24c0c17ca8eaa0e5": "{count, plural, one {{sessions} session · {tokens} tokens} other {{sessions} sessions · {tokens} tokens}}",
   "e4f9fde741cf9454": "Аннотации графика",
   "99a1fdbb7032fd69": "Скрыть аннотации графика",

@@ -5353,7 +5353,6 @@
   "49c4cd88ca4d260a": "此时间范围内没有活动。",
   "7853bd9e23f25bb6": "总计",
   "b01bf98dd90ee819": "API 估算",
-  "93258fd90ff5fb18": "{share} 为缓存读取",
   "24c0c17ca8eaa0e5": "{count, plural, one {{sessions} session · {tokens} tokens} other {{sessions} sessions · {tokens} tokens}}",
   "61571f4542da9903": "{count, plural, other {{formatted} 个会话}}",
   "37b5d058e0f9c8d7": [

@@ -12902,7 +12902,6 @@
   "61571f4542da9903": "{count, plural, one {{formatted} session} other {{formatted} sessions}}",
   "b01bf98dd90ee819": "API estimate",
   "bab34b28e9ee8e88": "Unpriced usage details",
-  "93258fd90ff5fb18": "{share} cache reads",
   "24c0c17ca8eaa0e5": "{count, plural, one {{sessions} session · {tokens} tokens} other {{sessions} sessions · {tokens} tokens}}",
   "e4f9fde741cf9454": "Chart annotations",
   "99a1fdbb7032fd69": "Hide chart annotations",

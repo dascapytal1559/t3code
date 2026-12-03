@@ -57,7 +57,6 @@ import {
   formatCount,
   formatDateTimeShort,
   formatDayShort,
-  formatCacheReadShare,
   formatPercent,
   formatTokens,
   formatUsd,
@@ -976,7 +975,6 @@ function UsageOverview({
       ];
     }),
   );
-  const cacheReadShare = formatCacheReadShare(merged);
   const sessionsLabel = gt(
     "{count, plural, one {{formatted} session} other {{formatted} sessions}}",
     { count: merged.sessions, formatted: formatCount(merged.sessions, locale) },
@@ -1026,16 +1024,6 @@ function UsageOverview({
                       </PopoverPopup>
                     </Popover>
                   )}
-                </p>
-              )}
-              {metric === "tokens" && cacheReadShare !== null && (
-                <p
-                  className={cn(
-                    "text-xs text-muted-foreground tabular-nums",
-                    figureClass(loadingPartial),
-                  )}
-                >
-                  {gt("{share} cache reads", { share: cacheReadShare })}
                 </p>
               )}
             </div>

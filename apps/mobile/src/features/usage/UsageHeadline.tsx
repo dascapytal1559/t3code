@@ -1,7 +1,6 @@
 import type { SelectedUsage } from "@t3tools/client-runtime/state/usage";
 import type { EnvironmentId } from "@t3tools/contracts";
 import {
-  formatCacheReadShare,
   formatCount,
   formatPercent,
   formatTokens,
@@ -36,13 +35,6 @@ export function UsageHeadline({
   const gt = useGT();
   const locale = useLocale();
   const figureDim = useFigureDim(dimmed);
-  const cacheReadShare = formatCacheReadShare(merged);
-  const aside =
-    metric === "cost"
-      ? gt("API estimate")
-      : cacheReadShare === null
-        ? null
-        : gt("{share} cache reads", { share: cacheReadShare });
   return (
     <View className="gap-[4px]">
       <View className="flex-row flex-wrap items-baseline gap-x-[8px]">
@@ -55,9 +47,9 @@ export function UsageHeadline({
             ? formatUsdShort(merged.costUsd, locale)
             : formatTokens(merged.totalTokens)}
         </Animated.Text>
-        {aside === null ? null : (
-          <Text className="text-xs tabular-nums text-foreground-muted">{aside}</Text>
-        )}
+        {metric === "cost" ? (
+          <Text className="text-xs text-foreground-muted">{gt("API estimate")}</Text>
+        ) : null}
       </View>
       <Animated.Text
         style={figureDim}

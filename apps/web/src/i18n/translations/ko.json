@@ -12839,7 +12839,6 @@
   "61571f4542da9903": "{count, plural, other {세션 {formatted}개}}",
   "b01bf98dd90ee819": "API 추정치",
   "bab34b28e9ee8e88": "가격 없는 사용량 세부 정보",
-  "93258fd90ff5fb18": "캐시 읽기 {share}",
   "24c0c17ca8eaa0e5": "{count, plural, one {{sessions} session · {tokens} tokens} other {{sessions} sessions · {tokens} tokens}}",
   "e4f9fde741cf9454": "차트 주석",
   "99a1fdbb7032fd69": "차트 주석 숨기기",

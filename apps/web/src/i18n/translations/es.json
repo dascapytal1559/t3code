@@ -12888,7 +12888,6 @@
   "61571f4542da9903": "{count, plural, one {{formatted} sesión} other {{formatted} sesiones}}",
   "b01bf98dd90ee819": "Estimación de API",
   "bab34b28e9ee8e88": "Detalles del uso sin precio",
-  "93258fd90ff5fb18": "{share} lecturas de caché",
   "24c0c17ca8eaa0e5": "{count, plural, one {{sessions} session · {tokens} tokens} other {{sessions} sessions · {tokens} tokens}}",
   "e4f9fde741cf9454": "Anotaciones del gráfico",
   "99a1fdbb7032fd69": "Ocultar las anotaciones del gráfico",

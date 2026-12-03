@@ -12902,7 +12902,6 @@
   "61571f4542da9903": "{count, plural, one {{formatted} sesja} few {{formatted} sesje} many {{formatted} sesji} other {{formatted} sesji}}",
   "b01bf98dd90ee819": "Szacunkowe API",
   "bab34b28e9ee8e88": "Szczegóły użycia bez ceny",
-  "93258fd90ff5fb18": "{share} odczytów z pamięci podręcznej",
   "24c0c17ca8eaa0e5": "{count, plural, one {{sessions} session · {tokens} tokens} other {{sessions} sessions · {tokens} tokens}}",
   "e4f9fde741cf9454": "Chart annotations",
   "99a1fdbb7032fd69": "Hide chart annotations",
