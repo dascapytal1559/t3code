@@ -264,7 +264,7 @@ describe("UsageAggregator", () => {
         item.cwd === "/repos/app"
           ? { group: "Tooling", member: null }
           : filePath === "/claude/trader/s.jsonl"
-            ? { group: "Trading", member: null }
+            ? { group: "Trading", member: "folder:~/trader" }
             : null,
       onRecord: (entry) => counted.push(entry),
     });
@@ -280,7 +280,13 @@ describe("UsageAggregator", () => {
     aggregator.add(record({ sessionId: "terminal-session" }), "/claude", "/claude/trader/s.jsonl");
     const result = aggregator.finish();
 
-    const exported = counted.map((entry) => toUsageExportRecord(entry, false));
+    const members = new Map([
+      [
+        "folder:~/trader",
+        { key: "folder:~/trader", group: "Trading", name: "trader", hidden: true },
+      ],
+    ] as const);
+    const exported = counted.map((entry) => toUsageExportRecord(entry, false, members));
     const tokens = { input: 100, cacheRead: 1000, cacheWrite: 10 };
     const base = { at: "2026-08-07T04:05:13.944Z", provider: "claude", final: false } as const;
     // Keyed usage is counted in finish(), after the unkeyed records.
@@ -302,6 +308,7 @@ describe("UsageAggregator", () => {
           cause: true,
         },
         group: null,
+        member: null,
       },
       {
         ...base,
@@ -312,6 +319,7 @@ describe("UsageAggregator", () => {
         costUsd: expect.closeTo(0.004625, 9),
         origin: null,
         group: "Trading",
+        member: { key: "folder:~/trader", name: "trader", hidden: true },
       },
       {
         ...base,
@@ -329,6 +337,7 @@ describe("UsageAggregator", () => {
           promptThreadId: "thread-1",
         },
         group: "Tooling",
+        member: null,
       },
     ]);
     expect(exported.reduce((sum, item) => sum + (item.costUsd ?? 0), 0)).toBeCloseTo(
@@ -434,7 +443,7 @@ describe("UsageAggregator", () => {
 
     expect(
       counted.map((entry) => {
-        const { sessionId, callId } = toUsageExportRecord(entry, false);
+        const { sessionId, callId } = toUsageExportRecord(entry, false, new Map());
         return { sessionId, callId };
       }),
     ).toEqual([{ sessionId: first, callId: "msg_1:req_1" }]);

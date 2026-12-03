@@ -1633,6 +1633,7 @@ export const make = Effect.gen(function* () {
       ...(input.modelFilter === undefined ? {} : { modelFilter: input.modelFilter }),
       accessRequests: yield* accessRequests(settings).pipe(Effect.provideContext(readerContext)),
     } satisfies UsageSummary;
+    const memberByKey = new Map(work.members.map((member) => [member.key, member]));
     const records =
       counted === null
         ? null
@@ -1642,6 +1643,7 @@ export const make = Effect.gen(function* () {
               toUsageExportRecord(
                 entry,
                 entry.origin !== null && storedLabelOf(entry.record) !== undefined,
+                memberByKey,
               ),
             );
     return {

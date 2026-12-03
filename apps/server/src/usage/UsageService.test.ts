@@ -2293,13 +2293,23 @@ describe("UsageService", () => {
             ],
           );
           assert.deepStrictEqual(
-            records.map((record) => [record.sessionId, record.group]).toSorted(),
+            records
+              .map((record) => [record.sessionId, record.group, record.member?.name ?? null])
+              .toSorted(),
             [
-              ["session-app", "Tooling"],
-              ["session-old", "Tooling"],
-              ["session-tmp", null],
+              ["session-app", "Tooling", "App"],
+              ["session-old", "Tooling", "App"],
+              ["session-tmp", null, null],
             ],
           );
+          // The export names a member by the key and name the summary gives it.
+          assert.deepStrictEqual(
+            records.find((record) => record.sessionId === "session-app")?.member,
+            { key: "project-app", name: "App" },
+          );
+          assert.deepStrictEqual(summary.workMembers, [
+            { key: "project-app", group: "Tooling", name: "App" },
+          ]);
         }).pipe(
           Effect.scoped,
           Effect.provide(

@@ -7,6 +7,7 @@ import {
   type UsageDay,
   type UsageDeviceBand,
   type UsageExportRecord,
+  type UsageWorkMember,
   type UsageModelFilter,
   type UsageModelSelector,
   type UsageOriginReasonUsage,
@@ -120,13 +121,20 @@ export interface CountedRecord {
   readonly priced: PricedUsage;
   readonly origin: UsageOriginKey | null;
   readonly group: string | null;
+  /** Its member key in `group`; null outside a group that opens into members. */
+  readonly member: string | null;
 }
 
-/** A counted record in the export's shape; `final` says its origin label is written down. */
+/**
+ * A counted record in the export's shape; `final` says its origin label is written down, and
+ * `members` names its member as the summary's `workMembers` do.
+ */
 export function toUsageExportRecord(
-  { record, priced, origin, group }: CountedRecord,
+  { record, priced, origin, group, member }: CountedRecord,
   final: boolean,
+  members: ReadonlyMap<string, UsageWorkMember>,
 ): UsageExportRecord {
+  const named = member === null ? undefined : members.get(member);
   return {
     at: new Date(record.timestampMs).toISOString(),
     provider: record.provider,
@@ -158,6 +166,14 @@ export function toUsageExportRecord(
           },
     final,
     group,
+    member:
+      named === undefined
+        ? null
+        : {
+            key: named.key,
+            name: named.name,
+            ...(named.hidden === true ? { hidden: true as const } : {}),
+          },
   };
 }
 
@@ -473,7 +489,13 @@ export class UsageAggregator {
     const key = this.#options.attributeOrigin?.(record, sourcePath) ?? null;
     const place = this.#options.attributeWork?.(record, filePath) ?? null;
     const group = place?.group ?? null;
-    this.#options.onRecord?.({ record, priced, origin: key, group });
+    this.#options.onRecord?.({
+      record,
+      priced,
+      origin: key,
+      group,
+      member: place?.member ?? null,
+    });
     const tokens =
       record.totals.uncachedInputTokens +
       record.totals.cachedInputTokens +

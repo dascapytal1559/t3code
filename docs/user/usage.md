@@ -185,7 +185,11 @@ none either, the usage stays **Other**.
 
 **Share Other** spreads usage in no group across the groups the same way, so the chart has no Other
 band. It is off by default. Exported records keep
-each call's own group in `group`.
+each call's own group in `group`, and in `member` the project or folder entry in it that placed the
+call: its `key` (the project's id, or `folder:` and the folder entry as you typed it), its `name` as
+**Name members by** names it, and `hidden: true` when it gets no row of its own. Like the Usage
+page, which shows members with one name as one row, `member` is `null` for usage in no group, and
+for a shared group or one with **Members** off.
 
 ### Example: a coordinator and its workers
 

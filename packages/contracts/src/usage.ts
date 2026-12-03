@@ -331,6 +331,20 @@ export const UsageExportRecord = Schema.Struct({
   final: Schema.Boolean,
   /** The kind-of-work group of the project it ran in; null when it has none. */
   group: Schema.NullOr(Schema.String),
+  /**
+   * The project or folder entry in `group` that placed it, as the summary's `workMembers` name it;
+   * null when `group` is null or does not open into members (shared, or Members off).
+   */
+  member: Schema.NullOr(
+    Schema.Struct({
+      /** A project id, or `folder:` and the folder entry as written. */
+      key: Schema.String,
+      /** By `usageWorkMemberLabel`; the Usage page shows members with one name as one row. */
+      name: Schema.String,
+      /** It counts to its group but gets no row of its own. */
+      hidden: Schema.optional(Schema.Literal(true)),
+    }),
+  ),
 });
 export type UsageExportRecord = typeof UsageExportRecord.Type;
 
