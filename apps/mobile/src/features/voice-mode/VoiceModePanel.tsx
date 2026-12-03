@@ -15,31 +15,25 @@ import { useComposerDraft } from "../../state/use-composer-drafts";
 import { useAgentVoiceName } from "./useAgentVoice";
 import type { VoiceModeAction } from "./voiceModeMachine";
 import { voiceModeAtom } from "./voiceModeAtom";
+import { VOICE_MODE_ACTION_LABEL, VOICE_MODE_STATUS_LABEL } from "./voiceModeLabels";
 import type { RemoteCommand } from "./voiceModeSession";
 import {
   requestVoiceMode,
   stopVoiceMode,
-  VOICE_MODE_STATUS_LABEL,
   voiceModeControls,
   voiceModeHostsAtom,
 } from "./voiceModeStore";
 
-const ACTION: Record<VoiceModeAction, { readonly label: string; readonly icon: AppSymbolName }> = {
-  reply: { label: msg("Reply", { $context: "voice mode action" }), icon: "mic" },
-  keep: { label: msg("Done", { $context: "voice mode action" }), icon: "checkmark" },
-  another: { label: msg("Add more", { $context: "voice mode action" }), icon: "mic" },
-  resume: { label: msg("Resume", { $context: "voice mode action" }), icon: "play" },
-  skip: {
-    label: msg("Skip", { $context: "voice mode action" }),
-    icon: { ios: "forward.end", android: "chat" },
-  },
-  send: { label: msg("Send", { $context: "voice mode action" }), icon: "arrow.up" },
-  discard: { label: msg("Discard", { $context: "voice mode action" }), icon: "trash" },
-  dropLast: {
-    label: msg("Undo last", { $context: "voice mode action" }),
-    icon: "arrow.uturn.backward",
-  },
-  replay: { label: msg("Read last", { $context: "voice mode action" }), icon: "arrow.clockwise" },
+const ACTION_ICON: Record<VoiceModeAction, AppSymbolName> = {
+  reply: "mic",
+  keep: "checkmark",
+  another: "mic",
+  resume: "play",
+  skip: { ios: "forward.end", android: "chat" },
+  send: "arrow.up",
+  discard: "trash",
+  dropLast: "arrow.uturn.backward",
+  replay: "arrow.clockwise",
 };
 
 /** What iOS calls each control, so the line shows exactly what the headphones sent. */
@@ -59,7 +53,10 @@ function GestureButton(props: {
   readonly onPress: () => void;
 }) {
   const m = useMessages();
-  const action = props.action === null ? null : ACTION[props.action];
+  const action =
+    props.action === null
+      ? null
+      : { label: VOICE_MODE_ACTION_LABEL[props.action], icon: ACTION_ICON[props.action] };
   return (
     <Pressable
       accessibilityRole="button"

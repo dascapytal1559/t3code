@@ -80,6 +80,8 @@ export type VoiceModeEvent =
   | { readonly type: "readNow"; readonly message: VoiceModeMessage }
   /** The on-screen stop for the message being read. */
   | { readonly type: "skip" }
+  /** The lock screen's pause: hold the message being read until a press picks it back up. */
+  | { readonly type: "pause" }
   | { readonly type: "speechProgress"; readonly utteranceId: string; readonly offset: number }
   | { readonly type: "speechFinished"; readonly utteranceId: string }
   | { readonly type: "recordingStarted" }
@@ -320,6 +322,12 @@ export function reduceVoiceMode(state: VoiceModeState, event: VoiceModeEvent): V
         ? skip(state)
         : unchanged(state);
 
+    case "pause":
+      // Held as if the headphones had left, so new messages wait and a press resumes.
+      return state.reply.kind === "none" && state.reader.kind === "speaking"
+        ? holdReader({ ...state, suspended: true })
+        : unchanged(state);
+
     case "speechProgress":
       if (state.reader.kind !== "speaking" || state.reader.utteranceId !== event.utteranceId) {
         return unchanged(state);
@@ -487,4 +495,17 @@ export function voiceModeGestures(state: VoiceModeState): VoiceModeGestures {
     case "sending":
       return { press: null, doublePress: null, triplePress: null };
   }
+}
+
+export type VoiceModeGesture = keyof VoiceModeGestures;
+
+/** The gesture that does this action right now, so a labelled control never does another. */
+export function gestureFor(
+  gestures: VoiceModeGestures,
+  action: VoiceModeAction,
+): VoiceModeGesture | null {
+  if (gestures.press === action) return "press";
+  if (gestures.doublePress === action) return "doublePress";
+  if (gestures.triplePress === action) return "triplePress";
+  return null;
 }

@@ -538,6 +538,17 @@ played on the phone.
   its place, and a question waiting for an answer hides it, as each does the
   message box.
 
+- **On the lock screen and in the Dynamic Island** while voice mode is on, a
+  Live Activity shows the agent, what voice mode is doing, End, and buttons
+  for what can be done now, in the panel's order and words: Pause, Reply and
+  Skip while reading; Discard, Done and Send while recording; and so on. They
+  work with the phone locked, since they never go through the headphones. A
+  button that no longer fits what voice mode is doing does nothing. The app
+  starts and updates it itself, with no relay, and ends it when voice mode
+  ends; swiped away, it stays away until voice mode is next started. Pause is
+  the lock screen's own: it holds the message as headphones leaving would, and
+  Resume (or one press) picks it up from its sentence.
+
 #### The voice
 
 <img src="media/voice-mode-voices.png" width="300" alt="The phone's voice list for an environment, headed British: Hugh, ticked, described as soft and close, then Maeve and Freya with their descriptions">
@@ -630,7 +641,14 @@ asks an environment for its voice with the phone's as fallback,
 [agentVoice.ts](../apps/mobile/src/features/voice-mode/agentVoice.ts) picks an
 agent's voice and
 [voiceModeStore.ts](../apps/mobile/src/features/voice-mode/voiceModeStore.ts)
-keeps voice mode running across screens and agents; the calls into it from
+keeps voice mode running across screens and agents,
+[voiceModeLiveActivity.ios.ts](../apps/mobile/src/features/voice-mode/voiceModeLiveActivity.ios.ts)
+keeps the lock screen's
+[VoiceModeActivity.tsx](../apps/mobile/src/widgets/VoiceModeActivity.tsx) in step
+with it and routes its buttons, which use expo-widgets' own Live Activity
+button intent, through
+[voiceModeActivity.ts](../apps/mobile/src/features/voice-mode/voiceModeActivity.ts)
+(installed in `App.tsx`); the calls into it from
 `ThreadFeed.tsx`, `ThreadDetailScreen.tsx` (the button beside the message box
 through `ThreadComposer.tsx`'s `leading`, and the panel in the message box's
 place), `home-agent.tsx`, `HomeScreen.tsx`, `ThreadNavigationSidebar.tsx`,

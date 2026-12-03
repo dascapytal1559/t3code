@@ -11,7 +11,8 @@ import { Button } from "../../components/ui/Button";
 import { environmentThreadShells } from "../../state/threads";
 import type { VoiceModeStatus } from "./voiceModeMachine";
 import { voiceModeAtom } from "./voiceModeAtom";
-import { stopVoiceMode, VOICE_MODE_STATUS_LABEL } from "./voiceModeStore";
+import { VOICE_MODE_STATUS_LABEL } from "./voiceModeLabels";
+import { stopVoiceMode } from "./voiceModeStore";
 
 /**
  * On the home, the agent voice mode runs on and what it is doing. Pressed, it opens the agent's

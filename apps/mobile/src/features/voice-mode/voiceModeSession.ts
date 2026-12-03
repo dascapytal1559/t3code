@@ -215,6 +215,7 @@ export class VoiceModeSession {
   doublePress = (): void => this.dispatch({ type: "doublePress" });
   triplePress = (): void => this.dispatch({ type: "triplePress" });
   skip = (): void => this.dispatch({ type: "skip" });
+  pause = (): void => this.dispatch({ type: "pause" });
 
   /** A new message from the agent. Messages are read in the order they arrive. */
   receive(id: string, markdown: string): void {

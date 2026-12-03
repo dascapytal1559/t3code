@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  gestureFor,
   initialVoiceModeState,
   reduceVoiceMode,
   voiceModeGestures,
@@ -323,5 +324,43 @@ describe("losing the headphones", () => {
     const lost = play([press, recordingStarted, { type: "outputLost" }]);
     expect(lost.effects).toEqual(["finishRecording"]);
     expect(lost.status).toBe("transcribing");
+  });
+});
+
+describe("the lock screen's pause", () => {
+  const pause: VoiceModeEvent = { type: "pause" };
+
+  it("holds the message being read, keeps new ones waiting, and resumes from its sentence on a press", () => {
+    const paused = play([message(A), progress("A#1", 30), pause, message(B)]);
+    expect(paused.effects).toEqual([]);
+    expect(paused.all).toEqual([`speak:${A.text}`, "stopSpeech"]);
+    expect(paused.status).toBe("paused");
+    expect(voiceModeGestures(paused.state)).toEqual({
+      press: "resume",
+      doublePress: "skip",
+      triplePress: "skip",
+    });
+
+    const resumed = play([press], paused.state);
+    expect(resumed.effects).toEqual(["speak:Second sentence of A. Third."]);
+    expect(resumed.status).toBe("reading");
+  });
+
+  it("does nothing unless a message is being read", () => {
+    expect(play([pause]).all).toEqual([]);
+    expect(play([press, recordingStarted, pause]).status).toBe("listening");
+    const twice = play([message(A), pause, pause]);
+    expect(twice.all).toEqual([`speak:${A.text}`, "stopSpeech"]);
+  });
+});
+
+describe("gestureFor", () => {
+  it("finds the gesture that does an action right now, and none for an action no gesture does", () => {
+    const recording = play([press, recordingStarted]).state;
+    const gestures = voiceModeGestures(recording);
+    expect(gestureFor(gestures, "keep")).toBe("press");
+    expect(gestureFor(gestures, "send")).toBe("doublePress");
+    expect(gestureFor(gestures, "discard")).toBe("triplePress");
+    expect(gestureFor(gestures, "reply")).toBeNull();
   });
 });

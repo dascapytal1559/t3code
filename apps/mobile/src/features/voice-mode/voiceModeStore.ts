@@ -39,7 +39,7 @@ import { readAloudPreferences, speechEngine } from "./activeSpeechEngine";
 import { sendVoiceReply } from "./sendVoiceReply";
 import { prepareSpokenText } from "./spokenText";
 import { voiceModeAtom } from "./voiceModeAtom";
-import type { VoiceModeStatus } from "./voiceModeMachine";
+import { VOICE_MODE_STATUS_LABEL } from "./voiceModeLabels";
 import {
   VoiceModeSession,
   type VoiceModeAudio,
@@ -70,17 +70,6 @@ export const readAloudPhaseAtom = Atom.family((messageId: string) =>
     return reading?.id === messageId ? reading.phase : null;
   }),
 );
-
-export const VOICE_MODE_STATUS_LABEL: Record<VoiceModeStatus, string> = {
-  waiting: msg("Waiting for the next message"),
-  reading: msg("Reading", { $context: "voice mode status" }),
-  paused: msg("Paused", { $context: "voice mode status" }),
-  opening: msg("Opening the microphone"),
-  listening: msg("Listening", { $context: "voice mode status" }),
-  transcribing: msg("Writing down what you said"),
-  ready: msg("Reply ready", { $context: "voice mode status" }),
-  sending: msg("Sending", { $context: "voice mode status" }),
-};
 
 interface VoiceModeHost {
   readonly threadRef: ScopedThreadRef;
@@ -438,11 +427,12 @@ export async function stopVoiceMode(): Promise<void> {
   await endSession({ handOver: false });
 }
 
-/** The on-screen stand-ins for one, two and three presses of the headphone stem. */
+/** The on-screen stand-ins for one, two and three presses of the headphone stem, and the lock screen's pause. */
 export const voiceModeControls = {
   press: () => active?.session.press(),
   doublePress: () => active?.session.doublePress(),
   triplePress: () => active?.session.triplePress(),
+  pause: () => active?.session.pause(),
 };
 
 /** Starts voice mode on an agent's thread, or moves it there from another agent. */
