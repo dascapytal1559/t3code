@@ -274,6 +274,7 @@ export function UsagePage() {
       environmentLabel: environment.label,
       instanceId: request.instanceId,
       driver: request.driver,
+      usageDriver: PROVIDER_PRESENTATION[request.provider].driverKind,
     })),
   );
 

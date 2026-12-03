@@ -31,11 +31,12 @@ import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { UsageAccessQuestion, type UsageAccessPrompt } from "./UsageAccessDialog";
 
 const environmentId = EnvironmentId.make("primary");
-const prompt = (driver: string): UsageAccessPrompt => ({
+const prompt = (driver: string, usageDriver = driver): UsageAccessPrompt => ({
   environmentId,
   environmentLabel: "cups",
   instanceId: ProviderInstanceId.make(driver),
   driver: ProviderDriverKind.make(driver),
+  usageDriver: ProviderDriverKind.make(usageDriver),
 });
 
 it("says what each agent's access reads and saves only the agents left on", async () => {
@@ -60,4 +61,24 @@ it("says what each agent's access reads and saves only the agents left on", asyn
     { driver: "claudeAgent", usageAccess: "allowed" },
     { driver: "codex", usageAccess: "denied" },
   ]);
+});
+
+it("reads a registry Grok agent as Grok before its environment lists it", async () => {
+  state.config = Atom.make({ settings: { providerInstances: {} } });
+  state.mutateProviderInstance.mockReset().mockResolvedValue(AsyncResult.success(undefined));
+  await using screen = await render(
+    <RegistryContext.Provider value={appAtomRegistry}>
+      <UsageAccessQuestion prompts={[prompt("acpRegistry", "grok")]} />
+    </RegistryContext.Provider>,
+  );
+  await expect.element(screen.getByText("Session history and sign-in")).toBeVisible();
+
+  await screen.getByRole("button", { name: "Allow", exact: true }).click();
+  await vi.waitFor(() => expect(state.mutateProviderInstance).toHaveBeenCalledTimes(1));
+  expect(
+    state.mutateProviderInstance.mock.calls[0]?.[0].input.providerInstanceMutation.instance,
+  ).toEqual({
+    driver: "acpRegistry",
+    usageAccess: "allowed",
+  });
 });

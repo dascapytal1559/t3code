@@ -3,10 +3,12 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { ProjectId, type OrchestrationProjectShell } from "@t3tools/contracts";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as TestClock from "effect/testing/TestClock";
 import { expect, vi } from "vite-plus/test";
 
 import * as ServerConfig from "../config.ts";
@@ -45,6 +47,11 @@ const service = (key: string) =>
       ),
     ),
   );
+const usageFile = Effect.gen(function* () {
+  const config = yield* ServerConfig.ServerConfig;
+  const path = yield* Path.Path;
+  return path.join(config.stateDir, "speech", "elevenlabs-characters.json");
+});
 const environment = ServerConfig.layerTest("/tmp", { prefix: "elevenlabs-speech-" }).pipe(
   Layer.provideMerge(NodeServices.layer),
 );
@@ -98,12 +105,8 @@ it.effect("asks ElevenLabs for MP3 and counts the characters sent each day", () 
       text: "[laughs] Logged.",
       model_id: "eleven_v4_turbo",
     });
-    const config = yield* ServerConfig.ServerConfig;
     const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const usage = JSON.parse(
-      yield* fs.readFileString(path.join(config.stateDir, "speech", "elevenlabs-characters.json")),
-    );
+    const usage = JSON.parse(yield* fs.readFileString(yield* usageFile));
     expect(Object.values(usage)).toEqual([{ characters: 22, requests: 2 }]);
   }).pipe(Effect.provide(environment)),
 );
@@ -125,5 +128,57 @@ it.effect("fails a refusal, such as running out of credits, without counting it"
         .speak(WARM_LONDON, "Hello.")
         .pipe(Effect.provideService(FetchHttpClient.Fetch, upstream), Effect.flip),
     ).toMatchObject({ _tag: "ElevenLabsSpeechError", reason: "unavailable" });
+  }).pipe(Effect.provide(environment)),
+);
+
+it.effect("counts what ElevenLabs answered even when its audio arrives too late to play", () =>
+  Effect.gen(function* () {
+    let bodyRequested!: () => void;
+    const requested = new Promise<void>((resolve) => (bodyRequested = resolve));
+    const stalled = new ReadableStream<Uint8Array>(
+      {
+        pull: () => {
+          bodyRequested();
+          return new Promise<void>(() => {});
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const upstream = vi.fn<typeof fetch>(async () => new Response(stalled));
+    const speech = yield* service("sk_fixture");
+    const speaking = yield* speech
+      .speak(WARM_LONDON, "Billed.")
+      .pipe(Effect.provideService(FetchHttpClient.Fetch, upstream), Effect.flip, Effect.forkChild);
+    yield* Effect.promise(() => requested);
+    yield* TestClock.adjust("9 seconds");
+    expect(yield* Fiber.join(speaking)).toMatchObject({ reason: "unavailable" });
+    const fs = yield* FileSystem.FileSystem;
+    const usage = JSON.parse(yield* fs.readFileString(yield* usageFile));
+    expect(Object.values(usage)).toEqual([{ characters: 7, requests: 1 }]);
+  }).pipe(Effect.provide(environment)),
+);
+
+it.effect("sets an unreadable count aside rather than overwriting it", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const file = yield* usageFile;
+    yield* fs.makeDirectory(path.dirname(file), { recursive: true });
+    yield* fs.writeFileString(file, '{"2026-12-03":{"characters":5');
+    const upstream = vi.fn<typeof fetch>(async () => new Response(new Uint8Array([0xff])));
+    const speech = yield* service("sk_fixture");
+    yield* speech
+      .speak(WARM_LONDON, "Fresh.")
+      .pipe(Effect.provideService(FetchHttpClient.Fetch, upstream));
+    expect(Object.values(JSON.parse(yield* fs.readFileString(file)))).toEqual([
+      { characters: 6, requests: 1 },
+    ]);
+    const aside = (yield* fs.readDirectory(path.dirname(file))).filter((name) =>
+      name.startsWith("elevenlabs-characters.unreadable-"),
+    );
+    expect(aside).toHaveLength(1);
+    expect(yield* fs.readFileString(path.join(path.dirname(file), aside[0]!))).toBe(
+      '{"2026-12-03":{"characters":5',
+    );
   }).pipe(Effect.provide(environment)),
 );

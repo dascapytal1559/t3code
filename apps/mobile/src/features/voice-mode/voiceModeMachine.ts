@@ -403,12 +403,24 @@ export function reduceVoiceMode(state: VoiceModeState, event: VoiceModeEvent): V
 
     case "outputLost": {
       const held = holdReader({ ...state, suspended: true });
-      return state.reply.kind === "recording"
-        ? {
+      switch (state.reply.kind) {
+        case "recording":
+          return {
             state: { ...held.state, reply: { kind: "transcribing", next: "keep" } },
             effects: [...held.effects, { type: "finishRecording" }],
-          }
-        : held;
+          };
+        case "starting":
+          return andThen(
+            { state: held.state, effects: [...held.effects, { type: "cancelRecording" }] },
+            settleReply,
+          );
+        case "transcribing":
+          return state.reply.next === "record"
+            ? { ...held, state: { ...held.state, reply: { kind: "transcribing", next: "keep" } } }
+            : held;
+        default:
+          return held;
+      }
     }
 
     case "outputRestored":

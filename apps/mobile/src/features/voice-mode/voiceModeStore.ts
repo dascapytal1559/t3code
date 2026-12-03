@@ -91,6 +91,8 @@ let active: {
 /** Voice mode's sound, from start to End; a move to another agent keeps it. */
 let audio: VoiceModeAudio | null = null;
 let starting = false;
+/** Counts Ends, so a start or a move between agents under way when End came gives up. */
+let ends = 0;
 /** An agent voice mode was asked to move to while it was starting on another. */
 let wanted: ScopedThreadRef | null = null;
 /** A message asked for by its button while voice mode prepares it. */
@@ -333,9 +335,11 @@ async function startVoiceMode(threadRef: ScopedThreadRef): Promise<void> {
     return;
   }
   starting = true;
+  const started = ends;
   try {
     const handOver = active !== null;
     await endSession({ handOver: true });
+    if (started !== ends) return;
     stopSingle();
     const shared = audio ?? createAudio();
     audio = shared;
@@ -434,7 +438,14 @@ async function startVoiceMode(threadRef: ScopedThreadRef): Promise<void> {
 
 export async function stopVoiceMode(): Promise<void> {
   wanted = null;
-  await endSession({ handOver: false });
+  ends += 1;
+  if (active) return endSession({ handOver: false });
+  const held = audio;
+  audio = null;
+  appAtomRegistry.set(voiceModeAtom, null);
+  if (!held) return;
+  await held.playCue("off").catch(() => {});
+  await held.stop().catch(() => {});
 }
 
 /** The on-screen stand-ins for one, two and three presses of the headphone stem, and the lock screen's pause. */

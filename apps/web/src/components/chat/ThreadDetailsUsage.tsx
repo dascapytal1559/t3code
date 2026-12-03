@@ -10,6 +10,7 @@ import {
 import {
   type LimitPace,
   type LimitPoolWindow,
+  limitsDriver,
   paceOf,
   paceRemainingPercent,
   remainingPercent,
@@ -183,6 +184,7 @@ function UsageAccessRow({
               environmentLabel: "",
               instanceId,
               driver: provider.driver,
+              usageDriver: limitsDriver(provider),
             },
           ]}
           onOpenChange={setOpen}

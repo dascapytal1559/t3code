@@ -1,6 +1,7 @@
 import type { PreparedConnection } from "@t3tools/client-runtime/connection";
 
 import { toSpeakableText } from "./speakableText";
+import { untilAborted } from "./untilAborted";
 
 /** Long enough for a provider to answer; past it the message is read as cleaned up on the phone. */
 const REWRITE_TIMEOUT_MS = 20_000;
@@ -45,24 +46,28 @@ export async function prepareSpokenText(
   dependencies: SpokenTextDependencies,
 ): Promise<string> {
   const plain = toSpeakableText(markdown);
-  const performer = await dependencies.performer().catch(() => null);
-  const wanted =
-    performer !== null || (dependencies.rewriteEnabled() && benefitsFromRewrite(markdown));
-  const prepared = wanted ? dependencies.rewriteConnection() : null;
-  if (prepared === null) return plain;
-  const abort = new AbortController();
-  const timeout = setTimeout(
-    () => abort.abort(),
-    performer === null ? REWRITE_TIMEOUT_MS : PERFORMANCE_TIMEOUT_MS,
-  );
+  const performance = new AbortController();
+  const rewording = new AbortController();
+  const timeouts = [
+    setTimeout(() => performance.abort(), PERFORMANCE_TIMEOUT_MS),
+    setTimeout(() => rewording.abort(), REWRITE_TIMEOUT_MS),
+  ];
   try {
+    const performer = await untilAborted(dependencies.performer(), performance.signal).catch(
+      () => null,
+    );
+    const wanted =
+      performer !== null || (dependencies.rewriteEnabled() && benefitsFromRewrite(markdown));
+    const prepared = wanted ? dependencies.rewriteConnection() : null;
+    if (prepared === null) return plain;
+    const signal = performer === null ? rewording.signal : performance.signal;
     const rewritten = toSpeakableText(
-      await dependencies.rewrite(prepared, markdown, performer ?? undefined, abort.signal),
+      await dependencies.rewrite(prepared, markdown, performer ?? undefined, signal),
     );
     return rewritten.trim().length > 0 ? rewritten : plain;
   } catch {
     return plain;
   } finally {
-    clearTimeout(timeout);
+    for (const timeout of timeouts) clearTimeout(timeout);
   }
 }

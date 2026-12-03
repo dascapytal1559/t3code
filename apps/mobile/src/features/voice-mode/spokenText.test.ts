@@ -92,4 +92,50 @@ describe("prepareSpokenText", () => {
       vi.useRealTimers();
     }
   });
+
+  it("reads plainly when finding out which voice reads takes past five seconds", async () => {
+    vi.useFakeTimers();
+    try {
+      let asked = false;
+      const spoken = prepareSpokenText(
+        "**Logged.**",
+        dependencies({
+          rewriteEnabled: () => false,
+          performer: () => new Promise<string | null>(() => {}),
+          rewrite: async () => {
+            asked = true;
+            return "reworded";
+          },
+        }),
+      );
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(await spoken).toBe("Logged.");
+      expect(asked).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("counts a performer's five seconds from the start, the voice lookup included", async () => {
+    vi.useFakeTimers();
+    try {
+      const performer = Promise.withResolvers<string | null>();
+      const spoken = prepareSpokenText(
+        "**Logged.**",
+        dependencies({
+          performer: () => performer.promise,
+          rewrite: (_, __, ___, signal) =>
+            new Promise((_resolve, reject) =>
+              signal.addEventListener("abort", () => reject(new Error("aborted"))),
+            ),
+        }),
+      );
+      await vi.advanceTimersByTimeAsync(4_000);
+      performer.resolve("warm-london");
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(await spoken).toBe("Logged.");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

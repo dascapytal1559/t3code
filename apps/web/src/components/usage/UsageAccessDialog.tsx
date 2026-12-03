@@ -7,7 +7,6 @@ import {
 } from "@t3tools/contracts";
 import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
 import { usageAccessReadsLabel } from "@t3tools/client-runtime/state/usage-access";
-import { limitsDriver } from "@t3tools/shared/usageLimits";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -41,6 +40,7 @@ export interface UsageAccessPrompt {
   readonly environmentLabel: string;
   readonly instanceId: ProviderInstanceId;
   readonly driver: ProviderDriverKind;
+  readonly usageDriver: ProviderDriverKind;
 }
 
 const promptKey = (prompt: UsageAccessPrompt) => `${prompt.environmentId}\0${prompt.instanceId}`;
@@ -131,8 +131,6 @@ function usePromptLabels(prompts: readonly UsageAccessPrompt[]) {
       prompt,
       key: promptKey(prompt),
       accentColor: snapshot?.accentColor,
-      // What the grant reads follows the usage the instance counts under, e.g. Grok's.
-      usageDriver: snapshot ? limitsDriver(snapshot) : prompt.driver,
       label: resolveProviderInstanceDisplayName(
         snapshot ?? { instanceId: prompt.instanceId, driver: prompt.driver },
       ),
@@ -166,17 +164,17 @@ function UsageAccessRows({
               </h3>
             ) : null}
             <SettingsGroup>
-              {group.map(({ prompt, key, label, accentColor, usageDriver }) => (
+              {group.map(({ prompt, key, label, accentColor }) => (
                 <div key={key} className="flex items-center gap-3 px-3.5 py-3">
                   <ProviderInstanceIcon
-                    driverKind={usageDriver}
+                    driverKind={prompt.usageDriver}
                     displayName={label}
                     accentColor={accentColor}
                   />
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="text-sm font-medium">{label}</span>
                     <span className="text-xs text-muted-foreground">
-                      {usageAccessReadsLabel(usageDriver, m)}
+                      {usageAccessReadsLabel(prompt.usageDriver, m)}
                     </span>
                   </div>
                   <Switch

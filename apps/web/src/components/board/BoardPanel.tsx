@@ -290,6 +290,7 @@ export function BoardPanel(props: { readonly composerDraftTarget: BoardAttachTar
 
   const clear = () => {
     api?.updateScene({ elements: [], captureUpdate: CaptureUpdateAction.IMMEDIATELY });
+    boardRef.current?.querySelector<HTMLElement>(".excalidraw-container")?.focus();
   };
 
   return (

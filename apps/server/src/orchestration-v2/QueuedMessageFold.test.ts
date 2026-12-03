@@ -1,6 +1,7 @@
 import {
   ComposerContextId,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+  PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
   type ChatAttachment,
   type OrchestrationV2ThreadProjection,
   ThreadId,
@@ -171,5 +172,18 @@ describe("folded queued message content", () => {
         { text: "b", attachments: files("b", 1) },
       ),
     ).toBeUndefined();
+  });
+
+  it("queues the new message on its own when the joined text would be too long to send", () => {
+    const half = "a".repeat(PROVIDER_SEND_TURN_MAX_INPUT_CHARS / 2);
+    expect(
+      foldQueuedMessageContent({ text: half, attachments: [] }, { text: half, attachments: [] }),
+    ).toBeUndefined();
+    expect(
+      foldQueuedMessageContent(
+        { text: half.slice(1), attachments: [] },
+        { text: half.slice(1), attachments: [] },
+      )?.text,
+    ).toHaveLength(PROVIDER_SEND_TURN_MAX_INPUT_CHARS);
   });
 });

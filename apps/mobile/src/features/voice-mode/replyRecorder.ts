@@ -58,6 +58,7 @@ export function createReplyRecorder(input: ReplyRecorderInput): ReplyRecorder & 
   // made before then would be refused as a second recording.
   let settling: Promise<void> = Promise.resolve();
   let starts = 0;
+  let disposed = false;
   const settle = (work: Promise<void> | void) => {
     settling = Promise.resolve(work).then(
       () => {},
@@ -131,6 +132,7 @@ export function createReplyRecorder(input: ReplyRecorderInput): ReplyRecorder & 
 
   return {
     start: () => {
+      if (disposed) return;
       const start = ++starts;
       void settling.then(() => (start === starts ? controller.start() : undefined));
     },
@@ -147,6 +149,8 @@ export function createReplyRecorder(input: ReplyRecorderInput): ReplyRecorder & 
       return () => listeners.delete(listener);
     },
     dispose: () => {
+      disposed = true;
+      starts += 1;
       subscription.remove();
       controller.dispose();
       listeners.clear();

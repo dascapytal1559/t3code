@@ -325,6 +325,19 @@ describe("losing the headphones", () => {
     expect(lost.effects).toEqual(["finishRecording"]);
     expect(lost.status).toBe("transcribing");
   });
+
+  it("drops another recording asked for while one was transcribing", () => {
+    const lost = play([press, recordingStarted, press, press, { type: "outputLost" }, transcribed]);
+    expect(lost.effects).toEqual([]);
+    expect(lost.status).toBe("ready");
+  });
+
+  it("closes a microphone that was still opening", () => {
+    const lost = play([message(A), press, { type: "outputLost" }]);
+    expect(lost.effects).toEqual(["cancelRecording"]);
+    expect(lost.status).toBe("paused");
+    expect(play([recordingStarted], lost.state).effects).toEqual([]);
+  });
 });
 
 describe("the lock screen's pause", () => {

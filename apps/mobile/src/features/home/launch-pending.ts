@@ -3,7 +3,6 @@ import { Atom } from "effect/reactivity";
 
 import { steadyShellsHoldingAtom } from "../../state/threads";
 import { workspaceStateAtom } from "../../state/workspace";
-import { isWorkspaceCatalogPending } from "../../state/workspaceModel";
 
 /**
  * Fork: true until the launch has opened the first agent's thread or learned there is none. Without
@@ -18,12 +17,19 @@ export function useLaunchPending() {
   return useAtomValue(launchPendingAtom);
 }
 
-/** The thread list has every environment's rows it will get for now, so it knows its agents. */
+/**
+ * The thread list has every environment's rows it will get for now, so it knows its agents. Only
+ * a first connection attempt or a connected sync is waited for: a retry after a failure (a laptop
+ * asleep) can take hours.
+ */
 export const threadListSettledAtom = Atom.make((get) => {
   const workspace = get(workspaceStateAtom);
-  return (
-    !workspace.isLoadingConnections &&
-    !isWorkspaceCatalogPending(workspace) &&
-    !get(steadyShellsHoldingAtom)
-  );
+  if (workspace.isLoadingConnections) return false;
+  const owed =
+    workspace.networkStatus !== "offline" &&
+    (workspace.hasSyncingConnectedEnvironment ||
+      workspace.connectingEnvironments.some(
+        (environment) => environment.connectionState === "connecting",
+      ));
+  return !owed && !get(steadyShellsHoldingAtom);
 }).pipe(Atom.withLabel("mobile:thread-list-settled"));

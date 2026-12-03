@@ -211,7 +211,7 @@ export class VoiceModeSession {
       speech.subscribe((event) => {
         if (event.type === "progress") {
           this.dispatch({ type: "speechProgress", utteranceId: event.id, offset: event.offset });
-        } else if (event.type === "finished") {
+        } else {
           this.dispatch({ type: "speechFinished", utteranceId: event.id });
         }
       }),
@@ -305,6 +305,7 @@ export class VoiceModeSession {
         return speech.stop();
       case "speak": {
         await this.claimAudio();
+        if (this.stopped) return;
         try {
           await speech.speak({
             id: effect.utteranceId,
@@ -320,6 +321,7 @@ export class VoiceModeSession {
       }
       case "startRecording":
         await this.claimAudio();
+        if (this.stopped) return;
         return recorder.start();
       case "finishRecording":
         return recorder.finish();

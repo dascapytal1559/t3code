@@ -74,7 +74,6 @@ describe("BoardPanel", () => {
       expect(document.querySelector('[role="alertdialog"]')).toBeNull();
       await expect.poll(async () => (await loadBoard())?.elements.length).toBe(0);
 
-      canvas.focus();
       await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
     }
     await expect.poll(async () => (await loadBoard())?.elements.length).toBe(1);

@@ -104,6 +104,7 @@ import {
   type AgentFeedbackMode,
   type ChatAttachment,
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+  CLAUDE_DEFAULT_CONTEXT_METER_TOKENS,
   ClaudeSettings,
   TrimmedNonEmptyString,
   defaultInstanceIdForDriver,
@@ -307,18 +308,26 @@ function claudeAutoCompactThreshold(autoCompactWindow: string, contextWindow: nu
     : {};
 }
 
-/** The usage's `maxTokens` is the context meter's 100%: the meter setting, capped at the model's known window. */
+/**
+ * The usage's `maxTokens` stays the model window, which handoff and compaction read; the meter's
+ * 100% rides in `meterTokens`: the meter setting, capped at that window.
+ */
 function claudeContextMeter(input: {
   readonly contextMeterTokens: string;
   readonly contextWindow: number | null;
   readonly autoCompactWindow: string;
-}): { readonly maxTokens: number | null; readonly autoCompactThreshold?: number } {
-  const meterTokens = Number(input.contextMeterTokens);
+}): {
+  readonly maxTokens: number | null;
+  readonly meterTokens?: number;
+  readonly autoCompactThreshold?: number;
+} {
+  const setting = Number(input.contextMeterTokens);
+  const meterTokens = setting > 0 ? setting : CLAUDE_DEFAULT_CONTEXT_METER_TOKENS;
   return {
-    maxTokens:
-      meterTokens > 0 && input.contextWindow !== null
-        ? Math.min(meterTokens, input.contextWindow)
-        : input.contextWindow,
+    maxTokens: input.contextWindow,
+    ...(input.contextWindow === null
+      ? {}
+      : { meterTokens: Math.min(meterTokens, input.contextWindow) }),
     ...claudeAutoCompactThreshold(input.autoCompactWindow, input.contextWindow),
   };
 }
@@ -368,6 +377,7 @@ export function claudeProviderTurnTokenUsage(
   return {
     usedTokens: inputTokens + outputTokens,
     maxTokens: meter.maxTokens,
+    ...(meter.meterTokens === undefined ? {} : { meterTokens: meter.meterTokens }),
     inputTokens,
     cachedInputTokens,
     outputTokens,

@@ -819,6 +819,8 @@ export const CodexSettings = makeProviderSettingsSchema(
 export type CodexSettings = typeof CodexSettings.Type;
 
 const CLAUDE_AUTO_COMPACT_WINDOW_PATTERN = /^(?:|[1-9]\d{5}|1000000)$/;
+/** Fork: the Claude context meter's 100% while its setting is left empty. */
+export const CLAUDE_DEFAULT_CONTEXT_METER_TOKENS = 400_000;
 
 export const IDLE_COMPACTION_MODES = [
   { value: "onReturn", label: "When you return" },
@@ -900,7 +902,7 @@ export const ClaudeSettings = makeProviderSettingsSchema(
     contextMeterTokens: TrimmedString.check(
       Schema.isPattern(CLAUDE_AUTO_COMPACT_WINDOW_PATTERN),
     ).pipe(
-      Schema.withDecodingDefault(Effect.succeed("400000")),
+      Schema.withDecodingDefault(Effect.succeed(String(CLAUDE_DEFAULT_CONTEXT_METER_TOKENS))),
       Schema.annotateKey({
         title: "Context meter full at",
         description:

@@ -12119,10 +12119,13 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         assert.equal(terminal.status, "completed");
         const windows = harness.events.flatMap((event) =>
           event.type === "provider_turn.updated" && event.providerTurn.tokenUsage
-            ? [event.providerTurn.tokenUsage.maxTokens]
+            ? [[event.providerTurn.tokenUsage.maxTokens, event.providerTurn.tokenUsage.meterTokens]]
             : [],
         );
-        assert.deepEqual(windows, [null, 400_000]);
+        assert.deepEqual(windows, [
+          [null, undefined],
+          [1_048_576, 400_000],
+        ]);
         assert.strictEqual(harness.runtime.getModelContextWindow?.(modelSelection), 1_048_576);
       }).pipe(
         Effect.provide(
@@ -12593,14 +12596,16 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       settings: {},
       environment: { DISABLE_AUTO_COMPACT: "1" },
       model: "claude-opus-5-5",
-      maxTokens: 400_000,
+      maxTokens: 1_000_000,
+      meterTokens: 400_000,
       threshold: undefined,
     },
     {
       name: "with a compaction window set",
       settings: { autoCompactWindow: "300000" },
       model: "claude-opus-5-5",
-      maxTokens: 400_000,
+      maxTokens: 1_000_000,
+      meterTokens: 400_000,
       threshold: 267_000,
     },
     {
@@ -12608,7 +12613,8 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       settings: { contextMeterTokens: "600000" },
       environment: { DISABLE_AUTO_COMPACT: "1" },
       model: "claude-opus-5-5",
-      maxTokens: 600_000,
+      maxTokens: 1_000_000,
+      meterTokens: 600_000,
       threshold: undefined,
     },
     {
@@ -12616,18 +12622,20 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       settings: {},
       model: "claude-sonnet-4-6",
       maxTokens: 200_000,
+      meterTokens: 200_000,
       threshold: undefined,
     },
     {
-      name: "at the model window when the setting is empty",
+      name: "at the default when the setting is empty",
       settings: { contextMeterTokens: "" },
       model: "claude-opus-5-5",
       maxTokens: 1_000_000,
+      meterTokens: 400_000,
       threshold: undefined,
     },
   ])(
     "reports the context meter's 100% $name",
-    ({ settings, environment, model, maxTokens, threshold }) =>
+    ({ settings, environment, model, maxTokens, meterTokens, threshold }) =>
       Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;
         const home = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-claude-meter-" });
@@ -12660,15 +12668,16 @@ describe("ClaudeAdapterV2 background wake turns", () => {
               ? [
                   [
                     event.providerTurn.tokenUsage.maxTokens,
+                    event.providerTurn.tokenUsage.meterTokens,
                     event.providerTurn.tokenUsage.autoCompactThreshold,
                   ],
                 ]
               : [],
           ),
-          [[maxTokens, threshold]],
+          [[maxTokens, meterTokens, threshold]],
         );
         // The meter setting never reaches Claude.
-        assert.notInclude(JSON.stringify(harness.getOpenedOptions() ?? null), String(maxTokens));
+        assert.notInclude(JSON.stringify(harness.getOpenedOptions() ?? null), String(meterTokens));
       }).pipe(
         Effect.provide(
           Layer.mergeAll(

@@ -182,6 +182,7 @@ describe("voice mode on the lock screen", () => {
     on([{ type: "press" }, { type: "recordingStarted" }]);
     await running.settled();
     expect(native.factory.start).toHaveBeenCalledTimes(1);
+    expect(native.state.started[0]?.end).toHaveBeenCalledWith("immediate");
 
     appAtomRegistry.set(voiceModeAtom, null);
     await running.settled();

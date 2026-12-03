@@ -82,11 +82,13 @@ export function startVoiceModeLiveActivity(): {
         }
         return;
       }
+      const current = activity;
       try {
-        await activity.update(props);
+        await current.update(props);
       } catch {
         activity = null;
         declined = true;
+        await current.end("immediate").catch(() => {});
       }
     });
 

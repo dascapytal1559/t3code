@@ -25,7 +25,7 @@ final class VoiceModeAudio: NSObject {
 
   private let emit: Emit
   private let session = AVAudioSession.sharedInstance()
-  private let synthesizer = AVSpeechSynthesizer()
+  private var synthesizer = AVSpeechSynthesizer()
   private var utterances: [ObjectIdentifier: (id: String, offset: Int)] = [:]
   private var clips: [(id: String, player: AVAudioPlayer)] = []
   private var keepalive: AVAudioPlayer?
@@ -308,7 +308,7 @@ final class VoiceModeAudio: NSObject {
     observers.append(center.addObserver(
       forName: AVAudioSession.mediaServicesWereResetNotification, object: session, queue: .main
     ) { [weak self] _ in
-      self?.emit("onInterruption", ["type": "reset"])
+      self?.mediaServicesWereReset()
     })
     guard watchesInputMute else { return }
     observers.append(center.addObserver(
@@ -317,6 +317,28 @@ final class VoiceModeAudio: NSObject {
       let muted = (notification.userInfo?[AVAudioApplication.muteStateKey] as? NSNumber)?.boolValue
       self?.emit("onInputMute", ["muted": muted ?? AVAudioApplication.shared.isInputMuted])
     })
+  }
+
+  /// Every player and the synthesizer belonged to the media server that went away; iOS requires
+  /// new ones. The next `startSession` takes the audio back and starts a fresh keepalive.
+  private func mediaServicesWereReset() {
+    synthesizer.delegate = nil
+    let dropped = Array(utterances.values)
+    utterances.removeAll()
+    synthesizer = AVSpeechSynthesizer()
+    synthesizer.delegate = self
+    keepalive?.stop()
+    keepalive = nil
+    for player in cues.values { player.delegate = nil }
+    cues.removeAll()
+    let pending = cueCompletions.values.flatMap { $0 }
+    cueCompletions.removeAll()
+    emit("onInterruption", ["type": "reset"])
+    stopClips()
+    for completion in pending { completion() }
+    for entry in dropped {
+      emit("onSpeech", ["type": "cancel", "id": entry.id, "offset": entry.offset])
+    }
   }
 
   // MARK: Cues

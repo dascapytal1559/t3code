@@ -37,6 +37,7 @@ async function harness(
   let draft = options.draft ?? "";
   let cue: { readonly started: PromiseWithResolvers<void>; readonly ended: Promise<void> } | null =
     null;
+  let claim: Promise<void> | null = null;
   const session = new VoiceModeSession({
     speech: {
       speak: async ({ id, text }) => void log.push(`speak ${id}: ${text}`),
@@ -44,7 +45,10 @@ async function harness(
       subscribe: speech.subscribe,
     },
     audio: {
-      start: async () => void log.push("claim audio"),
+      start: async () => {
+        log.push("claim audio");
+        await claim;
+      },
       stop: async () => void log.push("release audio"),
       playCue: (name) => {
         log.push(`cue ${name}`);
@@ -105,6 +109,15 @@ async function harness(
       cue = { started, ended: ended.promise };
       return { started: started.promise, release: ended.resolve };
     },
+    /** Makes the next claims of the sound wait until released. */
+    holdClaim: () => {
+      const held = Promise.withResolvers<void>();
+      claim = held.promise;
+      return () => {
+        claim = null;
+        held.resolve();
+      };
+    },
     holdPreparing: (markdown: string) => {
       const held = Promise.withResolvers<string>();
       preparing.set(markdown, held);
@@ -119,6 +132,8 @@ async function harness(
     },
   };
 }
+
+type Harness = Awaited<ReturnType<typeof harness>>;
 
 describe("VoiceModeSession", () => {
   it("answers a message with the headphone controls alone", async () => {
@@ -279,6 +294,46 @@ describe("VoiceModeSession", () => {
       () => h.remote("play"),
     );
     expect(h.log).toEqual([`speak A#1: ${A}`, "stop speech", "claim audio", `speak A#2: ${A}`]);
+  });
+
+  it.each([
+    {
+      name: "opens no microphone",
+      before: (_h: Harness) => {},
+      ask: (h: Harness) => h.remote("play"),
+    },
+    {
+      name: "reads nothing",
+      before: (h: Harness) => h.session.receive("A", A),
+      ask: (h: Harness) => h.signal({ type: "interruptionEnded", resume: true }),
+    },
+  ])("$name once stopped while the sound was being claimed back", async ({ before, ask }) => {
+    const h = await harness();
+    await h.run(
+      () => h.signal({ type: "taken" }),
+      () => before(h),
+    );
+    const release = h.holdClaim();
+    ask(h);
+    await Promise.resolve();
+    expect(h.log).toEqual(["claim audio"]);
+    const stopped = h.session.stop();
+    release();
+    await stopped;
+    await h.session.whenIdle();
+    expect(h.log).not.toContain("open microphone");
+    expect(h.log.some((entry) => entry.startsWith("speak"))).toBe(false);
+  });
+
+  it("reads on when something else, such as a voice preview, stops the message being read", async () => {
+    const h = await harness();
+    await h.run(
+      () => h.session.receive("A", A),
+      () => h.session.receive("B", "Message B."),
+      () => h.speech({ type: "stopped", id: "A#1" }),
+    );
+    expect(h.log).toEqual([`speak A#1: ${A}`, "speak B#2: Message B."]);
+    expect(h.views.at(-1)).toMatchObject({ status: "reading", readingId: "B" });
   });
 
   it("stops reading when the headphones leave and picks up when they return", async () => {

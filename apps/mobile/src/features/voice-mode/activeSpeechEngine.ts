@@ -24,6 +24,7 @@ import {
   type SpeechEngine,
   type SpeechVoice,
 } from "./speechEngine";
+import { untilAborted } from "./untilAborted";
 
 /**
  * How long one piece of a message may take to come back before the phone's voice reads on. A
@@ -76,16 +77,23 @@ const environmentVoice: EnvironmentSpeechDependencies["request"] = (speaker) => 
   const prepared = appAtomRegistry.get(environmentVoiceConnectionAtom(speaker.environmentId));
   if (prepared === null) return null;
   return async (text) => {
-    const voice = (await environmentVoiceFor(speaker.environmentId, speaker.agent)).id;
-    const timeout = Promise.withResolvers<never>();
+    const abort = new AbortController();
     const timer = setTimeout(
-      () => timeout.reject(new Error("The environment's voice took too long.")),
+      () => abort.abort(new Error("The environment's voice took too long.")),
       VOICE_REQUEST_TIMEOUT_MS,
     );
-    return Promise.race([
-      runSpeech(speakEnvironmentText(prepared, text, voice)),
-      timeout.promise,
-    ]).finally(() => clearTimeout(timer));
+    try {
+      const voice = await untilAborted(
+        environmentVoiceFor(speaker.environmentId, speaker.agent),
+        abort.signal,
+      );
+      return await untilAborted(
+        runSpeech(speakEnvironmentText(prepared, text, voice.id), abort.signal),
+        abort.signal,
+      );
+    } finally {
+      clearTimeout(timer);
+    }
   };
 };
 

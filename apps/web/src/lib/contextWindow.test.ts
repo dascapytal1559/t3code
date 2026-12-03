@@ -138,6 +138,24 @@ describe("live provider-turn usage (#8144)", () => {
       "Compacts automatically at about 150,000 tokens.",
     );
   });
+
+  it("fills the meter at the provider's meter tokens, not the model window", () => {
+    const usage = decodeTokenUsage({
+      usedTokens: 300_000,
+      maxTokens: 1_000_000,
+      meterTokens: 400_000,
+      updatedAt: "2026-08-27T00:00:00.000Z",
+    });
+    expect(deriveLatestContextWindowSnapshot([], usage)).toMatchObject({
+      maxTokens: 400_000,
+      remainingTokens: 100_000,
+      usedPercentage: 75,
+    });
+    const before = { ...usage, updatedAt: "2026-06-19T23:55:00.000Z" };
+    expect(deriveLatestContextWindowSnapshot([compactionEntry(null)], before)?.maxTokens).toBe(
+      400_000,
+    );
+  });
 });
 
 describe("latestProviderTurnTokenUsage", () => {

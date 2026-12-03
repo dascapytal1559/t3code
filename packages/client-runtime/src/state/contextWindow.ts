@@ -150,7 +150,9 @@ export function deriveLatestContextWindowSnapshot(
     if (usageUpdatedAt === null || Date.parse(compactedAt) > Date.parse(usageUpdatedAt)) {
       return compactionSnapshot(
         latestCompletedCompaction,
-        liveUsage?.maxTokens ?? asFiniteNumber(providerThread?.contextUsage?.maxTokens),
+        liveUsage?.meterTokens ??
+          liveUsage?.maxTokens ??
+          asFiniteNumber(providerThread?.contextUsage?.maxTokens),
         compactedAt,
       );
     }
@@ -158,7 +160,7 @@ export function deriveLatestContextWindowSnapshot(
 
   if (liveUsage != null) {
     const usedTokens = Math.max(0, liveUsage.usedTokens);
-    const maxTokens = liveUsage.maxTokens ?? null;
+    const maxTokens = liveUsage.meterTokens ?? liveUsage.maxTokens ?? null;
     const usedPercentage =
       maxTokens !== null && maxTokens > 0 ? Math.min(100, (usedTokens / maxTokens) * 100) : null;
     const remainingTokens =

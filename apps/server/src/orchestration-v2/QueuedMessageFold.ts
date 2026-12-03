@@ -1,10 +1,12 @@
 import {
   COMPOSER_CONTEXT_MAX_RECORDS,
   getProviderAttachmentLimitError,
+  PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2Run,
   type OrchestrationV2ThreadProjection,
 } from "@t3tools/contracts";
+import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
 import { isSlashCommand } from "@t3tools/shared/composerTrigger";
 
 import { queuedRunsInDeliveryOrder } from "./QueuedRunOrder.ts";
@@ -136,6 +138,9 @@ export function foldQueuedMessageContent(
   const text = [queued.text.trimEnd(), incoming.text.trimStart()]
     .filter((part) => part.length > 0)
     .join("\n\n");
+  if (expandAssistantCitationsForProvider(text).length > PROVIDER_SEND_TURN_MAX_INPUT_CHARS) {
+    return undefined;
+  }
   return {
     text,
     attachments,

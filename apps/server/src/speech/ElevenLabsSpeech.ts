@@ -5,11 +5,14 @@ import {
   type ServerSettingsError,
 } from "@t3tools/contracts";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
+import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
@@ -122,22 +125,51 @@ export const layer = Layer.effect(
       ),
     );
 
+    // An unreadable count is set aside, never overwritten, so a bad write loses no saved day.
+    const savedUsage = Effect.gen(function* () {
+      const saved = yield* fs.readFileString(usagePath).pipe(
+        Effect.map((text) => decodeUsage(text)),
+        Effect.catchReason("PlatformError", "NotFound", () => Effect.undefined),
+        Effect.orElseSucceed(() => Option.none<typeof Usage.Type>()),
+      );
+      const usage: Record<string, { characters: number; requests: number }> = {};
+      if (saved === undefined) return usage;
+      if (Option.isSome(saved)) return Object.assign(usage, saved.value);
+      const stamp = DateTime.formatIso(yield* DateTime.now).replaceAll(":", "-");
+      const aside = path.join(
+        path.dirname(usagePath),
+        `elevenlabs-characters.unreadable-${stamp}.json`,
+      );
+      yield* fs.rename(usagePath, aside);
+      yield* Effect.logWarning("ElevenLabs character count was unreadable; set it aside", {
+        aside,
+      });
+      return usage;
+    });
+
     // A count that cannot be written must not silence the voice; it is logged either way.
     const record = Effect.fn("ElevenLabsSpeech.record")(function* (characters: number) {
       const day = localDay.format(yield* Clock.currentTimeMillis);
       const total = yield* usageLock.withPermits(1)(
         Effect.gen(function* () {
-          const saved = yield* fs.readFileString(usagePath).pipe(
-            Effect.map((text) => decodeUsage(text)),
-            Effect.orElseSucceed(() => undefined),
-          );
-          const usage = saved?._tag === "Some" ? { ...saved.value } : {};
+          const usage = yield* savedUsage;
           const today = usage[day] ?? { characters: 0, requests: 0 };
           usage[day] = { characters: today.characters + characters, requests: today.requests + 1 };
-          yield* fs.makeDirectory(path.dirname(usagePath), { recursive: true });
-          yield* fs.writeFileString(usagePath, `${yield* encodeUsage(usage)}\n`);
+          yield* writeFileStringAtomically({
+            filePath: usagePath,
+            contents: `${yield* encodeUsage(usage)}\n`,
+          }).pipe(
+            Effect.provideService(FileSystem.FileSystem, fs),
+            Effect.provideService(Path.Path, path),
+          );
           return usage[day].characters;
-        }).pipe(Effect.orElseSucceed(() => undefined)),
+        }).pipe(
+          Effect.catch((error) =>
+            Effect.logWarning("ElevenLabs characters could not be counted", error).pipe(
+              Effect.as(undefined),
+            ),
+          ),
+        ),
       );
       yield* Effect.logInfo("ElevenLabs read aloud", { day, characters, charactersToday: total });
     });
@@ -177,11 +209,9 @@ export const layer = Layer.effect(
           });
           return yield* new ElevenLabsSpeechError({ reason: "refused", status: response.status });
         }
-        const audio = new Uint8Array(
-          yield* response.arrayBuffer.pipe(Effect.mapError(unavailable)),
-        );
-        yield* record(text.length);
-        return audio;
+        // ElevenLabs bills once it answers, so neither the deadline nor a gone client skips this.
+        yield* Effect.uninterruptible(record(text.length));
+        return new Uint8Array(yield* response.arrayBuffer.pipe(Effect.mapError(unavailable)));
       },
       (effect) =>
         effect.pipe(
