@@ -92,7 +92,8 @@ the Camera app therefore opens the App Store app; scan it inside T3 Fork.
 Only T3 Fork carries the fork's phone-side changes, such as its home of agent
 tiles over a Workers section ([Phone home](#phone-home)), agent tabs in a
 thread's bar ([Phone thread bar](#phone-thread-bar)), a quote that takes over
-the message box while it is cited ([Cite on the phone](#cite-on-the-phone)), a
+the message box while it is cited ([Cite on the phone](#cite-on-the-phone)),
+Markdown files that open rendered and can be cited ([Markdown files on the phone](#markdown-files-on-the-phone)), a
 project's agent name heading its thread cards ([Agent names on cards](#agent-names-on-cards)),
 and a worker's thread answering FirstMate ([Reply box goes to FirstMate](#reply-box-goes-to-firstmate)).
 
@@ -235,6 +236,74 @@ pass between the two; the open quote in
 and [heldSelection.ts](../apps/mobile/src/lib/heldSelection.ts), from rects read
 by `readTextSelection` in
 [T3TextSelectionRects.swift](../apps/mobile/modules/t3-native-controls/ios/T3TextSelectionRects.swift).
+
+### Markdown files on the phone
+
+A Markdown file opens rendered on the phone, and a passage of it can be cited
+into its thread the way a passage of a reply is.
+
+<img src="media/phone-file-cite.png" width="300" alt="A Markdown file on the phone, rendered, with part of a sentence marked in blue; under the page a box outlined in the same blue holds a comment being typed, with a red bin on its left and a blue tick on its right">
+
+The captain's words (3 Dec): "Add cite to markdown files on mobile. Markdown
+default to view mode on mobile."
+
+- **Preview first.** A Markdown file opened from a thread's files, or from a
+  link in a message, opens in Preview. Source is one tap away in the file's
+  menu, and a file you switched stays as you set it while it is open. A link
+  that names a line opens in Source, since only Source has lines to go to.
+  Upstream opens Markdown in Source and offers Preview in the menu. A Markdown
+  attachment already opened rendered.
+- **Cite:** select text in the rendered file and tap Cite. The passage stays
+  marked and the quote's box appears at the foot of the file, the same box
+  [Cite on the phone](#cite-on-the-phone) puts in a thread, so the passage and
+  the comment being typed are seen together. If the box or the keyboard would
+  cover the passage, the page scrolls it clear.
+- **Tick** puts the quote into the thread's draft as a chip and goes back to
+  the thread, where the chip now sits in the message box. In a worker's thread
+  that is the reply to FirstMate.
+- **Bin** drops the quote and stays in the file.
+- **Citing again** while a quote is open finishes the open one first, so
+  several passages can be collected before going back.
+- Leaving the file with a quote open keeps it: the thread shows the same box,
+  to finish or drop there.
+- **The chip** wears the file's icon, in the message box and in the sent
+  message. Tapping it shows the quote, the file's name and its lines, the
+  comment, and Open file, which opens the file in Source at the first quoted
+  line.
+
+The quote is the one the desktop sends
+([Cite from a Markdown file](#cite-from-a-markdown-file)): the file's full path,
+the first and last source line, the text as shown, and the comment. The phone
+is told the selected text but not where in the source it sits, so it finds the
+lines by matching the selection's words, in order, against the source. Where
+the same words stand in more than one place, the text around the selection
+picks the place; if that cannot tell them apart the lines cover every place it
+could be, and a passage that cannot be found takes the lines of the piece of
+the file it was shown in.
+
+Not there: Cite in Source, in an attachment (it is not a file at a path the
+agent can open), in a file opened while drafting a new task (it has no thread
+to cite into), in a file too large to load whole, and in one that falls back
+to Source because a single block of it is over 128 KB. Android
+offers Cite but, as in a thread, cannot mark the passage or read the text
+around it, so a repeated passage there takes the wider range.
+
+Code: the default mode in `defaultViewMode` in
+[ThreadFilesRouteScreen.tsx](../apps/mobile/src/features/files/ThreadFilesRouteScreen.tsx);
+the box and the cite target in
+[FileCiteDock.tsx](../apps/mobile/src/features/files/FileCiteDock.tsx); the
+selection handed over, and the scroll that keeps it clear, in
+[FileMarkdownPreview.tsx](../apps/mobile/src/features/files/FileMarkdownPreview.tsx);
+the line matching in
+[fileCitation.ts](../apps/mobile/src/features/files/fileCitation.ts); the step
+into the draft, shared with the thread, in
+[citeDraft.ts](../apps/mobile/src/features/threads/citeDraft.ts); the text
+around a selection from `readTextSelection` in
+[T3TextSelectionRects.swift](../apps/mobile/modules/t3-native-controls/ios/T3TextSelectionRects.swift);
+the file quote's sheet in
+[AssistantCitationSheet.tsx](../apps/mobile/src/components/AssistantCitationSheet.tsx)
+and its icon in `citationChipIcon` in
+[composerChipPresentation.ts](../apps/mobile/src/lib/composerChipPresentation.ts).
 
 ### Release to TestFlight
 
@@ -3141,9 +3210,9 @@ Cite button and right-click menu.
   line. A quote from another environment's file does not open.
 - In the stored message a file quote is a link like a thread citation, labelled
   `File quote`, with `t3-citation://v1/file/<environment>?path=…` as its target.
-  The plain-text forms (thread titles, search, the sidebar draft line, mobile)
-  show the quoted text and comment, so mobile displays file quotes but cannot
-  create them.
+  The plain-text forms (thread titles, search, the sidebar draft line) show the
+  quoted text and comment. The phone shows file quotes as chips and creates
+  them too ([Markdown files on the phone](#markdown-files-on-the-phone)).
 
 Code: `apps/web/src/components/files/FileSelectionCite.tsx` (both views'
 selection readers and the menu), `fileCitation.ts` (line mapping) and

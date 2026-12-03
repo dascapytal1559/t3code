@@ -1,9 +1,11 @@
+import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
 import { decodeOptions } from "gt-react-native";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { MessageResolver } from "../i18n/messages";
 
 import {
+  citationChipIcon,
   composerChipSizeSuffix,
   contextChipAccent,
   contextChipPresentation,
@@ -136,5 +138,37 @@ describe("contextChipAccent", () => {
 describe("contextChipPresentation", () => {
   it("draws a mentioned machine as a machine, not the generic file chip", () => {
     expect(contextChipPresentation("environment")).toEqual({ accent: "#3f9a4f", icon: "server" });
+  });
+});
+
+describe("citationChipIcon", () => {
+  const environmentId = EnvironmentId.make("env-1");
+
+  it("draws a file quote with its file's icon", () => {
+    expect(
+      citationChipIcon({
+        environmentId,
+        path: "/repo/docs/notes.md",
+        startLine: 3,
+        endLine: 4,
+        text: "Ship it.",
+      }),
+    ).toEqual({ kind: "file", name: "markdown" });
+  });
+
+  it("keeps the quote bubble for a quote of a reply", () => {
+    expect(
+      citationChipIcon({
+        version: 1,
+        start: 0,
+        end: 8,
+        environmentId,
+        threadId: ThreadId.make("thread-1"),
+        messageId: MessageId.make("message-1"),
+        text: "Ship it.",
+        prefix: "",
+        suffix: "",
+      }),
+    ).toEqual({ kind: "chip", name: "message-circle" });
   });
 });

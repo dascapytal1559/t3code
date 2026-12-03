@@ -60,8 +60,10 @@ import {
 } from "../layout/AdaptiveWorkspaceLayout";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { ThreadRouteScreen } from "../threads/ThreadRouteScreen";
+import { useReturnToThread } from "../threads/thread-inspector-navigation";
+import { FileCiteDock, useFileCite } from "./FileCiteDock";
 import { FilePreviewLoading, FilePreviewNotice } from "./FilePreviewFeedback";
-import { FileMarkdownPreview } from "./FileMarkdownPreview";
+import { FileMarkdownPreview, type FileCiteTarget } from "./FileMarkdownPreview";
 import { FileTreeBrowser } from "./FileTreeBrowser";
 import { useFileTreeEntries } from "./useFileTreeEntries";
 import { preloadWorkspaceFileContents } from "./preload-workspace-file";
@@ -221,6 +223,8 @@ function defaultViewMode(path: string | null): FileViewMode {
       isVideoPreviewFile(path) ||
       isAudioPreviewFile(path) ||
       filePreviewKind({ name: path }) === "epub" ||
+      // Fork: Markdown opens as the rendered page, one tap from its source.
+      isMarkdownPreviewFile(path) ||
       filePreviewDelimiter({ name: path }) !== null)
     ? "preview"
     : "source";
@@ -272,6 +276,10 @@ function FileContent(props: {
   /** Renders Markdown in lazily parsed chunks; set for files past the 1 MB preview. */
   readonly selectable: boolean;
   readonly onRefresh?: () => Promise<void> | void;
+  /** Fork: offers Cite in the rendered Markdown page. */
+  readonly cite: FileCiteTarget | null;
+  /** Fork: the height of the quote's box docked over the page, 0 without one. */
+  readonly bottomInset: number;
 }) {
   const gt = useGT();
   // Reopening a mutable host file must not reuse a poster from an earlier visit.
@@ -374,6 +382,9 @@ function FileContent(props: {
           relativePath={props.relativePath}
           threadId={props.threadId}
           onRefresh={props.onRefresh}
+          // A partial file's lines are not the file's, so its passages are not cited.
+          cite={props.truncated ? null : props.cite}
+          bottomInset={props.bottomInset}
         />
       ) : (
         <FileSourceSurface
@@ -726,7 +737,10 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
   const activeMode =
     relativePath !== null && modeOverride?.path === relativePath
       ? modeOverride.mode
-      : targetLine !== null && filePreviewDelimiter({ name: relativePath ?? "" }) !== null
+      : // Only the source has lines to open at; a Markdown page (fork) and a table have none.
+        targetLine !== null &&
+          (filePreviewDelimiter({ name: relativePath ?? "" }) !== null ||
+            isMarkdownPreviewFile(relativePath ?? ""))
         ? "source"
         : defaultViewMode(relativePath);
   const resolvedActiveMode =
@@ -863,6 +877,30 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
     // One selectable view lays out the whole text; past the 1 MB preview that stalls.
     fileContents.length <= 1024 * 1024;
   const selectingText = canSelectText && textSelectionPath === relativePath;
+  // Fork: a passage of the rendered Markdown page is cited into the thread the file was opened from.
+  const citedFile = useMemo(
+    () =>
+      environmentId !== null &&
+      threadId !== null &&
+      targetPath !== null &&
+      relativePath !== null &&
+      isMarkdownPreviewFile(relativePath)
+        ? { environmentId, path: targetPath }
+        : null,
+    [environmentId, threadId, targetPath, relativePath],
+  );
+  const fileCite = useFileCite(
+    // The quote goes to the thread this file was opened from, never another one on screen.
+    citedFile !== null &&
+      selectedThread?.id === threadId &&
+      selectedThread.environmentId === environmentId
+      ? selectedThread
+      : null,
+    citedFile,
+  );
+  const citingHere = fileCite?.citing === true && resolvedActiveMode === "preview";
+  const [citeDockHeight, setCiteDockHeight] = useState(0);
+  const returnToThread = useReturnToThread();
 
   const handleSelectFile = (path: string) => {
     const targetPath =
@@ -1177,7 +1215,21 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
             setFileRefreshCount((count) => count + 1);
             return fileQuery.refresh();
           }}
+          cite={fileCite?.target ?? null}
+          bottomInset={citingHere ? citeDockHeight : 0}
         />
+        {fileCite && citingHere ? (
+          <FileCiteDock
+            cite={fileCite}
+            onHeightChange={setCiteDockHeight}
+            onFinalized={() =>
+              returnToThread({
+                environmentId: String(fileCite.thread.environmentId),
+                threadId: String(fileCite.thread.id),
+              })
+            }
+          />
+        ) : null}
       </ScreenContent>
       <FilePreviewModal
         source={fullScreenPreview}

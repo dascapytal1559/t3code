@@ -20,6 +20,7 @@ import { StyleSheet } from "react-native";
 
 import {
   composerChipSizeSuffix,
+  citationChipIcon,
   contextChipIcon,
   contextChipAccent,
   contextChipPresentation,
@@ -204,10 +205,13 @@ export function ComposerEditor({
           token.type === "context" ? token.kind : token.type,
           record,
         );
-        const icon = contextChipIcon(
-          presentation,
-          token.type === "mention" ? token.value : contextRecordFileName(record),
-        );
+        const icon =
+          token.type === "citation"
+            ? citationChipIcon(token.citation)
+            : contextChipIcon(
+                presentation,
+                token.type === "mention" ? token.value : contextRecordFileName(record),
+              );
         return {
           type: token.type === "citation" ? "context" : token.type,
           source: token.source,

@@ -21,13 +21,13 @@ import {
 } from "../../state/entities";
 import { UsageLimitRecoveryCard } from "./UsageLimitRecoveryCard";
 import { CiteComposer, citeCommentVoiceKey } from "./CiteComposer";
+import { citationFitsDraft, finalizePendingCite } from "./citeDraft";
 import { CrewReplyComposer } from "./CrewReplyComposer";
 import { useArtifactTemplateInsertion } from "./useArtifactTemplateInsertion";
 import { useCrewReplyCoordinator } from "./useCrewReplyCoordinator";
 import { crewReplyDraftKey } from "../../state/crew-reply-draft-key";
 import {
   clearPendingCite,
-  readPendingCite,
   startPendingCite,
   usePendingCitation,
   type HeldCiteSelection,
@@ -149,14 +149,8 @@ import { useAppearancePreferences } from "../settings/appearance/AppearancePrefe
 import { collectProviderUsageLimits } from "@t3tools/shared/usageLimits";
 import type { ComposerEditorHandle } from "../../components/ComposerEditor";
 import type { StatusTone } from "../../components/StatusPill";
-import {
-  captureComposerDraftInsertion,
-  setFreshSessionPending,
-  insertComposerDraftText,
-} from "../../state/use-composer-drafts";
-import { assistantCitationDraftInsertion } from "../../lib/composerContext";
-import { withAssistantCitationComment } from "@t3tools/shared/assistantCitations";
-import { ASSISTANT_CITATION_MAX_COMMENT_LENGTH, type AssistantCitation } from "@t3tools/contracts";
+import { setFreshSessionPending } from "../../state/use-composer-drafts";
+import type { AssistantCitation } from "@t3tools/contracts";
 import { RenderErrorBoundary, RenderFailureView } from "../../components/RenderErrorBoundary";
 import {
   ANDROID_READING_MAX_WIDTH,
@@ -1496,28 +1490,8 @@ function ThreadDetailBody(
         voiceInputSession.ownerKey === citeCommentVoiceKey(selectedThreadKey)) &&
       voiceInputBlocksSubmission(voiceInputSession.controller.currentState)
     );
-  /** Fork: puts the quote being cited into the draft as a chip. False when it does not fit. */
-  const finalizePendingCite = (): boolean => {
-    const cite = readPendingCite(selectedThreadKey);
-    if (cite === null) return true;
-    if (citeDraftKey === null) return false;
-    const target = captureComposerDraftInsertion(citeDraftKey);
-    const insertion = assistantCitationDraftInsertion(
-      target,
-      withAssistantCitationComment(cite.citation, cite.comment),
-    );
-    if (!insertion.fits || cite.comment.trim().length > ASSISTANT_CITATION_MAX_COMMENT_LENGTH) {
-      Dialog.alert(
-        gt("Could not add quote"),
-        gt("This comment would make the message too long to send. Shorten the comment or draft."),
-      );
-      return false;
-    }
-    insertComposerDraftText(citeDraftKey, insertion.value, target);
-    return true;
-  };
   const handleFinalizeCite = (keepKeyboard: boolean) => {
-    if (!finalizePendingCite()) return;
+    if (!finalizePendingCite(selectedThreadKey, citeDraftKey)) return;
     // Before the comment box unmounts, so the keyboard passes to the draft without closing.
     if (keepKeyboard) composerEditorRef.current?.focus();
     leaveCiteMode();
@@ -1529,17 +1503,9 @@ function ThreadDetailBody(
   const handleCiteAssistantText = (citation: AssistantCitation, held: HeldCiteSelection | null) => {
     if (!canCiteAssistantText || citeDraftKey === null) return;
     // A quote still being cited is kept: it goes into the draft before the next one starts.
-    if (!finalizePendingCite()) return;
-    if (
-      !assistantCitationDraftInsertion(captureComposerDraftInsertion(citeDraftKey), citation).fits
-    ) {
+    if (!finalizePendingCite(selectedThreadKey, citeDraftKey)) return;
+    if (!citationFitsDraft(citeDraftKey, citation)) {
       leaveCiteMode();
-      Dialog.alert(
-        gt("Could not add quote"),
-        gt(
-          "This quote would make the message too long to send. Shorten the draft or select less text.",
-        ),
-      );
       return;
     }
     startPendingCite(selectedThreadKey, { citation, held });

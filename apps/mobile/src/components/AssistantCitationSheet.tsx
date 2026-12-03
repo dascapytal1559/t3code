@@ -1,12 +1,21 @@
-import { ASSISTANT_CITATION_MAX_COMMENT_LENGTH, type AssistantCitation } from "@t3tools/contracts";
+import { ASSISTANT_CITATION_MAX_COMMENT_LENGTH, type Citation } from "@t3tools/contracts";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { isFileCitation } from "@t3tools/shared/assistantCitations";
+import { useNavigation } from "@react-navigation/native";
 import { useState } from "react";
 import { T, useGT } from "gt-react-native";
 import { Platform, ScrollView, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  basename,
+  fileRoutePathSegments,
+  resolveWorkspaceRelativeFilePath,
+} from "../features/files/filePath";
 import { useOpenLinkedThread } from "../features/threads/useOpenLinkedThread";
 import { requestThreadMessageJump } from "../features/threads/threadMessageJump";
 import { copyTextWithHaptic } from "../lib/copyTextWithHaptic";
+import { useSelectedThreadWorktree } from "../state/use-selected-thread-worktree";
+import { useThreadSelection } from "../state/use-thread-selection";
 import { AppText as Text } from "./ui/AppText";
 import { ListActionRow } from "./ui/ListActionRow";
 import { ListSection } from "./ui/ListSection";
@@ -28,8 +37,9 @@ function contextAfter(suffix: string) {
   return `${cut.slice(0, cut.lastIndexOf(" "))}…`;
 }
 
+/** A quote's details: a passage of a reply or, in the fork, of a file. */
 export function AssistantCitationSheet(props: {
-  readonly citation: AssistantCitation;
+  readonly citation: Citation;
   readonly onClose: () => void;
   readonly onRemove?: () => void;
   readonly onCommentChange?: (comment: string) => void;
@@ -39,6 +49,14 @@ export function AssistantCitationSheet(props: {
   const openLinkedThread = useOpenLinkedThread();
   const insets = useSafeAreaInsets();
   const citation = props.citation;
+  const navigation = useNavigation();
+  // Fork: a file quote opens its file from the thread it sits in, at the first quoted line.
+  const { selectedThread } = useThreadSelection();
+  const { selectedThreadCwd } = useSelectedThreadWorktree();
+  const file = isFileCitation(citation) ? citation : null;
+  const reply = isFileCitation(citation) ? null : citation;
+  const fileThread =
+    file !== null && selectedThread?.environmentId === file.environmentId ? selectedThread : null;
   const [comment, setComment] = useState(citation.comment ?? "");
   const commentChanged = comment.trim() !== (citation.comment ?? "");
   const commentTooLong = commentChanged && props.canChangeComment?.(comment) === false;
@@ -67,11 +85,28 @@ export function AssistantCitationSheet(props: {
       >
         <View className="flex-row gap-3 rounded-2xl bg-grouped-card p-4">
           <View className="w-1 rounded-full bg-primary" />
-          <Text selectable textRole="body" className="min-w-0 flex-1 text-foreground-muted">
-            {contextBefore(citation.prefix)}
-            <Text className="font-t3-medium text-foreground">{citation.text}</Text>
-            {contextAfter(citation.suffix)}
-          </Text>
+          {reply !== null ? (
+            <Text selectable textRole="body" className="min-w-0 flex-1 text-foreground-muted">
+              {contextBefore(reply.prefix)}
+              <Text className="font-t3-medium text-foreground">{reply.text}</Text>
+              {contextAfter(reply.suffix)}
+            </Text>
+          ) : file !== null ? (
+            <View className="min-w-0 flex-1 gap-2">
+              <Text selectable textRole="body" className="font-t3-medium text-foreground">
+                {file.text}
+              </Text>
+              <Text textRole="footnote" className="text-foreground-muted" numberOfLines={1}>
+                {file.startLine === file.endLine
+                  ? gt("{name} · line {line}", { name: basename(file.path), line: file.startLine })
+                  : gt("{name} · lines {start}–{end}", {
+                      name: basename(file.path),
+                      start: file.startLine,
+                      end: file.endLine,
+                    })}
+              </Text>
+            </View>
+          ) : null}
         </View>
         {props.onCommentChange ? (
           <ListSection title={gt("Comment", { $context: "noun" })}>
@@ -102,16 +137,36 @@ export function AssistantCitationSheet(props: {
           </ListSection>
         ) : null}
         <ListSection>
-          <ListActionRow
-            icon="arrow.up.right"
-            label={gt("Go to message")}
-            onPress={() => {
-              if (commentTooLong) return;
-              close();
-              requestThreadMessageJump(scopedThreadKey(citation), citation.messageId);
-              openLinkedThread(citation);
-            }}
-          />
+          {reply !== null ? (
+            <ListActionRow
+              icon="arrow.up.right"
+              label={gt("Go to message")}
+              onPress={() => {
+                if (commentTooLong) return;
+                close();
+                requestThreadMessageJump(scopedThreadKey(reply), reply.messageId);
+                openLinkedThread(reply);
+              }}
+            />
+          ) : file !== null && fileThread !== null ? (
+            <ListActionRow
+              icon="arrow.up.right"
+              label={gt("Open file")}
+              onPress={() => {
+                if (commentTooLong) return;
+                close();
+                navigation.navigate("ThreadFile", {
+                  environmentId: String(fileThread.environmentId),
+                  threadId: String(fileThread.id),
+                  // A file of the thread's workspace opens as one, so its header names the project.
+                  path: fileRoutePathSegments(
+                    resolveWorkspaceRelativeFilePath(selectedThreadCwd, file.path) ?? file.path,
+                  ),
+                  line: String(file.startLine),
+                });
+              }}
+            />
+          ) : null}
           <ListActionRow
             icon="doc.on.doc"
             label={gt("Copy quote")}

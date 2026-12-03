@@ -1,6 +1,6 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import * as Dialog from "./ui/Dialog";
-import { type AssistantCitation, ComposerContextId } from "@t3tools/contracts";
+import { ComposerContextId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
@@ -11,7 +11,6 @@ import { encodeComposerContextFragment } from "@t3tools/shared/composerContextCl
 import { collectComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import {
   collectAssistantCitations,
-  isFileCitation,
   serializeAssistantCitation,
   withAssistantCitationComment,
 } from "@t3tools/shared/assistantCitations";
@@ -193,11 +192,8 @@ export function ComposerEditor({
   const selectedReference = selected
     ? collectComposerContextReferences(selected.source)[0]
     : undefined;
-  // Fork: a file quote made on the web has no message to open, so it keeps the plain chip.
   const selectedCitation = selected
-    ? collectAssistantCitations(selected.source)
-        .map(({ citation }) => citation)
-        .find((citation): citation is AssistantCitation => !isFileCitation(citation))
+    ? collectAssistantCitations(selected.source)[0]?.citation
     : undefined;
   const selectedSkillName = selected?.source.match(/^\p{Sc}(.+)$/u)?.[1];
   const selectedSkill = selectedSkillName

@@ -1,4 +1,6 @@
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
+import type { Citation } from "@t3tools/contracts";
+import { isFileCitation } from "@t3tools/shared/assistantCitations";
 import { imageMimeType } from "@t3tools/shared/image";
 import { videoMimeType } from "@t3tools/shared/video";
 
@@ -161,6 +163,13 @@ export function contextChipIcon(
   return presentation.icon
     ? { kind: "chip", name: presentation.icon }
     : { kind: "file", name: resolveMarkdownFileIcon(fileName) };
+}
+
+/** Fork: a file quote wears its file's icon in place of the reply quote's bubble. */
+export function citationChipIcon(citation: Citation): ContextChipIconRef {
+  return isFileCitation(citation)
+    ? { kind: "file", name: resolveMarkdownFileIcon(citation.path) }
+    : { kind: "chip", name: CONTEXT_CHIP_PRESENTATIONS.citation.icon };
 }
 
 export function contextRecordFileName(record?: object): string {

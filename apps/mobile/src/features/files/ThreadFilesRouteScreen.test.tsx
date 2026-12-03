@@ -4,7 +4,13 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
 
 const { harness, stub } = vi.hoisted(() => ({
-  harness: { appBars: [] as Array<{ menus?: Array<{ items: Array<{ id: string }> }> }> },
+  harness: {
+    appBars: [] as Array<{
+      menus?: Array<{
+        items: Array<{ id: string; items?: Array<{ id: string; selected: boolean }> }>;
+      }>;
+    }>,
+  },
   stub: () => null,
 }));
 
@@ -70,6 +76,8 @@ vi.mock("../settings/appearance/AppearancePreferencesProvider", () => ({
   }),
 }));
 vi.mock("../threads/ThreadRouteScreen", () => ({ ThreadRouteScreen: stub }));
+vi.mock("../threads/thread-inspector-navigation", () => ({ useReturnToThread: () => () => {} }));
+vi.mock("./FileCiteDock", () => ({ FileCiteDock: stub, useFileCite: () => null }));
 vi.mock("./workspaceFileAssetUrl", () => ({
   useWorkspaceFileAssetUrlState: (input: { relativePath: string | null }) =>
     input.relativePath === null
@@ -116,22 +124,48 @@ vi.mock("./WorkspaceFileWebPreview", () => ({ WorkspaceFileWebPreview: stub }));
 
 import { ThreadFileScreen } from "./ThreadFilesRouteScreen";
 
-function fileMenuIds(path: readonly string[]) {
+function fileMenu(path: readonly string[], line?: string) {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   harness.appBars.length = 0;
   try {
-    const route = { params: { environmentId: "env", threadId: "thread", path: [...path] } };
-    const props = { route } as unknown as Parameters<typeof ThreadFileScreen>[0];
+    const params = { environmentId: "env", threadId: "thread", path: [...path], line };
+    const props = { route: { params } } as unknown as Parameters<typeof ThreadFileScreen>[0];
     act(() => root.render(<ThreadFileScreen {...props} />));
-    return harness.appBars.at(-1)?.menus?.[0]?.items.map((item) => item.id) ?? [];
+    return harness.appBars.at(-1)?.menus?.[0]?.items ?? [];
   } finally {
     act(() => root.unmount());
     container.remove();
   }
 }
 
+const fileMenuIds = (path: readonly string[]) => fileMenu(path).map((item) => item.id);
+
+/** The mode the file opened in, as its menu's switch shows it; null for a file with no switch. */
+function openedMode(path: readonly string[], line?: string) {
+  const modes = fileMenu(path, line).find((item) => item.id === "modes")?.items;
+  return modes?.find((mode) => mode.selected)?.id ?? null;
+}
+
 it("offers Open PDF for a workspace PDF with # in its name", () => {
   expect(fileMenuIds(["docs", "Invoice #42.pdf"])).toContain("open-pdf");
+});
+
+it("opens Markdown as the rendered page, with its source in the switch", () => {
+  expect(openedMode(["docs", "README.md"])).toBe("preview");
+  expect(openedMode(["notes", "Plan.MARKDOWN"])).toBe("preview");
+  expect(fileMenu(["docs", "README.md"]).find((item) => item.id === "modes")?.items).toEqual([
+    expect.objectContaining({ id: "preview", selected: true }),
+    expect.objectContaining({ id: "source", selected: false }),
+  ]);
+});
+
+it("opens Markdown at a line as source, where the line is", () => {
+  expect(openedMode(["docs", "README.md"], "42")).toBe("source");
+});
+
+it("keeps other text files in source, with no switch", () => {
+  expect(openedMode(["src", "main.ts"])).toBeNull();
+  expect(fileMenuIds(["src", "main.ts"])).toContain("word-wrap");
 });
