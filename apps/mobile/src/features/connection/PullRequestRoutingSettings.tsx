@@ -113,7 +113,7 @@ export function PullRequestRoutingSettings() {
           );
         })}
       </SettingsSection>
-      <Text className="px-2 text-sm text-foreground-muted">
+      <Text className="px-4 text-sm text-foreground-muted">
         {gt(
           "Choose environments you trust to share PR data and use each other's source control access. Enable both environments. This applies only to this client.",
         )}

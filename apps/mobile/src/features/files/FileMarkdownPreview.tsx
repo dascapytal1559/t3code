@@ -386,7 +386,7 @@ export function FileMarkdownPreview(props: {
         }
         recycleItems={false}
         contentContainerStyle={{
-          paddingHorizontal: 18,
+          paddingHorizontal: 16,
           paddingTop: 18,
           paddingBottom: 18 + covered,
         }}

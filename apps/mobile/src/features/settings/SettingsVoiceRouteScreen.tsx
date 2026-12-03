@@ -294,7 +294,7 @@ export function SettingsVoiceRouteScreen() {
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
         className="flex-1"
-        contentContainerClassName="gap-3 px-5 pt-4"
+        contentContainerClassName="gap-3 px-screen-edge pt-4"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
         <ReadAloudSettings />
@@ -343,7 +343,7 @@ export function SettingsVoiceRouteScreen() {
           />
         ) : null}
         {!grant && transcriber === null ? (
-          <Text className="px-2 text-sm text-foreground-muted">{m(UNAVAILABLE_EXPLANATION)}</Text>
+          <Text className="px-4 text-sm text-foreground-muted">{m(UNAVAILABLE_EXPLANATION)}</Text>
         ) : null}
         {permission === "ask" || permission === "denied" ? (
           <>
@@ -356,7 +356,7 @@ export function SettingsVoiceRouteScreen() {
                 }
               />
             </SettingsSection>
-            <Text className="px-2 text-sm text-foreground-muted">
+            <Text className="px-4 text-sm text-foreground-muted">
               {permission === "ask"
                 ? gt("Allow microphone access to record and to see your microphones.")
                 : gt("Turn on microphone access for {product} in Settings to use voice input.", {
@@ -399,7 +399,7 @@ export function SettingsVoiceRouteScreen() {
             );
           })}
         </SettingsSection>
-        <Text className="px-2 text-sm text-foreground-muted">
+        <Text className="px-4 text-sm text-foreground-muted">
           {Platform.OS === "android"
             ? gt(
                 "Voice input uses the first connected microphone in this list. A wired or Bluetooth microphone is added by name the first time you dictate with it connected; until then it falls under Other. Swipe left on a named microphone to forget it. Android may still use a different microphone if the preferred one can’t be routed.",

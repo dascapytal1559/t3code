@@ -97,7 +97,8 @@ Markdown files that open rendered and can be cited ([Markdown files on the phone
 project's agent name heading its thread cards ([Agent names on cards](#agent-names-on-cards)),
 a worker's thread answering FirstMate ([Reply box goes to FirstMate](#reply-box-goes-to-firstmate)),
 T3's restart notice ([Clean restarts](#clean-restarts)),
-and reading an agent aloud with replies by headphone ([Voice mode](#voice-mode)).
+reading an agent aloud with replies by headphone ([Voice mode](#voice-mode)),
+and screens whose parts share their edges ([Shared edges on the phone](#shared-edges-on-the-phone)).
 
 ### Phone home
 
@@ -538,6 +539,85 @@ rewrite reuses upstream's transcript cleanup operation with its own prompt
 rather than adding a text generation operation to every provider. Changing the
 speech model is a change to `phonon.ts` and `voiceCatalog.json`; changing the
 default voice is `voices.default` in the catalog.
+
+Upstream: none.
+
+### Shared edges on the phone
+
+On the iPhone, things meant to share an edge or a centre line now do, and three
+small targets are touched over 44 pt without looking any bigger.
+
+<img src="media/phone-shared-edges.png" width="600" alt="The same thread twice. Before: under a reply the copy, share and branch marks, the Working line and the row icons each start at a different distance from the left, and the approval card is titled file-change. After: all of them start on the reply's own edge, shown by one green line, and the card is titled File change">
+
+The captain's words (3 Dec): "The one thing that the design skill didn't turn up
+was visual alignment, which is one thing that I care a lot about", and, of the
+ten fixes a review board showed him as before and after pictures, "Yeah i agree
+on all design fixes, all of them."
+
+- **One screen edge.** The home's tiles and Workers list, Settings and every
+  page under it, a thread's cards and the file preview sit 16 pt from each
+  side, which is where iOS puts a bar's buttons. They sat 17.5 pt in (18 for the file preview): a spacing
+  step is 3.5 pt in this app, so `px-5` cannot land on 16. The edge is one
+  value, `--spacing-screen-edge` in
+  [global.css](../apps/mobile/global.css), written `px-screen-edge`.
+- **A thread's left edge.** Everything under a reply starts where the reply's
+  text starts: the copy, share and branch marks (they sat 9 pt to the right,
+  each centred in a wider touch box), the Working line and the icons of the
+  rows under it. The copy mark under your own message ends on the bubble's
+  edge, and the approval card sits on the feed's 16 pt edge. A mark lines up by
+  what is drawn of it, so its row is pulled out by the empty part of its box
+  (`messageMarkInset` in
+  [ThreadFeed.tsx](../apps/mobile/src/features/threads/ThreadFeed.tsx)).
+- **Settings.** A section's label starts on its rows' edge, in every grouped
+  list, and so does everything else written outside a card: the notes under a
+  list, a page's opening line, and the words at the right end of a label's
+  line. They sat 7 pt in from the card, on no edge at all.
+- **Bottom bar.** Centred on the screen. Its holder kept the insets (8 pt left,
+  12 pt right) of a bar with a compose button beside it, which the fork
+  removed.
+- **Files list.** A file's name and a folder's name at one depth share a
+  column; the room a file's row left for a chevron was 1.5 pt narrower than the
+  chevron.
+- **Home tile.** The icon and name are centred in the tile by what is drawn.
+  The name's line keeps room under its letters for descenders, which pushed the
+  pair 2.7 pt up.
+- **Touch areas.** The Workers header and an agent's tab are each touched over
+  44 pt of height (they were 17 and 35). Nothing drawn moves or grows: the
+  header's extra height lies over the gaps around it, and a tab's highlight
+  stays 35 pt inside its taller tab. A tab is still narrower than 44 pt once
+  six agents share the bar.
+- **Approval card.** Its title is the desktop's words for the five kinds of
+  request ("File change", "Command"), not the name the request travels under
+  ("file-change").
+
+Not covered: sheets, which have no bar buttons to meet; the Sea chart and
+Command deck homes ([Phone home as a world](#phone-home-as-a-world)), which
+landed the same day with side margins of their own (12 and 20 pt); and the
+marks under a message on Android, whose glyphs were not measured. Usage was
+rebuilt the same day ([Figures that read](#figures-that-read)) and sits on the
+same 16 pt edge, which it keeps under a name of its own (`PAGE_EDGE` in
+`UsageRouteScreen.tsx`).
+
+What a sync must carry forward, in upstream's files: the `px-screen-edge`
+padding on each Settings page, the diagnostics page,
+`THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME` and the section header in
+[thread-list-v2-items.tsx](../apps/mobile/src/features/threads/thread-list-v2-items.tsx),
+and the three cards over the reply box in `ThreadDetailScreen.tsx`; the
+paddings and `messageMarkInset` in `ThreadFeed.tsx`, with the row paddings in
+`thread-work-log.tsx` and `work-log-layout.tsx`; the label's padding in
+[ListSection.tsx](../apps/mobile/src/components/ui/ListSection.tsx), and `px-4`
+on every note and label a Settings page writes outside a card, where upstream
+writes `px-2` (a note upstream adds later arrives 7 pt off the edge);
+`DISCLOSURE_CHEVRON_SIZE` in
+[FileTreeBrowser.tsx](../apps/mobile/src/features/files/FileTreeBrowser.tsx);
+the preview's padding in `FileMarkdownPreview.tsx`; and `REQUEST_KIND_LABELS`
+in [PendingApprovalCard.tsx](../apps/mobile/src/features/threads/PendingApprovalCard.tsx),
+whose words are the desktop's `detailLabel` in
+`TimelinePendingApprovalRow.tsx`; and the bar's equal insets in
+[WorkspaceTabDock.ios.tsx](../apps/mobile/src/features/layout/workspace/WorkspaceTabDock.ios.tsx).
+The fork's own files carry the rest: the tile in
+`thread-list-v2-agent-tiles.tsx`, `TAB_TOUCH_HEIGHT` in `ThreadAgentTabs.tsx`
+and the voice list's padding in `SettingsReadAloudVoiceRouteScreen.tsx`.
 
 Upstream: none.
 

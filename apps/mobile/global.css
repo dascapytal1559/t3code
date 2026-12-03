@@ -41,6 +41,9 @@
   --text-2xl--line-height: 32px;
   --text-3xl: 30px;
   --text-3xl--line-height: 36px;
+
+  /* Where iOS puts a bar's buttons. Page content shares that edge; a spacing step is 3.5pt here, so px-5 misses it. */
+  --spacing-screen-edge: 16px;
 }
 
 /* ─── Custom utilities ──────────────────────────────────────────────── */

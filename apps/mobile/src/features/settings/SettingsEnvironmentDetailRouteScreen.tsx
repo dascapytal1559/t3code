@@ -195,7 +195,7 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
       <ScreenScrollView
         contentInsetAdjustmentBehavior="automatic"
         className="flex-1"
-        contentContainerClassName="gap-6 px-5 pt-4"
+        contentContainerClassName="gap-6 px-screen-edge pt-4"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
         {!environment ? (
@@ -228,11 +228,11 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                 label={environment.environmentLabel}
               />
             ) : !connected ? (
-              <Text className="px-2 text-sm text-foreground-muted">
+              <Text className="px-4 text-sm text-foreground-muted">
                 <T>Connect this environment to manage it.</T>
               </Text>
             ) : !allowed ? (
-              <Text className="px-2 text-sm text-foreground-muted">
+              <Text className="px-4 text-sm text-foreground-muted">
                 {AsyncResult.isFailure(sessionResult) || session === null || !session.authenticated
                   ? sessionPermissionsUnavailableMessage(
                       {
@@ -247,11 +247,11 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
               </Text>
             ) : null}
             {error ? (
-              <Text selectable className="px-2 text-sm text-danger-foreground">
+              <Text selectable className="px-4 text-sm text-danger-foreground">
                 {error}
               </Text>
             ) : null}
-            {notice ? <Text className="px-2 text-sm text-foreground-muted">{notice}</Text> : null}
+            {notice ? <Text className="px-4 text-sm text-foreground-muted">{notice}</Text> : null}
             {config && !outdated ? (
               <>
                 <SettingsSection title="T3 Code">

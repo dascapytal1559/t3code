@@ -80,9 +80,9 @@ export function WorkspaceTabDock(props: { readonly placement: "column" | "window
         style={{
           position: "absolute",
           bottom: 0,
-          left: compact ? 8 : 0,
+          left: compact ? 10 : 0,
           maxWidth: layout.variant === "medium" ? 280 : undefined,
-          right: compact ? 12 : 0,
+          right: compact ? 10 : 0,
           height: 128,
         }}
       />

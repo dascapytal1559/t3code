@@ -1887,7 +1887,7 @@ function ThreadDetailBody(
                     ) : null}
                     {usageLimitsReport && activeUserInputRequestId === null ? (
                       <Animated.View
-                        className="shrink-0 px-4"
+                        className="shrink-0 px-screen-edge"
                         style={{ paddingBottom: USAGE_LIMITS_PANEL_GAP }}
                         onLayout={handleUsageLimitsLayout}
                         entering={FadeInDown.duration(220)}
@@ -1903,7 +1903,7 @@ function ThreadDetailBody(
                     ) : null}
                     {props.creationState?.kind === "failed" ? (
                       <Animated.View
-                        className="shrink-0 px-4"
+                        className="shrink-0 px-screen-edge"
                         style={{ paddingBottom: composerBottomInset }}
                         entering={FadeInDown.duration(220)}
                         exiting={FadeOut.duration(140)}
@@ -1916,7 +1916,7 @@ function ThreadDetailBody(
                     ) : null}
                     {props.activePendingApproval || props.activePendingUserInput ? (
                       <Animated.View
-                        className="shrink-0 gap-3 px-4 pb-3"
+                        className="shrink-0 gap-3 px-screen-edge pb-3"
                         style={
                           activeUserInputRequestId !== null
                             ? { paddingBottom: composerBottomInset }

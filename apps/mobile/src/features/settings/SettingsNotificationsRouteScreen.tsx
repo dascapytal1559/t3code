@@ -194,7 +194,7 @@ export function SettingsNotificationsRouteScreen() {
       <SettingsScreen title={gt("Notifications")}>
         <ScrollView
           contentInsetAdjustmentBehavior="automatic"
-          contentContainerClassName="px-5 pt-4"
+          contentContainerClassName="px-screen-edge pt-4"
         >
           <Text className="text-base text-foreground-muted">
             {gt("Notifications require {product} in this app build.", { product: "T3 Connect" })}
@@ -557,7 +557,7 @@ function ConfiguredSettingsNotificationsRouteScreen() {
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
         className="flex-1"
-        contentContainerClassName="gap-6 px-5 pt-4"
+        contentContainerClassName="gap-6 px-screen-edge pt-4"
         contentContainerStyle={{
           paddingBottom: Math.max(insets.bottom, 18) + 18,
         }}

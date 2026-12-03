@@ -20,7 +20,7 @@ export function ThreadListV2AgentTiles(
     rows.push(props.agents.slice(index, index + 2));
   }
   return (
-    <View className={cn("gap-3 pb-1 pt-2", props.pane === "sidebar" ? "px-3" : "px-5")}>
+    <View className={cn("gap-3 pb-1 pt-2", props.pane === "sidebar" ? "px-3" : "px-screen-edge")}>
       {rows.map((row) => (
         <View key={row.map(homeAgentKey).join(" ")} className="flex-row gap-3">
           {row.map((agent) => (
@@ -78,8 +78,10 @@ function AgentTile(props: {
           </View>
         ) : null}
         <AgentIcon heading={presentation.heading} project={props.project} size="tile" />
+        {/* The name's line keeps room for descenders under its letters; leaving that room out of
+            the centring puts the icon and the letters, not the line box, in the tile's middle. */}
         <Text
-          className="self-stretch text-center text-lg font-t3-medium text-foreground"
+          className="-mb-1.5 self-stretch text-center text-lg font-t3-medium text-foreground"
           numberOfLines={1}
         >
           {presentation.heading}

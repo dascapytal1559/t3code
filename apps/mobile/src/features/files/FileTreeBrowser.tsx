@@ -22,6 +22,8 @@ import {
 
 const fileTreeCache = new WeakMap<ReadonlyArray<ProjectEntry>, ReadonlyArray<FileTreeNode>>();
 const OPTIMISTIC_SELECTION_TIMEOUT_MS = 1_000;
+// A file's row keeps the same room as a folder's chevron, so names at one depth share a column.
+const DISCLOSURE_CHEVRON_SIZE = 12;
 
 function cachedFileTree(entries: ReadonlyArray<ProjectEntry>): ReadonlyArray<FileTreeNode> {
   const cached = fileTreeCache.get(entries);
@@ -71,12 +73,12 @@ const FileTreeRow = function FileTreeRow(props: {
       {node.kind === "directory" ? (
         <SymbolView
           name={props.expanded ? "chevron.down" : "chevron.right"}
-          size={12}
+          size={DISCLOSURE_CHEVRON_SIZE}
           tintColorClassName="accent-icon-muted"
           type="monochrome"
         />
       ) : (
-        <View className="w-3" />
+        <View style={{ width: DISCLOSURE_CHEVRON_SIZE }} />
       )}
       <PierreEntryIcon path={node.path} kind={node.kind} size={17} />
       <Text

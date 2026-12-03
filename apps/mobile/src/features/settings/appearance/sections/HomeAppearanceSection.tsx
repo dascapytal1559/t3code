@@ -49,7 +49,7 @@ export function HomeAppearanceSection() {
           />
         ))}
       </SettingsSection>
-      <Text className="px-2 text-sm text-foreground-muted">
+      <Text className="px-4 text-sm text-foreground-muted">
         <T>
           How the phone's home draws your agents. Sea chart and Command deck also show each worker
           as a small box: working, waiting, or holding something for you.

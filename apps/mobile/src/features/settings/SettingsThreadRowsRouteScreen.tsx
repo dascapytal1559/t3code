@@ -262,14 +262,14 @@ export function SettingsThreadRowsRouteScreen() {
     <SettingsScreen title={gt("Thread rows")}>
       <ScreenScrollView
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerClassName="gap-6 px-5 pt-4"
+        contentContainerClassName="gap-6 px-screen-edge pt-4"
         contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
         scrollEnabled={!dragging}
       >
         <SettingsSection
           title={gt("Preview", { $context: "sample of how thread rows look" })}
           trailing={
-            <Text textRole="footnote" className="px-2 text-foreground-tertiary">
+            <Text textRole="footnote" className="px-4 text-foreground-tertiary">
               {gt("Sample threads")}
             </Text>
           }
@@ -313,7 +313,7 @@ export function SettingsThreadRowsRouteScreen() {
                     insertSidebarRowSpacer(current, "bottom", Number.POSITIVE_INFINITY).layout,
                 )
               }
-              className="-my-4 flex-row items-center gap-1 px-2 py-4 active:opacity-60"
+              className="-my-4 flex-row items-center gap-1 px-4 py-4 active:opacity-60"
               style={{ opacity: ready ? 1 : 0.4 }}
             >
               <SymbolView name="plus" size={14} tintColorClassName="accent-primary-text" />
@@ -336,7 +336,7 @@ export function SettingsThreadRowsRouteScreen() {
           />
         </SettingsSection>
         <View className="gap-2">
-          <Text textRole="footnote" className="px-2 font-t3-medium text-foreground-muted">
+          <Text textRole="footnote" className="px-4 font-t3-medium text-foreground-muted">
             {gt("Row height")}
           </Text>
           <View className="flex-row gap-2.5">

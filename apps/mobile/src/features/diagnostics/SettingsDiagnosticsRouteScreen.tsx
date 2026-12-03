@@ -104,7 +104,7 @@ export function SettingsDiagnosticsRouteScreen() {
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
         className="flex-1"
-        contentContainerClassName="gap-6 px-5 pt-4"
+        contentContainerClassName="gap-6 px-screen-edge pt-4"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
         {crashReportingAvailable ? <CrashReportsSetting /> : null}
@@ -146,7 +146,7 @@ export function SettingsDiagnosticsRouteScreen() {
               onPress={() => void copyReport()}
             />
           </SettingsSection>
-          <Text className="px-2 text-sm leading-normal text-foreground-muted">
+          <Text className="px-4 text-sm leading-normal text-foreground-muted">
             <T>
               Paste the report into a GitHub issue. It contains the app version, the JavaScript
               error message, and the component stack. Error messages can quote values from the app,
@@ -199,7 +199,7 @@ function CrashReportsSetting() {
           onValueChange={change}
         />
       </SettingsSection>
-      <Text className="px-2 text-sm leading-normal text-foreground-muted">
+      <Text className="px-4 text-sm leading-normal text-foreground-muted">
         <T>
           When the app crashes or hits an error, it sends the error message, the stack trace, the
           app version, and the device model and OS version to the T3 Code team. Each launch also
@@ -217,7 +217,7 @@ function ConnectionTracesSetting() {
       <SettingsSection title={gt("Connection diagnostics")}>
         <ConnectionTracesSwitch />
       </SettingsSection>
-      <Text className="px-2 text-sm leading-normal text-foreground-muted">
+      <Text className="px-4 text-sm leading-normal text-foreground-muted">
         {gt(
           "When the app connects to a computer through {product}, it sends the T3 Code team how long each step took, any error type, an ID for this app session, and the app version. Traces never include your threads, prompts, or code.",
           { product: "T3 Connect" },

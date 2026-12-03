@@ -12,7 +12,7 @@ import {
   PUSH_HOOKS_APPROVAL_QUESTION,
   pushHooksApprovalRows,
 } from "@t3tools/client-runtime/state/thread-requests";
-import { T, useGT, useMessages } from "gt-react-native";
+import { msg, T, useGT, useMessages } from "gt-react-native";
 import { type ComponentRef, useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 
@@ -28,6 +28,15 @@ export interface PendingApprovalCardProps {
     decision: ProviderApprovalDecision,
   ) => Promise<unknown>;
 }
+
+// The same words the desktop's approval row uses for what is being asked.
+const REQUEST_KIND_LABELS = {
+  command: msg("Command", { $context: "noun, shell command awaiting approval" }),
+  "file-change": msg("File change"),
+  "file-read": msg("File to read"),
+  permission: msg("Permission request"),
+  "mcp-elicitation": msg("App access request"),
+} satisfies Record<PendingApproval["requestKind"], string>;
 
 export function PendingApprovalCard(props: PendingApprovalCardProps) {
   const gt = useGT();
@@ -56,7 +65,7 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
       <Text className="font-t3-bold text-lg text-foreground">
         {pushHooks
           ? m(PUSH_HOOKS_APPROVAL_QUESTION)
-          : (props.approval.appName ?? props.approval.requestKind)}
+          : (props.approval.appName ?? m(REQUEST_KIND_LABELS[props.approval.requestKind]))}
       </Text>
       {pushHooks ? (
         <View className="gap-1.5">

@@ -383,6 +383,17 @@ const FEED_PADDING_TOP = 12;
 const VIEWED_IMAGE_GAP = 8;
 const USER_BUBBLE_HORIZONTAL_PADDING = 3.5 * 3.5;
 const ASSISTANT_ROW_HORIZONTAL_PADDING = 3.5;
+const MESSAGE_MARK_SIZE = { button: 28, icon: 13 };
+
+/**
+ * How far the first or last mark under a message is drawn inside its touch box: iOS's copy glyph is
+ * about three quarters of its icon size wide. Pulling the row of marks out by this much puts the
+ * mark itself, not its box, on the message's edge. Android's glyphs are not measured, so there the
+ * boxes stay on the edge.
+ */
+function messageMarkInset(size: { readonly button: number; readonly icon: number }) {
+  return Platform.OS === "ios" ? (size.button - size.icon * 0.77) / 2 : 0;
+}
 // Virtualization remounts old rows; only newly created content should replay an entrance.
 const FRESH_ENTRY_WINDOW_MS = 3_000;
 function isFreshTimestamp(input: string): boolean {
@@ -466,8 +477,8 @@ function UserMessageCopyButton(props: {
       text={props.text}
       onCopy={props.onCopy}
       tintColor={props.tintColor}
-      buttonSize={28}
-      iconSize={13}
+      buttonSize={MESSAGE_MARK_SIZE.button}
+      iconSize={MESSAGE_MARK_SIZE.icon}
     />
   );
   const linkText = replaceComposerContextReferences(props.text, (reference) => reference.label);
@@ -2136,7 +2147,7 @@ function renderFeedEntry(
 
   if (entry.type === "pending-fold") {
     return (
-      <View className="mb-1 flex-row items-center border-b border-border-subtle px-2">
+      <View className="mb-1 flex-row items-center border-b border-border-subtle px-1">
         <View
           className="min-h-11 min-w-0 flex-1 flex-row items-center"
           style={{
@@ -2157,7 +2168,7 @@ function renderFeedEntry(
 
   if (entry.type === "run-fold") {
     return (
-      <View className="mb-1 flex-row items-center border-b border-border-subtle px-2">
+      <View className="mb-1 flex-row items-center border-b border-border-subtle px-1">
         {entry.workingSince ? (
           <RunFoldWorking
             environmentId={props.environmentId}
@@ -2460,6 +2471,8 @@ function renderFeedEntry(
           : null);
       const foldExpanded = foldRowId !== null && (props.expandedWorkRows[foldRowId] ?? false);
       const bubbleBodyVisible = foldRowId === null || foldExpanded;
+      const endsWithCopyMark = presentation.text.trim().length > 0;
+      const copyMarkInset = endsWithCopyMark ? messageMarkInset(MESSAGE_MARK_SIZE) : 0;
       const intentBadge = props.userMessageGrouping.continuesSteer
         ? null
         : resolveUserMessageIntentBadge(
@@ -2693,7 +2706,13 @@ function renderFeedEntry(
             </View>
           ) : null}
           {bubbleBodyVisible ? (
-            <View className="mt-1 flex-row items-center justify-end gap-1 pr-0.5">
+            <View
+              className={cn(
+                "mt-1 flex-row items-center justify-end gap-1",
+                copyMarkInset === 0 && "pr-0.5",
+              )}
+              style={copyMarkInset > 0 ? { marginRight: -copyMarkInset } : undefined}
+            >
               {foldRowId !== null && senderRef ? (
                 <OpenSenderThreadButton
                   environmentId={senderRef.environmentId}
@@ -2754,10 +2773,10 @@ function renderFeedEntry(
                 text={presentation.text}
                 environmentId={props.environmentId}
                 tintColor={iconSubtleColor}
-                buttonSize={28}
-                iconSize={13}
+                buttonSize={MESSAGE_MARK_SIZE.button}
+                iconSize={MESSAGE_MARK_SIZE.icon}
               />
-              {presentation.text.trim().length > 0 ? (
+              {endsWithCopyMark ? (
                 <UserMessageCopyButton
                   text={presentation.text}
                   onCopy={
@@ -2817,7 +2836,10 @@ function renderFeedEntry(
           onPlaybackStart={props.onPlaybackStart}
         />
         {showAssistantMeta ? (
-          <View className="mt-1 flex-row items-center gap-1">
+          <View
+            className="mt-1 flex-row items-center gap-1"
+            style={{ marginLeft: -messageMarkInset(props.replyActionSize) }}
+          >
             <CopyTextButton
               accessibilityLabel={m(msg("Copy message"))}
               text={renderedText}
@@ -3379,7 +3401,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     () =>
       Platform.OS === "android"
         ? { button: androidButtonSize, icon: androidIconSize }
-        : { button: 28, icon: 13 },
+        : MESSAGE_MARK_SIZE,
     [androidButtonSize, androidIconSize],
   );
   const screenColor = theme["--color-screen"];

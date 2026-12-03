@@ -226,7 +226,7 @@ export function ReadAloudSettings() {
           />
         ))}
       </SettingsSection>
-      <Text className="px-2 text-sm text-foreground-muted">
+      <Text className="px-4 text-sm text-foreground-muted">
         {gt(
           "For a more natural voice, download an Enhanced or Premium one in the Settings app under Accessibility, Spoken Content (Read & Speak on some iOS versions), Voices. It appears here once downloaded.",
         )}

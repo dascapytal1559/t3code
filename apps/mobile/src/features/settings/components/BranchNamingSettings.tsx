@@ -66,7 +66,7 @@ export function BranchNamingSettings(props: {
       title={gt("Worktree branch naming")}
       trailing={
         props.mode === null ? (
-          <Text className="text-xs text-foreground-muted">
+          <Text className="px-4 text-xs text-foreground-muted">
             <T>Mixed</T>
           </Text>
         ) : null

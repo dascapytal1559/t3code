@@ -1571,7 +1571,7 @@ export function ThreadWorkGroupToggle(props: {
         <Pressable
           accessible={false}
           onPress={props.onToggle}
-          className="flex-row items-start gap-1.5 rounded-md px-0.5 active:bg-subtle"
+          className="flex-row items-start gap-1.5 rounded-md pr-0.5 active:bg-subtle"
         >
           <WorkLogIconSlot>
             <WorkLogIcon icon="brain" color={props.iconSubtleColor} />
@@ -1662,7 +1662,7 @@ export function ThreadThinkingRow(props: {
     <View
       accessible
       accessibilityLabel={label}
-      className="-mx-1 min-h-8 flex-row items-center px-1.5 py-0"
+      className="-mx-1 min-h-8 flex-row items-center py-0 pl-1 pr-1.5"
       style={{ minHeight: props.rowSizing.estimatedRowHeight }}
     >
       <ShimmeringWorkContent

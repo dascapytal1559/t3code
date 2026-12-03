@@ -490,7 +490,7 @@ export function SettingsScheduledTasksRouteScreen() {
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
         className="flex-1"
-        contentContainerClassName="gap-5 px-5 pt-4"
+        contentContainerClassName="gap-5 px-screen-edge pt-4"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
         {visibleEnvironments.length > 0 ? (
@@ -519,7 +519,7 @@ export function SettingsScheduledTasksRouteScreen() {
             />
           ))
         ) : (
-          <Text className="px-2 text-base text-foreground-muted">
+          <Text className="px-4 text-base text-foreground-muted">
             {availableTargets.length === 0
               ? gt("Connect an environment to view and create scheduled tasks.")
               : gt("No environments match these filters. Change the filter above.")}
@@ -630,7 +630,7 @@ function SettingsScheduledTaskEditorScreen({ title }: { readonly title: string }
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
         className="flex-1"
-        contentContainerClassName="gap-5 px-5 pt-4"
+        contentContainerClassName="gap-5 px-screen-edge pt-4"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
         {editor ? (
@@ -694,7 +694,7 @@ function SettingsScheduledTaskEditorScreen({ title }: { readonly title: string }
             }}
           />
         ) : (
-          <Text className="px-2 text-base text-foreground-muted">
+          <Text className="px-4 text-base text-foreground-muted">
             {availableTargets.length === 0
               ? gt("Connect an environment to create a scheduled task.")
               : gt(
@@ -1471,7 +1471,7 @@ function TaskForm({
           </View>
         </SettingsSection>
         {draft.schedule.mode === "fixed_time" ? (
-          <Text className="px-2 text-sm text-foreground-muted">
+          <Text className="px-4 text-sm text-foreground-muted">
             <T>Time uses the environment's time zone, which may differ from your phone's.</T>
           </Text>
         ) : null}

@@ -299,11 +299,11 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
         className="flex-1"
-        contentContainerClassName="gap-6 px-5 pt-4"
+        contentContainerClassName="gap-6 px-screen-edge pt-4"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
         {!hasConnectedSelection || reference === null ? (
-          <Text className="px-2 text-base text-foreground-muted">
+          <Text className="px-4 text-base text-foreground-muted">
             {projectSelected
               ? gt("Select a project with a checkout on a connected environment.")
               : gt("Use the filter above to select a connected environment.")}
@@ -614,7 +614,7 @@ function MixedValuesLabel(props: { readonly projectSelected: boolean }) {
           ? gt("Selected project checkouts use different values")
           : gt("Selected environments use different values")
       }
-      className="px-2 text-sm text-foreground-muted android:px-4"
+      className="px-4 text-sm text-foreground-muted"
     >
       <T>Mixed</T>
     </Text>
@@ -635,7 +635,7 @@ function ManagedPolicyNotice(props: { readonly targets: readonly ScopedMobileSet
   ];
   if (organizations.length === 0) return null;
   return (
-    <Text className="px-2 text-sm text-foreground-muted android:px-4">
+    <Text className="px-4 text-sm text-foreground-muted">
       <T>
         Some settings are managed by <Var>{organizations.join(", ")}</Var> and cannot be changed
         here.

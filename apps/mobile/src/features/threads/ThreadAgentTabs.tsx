@@ -49,6 +49,8 @@ export function useAgentTabs() {
 
 const TAB_WIDTH = 52;
 const MIN_TAB_WIDTH = 38;
+// The bar's full height, Apple's smallest touch target. The highlight drawn inside stays shorter.
+const TAB_TOUCH_HEIGHT = 44;
 // UIKit keeps this gap between a custom title and the bar's buttons on each side.
 const TITLE_GAP = 12;
 
@@ -106,13 +108,21 @@ export function ThreadAgentTabs(props: { readonly selectedThreadKey: string }) {
                         params: { environmentId: tab.environmentId, threadId: tab.threadId },
                       })
               }
-              className={cn(
-                "h-10 items-center justify-center rounded-2xl",
-                selected && "bg-foreground/10",
-              )}
-              style={({ pressed }) => ({ width: tabWidth, opacity: pressed ? 0.5 : 1 })}
+              className="justify-center"
+              style={({ pressed }) => ({
+                width: tabWidth,
+                height: TAB_TOUCH_HEIGHT,
+                opacity: pressed ? 0.5 : 1,
+              })}
             >
-              <AgentIcon heading={heading} project={project} size="tab" />
+              <View
+                className={cn(
+                  "h-10 items-center justify-center rounded-2xl",
+                  selected && "bg-foreground/10",
+                )}
+              >
+                <AgentIcon heading={heading} project={project} size="tab" />
+              </View>
             </Pressable>
           );
         })}

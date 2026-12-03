@@ -403,7 +403,7 @@ function CloudChoices({ environment, active, onClose }: Props & { onClose: () =>
               );
     return (
       <>
-        <Text className="px-2 text-sm text-foreground-muted">{disclosure}</Text>
+        <Text className="px-4 text-sm text-foreground-muted">{disclosure}</Text>
         {routed ? (
           catalog ? (
             <ModelPicker

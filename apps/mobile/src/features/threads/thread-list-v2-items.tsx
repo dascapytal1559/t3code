@@ -398,8 +398,11 @@ function ThreadListV2Section(props: {
   const snoozed = props.tone === "snoozed";
   const sidebarPane = props.pane === "sidebar";
   const className = cn(
-    "mb-1.5 mt-4 flex-row items-center gap-2.5",
-    props.pane === "sidebar" ? "px-3" : "px-5",
+    "flex-row items-center gap-2.5",
+    // A header that opens and closes is touched over 44pt. The extra height lies over the gaps
+    // around it, so the label and everything near it stay where the plain header puts them.
+    props.disclosure ? "-mb-[4.25px] -mt-1 min-h-[44px] pb-[9.5px] pt-5" : "mb-1.5 mt-4",
+    props.pane === "sidebar" ? "px-3" : "px-screen-edge",
   );
   const content = (
     <>
@@ -835,7 +838,7 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
                 <View>
                   <View className={THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME}>{rowContent}</View>
                   {THREAD_LIST_V2_ROW_DIVIDERS && props.showTrailingDivider !== false ? (
-                    <View className="ml-5 h-px bg-border-subtle" />
+                    <View className="ml-screen-edge h-px bg-border-subtle" />
                   ) : null}
                 </View>
               )}
@@ -1563,7 +1566,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
           <View>
             <View className={THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME}>{fadedCardContent}</View>
             {THREAD_LIST_V2_ROW_DIVIDERS && props.showTrailingDivider !== false ? (
-              <View className="ml-5 h-px bg-border-subtle" />
+              <View className="ml-screen-edge h-px bg-border-subtle" />
             ) : null}
           </View>
         )}

@@ -44,7 +44,7 @@ export function SettingsLabsRouteScreen() {
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
         className="flex-1"
-        contentContainerClassName="gap-6 px-5 pt-4"
+        contentContainerClassName="gap-6 px-screen-edge pt-4"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
         <MachineBetaSection
@@ -231,7 +231,7 @@ export function WorkingSectionSettings() {
           }}
         />
       </SettingsSection>
-      <Text className="px-2 text-sm text-foreground-muted">
+      <Text className="px-4 text-sm text-foreground-muted">
         <T>
           Fold working and monitoring threads into a Working section. They return to the top of the
           list when they need you. While this is on, active threads are ordered by time and cannot
@@ -337,7 +337,7 @@ function AgentFeedbackSection() {
           </SettingsSection>
         );
       })}
-      <Text className="px-2 text-sm text-foreground-muted">
+      <Text className="px-4 text-sm text-foreground-muted">
         <T>
           Reports go to the T3 team. A report you ask for is shown to you first in a card, with an
           outline of recent turns. Turn on Include the conversation there to add the messages of the
@@ -410,7 +410,7 @@ function MachineBetaSection({
           );
         })}
       </SettingsSection>
-      <Text className="px-2 text-sm text-foreground-muted">{description}</Text>
+      <Text className="px-4 text-sm text-foreground-muted">{description}</Text>
     </View>
   );
 }
