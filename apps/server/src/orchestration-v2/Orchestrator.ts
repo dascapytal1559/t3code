@@ -236,6 +236,11 @@ import * as RunExecutionService from "./RunExecutionService.ts";
 import { makeInterruptResultTurnItem } from "./runInterruptResult.ts";
 import { ProviderSessionManagerV2 } from "./ProviderSessionManager.ts";
 import { ProviderSwitchServiceV2 } from "./ProviderSwitchService.ts";
+import {
+  foldQueuedMessageContent,
+  isFoldableQueuedContent,
+  queuedMessageFoldTarget,
+} from "./QueuedMessageFold.ts";
 import { isAutomaticCompletionRun, queuedRunsInDeliveryOrder } from "./QueuedRunOrder.ts";
 import { isRuntimePolicyAboveCeilingError, RuntimePolicyV2 } from "./RuntimePolicy.ts";
 import {
@@ -8829,6 +8834,36 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     ) {
       return yield* declineSessionRotation(command, rotation, projection.thread, events);
     }
+    // Fork experiment: a plain message joins its sender's queued one (see QueuedMessageFold).
+    const foldTarget =
+      shouldQueue &&
+      queuedRunStop === undefined &&
+      steerWhenReadyRunId === undefined &&
+      !freshContext &&
+      outputSchema === undefined &&
+      delegatedCompletion === undefined &&
+      notification === undefined &&
+      goalCommand === null &&
+      command.sourcePlanRef === undefined &&
+      continuedRunId === undefined &&
+      command.steerFollowUpOfRunId === undefined &&
+      continuedTaskId === undefined &&
+      !projection.messages.some((message) => message.id === command.messageId) &&
+      isFoldableQueuedContent(command)
+        ? queuedMessageFoldTarget(projection, command)
+        : undefined;
+    const foldedContent =
+      foldTarget === undefined
+        ? undefined
+        : foldQueuedMessageContent(foldTarget.message, {
+            text: dispatchText,
+            attachments: command.attachments,
+            ...(command.context ? { context: command.context } : {}),
+          });
+    const fold =
+      foldTarget === undefined || foldedContent === undefined
+        ? undefined
+        : { run: foldTarget.run, content: foldedContent };
     // An explicit pick queued ahead reaches the thread only when its run starts. A goal or
     // restart command that stops the active run goes first, so nothing queued applies before it.
     // Buffered provider wakes drain output their own provider already produced.
@@ -8850,7 +8885,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       !followsCurrentConversation(incomingMessage) &&
       !isBufferedProviderNotification(incomingMessage)
     ) {
-      modelSelection = queueTailModelSelection(projection);
+      modelSelection = queueTailModelSelection(
+        fold === undefined
+          ? projection
+          : { ...projection, runs: projection.runs.filter((run) => run.id !== fold.run.id) },
+      );
     }
     yield* ensureGoalCommandSupported(command, command, modelSelection.instanceId);
     // Client messages resume held queues; server continuations and scheduled tasks do not.
@@ -8867,6 +8906,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         : [];
     const releasedAt = yield* DateTime.now;
     for (const held of heldRunsToRelease) {
+      if (held.id === fold?.run.id) continue;
       yield* emit(
         events,
         command,
@@ -9042,17 +9082,20 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           : holdForRestart
             ? { queueHeld: true, restartHold: true }
             : {}),
+        // A folded message keeps the place and wait of the queued message it joined.
         queuePosition:
-          queuedRunStop !== undefined
-            ? 1
-            : (steerFollowUpQueuePosition ??
-              Math.max(
-                0,
-                ...projection.runs
-                  .filter((candidate) => candidate.status === "queued")
-                  .map((candidate) => candidate.queuePosition ?? candidate.ordinal),
-              ) + 1),
-        requestedAt: now,
+          fold !== undefined
+            ? (fold.run.queuePosition ?? fold.run.ordinal)
+            : queuedRunStop !== undefined
+              ? 1
+              : (steerFollowUpQueuePosition ??
+                Math.max(
+                  0,
+                  ...projection.runs
+                    .filter((candidate) => candidate.status === "queued")
+                    .map((candidate) => candidate.queuePosition ?? candidate.ordinal),
+                ) + 1),
+        requestedAt: fold?.run.requestedAt ?? now,
         startedAt: null,
         completedAt: null,
         checkpointId: null,
@@ -9120,9 +9163,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         runId,
         nodeId: rootNodeId,
         role: "user",
-        text: dispatchText,
-        ...(command.context ? { context: command.context } : {}),
-        attachments: command.attachments,
+        ...(fold === undefined
+          ? {
+              text: dispatchText,
+              ...(command.context ? { context: command.context } : {}),
+              attachments: command.attachments,
+            }
+          : fold.content),
         streaming: false,
         createdAt: now,
         updatedAt: now,
@@ -9130,6 +9177,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...(notification === undefined ? {} : { notification }),
       };
       const emitEvent = emit(events, command);
+      // The joined message leaves the queue as a removed one does; its files live on in this one.
+      if (fold !== undefined) {
+        yield* emitQueuedRunCancellation({ command, events, projection, run: fold.run, now });
+      }
       if (targetProviderThread === undefined) {
         yield* emitEvent({
           type: "provider-thread.updated",

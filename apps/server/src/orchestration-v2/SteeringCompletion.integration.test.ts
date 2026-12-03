@@ -507,6 +507,15 @@ it.effect.each(
   }),
 );
 
+// One sender's plain queued messages fold into one; queued turns that must stay apart come from
+// other threads' agents.
+const queuedApartFrom = (key: string) =>
+  ({
+    createdBy: "agent",
+    creationSource: "mcp",
+    senderThreadId: ThreadId.make(`thread:queued-apart:${key}`),
+  }) as const;
+
 const runSelection = {
   instanceId,
   model: "test-model",
@@ -826,8 +835,9 @@ it.effect("sends a selected held message once and preserves the remaining queue 
           attachments: [],
           modelSelection: runSelection,
           dispatchMode: { type: "queue_after_active" },
-          createdBy: "user",
-          creationSource: "web",
+          ...(text === "selected"
+            ? { createdBy: "user", creationSource: "web" }
+            : queuedApartFrom(text)),
         }),
       );
       const before = yield* orchestrator.getThreadProjection(threadId);
@@ -1152,8 +1162,9 @@ it.effect("force sends multiple queued messages and can force send a requeued me
           text,
           attachments: [],
           dispatchMode: { type: "queue_after_active" },
-          createdBy: "user",
-          creationSource: "web",
+          ...(text === "one"
+            ? { createdBy: "user", creationSource: "web" }
+            : queuedApartFrom(text)),
         });
       for (const text of ["one", "two", "remaining"]) yield* queue(text, `queue-${text}`);
       const promote = Effect.fn("test.promote")(function* (text: string, commandId: string) {
@@ -1170,10 +1181,12 @@ it.effect("force sends multiple queued messages and can force send a requeued me
           targetRunId: started[0]!.runId,
         });
       });
+      // An agent's message reaches the provider under a line naming its sender.
+      const steeredTexts = () => steered.map((text) => text.split("\n").at(-1));
       yield* promote("one", "promote-one");
       yield* promote("two", "promote-two");
       yield* worker.drain();
-      assert.deepEqual(steered, ["one", "two"]);
+      assert.deepEqual(steeredTexts(), ["one", "two"]);
 
       // The completion-race fallback redispatches the same message into the queue.
       yield* queue("one", "requeue-one");
@@ -1186,7 +1199,7 @@ it.effect("force sends multiple queued messages and can force send a requeued me
       );
       yield* promote("one", "promote-one-again");
       yield* worker.drain();
-      assert.deepEqual(steered, ["one", "two", "one"]);
+      assert.deepEqual(steeredTexts(), ["one", "two", "one"]);
       assert.lengthOf(started, 1);
       const final = yield* orchestrator.getThreadProjection(threadId);
       assert.deepEqual(
@@ -1597,8 +1610,9 @@ it.effect.each(declinedSteerTimings)(
                 id === "steer-later"
                   ? { type: "steer_active", targetRunId: first.runId }
                   : { type: "queue_after_active" },
-              createdBy: "user",
-              creationSource: "web",
+              ...(id === "steer-later"
+                ? { createdBy: "user", creationSource: "web" }
+                : queuedApartFrom(id)),
             }),
           ).pipe(Effect.asVoid, Effect.orDie);
         }
@@ -2267,10 +2281,11 @@ it.effect("delivers agent messages queued behind /compact before a later one ste
         });
       yield* sendFromAgent("ALPHA");
       yield* sendFromAgent("BRAVO");
+      // BRAVO joins ALPHA, still queued behind /compact, so the agent reads both in one turn.
       const queued = (yield* orchestrator.getThreadProjection(threadId)).runs.filter(
         (run) => run.status === "queued",
       );
-      assert.lengthOf(queued, 2);
+      assert.lengthOf(queued, 1);
       assert.deepEqual(steered, []);
 
       const alphaRunning = yield* nextRunning();
@@ -2279,11 +2294,12 @@ it.effect("delivers agent messages queued behind /compact before a later one ste
       yield* lock;
       assert.deepEqual(
         started.map((turn) => turn.message.text.split("\n").at(-1)),
-        ["first", "/compact", "ALPHA"],
+        ["first", "/compact", "BRAVO"],
       );
+      assert.include(started[2]?.message.text, "ALPHA\n\nBRAVO");
 
       yield* sendFromAgent("CHARLIE");
-      const delivered = [...steered, ...started.slice(3).map((turn) => turn.message.text)]
+      const delivered = [...started.slice(2).map((turn) => turn.message.text), ...steered]
         .map((text) => text.split("\n").at(-1))
         .filter((text) => text === "BRAVO" || text === "CHARLIE");
       // Whatever reaches the agent so far does so in send order: CHARLIE never before BRAVO.
@@ -3759,7 +3775,7 @@ it.effect("queues a plain send behind the stopped queue and releases its hold", 
         queued.map(
           (run) => projection.messages.find((message) => message.id === run.userMessageId)?.text,
         ),
-        ["queued", "sent"],
+        ["queued\n\nsent"],
       );
       // The user sent it, so the queue they stopped runs again once the provider stops.
       assert.isFalse(queued.some((run) => run.queueHeld === true));
@@ -4388,7 +4404,18 @@ it.effect.each(["next", "/goal ship it", "fresh next"])(
         const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
         const threadId = yield* startFirstTurn;
         yield* send("compact", "/compact", "queue");
-        yield* send("queued", "queued", "queue");
+        // An agent's, so a plain `next` queues apart from it instead of joining it.
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          commandId: CommandId.make("queued"),
+          threadId,
+          messageId: MessageId.make("message:queued"),
+          text: "queued",
+          attachments: [],
+          modelSelection: runSelection,
+          dispatchMode: { type: "queue_after_active" },
+          ...queuedApartFrom("queued"),
+        });
         yield* send("next", promoted, "queue", promoted.startsWith("fresh"));
         const settled = yield* orchestrator.streamDomainEvents.pipe(
           Stream.filter(

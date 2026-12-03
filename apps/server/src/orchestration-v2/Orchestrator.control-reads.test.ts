@@ -3246,8 +3246,14 @@ it.effect("queued-message commands read a long thread's history without walking 
         text: name === "active" ? "/compact" : `Request ${name}`,
         attachments: [],
         dispatchMode: { type: "defer_start" },
-        createdBy: "user",
-        creationSource: "web",
+        // Queued from elsewhere, so it waits apart from the still-queued request.
+        ...(name === "cancelled"
+          ? {
+              createdBy: "agent" as const,
+              creationSource: "mcp" as const,
+              senderThreadId: ThreadId.make("thread:long-history-reads:sender"),
+            }
+          : { createdBy: "user" as const, creationSource: "web" as const }),
       });
     const nextOrdinal = Effect.gen(function* () {
       const [row] = yield* sql<{ readonly ordinal: number }>`

@@ -83,6 +83,14 @@ const projectId = ProjectId.make("project:provider-switch");
 const CODEX_DRIVER = ProviderDriverKind.make("codex");
 const CLAUDE_DRIVER = ProviderDriverKind.make("claudeAgent");
 const GROK_DRIVER = ProviderDriverKind.make("acp");
+// One sender's plain queued messages fold into one; queued turns that must stay apart come from
+// other threads' agents.
+const queuedApartFrom = (key: string | number) =>
+  ({
+    createdBy: "agent",
+    creationSource: "mcp",
+    senderThreadId: ThreadId.make(`thread:provider-switch-sender:${key}`),
+  }) as const;
 
 interface CapturedTurn {
   readonly driver: ProviderDriverKind;
@@ -4020,8 +4028,9 @@ describe("orchestration v2 provider switching", () => {
         ) =>
           orchestrator.dispatch({
             type: "message.dispatch",
-            createdBy: "user",
-            creationSource: "web",
+            ...(key === "claude-queued"
+              ? queuedApartFrom(key)
+              : { createdBy: "user", creationSource: "web" }),
             commandId: CommandId.make(`command:queued-steer-provider-switch:${key}`),
             threadId: queuedThreadId,
             messageId: MessageId.make(`message:queued-steer-provider-switch:${key}`),
@@ -4432,8 +4441,9 @@ describe("orchestration v2 provider switching", () => {
         const dispatch = (ordinal: number, modelSelection: ModelSelection) =>
           orchestrator.dispatch({
             type: "message.dispatch",
-            createdBy: "user",
-            creationSource: "web",
+            ...(ordinal <= 2
+              ? { createdBy: "user", creationSource: "web" }
+              : queuedApartFrom(ordinal)),
             commandId: CommandId.make(`command:queued-provider-switch:${ordinal}`),
             threadId: queuedThreadId,
             messageId: MessageId.make(`message:queued-provider-switch:${ordinal}`),
@@ -7254,8 +7264,7 @@ describe("orchestration v2 provider switching", () => {
         });
         yield* orchestrator.dispatch({
           type: "message.dispatch",
-          createdBy: "user",
-          creationSource: "web",
+          ...queuedApartFrom("later"),
           commandId: CommandId.make("command:queued-handoff-rejection:later"),
           threadId: rejectedThreadId,
           messageId: MessageId.make("message:queued-handoff-rejection:later"),

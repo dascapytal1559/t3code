@@ -11,7 +11,13 @@ export function openCode2InboxInput(): OrchestratorFixtureInput {
     steps: [
       { type: "message", text: OPENCODE2_STEER_PROMPT },
       { type: "queue_message", text: OPENCODE2_QUEUED_PROMPT },
-      { type: "queue_message", text: OPENCODE2_CANCELLED_PROMPT },
+      // From an agent, so it queues apart from the person's message instead of joining it.
+      {
+        type: "queue_message",
+        text: OPENCODE2_CANCELLED_PROMPT,
+        createdBy: "agent",
+        creationSource: "mcp",
+      },
       { type: "cancel_queued_run", targetRunIndex: 3 },
       { type: "steer", text: OPENCODE2_STEER_TEXT, targetRunIndex: 1 },
     ],

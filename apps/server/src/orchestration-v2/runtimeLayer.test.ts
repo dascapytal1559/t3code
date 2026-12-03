@@ -21,6 +21,7 @@ import {
   CheckpointId,
   CheckpointRef,
   CommandId,
+  ComposerContextId,
   ContextTransferId,
   EnvironmentId,
   EventId,
@@ -31,6 +32,7 @@ import {
   RuntimeRequestId,
   TurnItemId,
   type ModelSelection,
+  type OrchestrationV2Command,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2Run,
   type OrchestrationV2ShellSnapshot,
@@ -137,6 +139,13 @@ const modelSelection = {
   model: "gpt-5.4",
 } satisfies ModelSelection;
 const alternateInstanceId = ProviderInstanceId.make("codex_alternate");
+// One sender's plain queued messages fold into one; a test that needs a second queued run sends
+// it as another thread's agent.
+const separatelyQueuedSender = {
+  createdBy: "agent",
+  creationSource: "mcp",
+  senderThreadId: ThreadId.make("runtime-layer-separate-sender"),
+} as const;
 
 const layerVcsDriverRegistryTest = VcsDriverRegistry.layer.pipe(
   Layer.provide(VcsProcess.layer),
@@ -9292,8 +9301,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         });
         yield* orchestrator.dispatch({
           type: "message.dispatch",
-          createdBy: "user",
-          creationSource: "web",
+          ...separatelyQueuedSender,
           commandId: CommandId.make(`runtime-layer-serialized-queue-second-${automatic}`),
           threadId,
           messageId: MessageId.make(`runtime-layer-serialized-queue-second-${automatic}`),
@@ -10276,8 +10284,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           messageId: MessageId.make(`${threadId}:${index}`),
           text: `Prompt ${index}`,
           attachments: [],
-          createdBy: "user",
-          creationSource: "web",
+          ...(index === 2 ? separatelyQueuedSender : { createdBy: "user", creationSource: "web" }),
           modelSelection: selection,
           dispatchMode: { type: index === 0 ? "start_immediately" : "queue_after_active" },
         });
@@ -11457,8 +11464,9 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       const dispatch = (key: string, start: boolean) =>
         orchestrator.dispatch({
           type: "message.dispatch",
-          createdBy: "user",
-          creationSource: "web",
+          ...(key === "second-queued"
+            ? separatelyQueuedSender
+            : { createdBy: "user", creationSource: "web" }),
           commandId: CommandId.make(`${threadId}:message:${key}`),
           threadId,
           messageId: messageId(key),
@@ -11885,8 +11893,9 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         for (const [index, text] of ["Active", "First queued", "Second queued"].entries()) {
           yield* orchestrator.dispatch({
             type: "message.dispatch",
-            createdBy: "user",
-            creationSource: "web",
+            ...(index === 2
+              ? separatelyQueuedSender
+              : { createdBy: "user", creationSource: "web" }),
             commandId: CommandId.make(`${threadId}:message:${index}`),
             threadId,
             messageId: MessageId.make(`${threadId}:message:${index}`),
@@ -12407,8 +12416,9 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       ] as const) {
         yield* orchestrator.dispatch({
           type: "message.dispatch",
-          createdBy: "user",
-          creationSource: "web",
+          ...(name === "next"
+            ? separatelyQueuedSender
+            : { createdBy: "user", creationSource: "web" }),
           commandId: CommandId.make(`${threadId}:${name}`),
           threadId,
           messageId: MessageId.make(`${threadId}:${name}`),
@@ -12666,6 +12676,224 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         })
         .pipe(Effect.flip);
       assert.equal(cancelAgainError._tag, "OrchestratorDispatchError");
+    }),
+  );
+
+  it.effect("folds a second queued message into the first, which then edits and cancels", () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const threadId = ThreadId.make("runtime-layer-queued-fold");
+      const image = (name: string) =>
+        ({
+          type: "image",
+          id: `runtime-layer-queued-fold-${name}`,
+          name: `${name}.png`,
+          mimeType: "image/png",
+          sizeBytes: 128,
+        }) as const;
+      const mention = (name: string) => ({
+        version: 1 as const,
+        contextId: ComposerContextId.make(`runtime-layer-queued-fold-${name}`),
+        label: name,
+        kind: "mention" as const,
+        path: `/src/${name}.ts`,
+      });
+      const newestSelection = {
+        ...modelSelection,
+        model: "gpt-5.5",
+        options: [{ id: "reasoningEffort", value: "high" }],
+      };
+      const send = (
+        name: string,
+        message: Partial<
+          Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>
+        > = {},
+      ) =>
+        orchestrator.dispatch({
+          type: "message.dispatch",
+          createdBy: "user",
+          creationSource: "web",
+          commandId: CommandId.make(`runtime-layer-queued-fold-${name}`),
+          threadId,
+          messageId: MessageId.make(`runtime-layer-queued-fold-${name}`),
+          text: name,
+          attachments: [],
+          dispatchMode: { type: "queue_after_active" },
+          ...message,
+        });
+      const queuedRuns = Effect.map(orchestrator.getThreadProjection(threadId), (projection) => ({
+        projection,
+        queued: projection.runs.filter((run) => run.status === "queued"),
+      }));
+
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        createdBy: "user",
+        creationSource: "web",
+        commandId: CommandId.make("runtime-layer-queued-fold-create"),
+        threadId,
+        projectId: ProjectId.make("runtime-layer-queued-fold-project"),
+        title: "Fold queued messages",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: "/tmp/runtime-layer-queued-fold",
+      });
+      yield* send("active", { dispatchMode: { type: "start_immediately" }, modelSelection });
+      yield* send("first", {
+        text: "First thought.",
+        attachments: [image("first")],
+        context: { version: 1, records: [mention("first")] },
+        modelSelection,
+      });
+      const {
+        queued: [first],
+      } = yield* queuedRuns;
+      assert.isDefined(first);
+
+      yield* send("second", {
+        text: "Second thought.",
+        attachments: [image("second")],
+        context: { version: 1, records: [mention("second")] },
+        modelSelection: newestSelection,
+      });
+      const { projection: afterFold, queued: foldedRuns } = yield* queuedRuns;
+      assert.lengthOf(foldedRuns, 1, "a thread keeps one queued message");
+      const folded = foldedRuns[0]!;
+      const foldedMessage = afterFold.messages.find(
+        (message) => message.id === folded.userMessageId,
+      );
+      assert.equal(folded.userMessageId, MessageId.make("runtime-layer-queued-fold-second"));
+      assert.equal(foldedMessage?.text, "First thought.\n\nSecond thought.");
+      assert.deepEqual(
+        foldedMessage?.attachments.map((attachment) => attachment.id),
+        [image("first").id, image("second").id],
+      );
+      assert.deepEqual(
+        foldedMessage?.context?.records.map((record) => record.contextId),
+        [mention("first").contextId, mention("second").contextId],
+      );
+      assert.deepEqual(folded.modelSelection, newestSelection, "the newest message's settings win");
+      assert.equal(folded.queuePosition, first.queuePosition);
+      assert.deepEqual(folded.requestedAt, first.requestedAt);
+      assert.equal(afterFold.runs.find((run) => run.id === first.id)?.status, "cancelled");
+
+      // A command keeps its own turn, and a later message queues behind it.
+      yield* send("compact", { text: "/compact" });
+      yield* send("third", { text: "Third thought." });
+      const { projection: afterCommand, queued: separateRuns } = yield* queuedRuns;
+      assert.deepEqual(
+        separateRuns.map(
+          (run) => afterCommand.messages.find((message) => message.id === run.userMessageId)?.text,
+        ),
+        ["First thought.\n\nSecond thought.", "/compact", "Third thought."],
+      );
+      yield* orchestrator.dispatch({
+        type: "queued-run.cancel",
+        commandId: CommandId.make("runtime-layer-queued-fold-cancel-command"),
+        threadId,
+        runId: separateRuns[1]!.id,
+      });
+      yield* orchestrator.dispatch({
+        type: "queued-run.cancel",
+        commandId: CommandId.make("runtime-layer-queued-fold-cancel-third"),
+        threadId,
+        runId: separateRuns[2]!.id,
+      });
+
+      yield* orchestrator.dispatch({
+        type: "queued-run.edit",
+        commandId: CommandId.make("runtime-layer-queued-fold-edit"),
+        threadId,
+        runId: folded.id,
+        text: "Both thoughts, edited.",
+      });
+      const { projection: afterEdit } = yield* queuedRuns;
+      const editedMessage = afterEdit.messages.find(
+        (message) => message.id === folded.userMessageId,
+      );
+      assert.equal(editedMessage?.text, "Both thoughts, edited.");
+      assert.deepEqual(
+        editedMessage?.attachments.map((attachment) => attachment.id),
+        [image("first").id, image("second").id],
+      );
+
+      yield* orchestrator.dispatch({
+        type: "queued-run.cancel",
+        commandId: CommandId.make("runtime-layer-queued-fold-cancel"),
+        threadId,
+        runId: folded.id,
+      });
+      const { projection: afterCancel, queued: remaining } = yield* queuedRuns;
+      assert.lengthOf(remaining, 0);
+      assert.equal(afterCancel.runs.find((run) => run.id === folded.id)?.status, "cancelled");
+      assert.isFalse(
+        afterCancel.visibleTurnItems.some(
+          (row) =>
+            row.item.type === "user_message" &&
+            (row.item.runId === folded.id || row.item.runId === first.id),
+        ),
+        "neither the folded message nor the one it joined surfaces in the transcript",
+      );
+    }),
+  );
+
+  it.effect("queues an agent's message beside a person's instead of folding them", () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const threadId = ThreadId.make("runtime-layer-queued-fold-senders");
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        createdBy: "user",
+        creationSource: "web",
+        commandId: CommandId.make("runtime-layer-queued-fold-senders-create"),
+        threadId,
+        projectId: ProjectId.make("runtime-layer-queued-fold-senders-project"),
+        title: "Fold by sender",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: "/tmp/runtime-layer-queued-fold-senders",
+      });
+      const send = (
+        name: string,
+        sender: Pick<
+          Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>,
+          "createdBy" | "creationSource" | "senderThreadId"
+        >,
+        type: "start_immediately" | "queue_after_active" = "queue_after_active",
+      ) =>
+        orchestrator.dispatch({
+          type: "message.dispatch",
+          ...sender,
+          commandId: CommandId.make(`runtime-layer-queued-fold-senders-${name}`),
+          threadId,
+          messageId: MessageId.make(`runtime-layer-queued-fold-senders-${name}`),
+          text: name,
+          attachments: [],
+          modelSelection,
+          dispatchMode: { type },
+        });
+      const agent = {
+        createdBy: "agent",
+        creationSource: "mcp",
+        senderThreadId: ThreadId.make("runtime-layer-queued-fold-senders-agent"),
+      } as const;
+      yield* send("active", { createdBy: "user", creationSource: "web" }, "start_immediately");
+      yield* send("person", { createdBy: "user", creationSource: "web" });
+      yield* send("agent", agent);
+      yield* send("agent again", agent);
+      const projection = yield* orchestrator.getThreadProjection(threadId);
+      assert.deepEqual(
+        projection.runs
+          .filter((run) => run.status === "queued")
+          .map(
+            (run) => projection.messages.find((message) => message.id === run.userMessageId)?.text,
+          ),
+        ["person", "agent\n\nagent again"],
+      );
     }),
   );
 });

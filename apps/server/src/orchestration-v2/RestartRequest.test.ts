@@ -172,7 +172,8 @@ it.effect("a pending restart queues every new turn, held, while running turns fi
     yield* createThread(idle);
     yield* createThread(busy);
     yield* composerSend(busy, "running");
-    yield* composerSend(busy, "queued before the request", { type: "queue_after_active" });
+    // An agent's, so the composer's steer below queues apart from it instead of joining it.
+    yield* mcpSend(busy, "queued before the request");
 
     yield* requestRestart;
     assert.deepEqual(yield* runs(busy), ["starting", "queued:restart"]);
@@ -241,7 +242,7 @@ it.effect("a cancel and the next server start release only the restart's holds",
 
       yield* requestRestart;
       yield* composerSend(cancelled, "first");
-      yield* composerSend(cancelled, "second");
+      yield* mcpSend(cancelled, "second");
       yield* orchestrator.cancelRestart;
       // Released in order: the first starts and the second waits behind it, unheld.
       assert.deepEqual(yield* runs(cancelled), ["starting", "queued"]);
@@ -257,7 +258,7 @@ it.effect("a cancel and the next server start release only the restart's holds",
       assert.deepInclude(yield* orchestrator.restartStatus, { causedBy });
       yield* composerSend(restarted, "after the restart");
       // A held message can still leave the queue, as the web app's Stash does.
-      yield* composerSend(restarted, "stashed instead");
+      yield* mcpSend(restarted, "stashed instead");
       const stashed = (yield* orchestrator.getThreadProjection(restarted)).runs[1]!;
       yield* dispatch({
         type: "queued-run.cancel",

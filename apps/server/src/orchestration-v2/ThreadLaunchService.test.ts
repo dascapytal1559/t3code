@@ -2403,8 +2403,10 @@ it.effect.each(["failed", "interrupted"] as const)(
         text: "Sent after setup",
         attachments: [],
         mode: "auto",
-        createdBy: "user",
-        creationSource: "web",
+        // Another thread's agent, so it waits apart from the person's queued message.
+        createdBy: "agent",
+        creationSource: "mcp",
+        senderThreadId: ThreadId.make(`thread:launch:late-queued-follow-up-${ending}:sender`),
       });
       assert.equal(sentAfter.delivery, "queued");
       yield* threads.dispatch({

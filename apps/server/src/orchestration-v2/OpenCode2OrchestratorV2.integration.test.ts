@@ -567,7 +567,14 @@ describe("OpenCode 2 through the orchestrator", () => {
       const ids = yield* IdAllocator.IdAllocatorV2;
       const run = (ordinal: number) => ids.derive.run({ threadId: thread.threadId, ordinal });
 
-      const [first, second, third] = [thread.message("first"), queued("second"), queued("third")];
+      // Another thread's agent sends the third, so it queues apart from the second.
+      const third: OrchestrationV2Command = {
+        ...queued("third"),
+        createdBy: "agent",
+        creationSource: "mcp",
+        senderThreadId: ThreadId.make(`${name}:sender`),
+      } as OrchestrationV2Command;
+      const [first, second] = [thread.message("first"), queued("second")];
       const cancel: OrchestrationV2Command = {
         type: "queued-run.cancel",
         commandId: thread.command("cancel"),
