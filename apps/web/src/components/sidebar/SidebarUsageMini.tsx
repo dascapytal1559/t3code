@@ -115,7 +115,7 @@ export function SidebarUsageMini() {
         {todayTokens === null ? null : (
           <span
             data-usage-today
-            className="flex items-baseline justify-between gap-2 text-2xs text-sidebar-muted-foreground"
+            className="flex items-baseline gap-2 text-2xs text-sidebar-muted-foreground"
           >
             <T>Today</T>
             <span className="tabular-nums">
