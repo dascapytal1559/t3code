@@ -542,7 +542,7 @@ played on the phone.
   headphones too. It also names the last control the headphones sent, which
   shows what a given pair really sends. While `VOICE_MODE_DIAGNOSTICS` in
   [voiceModeDiagnostics.ts](../apps/mobile/src/features/voice-mode/voiceModeDiagnostics.ts)
-  is on (the AirPods recording test build), that line instead shows iOS's port
+  is on (it was for the AirPods recording test build; it is off now), that line instead shows iOS's port
   type for the microphone recording and the last three controls and mute
   changes received, numbered; it also opts into iOS's AirPods mute gesture,
   which is the only way to see a mute press. To type or edit the reply, end voice

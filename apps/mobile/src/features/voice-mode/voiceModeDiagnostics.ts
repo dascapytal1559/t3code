@@ -1,11 +1,11 @@
 import type { VoiceModeView } from "./voiceModeSession";
 
 /**
- * On for the AirPods recording test build: the voice panel shows the microphone iOS records from
+ * Off since the AirPods recording test build passed (4 Dec 2026). On, the voice panel shows the microphone iOS records from
  * and every headphone control and mute change that reaches the app. Watching mute changes also
  * opts the app into iOS's AirPods mute gesture, so turning this off removes that too.
  */
-export const VOICE_MODE_DIAGNOSTICS = true;
+export const VOICE_MODE_DIAGNOSTICS = false;
 
 /** iOS's own names, untranslated, as a log line would show them. */
 export function voiceModeDiagnostics(view: Pick<VoiceModeView, "input" | "received">): string {
