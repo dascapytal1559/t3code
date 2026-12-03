@@ -1436,7 +1436,7 @@ function UsageOverviewGrid({
         {kinds.map((kind) => (
           <div
             key={kind}
-            // The open card sits as far from the bars around it as the bars sit from each other.
+            // The captain's call (21 Nov): 20px around the open card, against 14px between folded bars.
             className={kind === open ? "my-2.75 first:mt-0 last:mb-0" : undefined}
             ref={boxRef === undefined ? undefined : (element) => boxRef(kind, element)}
           >
