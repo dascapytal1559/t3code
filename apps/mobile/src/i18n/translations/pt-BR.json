@@ -2330,6 +2330,8 @@
   "3cef81faa5462c62": "Tabela limitada às primeiras 100 linhas e 30 colunas. Código-fonte mostra o restante.",
   "91eae98ce68f11a6": "Não foi possível renderizar o arquivo.",
   "2d7d0917e9d23b98": "Thread sem título",
+  "0c045744b1e5e98a": "Citação adicionada",
+  "7f75e0fbb2dba488": "{count, plural, one {{count} citação aguardando no thread} other {{count} citações aguardando no thread}}",
   "9c588b380359c9ac": "A citação é longa demais",
   "4867b752740e9a9b": "Selecione até {max} caracteres para citar.",
   "541090660afda71b": "Senha do arquivo",

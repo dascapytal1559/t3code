@@ -2330,6 +2330,8 @@
   "3cef81faa5462c62": "Tabela ograniczona do pierwszych 100 wierszy i 30 kolumn. Źródło pokazuje resztę.",
   "91eae98ce68f11a6": "Nie udało się wyrenderować pliku.",
   "2d7d0917e9d23b98": "Wątek bez tytułu",
+  "0c045744b1e5e98a": "Dodano cytat",
+  "7f75e0fbb2dba488": "{count, plural, one {{count} cytat czeka w wątku} few {{count} cytaty czekają w wątku} many {{count} cytatów czeka w wątku} other {{count} cytatu czeka w wątku}}",
   "9c588b380359c9ac": "Cytat jest za długi",
   "4867b752740e9a9b": "Zaznacz do {max} znaków do zacytowania.",
   "541090660afda71b": "Hasło pliku",

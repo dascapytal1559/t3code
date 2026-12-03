@@ -86,7 +86,7 @@ Mobile keeps local copies of draft attachments so you can preview them and queue
 - **Mobile**: Long-press an assistant response, select text, and tap **Cite**. Tap a quote chip to edit its comment, remove it, or jump to the source message.
 
 - **A Markdown file in the side panel** (web and desktop): Select text and choose **Cite**, or right-click the selection and choose **Cite**. The agent gets the file's path and the lines the quote came from; select the quote to open the file at those lines.
-- **A Markdown file on mobile**: Open the file from the thread, select text in its rendered view, and tap **Cite**. The tick puts the quote in the thread's message box and takes you back to it; tap the chip to edit its comment, remove it, or open the file at the quoted lines.
+- **A Markdown file on mobile**: Open the file from the thread, select text in its rendered view, and tap **Cite**. The tick puts the quote in the thread's message box and keeps you in the file, so you can go on reading and citing; go back to the thread to see the quotes there. Tap a chip to edit its comment, remove it, or open the file at the quoted lines.
 - A chip without a comment looks muted. Remove it with the cross on its chip; remove one with a comment by opening its comment and choosing **Delete**. You can also delete a chip like other inline context.
 
 Quoted text and comments count toward the message length limit and are preserved across copy/paste and [stashed prompts](#prompt-stash).

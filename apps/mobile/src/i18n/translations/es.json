@@ -2330,6 +2330,8 @@
   "3cef81faa5462c62": "La tabla se limita a las primeras 100 filas y 30 columnas. Código fuente muestra el resto.",
   "91eae98ce68f11a6": "No se pudo renderizar el archivo.",
   "2d7d0917e9d23b98": "Hilo sin título",
+  "0c045744b1e5e98a": "Cita agregada",
+  "7f75e0fbb2dba488": "{count, plural, one {{count} cita esperando en el hilo} other {{count} citas esperando en el hilo}}",
   "9c588b380359c9ac": "La cita es demasiado larga",
   "4867b752740e9a9b": "Selecciona hasta {max} caracteres para citar.",
   "541090660afda71b": "Contraseña del archivo",

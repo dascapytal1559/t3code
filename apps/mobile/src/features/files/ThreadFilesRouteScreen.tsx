@@ -60,7 +60,6 @@ import {
 } from "../layout/AdaptiveWorkspaceLayout";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { ThreadRouteScreen } from "../threads/ThreadRouteScreen";
-import { useReturnToThread } from "../threads/thread-inspector-navigation";
 import { FileCiteDock, useFileCite } from "./FileCiteDock";
 import { FilePreviewLoading, FilePreviewNotice } from "./FilePreviewFeedback";
 import { FileMarkdownPreview, type FileCiteTarget } from "./FileMarkdownPreview";
@@ -900,7 +899,6 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
   );
   const citingHere = fileCite?.citing === true && resolvedActiveMode === "preview";
   const [citeDockHeight, setCiteDockHeight] = useState(0);
-  const returnToThread = useReturnToThread();
 
   const handleSelectFile = (path: string) => {
     const targetPath =
@@ -1218,17 +1216,8 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
           cite={fileCite?.target ?? null}
           bottomInset={citingHere ? citeDockHeight : 0}
         />
-        {fileCite && citingHere ? (
-          <FileCiteDock
-            cite={fileCite}
-            onHeightChange={setCiteDockHeight}
-            onFinalized={() =>
-              returnToThread({
-                environmentId: String(fileCite.thread.environmentId),
-                threadId: String(fileCite.thread.id),
-              })
-            }
-          />
+        {fileCite && resolvedActiveMode === "preview" ? (
+          <FileCiteDock cite={fileCite} onHeightChange={setCiteDockHeight} />
         ) : null}
       </ScreenContent>
       <FilePreviewModal

@@ -258,12 +258,16 @@ default to view mode on mobile."
   [Cite on the phone](#cite-on-the-phone) puts in a thread, so the passage and
   the comment being typed are seen together. If the box or the keyboard would
   cover the passage, the page scrolls it clear.
-- **Tick** puts the quote into the thread's draft as a chip and goes back to
-  the thread, where the chip now sits in the message box. In a worker's thread
-  that is the reply to FirstMate.
+- **Tick** puts the quote into the thread's draft as a chip and stays in the
+  file: the mark and the box go, and a notice at the foot of the page says
+  "Quote added" and how many quotes now wait in the thread, then leaves after
+  a few seconds or on a swipe. Back returns to the thread, where the chips sit
+  in the message box. In a worker's thread that is the reply to FirstMate.
+  The captain's words (3 Dec): "Mobile cite from markdown shouldnt switch back
+  to session view upon finalising."
 - **Bin** drops the quote and stays in the file.
-- **Citing again** while a quote is open finishes the open one first, so
-  several passages can be collected before going back.
+- **Citing again** while a quote is open finishes the open one first, with no
+  notice, since the next quote's box takes its place.
 - Leaving the file with a quote open keeps it: the thread shows the same box,
   to finish or drop there.
 - **The chip** wears the file's icon, in the message box and in the sent

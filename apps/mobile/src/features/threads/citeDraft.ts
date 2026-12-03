@@ -4,7 +4,10 @@ import {
   type Citation,
   isProviderNativeSubagentThread,
 } from "@t3tools/contracts";
-import { withAssistantCitationComment } from "@t3tools/shared/assistantCitations";
+import {
+  collectAssistantCitations,
+  withAssistantCitationComment,
+} from "@t3tools/shared/assistantCitations";
 import { msg } from "gt-react-native";
 
 import * as Dialog from "../../components/ui/Dialog";
@@ -12,11 +15,12 @@ import { m } from "../../i18n/messages";
 import { assistantCitationDraftInsertion } from "../../lib/composerContext";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { crewReplyDraftKey } from "../../state/crew-reply-draft-key";
-import { readPendingCite } from "../../state/pending-cite";
+import { clearPendingCite, readPendingCite } from "../../state/pending-cite";
 import { queuedEditDraftKey } from "../../state/queued-edit-draft-key";
 import { useQueuedRunEdit } from "../../state/queued-run-edit";
 import {
   captureComposerDraftInsertion,
+  getComposerDraftSnapshot,
   insertComposerDraftText,
 } from "../../state/use-composer-drafts";
 import { useSelectedThreadPendingRequests } from "../../state/use-thread-detail";
@@ -44,6 +48,17 @@ export function finalizePendingCite(threadKey: string, draftKey: string | null):
   }
   insertComposerDraftText(draftKey, insertion.value, target);
   return true;
+}
+
+/**
+ * Fork: the tick on a quote cited outside its thread's screen: the quote goes into the draft and
+ * closes. Returns how many quotes the draft now holds, to tell the user who cannot see it; null,
+ * with the quote left open, when it did not fit.
+ */
+export function addPendingCiteToDraft(threadKey: string, draftKey: string): number | null {
+  if (readPendingCite(threadKey) === null || !finalizePendingCite(threadKey, draftKey)) return null;
+  clearPendingCite(threadKey);
+  return collectAssistantCitations(getComposerDraftSnapshot(draftKey).text).length;
 }
 
 /** Fork: whether a quote can start being cited into the draft; says why when it cannot. */

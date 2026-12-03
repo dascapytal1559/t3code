@@ -2330,6 +2330,8 @@
   "3cef81faa5462c62": "Tabelle auf die ersten 100 Zeilen und 30 Spalten begrenzt. „Quelltext“ zeigt den Rest.",
   "91eae98ce68f11a6": "Die Datei konnte nicht dargestellt werden.",
   "2d7d0917e9d23b98": "Unbenannter Thread",
+  "0c045744b1e5e98a": "Zitat hinzugefügt",
+  "7f75e0fbb2dba488": "{count, plural, one {{count} Zitat wartet im Thread} other {{count} Zitate warten im Thread}}",
   "9c588b380359c9ac": "Zitat ist zu lang",
   "4867b752740e9a9b": "Wähle bis zu {max} Zeichen zum Zitieren aus.",
   "541090660afda71b": "Dateipasswort",

@@ -2330,6 +2330,8 @@
   "3cef81faa5462c62": "Tabellen är begränsad till de första 100 raderna och 30 kolumnerna. Källa visar resten.",
   "91eae98ce68f11a6": "Filen kunde inte återges.",
   "2d7d0917e9d23b98": "Namnlös tråd",
+  "0c045744b1e5e98a": "Citatet har lagts till",
+  "7f75e0fbb2dba488": "{count, plural, one {{count} citat väntar i tråden} other {{count} citat väntar i tråden}}",
   "9c588b380359c9ac": "Citatet är för långt",
   "4867b752740e9a9b": "Markera högst {max} tecken för att citera.",
   "541090660afda71b": "Filens lösenord",

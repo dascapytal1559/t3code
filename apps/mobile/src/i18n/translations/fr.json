@@ -2330,6 +2330,8 @@
   "3cef81faa5462c62": "Tableau limité aux 100 premières lignes et 30 premières colonnes. La vue Source affiche le reste.",
   "91eae98ce68f11a6": "Le fichier n’a pas pu être affiché.",
   "2d7d0917e9d23b98": "Fil sans titre",
+  "0c045744b1e5e98a": "Citation ajoutée",
+  "7f75e0fbb2dba488": "{count, plural, one {{count} citation en attente dans le fil} other {{count} citations en attente dans le fil}}",
   "9c588b380359c9ac": "La citation est trop longue",
   "4867b752740e9a9b": "Sélectionnez au maximum {max} caractères à citer.",
   "541090660afda71b": "Mot de passe du fichier",

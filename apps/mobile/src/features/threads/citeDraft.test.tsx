@@ -30,6 +30,7 @@ vi.mock("../../state/use-composer-drafts", () => ({
     const text = harness.drafts[draftKey] ?? "";
     return { text, start: text.length, end: text.length };
   },
+  getComposerDraftSnapshot: (draftKey: string) => ({ text: harness.drafts[draftKey] ?? "" }),
   insertComposerDraftText: (
     draftKey: string,
     value: string,
@@ -54,12 +55,18 @@ vi.mock("./useCrewReplyCoordinator", () => ({
 
 import {
   clearPendingCite,
+  readPendingCite,
   setPendingCiteComment,
   startPendingCite,
 } from "../../state/pending-cite";
 import { crewReplyDraftKey } from "../../state/crew-reply-draft-key";
 import { queuedEditDraftKey } from "../../state/queued-edit-draft-key";
-import { citationFitsDraft, finalizePendingCite, useThreadCiteDraftKey } from "./citeDraft";
+import {
+  addPendingCiteToDraft,
+  citationFitsDraft,
+  finalizePendingCite,
+  useThreadCiteDraftKey,
+} from "./citeDraft";
 
 const THREAD = "env-1:thread-1";
 const fileQuote: FileCitation = {
@@ -115,6 +122,37 @@ describe("finalizePendingCite", () => {
     expect(finalizePendingCite(THREAD, THREAD)).toBe(false);
 
     expect(harness.drafts[THREAD]).toHaveLength(PROVIDER_SEND_TURN_MAX_INPUT_CHARS);
+    expect(harness.alerts).toEqual(["Could not add quote"]);
+  });
+});
+
+describe("addPendingCiteToDraft", () => {
+  it("puts the quote into the draft, closes it and counts the quotes now waiting there", () => {
+    startPendingCite(THREAD, { citation: fileQuote, held: null });
+    expect(addPendingCiteToDraft(THREAD, THREAD)).toBe(1);
+    expect(readPendingCite(THREAD)).toBeNull();
+
+    startPendingCite(THREAD, {
+      citation: { ...fileQuote, startLine: 20, endLine: 20 },
+      held: null,
+    });
+    expect(addPendingCiteToDraft(THREAD, THREAD)).toBe(2);
+    expect(readPendingCite(THREAD)).toBeNull();
+    expect(collectAssistantCitations(harness.drafts[THREAD]!)).toHaveLength(2);
+  });
+
+  it("adds nothing when no quote is open", () => {
+    expect(addPendingCiteToDraft(THREAD, THREAD)).toBeNull();
+    expect(harness.drafts).toEqual({});
+  });
+
+  it("leaves the quote open when it would make the message too long", () => {
+    harness.drafts[THREAD] = "a".repeat(PROVIDER_SEND_TURN_MAX_INPUT_CHARS);
+    startPendingCite(THREAD, { citation: fileQuote, held: null });
+
+    expect(addPendingCiteToDraft(THREAD, THREAD)).toBeNull();
+
+    expect(readPendingCite(THREAD)).not.toBeNull();
     expect(harness.alerts).toEqual(["Could not add quote"]);
   });
 });
