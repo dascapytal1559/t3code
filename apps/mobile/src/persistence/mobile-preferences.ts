@@ -145,6 +145,8 @@ export const READ_ALOUD_SPEEDS = ["slow", "normal", "fast", "faster"] as const;
 export type ReadAloudSpeed = (typeof READ_ALOUD_SPEEDS)[number];
 export const READ_ALOUD_SOURCES = ["environment", "phone"] as const;
 export type ReadAloudSource = (typeof READ_ALOUD_SOURCES)[number];
+export const VOICE_MODE_MICROPHONES = ["headphones", "phone"] as const;
+export type VoiceModeMicrophone = (typeof VOICE_MODE_MICROPHONES)[number];
 
 export interface Preferences {
   readonly navigationTabOrder?: readonly string[];
@@ -202,6 +204,8 @@ export interface Preferences {
   readonly readAloudRewrite?: boolean;
   /** Fork: in voice mode, also read what the agent says after an automatic wake-up. */
   readonly readAloudWakeUps?: boolean;
+  /** Fork: which microphone voice mode records replies from. Unset is the headphones'. */
+  readonly voiceModeMicrophone?: VoiceModeMicrophone;
   readonly projectGroupingEnabled?: boolean;
   readonly projectGroupingMode?: SidebarProjectGroupingMode;
   readonly toolCallVisibility?: ToolCallVisibility;
@@ -312,6 +316,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     readAloudSpeed?: ReadAloudSpeed;
     readAloudRewrite?: boolean;
     readAloudWakeUps?: boolean;
+    voiceModeMicrophone?: VoiceModeMicrophone;
     projectGroupingEnabled?: boolean;
     projectGroupingMode?: SidebarProjectGroupingMode;
     toolCallVisibility?: ToolCallVisibility;
@@ -504,6 +509,10 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   if (typeof parsed.readAloudWakeUps === "boolean") {
     preferences.readAloudWakeUps = parsed.readAloudWakeUps;
   }
+  const voiceModeMicrophone = VOICE_MODE_MICROPHONES.find(
+    (microphone) => microphone === parsed.voiceModeMicrophone,
+  );
+  if (voiceModeMicrophone) preferences.voiceModeMicrophone = voiceModeMicrophone;
   if (typeof parsed.workingShelfEnabled === "boolean") {
     preferences.workingShelfEnabled = parsed.workingShelfEnabled;
   }

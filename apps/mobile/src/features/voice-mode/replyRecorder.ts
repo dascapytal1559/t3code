@@ -8,6 +8,7 @@ import {
 
 import { m } from "../../i18n/messages";
 import type { VoiceModeNativeModule } from "../../native/voiceMode";
+import type { Preferences, VoiceModeMicrophone } from "../../persistence/mobile-preferences";
 import type { ReplyRecorder, ReplyRecorderEvent } from "./voiceModeSession";
 
 export interface ReplyRecorderInput extends Pick<
@@ -23,15 +24,24 @@ export interface ReplyRecorderInput extends Pick<
     | "releaseRecording"
     | "addListener"
   >;
+  /** Read as each recording starts, so a change in Settings applies to the next one. */
+  readonly microphone: () => VoiceModeMicrophone;
   /** Names the reply box, so a transcript never lands in another thread's. */
   readonly ownerKey: string;
   readonly readText: () => string;
 }
 
+/** The microphone voice mode records replies from; unset is the headphones'. */
+export function voiceModeMicrophone(
+  preferences: Pick<Preferences, "voiceModeMicrophone">,
+): VoiceModeMicrophone {
+  return preferences.voiceModeMicrophone ?? "headphones";
+}
+
 /**
  * Records a spoken reply for voice mode. Dictation's controller transcribes and merges into the
  * reply box; the microphone, and which one records, is voice mode's own: it shares the audio
- * session reading aloud, and dictation's order could put the headphones on their call link.
+ * session reading aloud, and its choice decides whether the headphones' presses keep working.
  */
 export function createReplyRecorder(input: ReplyRecorderInput): ReplyRecorder & {
   dispose(): void;
@@ -75,7 +85,7 @@ export function createReplyRecorder(input: ReplyRecorderInput): ReplyRecorder & 
     getTranscriber: input.getTranscriber,
     requestPermission: input.requestPermission,
     deleteRecording: input.deleteRecording,
-    configureRecording: () => native.configureRecording(),
+    configureRecording: () => native.configureRecording({ microphone: input.microphone() }),
     releaseRecording: () => native.releaseRecording(),
     readDraft: () => {
       const text = input.readText();

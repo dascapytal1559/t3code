@@ -20,6 +20,7 @@ import { SettingsSection } from "../settings/components/SettingsSection";
 import { SettingsSwitchRow } from "../settings/components/SettingsSwitchRow";
 import { phoneVoices, speechEngine } from "./activeSpeechEngine";
 import { ENVIRONMENT_VOICE_SAMPLE, useEnvironmentVoice } from "./environmentVoice";
+import { voiceModeMicrophone } from "./replyRecorder";
 import { deviceLanguage, offeredVoices, pickDefaultVoice } from "./speechEngine";
 import { PhoneVoiceRows } from "./VoiceChoices";
 
@@ -133,6 +134,7 @@ export function ReadAloudSettings() {
     readAloudRewrite = false,
     readAloudWakeUps = false,
   } = preferences.value;
+  const microphone = voiceModeMicrophone(preferences.value);
   const chosen = voices.find((voice) => voice.id === readAloudVoice) ?? null;
   const automatic = pickDefaultVoice(voices, language);
   const voiced = environments.filter(
@@ -237,6 +239,32 @@ export function ReadAloudSettings() {
             onPress={() => preview(savePreferences({ readAloudSpeed: speed }), previewEnvironment)}
           />
         ))}
+      </SettingsSection>
+      <SettingsSection
+        title={gt("Voice mode microphone")}
+        footer={gt(
+          "With no Bluetooth headset connected, the phone's microphone records either way.",
+        )}
+      >
+        <ListChoiceRow
+          label={gt("AirPods microphone")}
+          description={gt(
+            "You listen and speak through your AirPods or other headset. Their presses don't work while you record, so use the buttons on screen or on the lock screen. Sound may drop to call quality while you record.",
+          )}
+          selected={microphone === "headphones"}
+          onPress={() =>
+            void savePreferences({ transform: () => ({ voiceModeMicrophone: undefined }) })
+          }
+        />
+        <ListChoiceRow
+          label={gt("Phone microphone")}
+          description={gt(
+            "You listen through your headset and speak to the phone, so the headset's presses work while you record. Keep the phone where it can hear you.",
+          )}
+          separated
+          selected={microphone === "phone"}
+          onPress={() => void savePreferences({ voiceModeMicrophone: "phone" })}
+        />
       </SettingsSection>
       <SettingsSection title={gt("In voice mode")}>
         <SettingsSwitchRow

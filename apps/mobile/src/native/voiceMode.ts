@@ -1,5 +1,7 @@
 import { requireOptionalNativeModule } from "expo";
 
+import type { VoiceModeMicrophone } from "../persistence/mobile-preferences";
+
 /** A cue sound the native module renders; each one is told apart by ear. */
 export type VoiceModeCueName =
   | "on"
@@ -93,10 +95,11 @@ export interface VoiceModeNativeModule {
   /** Resolves when the cue has finished sounding. */
   playCue(name: VoiceModeCueName): Promise<void>;
   /**
-   * Readies the microphone: the headphones' own where they record at full quality (iOS 26),
-   * otherwise the phone's. Never the Bluetooth call link, where iOS keeps headphone presses.
+   * Readies the microphone. `headphones`: a Bluetooth headset's, at full quality where it can
+   * (iOS 26), else over its call link, where iOS keeps its presses from the app. `phone`: the
+   * phone's, so the headset stays on its music link and its presses keep working.
    */
-  configureRecording(): Promise<void>;
+  configureRecording(options: { readonly microphone: VoiceModeMicrophone }): Promise<void>;
   /** Returns the file the recording will be written to. */
   prepareRecording(): Promise<string>;
   startRecording(): Promise<void>;

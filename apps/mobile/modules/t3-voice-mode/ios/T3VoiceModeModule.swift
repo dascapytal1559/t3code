@@ -10,6 +10,10 @@ struct VoiceModeSessionOptions: Record {
   @Field var watchInputMute: Bool = false
 }
 
+struct VoiceModeRecordingOptions: Record {
+  @Field var microphone: String = "headphones"
+}
+
 struct VoiceModeNowPlaying: Record {
   @Field var title: String = ""
   @Field var subtitle: String = ""
@@ -58,7 +62,9 @@ public class T3VoiceModeModule: Module {
       self.audio.playCue(name) { promise.resolve(nil) }
     }.runOnQueue(.main)
 
-    AsyncFunction("configureRecording") { try self.audio.configureRecording() }.runOnQueue(.main)
+    AsyncFunction("configureRecording") { (options: VoiceModeRecordingOptions) in
+      try self.audio.configureRecording(headphones: options.microphone != "phone")
+    }.runOnQueue(.main)
 
     AsyncFunction("prepareRecording") { try self.audio.prepareRecording() }.runOnQueue(.main)
 

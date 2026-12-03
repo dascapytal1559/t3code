@@ -30,7 +30,7 @@ import { localVoiceTranscriberAtom } from "../voice-input/VoiceInputProvider";
 import { runSpeech, voiceRouteAtom } from "../voice-input/voiceDestination";
 import { addPendingCiteToDraft } from "../threads/citeDraft";
 import { createAgentMessageTracker } from "./agentMessages";
-import { createReplyRecorder } from "./replyRecorder";
+import { createReplyRecorder, voiceModeMicrophone } from "./replyRecorder";
 import { toSpeakableText } from "./speakableText";
 import { readAloudPreferences, speechEngine } from "./activeSpeechEngine";
 import { sendVoiceReply } from "./sendVoiceReply";
@@ -337,6 +337,7 @@ async function startVoiceMode(threadRef: ScopedThreadRef): Promise<void> {
     const threadAtom = environmentThreadDetails.threadAtom(threadRef);
     const recorder = createReplyRecorder({
       native,
+      microphone: () => voiceModeMicrophone(readAloudPreferences()),
       ownerKey: draftKey,
       readText: () => getComposerDraftSnapshot(draftKey).text,
       getTranscriber: transcriber,

@@ -73,7 +73,10 @@ import type { VoiceModeView } from "./voiceModeSession";
 
 const threadRef = { environmentId: "env-1" as EnvironmentId, threadId: "thread-1" as ThreadId };
 
-function on(events: ReadonlyArray<{ type: "press" } | { type: "recordingStarted" }>): void {
+function on(
+  events: ReadonlyArray<{ type: "press" } | { type: "recordingStarted" }>,
+  input: VoiceModeView["input"] = null,
+): void {
   let state = initialVoiceModeState(true);
   for (const event of events) state = reduceVoiceMode(state, event).state;
   const view: VoiceModeView = {
@@ -84,7 +87,7 @@ function on(events: ReadonlyArray<{ type: "press" } | { type: "recordingStarted"
     recordings: 0,
     lastCommand: null,
     output: null,
-    input: null,
+    input,
     received: [],
     problem: null,
   };
@@ -141,25 +144,34 @@ describe("voice mode on the lock screen", () => {
     expect(first?.end).toHaveBeenCalledWith("immediate");
   });
 
-  it("drives the gesture behind each button, and ignores other activities and passed states", async () => {
-    on([{ type: "press" }, { type: "recordingStarted" }]);
-    await running.settled();
+  it.each([
+    {
+      microphone: "the headphones' (their presses can't reach it)",
+      input: { port: "BluetoothHFP", highQuality: false },
+    },
+    { microphone: "the phone's", input: { port: "MicrophoneBuiltIn", highQuality: false } },
+  ])(
+    "drives the gesture behind each button while recording from $microphone, and ignores other activities and passed states",
+    async ({ input }) => {
+      on([{ type: "press" }, { type: "recordingStarted" }], input);
+      await running.settled();
 
-    tap("activity-1", "keep");
-    tap("activity-1", "send");
-    tap("activity-1", "discard");
-    expect(native.controls.press).toHaveBeenCalledTimes(1);
-    expect(native.controls.doublePress).toHaveBeenCalledTimes(1);
-    expect(native.controls.triplePress).toHaveBeenCalledTimes(1);
+      tap("activity-1", "keep");
+      tap("activity-1", "send");
+      tap("activity-1", "discard");
+      expect(native.controls.press).toHaveBeenCalledTimes(1);
+      expect(native.controls.doublePress).toHaveBeenCalledTimes(1);
+      expect(native.controls.triplePress).toHaveBeenCalledTimes(1);
 
-    tap("activity-1", "pause");
-    tap("some-widget", "keep");
-    expect(native.controls.pause).not.toHaveBeenCalled();
-    expect(native.controls.press).toHaveBeenCalledTimes(1);
+      tap("activity-1", "pause");
+      tap("some-widget", "keep");
+      expect(native.controls.pause).not.toHaveBeenCalled();
+      expect(native.controls.press).toHaveBeenCalledTimes(1);
 
-    tap("activity-1", "end");
-    expect(native.stopVoiceMode).toHaveBeenCalledTimes(1);
-  });
+      tap("activity-1", "end");
+      expect(native.stopVoiceMode).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("stays off for the rest of the run once iOS refuses it, and comes back next time", async () => {
     on([]);

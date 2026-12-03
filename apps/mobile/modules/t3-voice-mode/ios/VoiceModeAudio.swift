@@ -355,13 +355,15 @@ final class VoiceModeAudio: NSObject {
 
   // MARK: Recording
 
-  /// Records through the headphones only at full quality, else from the phone. Never the
-  /// Bluetooth call link (HFP): iOS keeps every headphone press on it from the app. Given alone,
-  /// the full-quality option is used where the headphones support it and ignored elsewhere, and
-  /// with no HFP option iOS offers no Bluetooth microphone at all.
-  func configureRecording() throws {
+  /// `headphones` records from a Bluetooth headset: at full quality where iOS 26 supports it, else
+  /// over its call link (HFP), where iOS keeps every press from the app. Without the HFP option
+  /// iOS offers no Bluetooth microphone, so the phone's records and the headset's presses work.
+  func configureRecording(headphones: Bool) throws {
     var options: AVAudioSession.CategoryOptions = [.allowBluetoothA2DP, .defaultToSpeaker]
-    if #available(iOS 26.0, *) { options.insert(.bluetoothHighQualityRecording) }
+    if headphones {
+      options.insert(.allowBluetoothHFP)
+      if #available(iOS 26.0, *) { options.insert(.bluetoothHighQualityRecording) }
+    }
     try session.setCategory(.playAndRecord, mode: .default, options: options)
     try session.setActive(true)
     isRecordingConfigured = true

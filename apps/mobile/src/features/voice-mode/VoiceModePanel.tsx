@@ -267,7 +267,7 @@ export function VoiceModePanel(props: {
           {headphonePressesBlocked(view.input) ? (
             <Text accessibilityRole="alert" className="pl-7 text-xs text-warning-foreground">
               {gt(
-                "Your headphones are on their call link, so their presses can't reach this recording. Use the buttons.",
+                "Your headphones' presses don't work while they record. Use the buttons here or on the lock screen.",
               )}
             </Text>
           ) : null}

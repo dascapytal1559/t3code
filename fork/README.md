@@ -511,13 +511,18 @@ played on the phone.
   | A reply is ready          | Record more                 | Send                          | Take the newest recording out |
   | Headphones left or a call | Pick the reading back up    | Skip                          | Skip                          |
 
-- **The microphone is voice mode's own choice.** A recording uses the
-  headphones' microphone only where iOS 26 can record from them at full
-  quality (certain AirPods models), and the phone's otherwise. It never uses
-  the Bluetooth call link that Settings → Voice → Preferred order can pick for
-  dictation: on that link iOS keeps every headphone press from the app, so the
-  stem could not end a recording. If a recording still lands on it, the panel
-  says so and points to its buttons.
+- **The microphone is voice mode's own choice**, under Settings → Voice →
+  Voice mode microphone, not dictation's Preferred order. **AirPods
+  microphone** (the default) records through the connected Bluetooth headset,
+  so listening and speaking both go through it: at full quality where iOS 26
+  can (certain AirPods models), otherwise over the headset's call link. On
+  that link iOS keeps every headphone press from the app, so while it records
+  the stem does nothing, the sound drops to call quality, and the panel says
+  to use its buttons or the lock screen's. **Phone microphone** records from
+  the phone, which keeps the headset on its music link, so every press works
+  while recording. With no Bluetooth headset connected, both record from the
+  phone. The lock screen's buttons work in both, since they never go through
+  the headphones.
 - **A reply** is the thread's own reply box. Each recording is transcribed and
   added to it, by the transcriber chosen under Settings → Voice. Sending goes
   through the same send as the button, and ends the message that was

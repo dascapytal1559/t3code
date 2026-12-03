@@ -3,10 +3,15 @@ import { beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { resetVoiceInputGlobalsForTests } from "../../../../../packages/client-runtime/src/voice-input/controller";
 import type { VoiceModeNativeEvents } from "../../native/voiceMode";
-import { createReplyRecorder } from "./replyRecorder";
+import type { VoiceModeMicrophone } from "../../persistence/mobile-preferences";
+import { createReplyRecorder, voiceModeMicrophone } from "./replyRecorder";
 import type { ReplyRecorderEvent } from "./voiceModeSession";
 
-function harness(options: { readonly granted?: boolean; readonly heard?: ReadonlyArray<string> }) {
+function harness(options: {
+  readonly granted?: boolean;
+  readonly heard?: ReadonlyArray<string>;
+  readonly microphone?: () => VoiceModeMicrophone;
+}) {
   const heard = [...(options.heard ?? [])];
   const log: string[] = [];
   const events: ReplyRecorderEvent[] = [];
@@ -22,7 +27,7 @@ function harness(options: { readonly granted?: boolean; readonly heard?: Readonl
   };
   const recorder = createReplyRecorder({
     native: {
-      configureRecording: async () => void log.push("configure"),
+      configureRecording: async ({ microphone }) => void log.push(`configure ${microphone}`),
       prepareRecording: async () => `file:///recording-${++recordings}.m4a`,
       startRecording: async () => void log.push("record"),
       stopRecording: async () => void log.push("stop"),
@@ -32,6 +37,7 @@ function harness(options: { readonly granted?: boolean; readonly heard?: Readonl
         return { remove: () => (recorderStopped = null) };
       },
     },
+    microphone: options.microphone ?? (() => "headphones"),
     ownerKey: "environment:thread",
     readText: () => draft,
     getTranscriber: () => transcriber,
@@ -58,6 +64,14 @@ function harness(options: { readonly granted?: boolean; readonly heard?: Readonl
   };
 }
 
+describe("voiceModeMicrophone", () => {
+  it("records from the headphones unless the phone is chosen", () => {
+    expect(voiceModeMicrophone({})).toBe("headphones");
+    expect(voiceModeMicrophone({ voiceModeMicrophone: "headphones" })).toBe("headphones");
+    expect(voiceModeMicrophone({ voiceModeMicrophone: "phone" })).toBe("phone");
+  });
+});
+
 describe("createReplyRecorder", () => {
   beforeEach(() => resetVoiceInputGlobalsForTests());
 
@@ -66,7 +80,7 @@ describe("createReplyRecorder", () => {
     const started = h.until("started");
     h.recorder.start();
     await started;
-    expect(h.log).toEqual(["configure", "record"]);
+    expect(h.log).toEqual(["configure headphones", "record"]);
 
     const transcribed = h.until("transcribed");
     h.recorder.finish();
@@ -94,6 +108,30 @@ describe("createReplyRecorder", () => {
 
     expect(h.types()).toEqual(["started", "transcribed", "started", "transcribed"]);
     expect(h.draft()).toBe("Typed. one two");
+  });
+
+  it("asks for the microphone chosen as each recording starts", async () => {
+    let chosen: VoiceModeMicrophone = "phone";
+    const h = harness({ heard: ["one", "two"], microphone: () => chosen });
+    let started = h.until("started");
+    h.recorder.start();
+    await started;
+    let transcribed = h.until("transcribed");
+    h.recorder.finish();
+    await transcribed;
+
+    chosen = "headphones";
+    started = h.until("started");
+    h.recorder.start();
+    await started;
+    transcribed = h.until("transcribed");
+    h.recorder.finish();
+    await transcribed;
+
+    expect(h.log.filter((entry) => entry.startsWith("configure"))).toEqual([
+      "configure phone",
+      "configure headphones",
+    ]);
   });
 
   it("reports silence apart from failure, and is ready to record again", async () => {
