@@ -12896,6 +12896,64 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       );
     }),
   );
+
+  it.effect("keeps a terminal message queued between two of a person's in send order", () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const threadId = ThreadId.make("runtime-layer-queued-fold-between");
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        createdBy: "user",
+        creationSource: "web",
+        commandId: CommandId.make("runtime-layer-queued-fold-between-create"),
+        threadId,
+        projectId: ProjectId.make("runtime-layer-queued-fold-between-project"),
+        title: "Fold around another sender",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: "/tmp/runtime-layer-queued-fold-between",
+      });
+      const send = (
+        name: string,
+        sender: Pick<
+          Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>,
+          "createdBy" | "creationSource"
+        >,
+        type: "start_immediately" | "queue_after_active" = "queue_after_active",
+      ) =>
+        orchestrator.dispatch({
+          type: "message.dispatch",
+          ...sender,
+          commandId: CommandId.make(`runtime-layer-queued-fold-between-${name}`),
+          threadId,
+          messageId: MessageId.make(`runtime-layer-queued-fold-between-${name}`),
+          text: name,
+          attachments: [],
+          modelSelection,
+          dispatchMode: { type },
+        });
+      const person = { createdBy: "user", creationSource: "web" } as const;
+      // `t3 thread send` goes through the MCP tool with no calling thread.
+      const terminal = { createdBy: "agent", creationSource: "mcp" } as const;
+      yield* send("active", person, "start_immediately");
+      yield* send("Alpha", person);
+      yield* send("Charlie", terminal);
+      yield* send("Delta", person);
+      const queuedTexts = Effect.map(orchestrator.getThreadProjection(threadId), (projection) =>
+        projection.runs
+          .filter((run) => run.status === "queued")
+          .map(
+            (run) => projection.messages.find((message) => message.id === run.userMessageId)?.text,
+          ),
+      );
+      assert.deepEqual(yield* queuedTexts, ["Alpha", "Charlie", "Delta"]);
+
+      yield* send("Echo", person);
+      assert.deepEqual(yield* queuedTexts, ["Alpha", "Charlie", "Delta\n\nEcho"]);
+    }),
+  );
 });
 
 it.layer(
