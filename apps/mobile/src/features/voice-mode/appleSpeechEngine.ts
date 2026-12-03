@@ -1,12 +1,19 @@
-import { voiceModeNative, type VoiceModeNativeModule } from "../../native/voiceMode";
+import type { VoiceModeNativeModule } from "../../native/voiceMode";
 import type { SpeechEngine } from "./speechEngine";
 
-/** iOS's built-in voices (AVSpeechSynthesizer): on the phone, free, and working while locked. */
-export function createAppleSpeechEngine(native: VoiceModeNativeModule): SpeechEngine {
+/**
+ * iOS's built-in voices (AVSpeechSynthesizer): on the phone, free, and working while locked and
+ * with no connection. `settings` is read for each utterance, so a change applies to the next one.
+ */
+export function createAppleSpeechEngine(
+  native: VoiceModeNativeModule,
+  settings: () => { readonly voice: string | null; readonly rate: number },
+): SpeechEngine {
   return {
-    voices: () => native.voices(),
-    speak: ({ id, text, voice, rate }) =>
-      native.speak(id, text, voice === null ? { rate } : { voice, rate }),
+    speak: ({ id, text }) => {
+      const { voice, rate } = settings();
+      return native.speak(id, text, voice === null ? { rate } : { voice, rate });
+    },
     stop: () => native.stopSpeaking(),
     subscribe: (listener) => {
       const subscription = native.addListener("onSpeech", (event) => {
@@ -18,8 +25,3 @@ export function createAppleSpeechEngine(native: VoiceModeNativeModule): SpeechEn
     },
   };
 }
-
-/** Null where the phone cannot speak: Android, and iOS builds made before voice mode. */
-export const appleSpeechEngine: SpeechEngine | null = voiceModeNative
-  ? createAppleSpeechEngine(voiceModeNative)
-  : null;

@@ -34,6 +34,11 @@ export interface VoiceModeNativeEvents {
     /** UTF-16 offset into the spoken text. */
     readonly offset: number;
   };
+  /** A queued clip started, ended by itself, was stopped, or could not be played. */
+  readonly onClip: {
+    readonly type: "start" | "finish" | "cancel" | "error";
+    readonly id: string;
+  };
   /** A headphone or lock-screen control, as iOS names it. */
   readonly onRemoteCommand: {
     readonly command: "play" | "pause" | "toggle" | "next" | "previous";
@@ -58,6 +63,10 @@ export interface VoiceModeNativeModule {
     options: { readonly voice?: string; readonly rate: number; readonly pitch?: number },
   ): Promise<void>;
   stopSpeaking(): Promise<void>;
+  /** Queues an audio file's bytes to play after the clips already queued, at `rate` times its own speed. */
+  enqueueClip(id: string, data: Uint8Array, rate: number): Promise<void>;
+  /** Silences the clip playing and drops the ones queued. */
+  stopClips(): Promise<void>;
   /** Takes the audio session, keeps the app running in the background and claims the headphone controls. */
   startSession(): Promise<void>;
   stopSession(): Promise<void>;

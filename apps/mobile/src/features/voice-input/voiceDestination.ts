@@ -207,7 +207,8 @@ function environmentTranscriber(
   });
 }
 
-const speechAtom = <A, E>(
+/** Fork: exported for the environment's read-aloud voice, which asks over its own connection. */
+export const speechAtom = <A, E>(
   id: EnvironmentId,
   read: (prepared: PreparedConnection) => Effect.Effect<A, E, HttpClient.HttpClient>,
   connectionAtom = voiceConnectionAtom,

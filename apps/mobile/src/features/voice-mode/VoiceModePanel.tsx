@@ -9,12 +9,12 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { cn } from "../../lib/cn";
 import type { VoiceModeAction } from "./voiceModeMachine";
+import { voiceModeAtom } from "./voiceModeAtom";
 import type { RemoteCommand } from "./voiceModeSession";
 import {
   requestVoiceMode,
   stopVoiceMode,
   VOICE_MODE_STATUS_LABEL,
-  voiceModeAtom,
   voiceModeControls,
   voiceModeHostsAtom,
 } from "./voiceModeStore";

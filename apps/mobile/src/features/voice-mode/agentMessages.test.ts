@@ -10,6 +10,8 @@ type Row = {
   readonly streaming?: boolean;
   readonly visibility?: "local" | "inherited" | "synthetic";
   readonly parentItemId?: string | null;
+  readonly createdBy?: "user" | "agent" | "system";
+  readonly scheduledTaskId?: string;
 };
 
 function thread(rows: ReadonlyArray<Row>): EnvironmentThread {
@@ -23,6 +25,8 @@ function thread(rows: ReadonlyArray<Row>): EnvironmentThread {
           text: row.text ?? `Text of ${row.id}.`,
           streaming: row.streaming ?? false,
           parentItemId: row.parentItemId ?? null,
+          createdBy: row.createdBy ?? "user",
+          scheduledTaskId: row.scheduledTaskId,
         },
       })),
     },
@@ -35,7 +39,7 @@ describe("createAgentMessageTracker", () => {
     expect(tracker.next(null)).toEqual({ fresh: [], latest: null });
     expect(tracker.next(thread([{ id: "a" }, { id: "b" }]))).toEqual({
       fresh: [],
-      latest: { id: "b", markdown: "Text of b." },
+      latest: { id: "b", markdown: "Text of b.", asked: true },
     });
   });
 
@@ -45,7 +49,7 @@ describe("createAgentMessageTracker", () => {
     expect(tracker.next(thread([{ id: "a" }, { id: "b", streaming: true }])).fresh).toEqual([]);
 
     const done = thread([{ id: "a" }, { id: "b" }]);
-    expect(tracker.next(done).fresh).toEqual([{ id: "b", markdown: "Text of b." }]);
+    expect(tracker.next(done).fresh).toEqual([{ id: "b", markdown: "Text of b.", asked: true }]);
     expect(tracker.next(done).fresh).toEqual([]);
   });
 
@@ -65,6 +69,41 @@ describe("createAgentMessageTracker", () => {
       ]),
     ).fresh;
     expect(fresh.map((message) => message.id)).toEqual(["b", "c"]);
+  });
+
+  it.each([
+    { name: "the user's own message", prompt: { type: "user_message" }, asked: true },
+    {
+      name: "a message another agent or a script sent",
+      prompt: { type: "user_message", createdBy: "agent" as const },
+      asked: false,
+    },
+    {
+      name: "a scheduled task",
+      prompt: { type: "user_message", scheduledTaskId: "task-1" },
+      asked: false,
+    },
+    { name: "a background job finishing", prompt: { type: "notification" }, asked: false },
+  ])("marks a reply to $name as asked for: $asked", ({ prompt, asked }) => {
+    const tracker = createAgentMessageTracker();
+    tracker.next(thread([{ id: "a" }]));
+    const fresh = tracker.next(
+      thread([
+        { id: "a" },
+        { id: "mine", type: "user_message" },
+        { id: "b" },
+        { id: "prompt", ...prompt },
+        { id: "tool", type: "tool_call" },
+        { id: "sub-prompt", type: "user_message", createdBy: "agent", parentItemId: "tool" },
+        { id: "c" },
+        { id: "d" },
+      ]),
+    ).fresh;
+    expect(fresh.map((message) => [message.id, message.asked])).toEqual([
+      ["b", true],
+      ["c", asked],
+      ["d", asked],
+    ]);
   });
 
   it("reads a message that was still arriving when following started", () => {

@@ -39,6 +39,7 @@ describe("shouldBundleCliDependency", () => {
       "@napi-rs/keyring",
       "transcribe-cpp",
       "@transcribe-cpp/win32-x64-cpu-vulkan",
+      "phonon-tts",
       "koffi",
       "@clerk/electron-passkeys",
       "node-addon-api",

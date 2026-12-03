@@ -1,0 +1,246 @@
+import { beforeEach, expect, vi } from "vite-plus/test";
+import { it } from "@effect/vitest";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
+import * as TestClock from "effect/testing/TestClock";
+
+import * as SpeechModelStore from "./SpeechModelStore.ts";
+import * as SpeechSynthesis from "./SpeechSynthesis.ts";
+import catalog from "./voiceCatalog.json" with { type: "json" };
+
+const HUGH = "phonon-voice-YyKcxPG7iIgS3jsK.safetensors";
+const MODEL_FILES = Object.values(catalog.model.files).map((file) => file.storedAs);
+
+const engine = vi.hoisted(() => ({
+  speak: vi.fn(async (_text: string, _voicePath: string) => ({
+    pcm: new Float32Array([0, 0.5, -0.5, 1]),
+    sampleRate: 24_000,
+  })),
+  dispose: vi.fn(async () => {}),
+}));
+const loadPhonon = vi.hoisted(() => vi.fn((_files: unknown) => engine));
+vi.mock("./phonon.ts", () => ({ loadPhonon }));
+
+const installed = new Set<string>();
+const fetched: SpeechModelStore.SpeechModelStore["Service"]["download"] = (file) =>
+  Effect.sync(() => {
+    installed.add(file.storedAs!);
+    return file.storedAs!;
+  });
+const download = vi.fn(fetched);
+const store = Layer.succeed(
+  SpeechModelStore.SpeechModelStore,
+  SpeechModelStore.SpeechModelStore.of({
+    isReady: (file) => Effect.sync(() => installed.has(file.storedAs!)),
+    installedPath: (file) =>
+      Effect.sync(() => (installed.has(file.storedAs!) ? file.storedAs : undefined)),
+    download,
+    link: () => Effect.succeed([]),
+    linkedFrom: () => Effect.undefined,
+    remove: (file) =>
+      Effect.sync(() => {
+        installed.delete(file.storedAs!);
+      }),
+  }),
+);
+// Off the Mac the sound is not compressed, so the bytes here are the WAV the service made.
+const layer = SpeechSynthesis.layer.pipe(
+  Layer.provide(store),
+  Layer.provide(Layer.succeed(HostProcess.Platform, "linux")),
+  Layer.provide(NodeServices.layer),
+);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  // Also drops a one-shot stand-in a test queued and never reached.
+  download.mockReset().mockImplementation(fetched);
+  installed.clear();
+  for (const file of MODEL_FILES) installed.add(file);
+  installed.add(HUGH);
+});
+
+it("writes mono 16-bit PCM under a WAV header", () => {
+  const wav = SpeechSynthesis.encodeWav(new Float32Array([0, 1, -1, 2]), 24_000);
+  const view = new DataView(wav.buffer);
+  expect(new TextDecoder().decode(wav.subarray(0, 4))).toBe("RIFF");
+  expect(new TextDecoder().decode(wav.subarray(8, 16))).toBe("WAVEfmt ");
+  expect(view.getUint16(22, true)).toBe(1);
+  expect(view.getUint32(24, true)).toBe(24_000);
+  expect(view.getUint32(40, true)).toBe(8);
+  expect([0, 1, 2, 3].map((index) => view.getInt16(44 + index * 2, true))).toEqual([
+    0, 32767, -32767, 32767,
+  ]);
+});
+
+it.effect("reports the model as missing until every one of its files is here", () =>
+  Effect.gen(function* () {
+    const synthesis = yield* SpeechSynthesis.SpeechSynthesis;
+    expect(yield* synthesis.status).toMatchObject({
+      state: "ready",
+      model: "Phonon 31m",
+      defaultVoiceId: "YyKcxPG7iIgS3jsK",
+    });
+    const { voices } = yield* synthesis.status;
+    expect(voices).toHaveLength(catalog.voices.list.length);
+    expect(voices.find((voice) => voice.id === "YyKcxPG7iIgS3jsK")).toMatchObject({
+      name: "Hugh",
+      locale: "en-gb",
+    });
+    installed.delete(MODEL_FILES[1]!);
+    expect((yield* synthesis.status).state).toBe("missing-model");
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("fetches the model and the default voice once for everyone who asks", () =>
+  Effect.gen(function* () {
+    const synthesis = yield* SpeechSynthesis.SpeechSynthesis;
+    installed.clear();
+    const started = yield* Deferred.make<void>();
+    const release = yield* Deferred.make<void>();
+    download.mockImplementationOnce((file, progress) =>
+      Effect.gen(function* () {
+        progress?.onProgress?.(1000);
+        yield* Deferred.succeed(started, undefined);
+        yield* Deferred.await(release);
+        installed.add(file.storedAs!);
+        return file.storedAs!;
+      }),
+    );
+    const first = yield* Effect.forkChild(synthesis.download);
+    const second = yield* Effect.forkChild(synthesis.download);
+    yield* Deferred.await(started);
+    expect(yield* synthesis.status).toMatchObject({ state: "downloading", downloaded: 1000 });
+    yield* Deferred.succeed(release, undefined);
+    expect((yield* Fiber.join(first)).state).toBe("ready");
+    expect((yield* Fiber.join(second)).state).toBe("ready");
+    expect(download.mock.calls.map(([file]) => file.storedAs)).toEqual([...MODEL_FILES, HUGH]);
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("says the tidied text in the default voice and returns the sound", () =>
+  Effect.gen(function* () {
+    const synthesis = yield* SpeechSynthesis.SpeechSynthesis;
+    const sound = yield* synthesis.speak({ text: "All 148 tests pass, see `apps/web/a.ts`." });
+    expect(loadPhonon).toHaveBeenCalledWith({
+      weights: "phonon-31m-en.q8.gguf",
+      tokenizer: "phonon-31m-en.tokenizer.json",
+      config: "phonon-31m-en.config.json",
+    });
+    expect(engine.speak).toHaveBeenCalledWith(
+      "All one hundred and forty-eight tests pass, see a dot ts.",
+      HUGH,
+    );
+    expect(new TextDecoder().decode(sound.subarray(0, 4))).toBe("RIFF");
+    expect(sound).toHaveLength(44 + 4 * 2);
+    yield* synthesis.speak({ text: "And again." });
+    expect(loadPhonon).toHaveBeenCalledTimes(1);
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("returns no sound, and loads nothing, for text with nothing to say", () =>
+  Effect.gen(function* () {
+    const synthesis = yield* SpeechSynthesis.SpeechSynthesis;
+    expect(yield* synthesis.speak({ text: "✅ --- ***" })).toHaveLength(0);
+    expect(loadPhonon).not.toHaveBeenCalled();
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("fetches a voice the first time it is asked for", () =>
+  Effect.gen(function* () {
+    const synthesis = yield* SpeechSynthesis.SpeechSynthesis;
+    const other = catalog.voices.list.find((voice) => voice.id !== catalog.voices.default)!;
+    yield* synthesis.speak({ text: "Hello there.", voiceId: other.id });
+    expect(download).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: "gradium/phonon-voices",
+        filename: `voices/${other.id}.safetensors`,
+        sha256: other.sha256,
+      }),
+    );
+    expect(engine.speak).toHaveBeenCalledWith(
+      "Hello there.",
+      `phonon-voice-${other.id}.safetensors`,
+    );
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("refuses an unknown voice and a model that is not downloaded", () =>
+  Effect.gen(function* () {
+    const synthesis = yield* SpeechSynthesis.SpeechSynthesis;
+    expect(
+      yield* synthesis.speak({ text: "Hello.", voiceId: "nobody" }).pipe(Effect.flip),
+    ).toMatchObject({ _tag: "SpeechSynthesisUnavailableError", reason: "unknown-voice" });
+    installed.delete(MODEL_FILES[0]!);
+    expect(yield* synthesis.speak({ text: "Hello." }).pipe(Effect.flip)).toMatchObject({
+      _tag: "SpeechSynthesisUnavailableError",
+      reason: "missing-model",
+    });
+    expect(loadPhonon).not.toHaveBeenCalled();
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("starts a fresh engine after one fails", () =>
+  Effect.gen(function* () {
+    const synthesis = yield* SpeechSynthesis.SpeechSynthesis;
+    engine.speak.mockRejectedValueOnce(new Error("the engine fell over"));
+    expect(yield* synthesis.speak({ text: "Hello." }).pipe(Effect.flip)).toMatchObject({
+      _tag: "SpeechSynthesisError",
+      operation: "speak",
+    });
+    expect(engine.dispose).toHaveBeenCalledTimes(1);
+    yield* synthesis.speak({ text: "Hello." });
+    expect(loadPhonon).toHaveBeenCalledTimes(2);
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("lets the model go five minutes after the last sentence", () =>
+  Effect.gen(function* () {
+    const synthesis = yield* SpeechSynthesis.SpeechSynthesis;
+    yield* synthesis.speak({ text: "Hello." });
+    yield* TestClock.adjust("4 minutes");
+    yield* synthesis.speak({ text: "Still here." });
+    yield* TestClock.adjust("4 minutes");
+    expect(engine.dispose).not.toHaveBeenCalled();
+    yield* TestClock.adjust("1 minute");
+    expect(engine.dispose).toHaveBeenCalledTimes(1);
+    yield* synthesis.speak({ text: "Back again." });
+    expect(loadPhonon).toHaveBeenCalledTimes(2);
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("removing stops a download under way, unloads the model and deletes every file", () =>
+  Effect.gen(function* () {
+    const synthesis = yield* SpeechSynthesis.SpeechSynthesis;
+    yield* synthesis.speak({ text: "Hello." });
+    installed.delete(MODEL_FILES[0]!);
+    const started = yield* Deferred.make<void>();
+    download.mockImplementationOnce(() =>
+      Deferred.succeed(started, undefined).pipe(Effect.andThen(Effect.never)),
+    );
+    const downloading = yield* Effect.forkChild(synthesis.download);
+    yield* Deferred.await(started);
+    expect((yield* synthesis.status).state).toBe("downloading");
+    expect((yield* synthesis.remove).state).toBe("missing-model");
+    expect((yield* Fiber.join(downloading)).state).toBe("missing-model");
+    expect(engine.dispose).toHaveBeenCalledTimes(1);
+    expect(installed.size).toBe(0);
+  }).pipe(Effect.provide(layer)),
+);
+
+it.live.skipIf(HostProcess.Platform.defaultValue() !== "darwin")("sends AAC from a Mac", () =>
+  Effect.gen(function* () {
+    const synthesis = yield* SpeechSynthesis.SpeechSynthesis;
+    engine.speak.mockResolvedValueOnce({ pcm: new Float32Array(24_000), sampleRate: 24_000 });
+    const sound = yield* synthesis.speak({ text: "Hello." });
+    expect(new TextDecoder().decode(sound.subarray(4, 8))).toBe("ftyp");
+    expect(sound.length).toBeLessThan(44 + 24_000 * 2);
+  }).pipe(
+    Effect.provide(
+      SpeechSynthesis.layer.pipe(Layer.provide(store), Layer.provide(NodeServices.layer)),
+    ),
+  ),
+);

@@ -860,6 +860,32 @@ export function withMessageSenderNote(
   return text === "" ? note : `${note}\n\n${text}`;
 }
 
+/** Fork: what a model is told about a message whose sender will hear the reply, not read it. */
+export const LISTENING_NOTE =
+  "[T3 Code: the user is in voice mode. They will hear your replies to this message read aloud " +
+  "through headphones and may not be looking at the screen. Answer as you would out loud: a few " +
+  "short, plain sentences with the answer first. Leave out lists, tables, code, links and file " +
+  "paths. Say that more detail is available instead of giving it, and give it when asked.]";
+
+/**
+ * Fork: adds {@link LISTENING_NOTE} after the words of a message sent from voice mode. It follows
+ * the text because the person's own words come first; commands stay as sent, as for the sender
+ * note.
+ */
+export function withListeningNote(
+  message: { readonly context?: { readonly listening?: true | undefined } | undefined },
+  text: string,
+): string {
+  if (
+    message.context?.listening !== true ||
+    LEADING_COMMAND.test(text) ||
+    LEADING_FIRSTMATE_MARK.test(text)
+  ) {
+    return text;
+  }
+  return text === "" ? LISTENING_NOTE : `${text}\n\n${LISTENING_NOTE}`;
+}
+
 export type OrchestrationV2GoalCommand =
   | { readonly type: "show" }
   | { readonly type: "clear" }

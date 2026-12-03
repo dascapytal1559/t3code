@@ -1,7 +1,7 @@
 import { rewriteEnvironmentMessageForListening } from "@t3tools/client-runtime/voice-input";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom } from "effect/reactivity";
+import { Atom } from "effect/reactivity";
 import { requestRecordingPermissionsAsync } from "expo-audio";
 import { File } from "expo-file-system";
 import { msg } from "gt-react-native";
@@ -14,7 +14,6 @@ import {
   releaseAudioSession,
 } from "../../lib/audioSession";
 import { voiceModeNative } from "../../native/voiceMode";
-import type { Preferences } from "../../persistence/mobile-preferences";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { mobilePreferencesAtom } from "../../state/preferences";
 import { environmentPresentations } from "../../state/presentation";
@@ -33,9 +32,9 @@ import { runSpeech, voiceRouteAtom } from "../voice-input/voiceDestination";
 import { createAgentMessageTracker } from "./agentMessages";
 import { createReplyRecorder } from "./replyRecorder";
 import { toSpeakableText } from "./speakableText";
-import { speechEngine } from "./activeSpeechEngine";
-import { deviceLanguage, resolveVoice, speechRate } from "./speechEngine";
+import { readAloudPreferences, speechEngine } from "./activeSpeechEngine";
 import { prepareSpokenText } from "./spokenText";
+import { voiceModeAtom } from "./voiceModeAtom";
 import type { VoiceModeStatus } from "./voiceModeMachine";
 import {
   VoiceModeSession,
@@ -46,17 +45,6 @@ import {
 
 /** False on Android and on iOS builds made before voice mode: nothing here can speak. */
 export const readAloudSupported = voiceModeNative !== null && speechEngine !== null;
-
-export interface ActiveVoiceMode {
-  readonly threadKey: string;
-  readonly view: VoiceModeView;
-}
-
-/** The thread voice mode is running on, with what it is doing. One at a time. */
-export const voiceModeAtom = Atom.make<ActiveVoiceMode | null>(null).pipe(
-  Atom.keepAlive,
-  Atom.withLabel("mobile:voice-mode"),
-);
 
 /** The threads on screen that voice mode could start on. */
 export const voiceModeHostsAtom = Atom.make<ReadonlySet<string>>(new Set<string>()).pipe(
@@ -95,6 +83,8 @@ interface VoiceModeHost {
   /** The reply box's draft. */
   readonly draftKey: string;
   readonly title: () => string;
+  /** Called as a spoken reply starts, so its words land in the reply box and nowhere else. */
+  readonly openReplyBox: () => void;
   /** Sends the reply box as the composer's send button would; false when nothing went out. */
   readonly send: () => Promise<boolean>;
 }
@@ -111,25 +101,10 @@ let requested: string | null = null;
 /** A thread voice mode was asked for on before its screen was up. */
 let awaited: string | null = null;
 
-function preferences(): Preferences {
-  const current = appAtomRegistry.get(mobilePreferencesAtom);
-  return AsyncResult.isSuccess(current) ? current.value : {};
-}
-
-function voiceSettings() {
-  const { readAloudVoice, readAloudSpeed } = preferences();
-  return {
-    voice: speechEngine
-      ? resolveVoice(speechEngine.voices(), readAloudVoice ?? null, deviceLanguage())
-      : null,
-    rate: speechRate(readAloudSpeed),
-  };
-}
-
 function spokenText(markdown: string, environmentId: EnvironmentId): Promise<string> {
   return prepareSpokenText(markdown, {
     rewriteConnection: () => {
-      if (preferences().readAloudRewrite !== true) return null;
+      if (readAloudPreferences().readAloudRewrite !== true) return null;
       const environment = appAtomRegistry.get(
         environmentPresentations.presentationAtom(environmentId),
       );
@@ -197,7 +172,7 @@ async function readSingle(input: {
   if (text.trim().length === 0) return endSingle();
   appAtomRegistry.set(readAloudAtom, { id: input.id, phase: "speaking" });
   try {
-    await speechEngine.speak({ id: utteranceId, text, ...voiceSettings() });
+    await speechEngine.speak({ id: utteranceId, text, environmentId: input.environmentId });
   } catch {
     if (single?.utteranceId === utteranceId) endSingle();
   }
@@ -327,14 +302,22 @@ async function startVoiceMode(threadKey: string): Promise<void> {
       requestPermission: requestRecordingPermissionsAsync,
       deleteRecording: (uri) => new File(uri).delete(),
       allowBluetoothMicrophone: () =>
-        deviceMicrophoneOrder(preferences().microphones)[0]?.kind !== "builtIn",
+        deviceMicrophoneOrder(readAloudPreferences().microphones)[0]?.kind !== "builtIn",
     });
     const latest = tracker.next(appAtomRegistry.get(threadAtom)).latest;
     const session = new VoiceModeSession(
       {
         speech: speechEngine,
         audio: createAudio(host),
-        recorder,
+        recorder: {
+          start: () => {
+            host.openReplyBox();
+            recorder.start();
+          },
+          finish: recorder.finish,
+          cancel: recorder.cancel,
+          subscribe: recorder.subscribe,
+        },
         replyBox: {
           read: () => getComposerDraftSnapshot(host.draftKey).text,
           write: (text) => setComposerDraftText(host.draftKey, text),
@@ -342,7 +325,7 @@ async function startVoiceMode(threadKey: string): Promise<void> {
         },
         send: host.send,
         prepare: (markdown) => spokenText(markdown, host.threadRef.environmentId),
-        voice: voiceSettings,
+        environmentId: host.threadRef.environmentId,
         onChange: (view) => publish(threadKey, view),
       },
       latest && { id: latest.id, text: toSpeakableText(latest.markdown) },
@@ -350,8 +333,12 @@ async function startVoiceMode(threadKey: string): Promise<void> {
     const subscriptions = [
       // Held open so the agent's messages keep arriving with the thread off screen or the phone locked.
       appAtomRegistry.subscribe(threadAtom, (thread) => {
-        for (const message of tracker.next(thread).fresh)
-          session.receive(message.id, message.markdown);
+        for (const message of tracker.next(thread).fresh) {
+          // What the agent says after an automatic wake-up was not asked for aloud.
+          if (message.asked || readAloudPreferences().readAloudWakeUps === true) {
+            session.receive(message.id, message.markdown);
+          }
+        }
       }),
       appAtomRegistry.mount(localVoiceTranscriberAtom),
       appAtomRegistry.mount(mobilePreferencesAtom),

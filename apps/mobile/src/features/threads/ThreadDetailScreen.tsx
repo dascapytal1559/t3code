@@ -28,6 +28,7 @@ import { useCrewReplyCoordinator } from "./useCrewReplyCoordinator";
 import { crewReplyDraftKey } from "../../state/crew-reply-draft-key";
 import {
   clearPendingCite,
+  readPendingCite,
   startPendingCite,
   usePendingCitation,
   type HeldCiteSelection,
@@ -1455,18 +1456,6 @@ function ThreadDetailBody(
     }
     return messageId;
   };
-  // Fork: voice mode replies through this screen's reply box. A worker's thread replies to its
-  // coordinator through another box, so it is left out.
-  useVoiceModeHost({
-    threadRef:
-      crewCoordinator === null && !props.draftMode && !isProviderSubagent
-        ? props.selectedThreadDetailRef
-        : null,
-    threadKey: selectedThreadKey,
-    draftKey: props.composerDraftKey,
-    title: props.selectedThread.title,
-    send: async () => (await handleSendMessage()) !== null,
-  });
 
   const handleEditPendingMessage = async (message: QueuedThreadMessage) => {
     if (pendingMessageEditBlocked) return;
@@ -1527,6 +1516,26 @@ function ThreadDetailBody(
     // which would otherwise move over text that is no longer what was cited.
     if (held !== null) void KeyboardController.dismiss();
   };
+  // Fork: voice mode replies through this screen's reply box. A worker's thread replies to its
+  // coordinator through another box, so it is left out. A spoken reply never lands in a quote's
+  // comment box: a quote still open goes into the reply box first, as its tick would put it.
+  const closeQuoteIntoReply = (): boolean => {
+    if (readPendingCite(selectedThreadKey) === null) return true;
+    if (!finalizePendingCite(selectedThreadKey, citeDraftKey)) return false;
+    leaveCiteMode();
+    return true;
+  };
+  useVoiceModeHost({
+    threadRef:
+      crewCoordinator === null && !props.draftMode && !isProviderSubagent
+        ? props.selectedThreadDetailRef
+        : null,
+    threadKey: selectedThreadKey,
+    draftKey: props.composerDraftKey,
+    title: props.selectedThread.title,
+    openReplyBox: () => void closeQuoteIntoReply(),
+    send: async () => closeQuoteIntoReply() && (await handleSendMessage()) !== null,
+  });
 
   const handleUseArtifactTemplate = useArtifactTemplateInsertion({
     repliesToCoordinator: crewCoordinator !== null,

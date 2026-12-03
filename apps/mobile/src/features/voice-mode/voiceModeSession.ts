@@ -1,3 +1,5 @@
+import type { EnvironmentId } from "@t3tools/contracts";
+
 import type { SpeechEngine } from "./speechEngine";
 import {
   initialVoiceModeState,
@@ -77,7 +79,8 @@ export interface VoiceModeSessionDependencies {
   readonly send: () => Promise<boolean>;
   /** Turns a message's markdown into words to say. Must not reject. */
   readonly prepare: (markdown: string) => Promise<string>;
-  readonly voice: () => { readonly voice: string | null; readonly rate: number };
+  /** The environment the thread runs on, whose own voice may read its messages. */
+  readonly environmentId: EnvironmentId | null;
   readonly onChange: (view: VoiceModeView) => void;
 }
 
@@ -267,7 +270,7 @@ export class VoiceModeSession {
           await speech.speak({
             id: effect.utteranceId,
             text: effect.text,
-            ...this.dependencies.voice(),
+            environmentId: this.dependencies.environmentId,
           });
         } catch {
           // A message that cannot be spoken must not hold up the ones behind it.

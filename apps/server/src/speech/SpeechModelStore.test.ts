@@ -271,3 +271,22 @@ it.effect("installs from a Hugging Face cache copy instead of downloading", () =
     expect(h.requests).toHaveLength(0);
   }).pipe(Effect.scoped, Effect.provide(dependencies)),
 );
+
+it.effect("keeps a file under its own name while fetching it by the repository's", () =>
+  Effect.gen(function* () {
+    const h = yield* harness;
+    const path = yield* Path.Path;
+    const voice = { ...h.model, filename: "voices/hugh.safetensors", storedAs: "voice-hugh.bin" };
+    h.bodies.current = () => Stream.succeed(bytes);
+
+    const installed = yield* h.store.download(voice);
+    expect(installed).toBe(path.join(h.directory, "voice-hugh.bin"));
+    expect(h.requests.map((request) => request.url)).toEqual([
+      `https://huggingface.co/${voice.id}/resolve/${voice.revision}/voices/hugh.safetensors`,
+    ]);
+    expect(yield* h.store.installedPath(voice)).toBe(installed);
+    yield* h.store.remove(voice);
+    expect(yield* h.store.isReady(voice)).toBe(false);
+    expect(yield* h.fs.exists(h.stale)).toBe(true);
+  }).pipe(Effect.provide(dependencies)),
+);

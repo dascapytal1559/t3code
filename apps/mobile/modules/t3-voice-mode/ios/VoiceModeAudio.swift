@@ -14,10 +14,10 @@ enum VoiceModeAudioError: Error, LocalizedError {
   }
 }
 
-/// Everything voice mode does with sound: speaking, the cue sounds, recording a reply, the
-/// headphone and lock-screen controls, and the silent loop that keeps the app running while the
-/// phone is locked. One owner, because all of it shares the app's single audio session. Call on
-/// the main queue.
+/// Everything voice mode does with sound: speaking, playing speech made elsewhere, the cue sounds,
+/// recording a reply, the headphone and lock-screen controls, and the silent loop that keeps the
+/// app running while the phone is locked. One owner, because all of it shares the app's single
+/// audio session. Call on the main queue.
 final class VoiceModeAudio: NSObject {
   typealias Emit = (_ event: String, _ body: [String: Any]) -> Void
 
@@ -27,6 +27,7 @@ final class VoiceModeAudio: NSObject {
   private let session = AVAudioSession.sharedInstance()
   private let synthesizer = AVSpeechSynthesizer()
   private var utterances: [ObjectIdentifier: (id: String, offset: Int)] = [:]
+  private var clips: [(id: String, player: AVAudioPlayer)] = []
   private var keepalive: AVAudioPlayer?
   private var cues: [VoiceModeCue: AVAudioPlayer] = [:]
   private var cueCompletions: [ObjectIdentifier: [() -> Void]] = [:]
@@ -96,6 +97,55 @@ final class VoiceModeAudio: NSObject {
     }
   }
 
+  // MARK: Clips
+
+  /// Queues speech made elsewhere, such as on the user's computer. Clips play in the order they
+  /// are queued, each starting as the one before it ends.
+  func enqueueClip(id: String, data: Data, rate: Float) throws {
+    if !isSessionRunning && !isRecordingConfigured {
+      try session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+      try session.setActive(true)
+    }
+    let player = try AVAudioPlayer(data: data)
+    player.delegate = self
+    player.enableRate = true
+    player.rate = rate
+    player.prepareToPlay()
+    clips.append((id, player))
+    if clips.count == 1 { startClip() }
+  }
+
+  /// Ends the reading: silences the clip playing and forgets the ones behind it.
+  func stopClips() {
+    let stopped = clips
+    clips.removeAll()
+    for clip in stopped {
+      clip.player.delegate = nil
+      clip.player.stop()
+      emit("onClip", ["type": "cancel", "id": clip.id])
+    }
+    if utterances.isEmpty && !isSessionRunning && !isRecordingConfigured {
+      try? session.setActive(false, options: .notifyOthersOnDeactivation)
+    }
+  }
+
+  private func startClip() {
+    while let clip = clips.first {
+      if clip.player.play() { return emit("onClip", ["type": "start", "id": clip.id]) }
+      clips.removeFirst()
+      emit("onClip", ["type": "error", "id": clip.id])
+    }
+  }
+
+  /// True when the player was the clip being read, which has now ended.
+  private func clipEnded(_ player: AVAudioPlayer, type: String) -> Bool {
+    guard let clip = clips.first, clip.player === player else { return false }
+    clips.removeFirst()
+    emit("onClip", ["type": type, "id": clip.id])
+    startClip()
+    return true
+  }
+
   // MARK: Session
 
   /// Safe to call again: it takes the audio back after something else in the app used it.
@@ -114,6 +164,7 @@ final class VoiceModeAudio: NSObject {
     guard isSessionRunning else { return }
     isSessionRunning = false
     synthesizer.stopSpeaking(at: .immediate)
+    stopClips()
     discardRecorder()
     isRecordingConfigured = false
     keepalive?.stop()
@@ -383,11 +434,11 @@ extension VoiceModeAudio: AVSpeechSynthesizerDelegate {
 
 extension VoiceModeAudio: AVAudioPlayerDelegate {
   func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
-    finishCue(player)
+    if !clipEnded(player, type: flag ? "finish" : "error") { finishCue(player) }
   }
 
   func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
-    finishCue(player)
+    if !clipEnded(player, type: "error") { finishCue(player) }
   }
 }
 

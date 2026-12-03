@@ -3,12 +3,35 @@ import type { EnvironmentThread } from "@t3tools/client-runtime/state/shell";
 export interface AgentMessage {
   readonly id: string;
   readonly markdown: string;
+  /** False when the agent was woken by something automatic and nobody asked for this aloud. */
+  readonly asked: boolean;
 }
 
 type VisibleItem = EnvironmentThread["projection"]["visibleTurnItems"][number];
 
+/**
+ * Whether the message at `index` answers the user. What prompted it is the nearest message or
+ * notification above it: a person's own message, or a wake-up such as a scheduled task, another
+ * agent's message or a background job finishing.
+ */
+function answersTheUser(rows: ReadonlyArray<VisibleItem>, index: number): boolean {
+  for (let at = index - 1; at >= 0; at -= 1) {
+    const { item, visibility } = rows[at]!;
+    if (visibility !== "local" || item.parentItemId !== null) continue;
+    if (item.type === "notification") return false;
+    if (item.type === "user_message") {
+      return item.createdBy === "user" && item.scheduledTaskId === undefined;
+    }
+  }
+  return true;
+}
+
 /** A reply of this thread's own agent that has finished arriving: not a subagent's, not history carried in from a fork. */
-function finishedAgentMessage(row: VisibleItem): AgentMessage | null {
+function finishedAgentMessage(
+  rows: ReadonlyArray<VisibleItem>,
+  index: number,
+): AgentMessage | null {
+  const row = rows[index]!;
   const { item } = row;
   if (
     row.visibility !== "local" ||
@@ -19,7 +42,7 @@ function finishedAgentMessage(row: VisibleItem): AgentMessage | null {
   ) {
     return null;
   }
-  return { id: item.messageId, markdown: item.text };
+  return { id: item.messageId, markdown: item.text, asked: answersTheUser(rows, index) };
 }
 
 /**
@@ -41,7 +64,7 @@ export function createAgentMessageTracker() {
       let latest: AgentMessage | null = null;
       // New items land at the end, so the walk back stops at the newest message already known.
       for (let index = rows.length - 1; index >= 0; index -= 1) {
-        const message = finishedAgentMessage(rows[index]!);
+        const message = finishedAgentMessage(rows, index);
         if (message === null) continue;
         latest ??= message;
         if (seen.has(message.id)) break;

@@ -1,17 +1,11 @@
+import type { EnvironmentId } from "@t3tools/contracts";
+
 import type { ReadAloudSpeed } from "../../persistence/mobile-preferences";
 
 /**
  * The voice that reads messages aloud. Everything in voice mode speaks through this interface;
  * `activeSpeechEngine.ts` is the one place that picks which engine implements it.
  */
-export interface SpeechVoice {
-  readonly id: string;
-  readonly name: string;
-  /** BCP 47, such as `en-AU`. */
-  readonly language: string;
-  readonly quality: "default" | "enhanced" | "premium";
-}
-
 export type SpeechEvent =
   /** The voice reached `offset`, a UTF-16 position in the text it was given. */
   | { readonly type: "progress"; readonly id: string; readonly offset: number }
@@ -19,16 +13,24 @@ export type SpeechEvent =
   | { readonly type: "stopped"; readonly id: string };
 
 export interface SpeechEngine {
-  voices(): ReadonlyArray<SpeechVoice>;
   /** Starts speaking, replacing anything already being said. Resolves once speech is queued. */
   speak(utterance: {
     readonly id: string;
     readonly text: string;
-    readonly voice: string | null;
-    readonly rate: number;
+    /** The environment the text came from, whose own voice may read it. */
+    readonly environmentId: EnvironmentId | null;
   }): Promise<void>;
   stop(): Promise<void>;
   subscribe(listener: (event: SpeechEvent) => void): () => void;
+}
+
+/** One of the phone's own voices. */
+export interface SpeechVoice {
+  readonly id: string;
+  readonly name: string;
+  /** BCP 47, such as `en-AU`. */
+  readonly language: string;
+  readonly quality: "default" | "enhanced" | "premium";
 }
 
 /** AVSpeechUtterance rates; 0.5 is the system's normal pace. */
@@ -41,6 +43,18 @@ const SPEECH_RATE: Record<ReadAloudSpeed, number> = {
 
 export function speechRate(speed: ReadAloudSpeed | undefined): number {
   return SPEECH_RATE[speed ?? "normal"];
+}
+
+/** The same four paces for sound made elsewhere, as a multiple of the voice's own speed. */
+const CLIP_RATE: Record<ReadAloudSpeed, number> = {
+  slow: 0.9,
+  normal: 1,
+  fast: 1.15,
+  faster: 1.3,
+};
+
+export function clipRate(speed: ReadAloudSpeed | undefined): number {
+  return CLIP_RATE[speed ?? "normal"];
 }
 
 /** The language messages are read in: the phone's own, region included. */

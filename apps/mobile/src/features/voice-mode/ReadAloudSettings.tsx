@@ -1,24 +1,26 @@
 import { useAtomValue } from "@effect/atom-react";
+import { useNavigation } from "@react-navigation/native";
+import type { EnvironmentId } from "@t3tools/contracts";
+import { speechModelDownloadPercent } from "@t3tools/shared/speech";
 import { AsyncResult } from "effect/reactivity";
 import { msg, useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
+import { View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
+import { ListActionRow } from "../../components/ui/ListActionRow";
 import { ListChoiceRow } from "../../components/ui/ListChoiceRow";
+import { ListRow } from "../../components/ui/ListRow";
+import { formatBytes } from "../../lib/formatBytes";
 import { READ_ALOUD_SPEEDS, type ReadAloudSpeed } from "../../persistence/mobile-preferences";
 import { useEnvironments } from "../../state/environments";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { SettingsSection } from "../settings/components/SettingsSection";
 import { SettingsSwitchRow } from "../settings/components/SettingsSwitchRow";
-import { speechEngine } from "./activeSpeechEngine";
-import {
-  deviceLanguage,
-  offeredVoices,
-  pickDefaultVoice,
-  speechRate,
-  type SpeechVoice,
-} from "./speechEngine";
+import { phoneVoices, speechEngine } from "./activeSpeechEngine";
+import { ENVIRONMENT_VOICE_SAMPLE, useEnvironmentVoice } from "./environmentVoice";
+import { deviceLanguage, offeredVoices, pickDefaultVoice, type SpeechVoice } from "./speechEngine";
 
 const SPEED_LABEL: Record<ReadAloudSpeed, string> = {
   slow: msg("Slow", { $context: "reading speed" }),
@@ -33,6 +35,89 @@ const QUALITY_LABEL: Record<SpeechVoice["quality"], string> = {
   default: msg("Standard", { $context: "voice quality" }),
 };
 
+/** One environment's own voice: its model's download, and which of its voices reads. */
+function EnvironmentVoiceSection(props: {
+  readonly environmentId: EnvironmentId;
+  readonly label: string;
+  readonly voiceId: string | undefined;
+}) {
+  const gt = useGT();
+  const navigation = useNavigation();
+  const voice = useEnvironmentVoice(props.environmentId, props.label);
+  const { status } = voice;
+  const title = gt("Voice on {environment}", { environment: props.label });
+  if (!voice.connection || !status) {
+    return (
+      <SettingsSection title={title}>
+        <ListActionRow
+          label={gt("Voice model")}
+          description={
+            !voice.connection
+              ? gt("Not connected. This phone's voice reads aloud until it is.")
+              : voice.loading
+                ? gt("Checking…")
+                : gt("Could not be checked")
+          }
+          disabled
+          onPress={() => {}}
+        />
+      </SettingsSection>
+    );
+  }
+  if (status.state !== "ready") {
+    return (
+      <SettingsSection title={title}>
+        <ListActionRow
+          label={
+            voice.transferring ? status.model : gt("Download {model}", { model: status.model })
+          }
+          description={
+            status.state === "verifying"
+              ? gt("Checking the download…")
+              : voice.transferring
+                ? gt("Downloading · {percent}%", {
+                    percent: speechModelDownloadPercent(status.downloaded ?? 0, status.size),
+                  })
+                : voice.canManage
+                  ? gt("{size}. This phone's voice reads aloud until it is downloaded.", {
+                      size: formatBytes(status.size),
+                    })
+                  : gt("Not downloaded, and this connection can't change settings there.")
+          }
+          loading={voice.transferring}
+          disabled={!voice.canManage}
+          onPress={voice.download}
+        />
+      </SettingsSection>
+    );
+  }
+  const chosen =
+    status.voices.find((candidate) => candidate.id === props.voiceId) ??
+    status.voices.find((candidate) => candidate.id === status.defaultVoiceId);
+  return (
+    <SettingsSection title={title}>
+      <ListRow
+        label={gt("Voice", { $context: "the voice that reads aloud" })}
+        detail={chosen?.name}
+        onPress={() =>
+          navigation.navigate("SettingsReadAloudVoice", { environmentId: props.environmentId })
+        }
+      />
+      {voice.canManage ? (
+        <View className="border-t border-border-subtle">
+          <ListActionRow
+            tone="danger"
+            label={gt("Remove {model}", { model: status.model })}
+            description={formatBytes(status.size)}
+            loading={voice.busy === "remove"}
+            onPress={voice.remove}
+          />
+        </View>
+      ) : null}
+    </SettingsSection>
+  );
+}
+
 /** How messages are read aloud, by the Read aloud button and in voice mode. */
 export function ReadAloudSettings() {
   const gt = useGT();
@@ -42,30 +127,82 @@ export function ReadAloudSettings() {
   const { environments } = useEnvironments();
   const language = deviceLanguage();
   // Read once per visit: the list changes only when a voice is downloaded in iOS Settings.
-  const [voices] = useState(() =>
-    speechEngine ? offeredVoices(speechEngine.voices(), language) : [],
-  );
+  const [voices] = useState(() => offeredVoices(phoneVoices(), language));
   if (!speechEngine || !AsyncResult.isSuccess(preferences)) return null;
   const engine = speechEngine;
-  const { readAloudVoice, readAloudSpeed = "normal", readAloudRewrite = false } = preferences.value;
+  const {
+    readAloudVoice,
+    readAloudSource,
+    readAloudEnvironmentVoice,
+    readAloudSpeed = "normal",
+    readAloudRewrite = false,
+    readAloudWakeUps = false,
+  } = preferences.value;
   const chosen = voices.find((voice) => voice.id === readAloudVoice) ?? null;
   const automatic = pickDefaultVoice(voices, language);
+  const voiced = environments.filter(
+    (environment) => environment.serverConfig?.environment.capabilities.speechSynthesis === true,
+  );
+  const source = voiced.length > 0 ? (readAloudSource ?? "environment") : "phone";
   const canRewrite = environments.some(
     (environment) => environment.serverConfig?.environment.capabilities.spokenRewrite === true,
   );
-  const preview = (voice: string | null, speed: ReadAloudSpeed) =>
-    void engine
-      .speak({
-        id: "preview",
-        text: gt("This is how your messages will sound."),
-        voice,
-        rate: speechRate(speed),
-      })
+  // Spoken once the change is saved: the engine reads the saved settings for each utterance.
+  const preview = (saved: Promise<unknown>, environmentId: EnvironmentId | null) =>
+    void saved
+      .then(() =>
+        engine.speak({
+          id: "preview",
+          text:
+            environmentId === null
+              ? gt("This is how your messages will sound.")
+              : ENVIRONMENT_VOICE_SAMPLE,
+          environmentId,
+        }),
+      )
       .catch(() => {});
+  const previewEnvironment = source === "environment" ? (voiced[0]?.environmentId ?? null) : null;
 
   return (
     <>
       <SettingsSection title={gt("Read aloud voice")}>
+        <ListChoiceRow
+          label={gt("An environment's voice")}
+          description={
+            voiced.length > 0
+              ? gt(
+                  "A natural voice, made on the computer a thread runs on and played here. This phone's voice takes over whenever that computer can't be reached.",
+                )
+              : gt("Needs an environment running a version of T3 Code that can read aloud.")
+          }
+          selected={source === "environment"}
+          disabled={voiced.length === 0}
+          onPress={() =>
+            preview(
+              savePreferences({ transform: () => ({ readAloudSource: undefined }) }),
+              voiced[0]?.environmentId ?? null,
+            )
+          }
+        />
+        <ListChoiceRow
+          label={gt("This phone's voice")}
+          description={gt("Works with no connection.")}
+          separated
+          selected={source === "phone"}
+          onPress={() => preview(savePreferences({ readAloudSource: "phone" }), null)}
+        />
+      </SettingsSection>
+      {source === "environment"
+        ? voiced.map((environment) => (
+            <EnvironmentVoiceSection
+              key={environment.environmentId}
+              environmentId={environment.environmentId}
+              label={environment.label}
+              voiceId={readAloudEnvironmentVoice}
+            />
+          ))
+        : null}
+      <SettingsSection title={gt("This phone's voice")}>
         <ListChoiceRow
           label={gt("Automatic", { $context: "voice choice" })}
           description={
@@ -74,10 +211,9 @@ export function ReadAloudSettings() {
               : gt("The phone's standard voice")
           }
           selected={chosen === null}
-          onPress={() => {
-            void savePreferences({ transform: () => ({ readAloudVoice: undefined }) });
-            preview(automatic?.id ?? null, readAloudSpeed);
-          }}
+          onPress={() =>
+            preview(savePreferences({ transform: () => ({ readAloudVoice: undefined }) }), null)
+          }
         />
         {voices.map((voice) => (
           <ListChoiceRow
@@ -86,10 +222,7 @@ export function ReadAloudSettings() {
             description={`${m(QUALITY_LABEL[voice.quality])} · ${voice.language}`}
             separated
             selected={chosen?.id === voice.id}
-            onPress={() => {
-              void savePreferences({ readAloudVoice: voice.id });
-              preview(voice.id, readAloudSpeed);
-            }}
+            onPress={() => preview(savePreferences({ readAloudVoice: voice.id }), null)}
           />
         ))}
       </SettingsSection>
@@ -105,12 +238,19 @@ export function ReadAloudSettings() {
             label={m(SPEED_LABEL[speed])}
             separated={index > 0}
             selected={readAloudSpeed === speed}
-            onPress={() => {
-              void savePreferences({ readAloudSpeed: speed });
-              preview(chosen?.id ?? automatic?.id ?? null, speed);
-            }}
+            onPress={() => preview(savePreferences({ readAloudSpeed: speed }), previewEnvironment)}
           />
         ))}
+      </SettingsSection>
+      <SettingsSection title={gt("In voice mode")}>
+        <SettingsSwitchRow
+          label={gt("Read replies to automatic wake-ups")}
+          subtitle={gt(
+            "Off, voice mode reads only what the agent says in answer to you. On, it also reads what the agent says after a scheduled task, another agent's message or a finished background job woke it.",
+          )}
+          value={readAloudWakeUps}
+          onValueChange={(value) => void savePreferences({ readAloudWakeUps: value })}
+        />
       </SettingsSection>
       <SettingsSection title={gt("Before reading")}>
         <SettingsSwitchRow

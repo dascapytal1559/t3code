@@ -221,6 +221,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   cloudVoiceTranscription: Schema.optionalKey(Schema.Boolean),
   /** Fork: server rewords a message for reading aloud (`voice.rewriteForListening`). */
   spokenRewrite: Schema.optionalKey(Schema.Boolean),
+  /** Fork: server turns text into speech with its own model (`voice.speak`). */
+  speechSynthesis: Schema.optionalKey(Schema.Boolean),
   /**
    * The server config's flags of the same names. A server that names them here lets a client
    * load the shell snapshot before the socket opens, and answers its `resumeFrom`.

@@ -978,6 +978,9 @@ importers:
       node-pty:
         specifier: 1.2.0-beta.15
         version: 1.2.0-beta.15(patch_hash=ff8117509663fe1d5a07ef2648c324e80a9349b7d90401a00a591702615b8b30)
+      phonon-tts:
+        specifier: 0.7.1
+        version: 0.7.1
       playwright-core:
         specifier: 1.64.1
         version: 1.64.1
@@ -12545,6 +12548,9 @@ packages:
 
   pgpass@1.0.5:
     resolution: {integrity: sha512-FdW9r/jQZhSeohs1Z3sI1yxFQNFvMcnmfuj4WBMUTxOrAyLMaTcE1aAMBiTlbMNaXvBCQuVi0R7hd8udDSP7ug==}
+
+  phonon-tts@0.7.1:
+    resolution: {integrity: sha512-GcZocsKijvnw/imx2gzbay6yRcLhZG/sbVRw1OWRdwfXbPB1W7csWSgfWl4rO5GWWTZnSSjVhkPklsk9iH9/vg==}
 
   pica@7.1.1:
     resolution: {integrity: sha512-WY73tMvNzXWEld2LicT9Y260L43isrZ85tPuqRyvtkljSDLmnNFQmZICt4xUJMVulmcc6L9O7jbBrtx3DOz/YQ==}
@@ -24812,6 +24818,8 @@ snapshots:
     dependencies:
       split2: 4.2.0
     optional: true
+
+  phonon-tts@0.7.1: {}
 
   pica@7.1.1:
     dependencies:

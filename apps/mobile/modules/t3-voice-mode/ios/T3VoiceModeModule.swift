@@ -20,7 +20,7 @@ public class T3VoiceModeModule: Module {
   public func definition() -> ModuleDefinition {
     Name("T3VoiceMode")
 
-    Events("onSpeech", "onRemoteCommand", "onRecording", "onInterruption", "onRouteChange")
+    Events("onSpeech", "onClip", "onRemoteCommand", "onRecording", "onInterruption", "onRouteChange")
 
     Function("voices") { VoiceModeAudio.voices() }
 
@@ -30,6 +30,12 @@ public class T3VoiceModeModule: Module {
     }.runOnQueue(.main)
 
     AsyncFunction("stopSpeaking") { self.audio.stopSpeaking() }.runOnQueue(.main)
+
+    AsyncFunction("enqueueClip") { (id: String, data: Data, rate: Double) in
+      try self.audio.enqueueClip(id: id, data: data, rate: Float(rate))
+    }.runOnQueue(.main)
+
+    AsyncFunction("stopClips") { self.audio.stopClips() }.runOnQueue(.main)
 
     AsyncFunction("startSession") { try self.audio.startSession() }.runOnQueue(.main)
 

@@ -68,6 +68,8 @@ import {
   EnvironmentSpeechModelUnloadTimeoutRequest,
   EnvironmentSpeechPostProcessingRequest,
   EnvironmentSpeechPostProcessingResult,
+  EnvironmentSpeakRequest,
+  EnvironmentSpeechSynthesisStatus,
   EnvironmentSpokenRewriteRequest,
   EnvironmentSpokenRewriteResult,
   EnvironmentSpeechStatus,
@@ -1005,6 +1007,36 @@ export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
       payload: EnvironmentSpokenRewriteRequest,
       success: EnvironmentSpokenRewriteResult,
       error: EnvironmentScopedOperationErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.get("speechSynthesisStatus", "/api/voice/speech", {
+      headers: OptionalBearerHeaders,
+      success: EnvironmentSpeechSynthesisStatus,
+      error: EnvironmentScopedOperationErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("downloadSpeechSynthesisModel", "/api/voice/speech/download", {
+      headers: OptionalBearerHeaders,
+      success: EnvironmentSpeechSynthesisStatus,
+      error: EnvironmentScopedOperationErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("removeSpeechSynthesisModel", "/api/voice/speech/remove", {
+      headers: OptionalBearerHeaders,
+      success: EnvironmentSpeechSynthesisStatus,
+      error: EnvironmentScopedOperationErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    // The reply is the sound itself: AAC in an MPEG-4 file where the host can encode it, else WAV.
+    HttpApiEndpoint.post("speak", "/api/voice/speech/speak", {
+      headers: OptionalBearerHeaders,
+      payload: EnvironmentSpeakRequest,
+      success: Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array()),
+      error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
     }).middleware(EnvironmentAuthenticatedAuth),
   ) {}
 

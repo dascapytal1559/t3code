@@ -12,6 +12,7 @@ import type {
   SpeechModelUnloadTimeout,
   SpeechTranscriptionOptions,
   SpeechPostProcessingOptions,
+  SpeechVoiceId,
 } from "@t3tools/contracts";
 
 import * as RemoteEnvironmentAuthorization from "../authorization/service.ts";
@@ -299,6 +300,54 @@ export const rewriteEnvironmentMessageForListening = (
     path: (urls) => urls.rewriteForListening(),
     timeoutMs: INFERENCE_OR_DOWNLOAD_TIMEOUT_MS,
     run: ({ client, headers }) => client.rewriteForListening({ headers, payload: { markdown } }),
+  });
+
+/** Fork: whether `prepared`'s server can read aloud with its own model, and in which voices. */
+export const getEnvironmentSpeechSynthesisStatus = (prepared: PreparedConnection) =>
+  request({
+    group: "voice",
+    prepared,
+    method: "GET",
+    path: (urls) => urls.speechSynthesisStatus(),
+    run: ({ client, headers }) => client.speechSynthesisStatus({ headers }),
+  });
+
+export const downloadEnvironmentSpeechSynthesisModel = (prepared: PreparedConnection) =>
+  request({
+    group: "voice",
+    prepared,
+    method: "POST",
+    path: (urls) => urls.downloadSpeechSynthesisModel(),
+    timeoutMs: INFERENCE_OR_DOWNLOAD_TIMEOUT_MS,
+    run: ({ client, headers }) => client.downloadSpeechSynthesisModel({ headers }),
+  });
+
+export const removeEnvironmentSpeechSynthesisModel = (prepared: PreparedConnection) =>
+  request({
+    group: "voice",
+    prepared,
+    method: "POST",
+    path: (urls) => urls.removeSpeechSynthesisModel(),
+    run: ({ client, headers }) => client.removeSpeechSynthesisModel({ headers }),
+  });
+
+/**
+ * Fork: the sound of `text` in one of the server's voices, as an audio file's bytes; none when
+ * nothing in the text can be said. A voice's first use includes fetching it.
+ */
+export const speakEnvironmentText = (
+  prepared: PreparedConnection,
+  text: string,
+  voiceId: SpeechVoiceId | undefined,
+) =>
+  request({
+    group: "voice",
+    prepared,
+    method: "POST",
+    path: (urls) => urls.speak(),
+    timeoutMs: 60_000,
+    run: ({ client, headers }) =>
+      client.speak({ headers, payload: { text, ...(voiceId ? { voiceId } : {}) } }),
   });
 
 export const updateEnvironmentSpeechAcceleration = (

@@ -11,6 +11,8 @@ const CLI_RUNTIME_EXTERNAL_PREFIXES = [
   "@ff-labs/",
   "transcribe-cpp",
   "@transcribe-cpp/",
+  // Fork: its WebAssembly builds are read from disk beside its JavaScript.
+  "phonon-tts",
   "koffi",
   "@koromix/",
   "@napi-rs/keyring",

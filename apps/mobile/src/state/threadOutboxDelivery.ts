@@ -33,6 +33,7 @@ import * as Latch from "effect/Latch";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { msg } from "gt-react-native";
+import { heardInVoiceMode } from "../features/voice-mode/voiceModeAtom";
 import { m } from "../i18n/messages";
 
 import { createDebugLogger } from "../lib/debugLog";
@@ -1015,10 +1016,13 @@ export function createThreadOutboxDelivery(): {
           role: "user",
           ...serializeComposerMessageForServer(
             queuedMessage.text,
-            uploadedComposerContext(
-              queuedMessage.context,
-              queuedMessage.attachments,
-              prepared.attachments,
+            heardInVoiceMode(
+              uploadedComposerContext(
+                queuedMessage.context,
+                queuedMessage.attachments,
+                prepared.attachments,
+              ),
+              scopedThreadKey(queuedMessage.environmentId, queuedMessage.threadId),
             ),
           ),
           attachments: prepared.attachments,

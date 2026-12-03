@@ -337,6 +337,41 @@ export const EnvironmentSpokenRewriteRequest = Schema.Struct({
 export type EnvironmentSpokenRewriteRequest = typeof EnvironmentSpokenRewriteRequest.Type;
 export const EnvironmentSpokenRewriteResult = Schema.Struct({ text: Schema.String });
 
+/** Fork: a voice the environment's speech model can speak in. */
+export const SpeechVoiceId = Schema.String.check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(64),
+  Schema.isPattern(/^[\w-]+$/),
+);
+export type SpeechVoiceId = typeof SpeechVoiceId.Type;
+export const EnvironmentSpeechVoice = Schema.Struct({
+  id: SpeechVoiceId,
+  name: Schema.String,
+  /** A language tag such as `en-gb`, or `character` for a storybook voice. */
+  locale: Schema.String,
+  gender: Schema.optionalKey(Schema.Literals(["female", "male"])),
+  description: Schema.String,
+});
+export type EnvironmentSpeechVoice = typeof EnvironmentSpeechVoice.Type;
+
+export const EnvironmentSpeechSynthesisStatus = Schema.Struct({
+  state: Schema.Literals(["missing-model", "downloading", "verifying", "ready"]),
+  model: Schema.String,
+  size: Schema.Finite,
+  downloaded: Schema.optionalKey(Schema.Finite),
+  defaultVoiceId: SpeechVoiceId,
+  voices: Schema.Array(EnvironmentSpeechVoice),
+});
+export type EnvironmentSpeechSynthesisStatus = typeof EnvironmentSpeechSynthesisStatus.Type;
+
+/** Prose to say, a sentence or a few at a time. The environment spells out what a voice cannot read. */
+export const EnvironmentSpeakRequest = Schema.Struct({
+  text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(4_000)),
+  /** Left out, the environment's default voice speaks. */
+  voiceId: Schema.optionalKey(SpeechVoiceId),
+});
+export type EnvironmentSpeakRequest = typeof EnvironmentSpeakRequest.Type;
+
 export const DEFAULT_SPEECH_POST_PROCESSING_PROMPT = `Clean this speech-to-text transcript. Fix punctuation, capitalization, and obvious spelling errors. Convert spoken numbers and punctuation where appropriate. Remove hesitation sounds and filler words, except when they contribute to the speaker's meaning. For example, keep words such as "like" when they serve a purpose in the sentence, and keep repetition used for emphasis.
 
 Resolve clear spoken corrections. "Make it 42, sorry, 24" becomes "Make it 24". Keep contrasts such as "42, not 24".

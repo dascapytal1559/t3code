@@ -36,7 +36,6 @@ async function harness(options: { readonly draft?: string; readonly sends?: bool
     null;
   const session = new VoiceModeSession({
     speech: {
-      voices: () => [],
       speak: async ({ id, text }) => void log.push(`speak ${id}: ${text}`),
       stop: async () => void log.push("stop speech"),
       subscribe: speech.subscribe,
@@ -75,7 +74,7 @@ async function harness(options: { readonly draft?: string; readonly sends?: bool
       return true;
     },
     prepare: (markdown) => preparing.get(markdown)?.promise ?? Promise.resolve(markdown),
-    voice: () => ({ voice: null, rate: 0.5 }),
+    environmentId: null,
     onChange: (view) => views.push(view),
   });
   await session.start();

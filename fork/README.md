@@ -314,7 +314,8 @@ and its icon in `citationChipIcon` in
 
 On an iPhone, T3 Fork reads an agent's messages aloud and takes a spoken reply,
 so a thread can be followed and answered with the phone locked and only
-headphones to hand.
+headphones to hand. The voice is made on the computer the thread runs on and
+played on the phone.
 
 <img src="media/voice-mode-phone.png" width="300" alt="The phone in an agent's thread with voice mode on: under the agent's message the speaker button has become a stop square, and above the reply box a panel says Reading, Speaker, with End and three buttons: Skip under 3 presses, Reply under 1 press and Skip under 2 presses">
 
@@ -325,10 +326,14 @@ headphones to hand.
   thread (a pinned thread, the ones the home shows as tiles), or Voice mode in
   a tile's long-press menu. While it is on, each new message of that agent is
   read once it has finished arriving, in order, also with the phone locked.
-  Nothing already on screen is read unasked. It ends with End on the panel, or
-  on leaving the thread. It takes the phone's audio, so music stops while it is
-  on. The button is not in the header: a fourth header button cut the thread's
-  title to five letters.
+  Nothing already on screen is read unasked, and nothing is read unasked while
+  it is off. It ends with End on the panel, or on leaving the thread. It takes
+  the phone's audio, so music stops while it is on. The button is not in the
+  header: a fourth header button cut the thread's title to five letters.
+- **Replies to automatic wake-ups stay silent.** A message the agent writes
+  because a scheduled task ran, another agent wrote to it or a background job
+  finished is not read; only an answer to a message of yours is. Settings →
+  Voice → Read replies to automatic wake-ups reads those too.
 - **The three gestures.** iOS hands an app only what headphones send as media
   keys: one press (play/pause), two (next track) and three (previous track).
   Press-and-hold never reaches an app; iOS keeps it for Siri or noise control.
@@ -348,6 +353,11 @@ headphones to hand.
   interrupted. If the reply box ends up empty instead (the recordings taken
   out, or the text deleted by hand), reading resumes from the start of the
   sentence it was cut in.
+- **With a quote open** ([Cite on the phone](#cite-on-the-phone) turns the
+  message box into a quote box), starting a reply first puts the quote into the
+  reply box, as the quote box's tick would, so a recording never lands in a
+  quote. Sending by gesture does the same. A quote too long to fit shows the
+  quote box's own alert and nothing is sent.
 - **Every action has its own sound:** on, off, microphone open, recording
   kept, sent, thrown away, skipped, nothing to act on, and failed. They are a
   few struck notes synthesised in the app, so they need no sound files.
@@ -355,38 +365,110 @@ headphones to hand.
   three gestures as buttons, each labelled with what it would do right now, so
   everything works without headphones too. It also names the last control the
   headphones sent, which shows what a given pair really sends.
-- **Before reading**, the phone turns the message's markdown into sentences:
-  no markup, a link by its label, a path by its file name, and "a table with 4
-  rows is on screen" for what cannot be said. With Settings → Voice → Rewrite
-  for listening on, a long or structured message is first reworded for the ear
-  on the thread's environment (`POST /api/voice/rewrite-for-listening`, the
-  model that cleans up dictation); it falls back to the phone's version after
-  20 seconds or on any failure. Off by default.
-- **The voice** is iOS's own (Settings → Voice: voice and speed). Automatic
-  picks a downloaded Enhanced or Premium voice when there is one; the standard
-  voices are robotic, so download one in the Settings app under Accessibility,
-  Spoken Content (Read & Speak on some iOS versions), Voices.
+
+#### The voice
+
+<img src="media/voice-mode-voices.png" width="300" alt="The phone's voice list for an environment, headed British: Hugh, ticked, described as soft and close, then Maeve and Freya with their descriptions">
+
+- **Made on the computer.** The thread's environment turns the text into sound
+  with [Phonon 31m](https://huggingface.co/gradium/phonon-31m-en), a small
+  open speech model (Apache 2.0) that runs on the processor, and the phone
+  plays what comes back. The words never leave that computer and the phone.
+  The default voice is Hugh; Settings → Voice → Voice lists all 37 (British,
+  American and character voices), each with a preview. The choice is kept on
+  the phone and sent with each request, so two phones can differ.
+- **Downloaded once, from the phone.** Settings → Voice → Download Phonon 31m
+  has the environment fetch the model and Hugh (62 MB) from Hugging Face.
+  Every file is pinned to a revision and checked against its SHA-256, and sits
+  with the voice-input models in the server's own state folder. Another voice
+  is fetched the first time it is used (a quarter of a megabyte). Remove
+  Phonon 31m deletes all of it. Both need a connection that may change settings there.
+- **The phone's own voice is the fallback.** It reads when the model is not
+  downloaded, the environment is not connected or runs a version without a
+  voice, a piece fails, or a piece takes more than ten seconds: the whole
+  message if the first piece fails, the rest of it otherwise. Settings → Voice
+  → This phone's voice uses it always. Automatic picks a downloaded Enhanced or
+  Premium voice when there is one; the standard voices are robotic, so
+  download one in the Settings app under Accessibility, Spoken Content (Read &
+  Speak on some iOS versions), Voices.
+- **Speech starts early.** The phone asks for a message a piece at a time: the
+  first sentence alone, then a few sentences at a time, a few clips ahead of
+  the one playing. Stopping or skipping stops the asking too. On a Mac the
+  sound travels as AAC (about 6 KB a second); elsewhere as WAV.
+- **English only.** Phonon's voices speak English. For other languages choose
+  This phone's voice.
+- **Speed** (Slow, Normal, Fast, Faster) is applied on the phone to either
+  voice.
+
+#### What is read
+
+- **A short answer, while voice mode is on.** Every message sent on the thread
+  while voice mode is on, spoken or typed, carries a mark (`listening` in its
+  context). The server adds one line after the words when it hands them to the
+  agent, `LISTENING_NOTE` in
+  [orchestrationV2.ts](../packages/contracts/src/orchestrationV2.ts): the user
+  will hear the reply, so answer in a few short plain sentences, answer first,
+  no lists, tables, code, links or paths, and offer the detail instead of
+  giving it. The transcript shows the message as it was sent. Slash commands
+  and FirstMate's marked messages go out untouched. With voice mode off,
+  replies are as long as ever, and the speaker button reads them whole.
+- **Tidied by a fixed rule, twice.** The phone first turns the message's
+  markdown into sentences: no markup, a link by its label, a path by its file
+  name, and "a table with 4 rows is on screen" for what cannot be said. The
+  server then makes plain words of what is left, before the model sees it
+  ([spokenForm.ts](../apps/server/src/speech/spokenForm.ts)): "148" becomes
+  "one hundred and forty-eight", "9:30 a.m." becomes "nine thirty in the
+  morning", dates, money, percentages, versions and units are worded, a web
+  address becomes "a link to example dot com", a path its file name
+  ("session dot ts"), a commit or run id "an ID", and stray symbols are
+  dropped. Speech models guess at digits and symbols,
+  and guess differently per voice, so none reach one. The rules are English.
+- **Rewrite for listening** (Settings → Voice, off by default) first rewords a
+  long or structured message for the ear on the thread's environment (`POST
+  /api/voice/rewrite-for-listening`, the model that cleans up dictation); it
+  falls back to the phone's version after 20 seconds or on any failure. It is
+  for the speaker button on an old, long message; in voice mode the short
+  answer already does the work.
 
 Not on Android: the native module is iOS only, so the buttons do not appear
 there.
 
-What a sync must carry forward: the native module
-[t3-voice-mode](../apps/mobile/modules/t3-voice-mode/) (speech, cue sounds, the
-reply recorder, the headphone controls and the silent loop that keeps the app
-running while locked, all on the app's one audio session); everything in
+What a sync must carry forward, on the phone: the native module
+[t3-voice-mode](../apps/mobile/modules/t3-voice-mode/) (the phone's speech, the
+queue that plays the environment's clips, cue sounds, the reply recorder, the
+headphone controls and the silent loop that keeps the app running while
+locked, all on the app's one audio session); everything in
 [features/voice-mode](../apps/mobile/src/features/voice-mode/), where
 [voiceModeMachine.ts](../apps/mobile/src/features/voice-mode/voiceModeMachine.ts)
-is the gesture table as a pure reducer and
+is the gesture table as a pure reducer,
 [activeSpeechEngine.ts](../apps/mobile/src/features/voice-mode/activeSpeechEngine.ts)
-is the one line that picks the text-to-speech engine; the calls into it from
-`ThreadFeed.tsx`, `ThreadDetailScreen.tsx`,
-`thread-list-v2-agent-tiles.tsx` and
-`SettingsVoiceRouteScreen.tsx`; the `readAloud*` phone preferences; and on the
-server the `spokenRewrite` capability with
+is the one file that picks the text-to-speech engine and
+[environmentSpeechEngine.ts](../apps/mobile/src/features/voice-mode/environmentSpeechEngine.ts)
+asks an environment for its voice with the phone's as fallback; the calls into
+it from `ThreadFeed.tsx`, `ThreadDetailScreen.tsx`,
+`thread-list-v2-agent-tiles.tsx` and `SettingsVoiceRouteScreen.tsx`; the
+`listening` mark added in `threadOutboxDelivery.ts`; and the `readAloud*` phone
+preferences.
+
+On the server: the `speechSynthesis` capability and
+[SpeechSynthesis.ts](../apps/server/src/speech/SpeechSynthesis.ts) behind
+`/api/voice/speech` (status, `download`, `remove`, `speak`), with the engine in
+[phonon.ts](../apps/server/src/speech/phonon.ts) (the `phonon-tts` package's
+WebAssembly build on a worker thread, so a sentence being voiced does not
+stall connected clients) and the pinned files and voice list in
+[voiceCatalog.json](../apps/server/src/speech/voiceCatalog.json); `storedAs` in
+`SpeechModelStore.ts`, which keeps a plainly named file such as `config.json`
+under a name of its own;
+`phonon-tts` in `scripts/lib/cli-external-packages.ts`, so the packaged server
+ships it beside the bundle; `withListeningNote` at the two places a message
+reaches a provider (`ProviderTurnStartService.ts`,
+`ProviderTurnControlService.ts`); and the `spokenRewrite` capability with
 [SpokenRewrite.ts](../apps/server/src/speech/SpokenRewrite.ts) and its prompt
 in [SpokenRewrite.ts](../apps/server/src/textGeneration/SpokenRewrite.ts). The
 rewrite reuses upstream's transcript cleanup operation with its own prompt
-rather than adding a text generation operation to every provider.
+rather than adding a text generation operation to every provider. Changing the
+speech model is a change to `phonon.ts` and `voiceCatalog.json`; changing the
+default voice is `voices.default` in the catalog.
 
 Upstream: none.
 

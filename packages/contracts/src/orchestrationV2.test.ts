@@ -27,6 +27,8 @@ import {
   OrchestrationV2ThreadHistoryPage,
   OrchestrationV2TurnItem,
   OrchestrationV2TurnItemJson,
+  LISTENING_NOTE,
+  withListeningNote,
   withMessageSenderNote,
 } from "./orchestrationV2.ts";
 
@@ -802,5 +804,28 @@ describe("withMessageSenderNote", () => {
     [{ createdBy: "agent", creationSource: "server" }, "Hi", "Hi"],
   ] as const)("labels %j's message %j for the provider", (message, text, expected) => {
     expect(withMessageSenderNote(message, text)).toBe(expected);
+  });
+});
+
+describe("withListeningNote", () => {
+  const heard = { context: { listening: true } } as const;
+  it.each([
+    [heard, "How did the build go?", `How did the build go?\n\n${LISTENING_NOTE}`],
+    [heard, "", LISTENING_NOTE],
+    [heard, "/compact", "/compact"],
+    [heard, "$deploy ship it", "$deploy ship it"],
+    [heard, ": Firstmate operational input waiting", ": Firstmate operational input waiting"],
+    [{ context: {} }, "How did the build go?", "How did the build go?"],
+    [{}, "How did the build go?", "How did the build go?"],
+  ] as const)(
+    "ends %j's message %j with the note only when it is heard",
+    (message, text, expected) => {
+      expect(withListeningNote(message, text)).toBe(expected);
+    },
+  );
+
+  it("asks for a spoken answer without symbols that would be read out", () => {
+    expect(LISTENING_NOTE).toMatch(/^\[T3 Code: .*\]$/);
+    expect(LISTENING_NOTE).toContain("read aloud");
   });
 });

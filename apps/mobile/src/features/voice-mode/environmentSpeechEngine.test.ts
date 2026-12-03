@@ -1,0 +1,249 @@
+import { EnvironmentId } from "@t3tools/contracts";
+import { describe, expect, it } from "vite-plus/test";
+
+import {
+  createEnvironmentSpeechEngine,
+  splitForSpeech,
+  type ClipPlayer,
+} from "./environmentSpeechEngine";
+import type { SpeechEngine, SpeechEvent } from "./speechEngine";
+
+const MAC = EnvironmentId.make("environment-mac");
+const TEXT = "First one. Second one. Third one.\nA new paragraph here.";
+
+describe("splitForSpeech", () => {
+  it("starts with one sentence, then gathers the next ones, pausing at a paragraph", () => {
+    expect(splitForSpeech(TEXT)).toEqual([
+      { start: 0, text: "First one. " },
+      { start: 11, text: "Second one. Third one.\n" },
+      { start: 34, text: "A new paragraph here." },
+    ]);
+  });
+
+  it("covers the text exactly, each piece starting where it sits in the text", () => {
+    const pieces = splitForSpeech(TEXT);
+    expect(pieces.map((piece) => piece.text).join("")).toBe(TEXT);
+    for (const piece of pieces) expect(TEXT.slice(piece.start)).toMatch(piece.text);
+  });
+
+  it("stops gathering at a comfortable length", () => {
+    const sentence = "This sentence is about fifty characters in length. ";
+    const pieces = splitForSpeech(sentence.repeat(12));
+    expect(pieces[0]!.text).toBe(sentence);
+    expect(pieces.length).toBeGreaterThan(3);
+    for (const piece of pieces) expect(piece.text.length).toBeLessThanOrEqual(240);
+  });
+
+  it("cuts a long run with no sentence end at a space", () => {
+    const pieces = splitForSpeech("word ".repeat(400));
+    expect(pieces.length).toBeGreaterThan(2);
+    for (const piece of pieces) {
+      expect(piece.text.length).toBeLessThanOrEqual(600);
+      expect(piece.text.endsWith(" ")).toBe(true);
+    }
+  });
+
+  it("has nothing to say for blank text", () => {
+    expect(splitForSpeech(" \n ")).toEqual([]);
+  });
+});
+
+function harness(options: { readonly voiced?: boolean } = {}) {
+  const log: string[] = [];
+  const events: SpeechEvent[] = [];
+  const clipListeners = new Set<Parameters<ClipPlayer["subscribe"]>[0]>();
+  const phoneListeners = new Set<(event: SpeechEvent) => void>();
+  const requests: Array<{ readonly text: string } & PromiseWithResolvers<Uint8Array>> = [];
+  const phone: SpeechEngine = {
+    speak: async ({ id, text }) => void log.push(`phone speaks ${id}: ${text}`),
+    stop: async () => void log.push("phone stops"),
+    subscribe: (listener) => {
+      phoneListeners.add(listener);
+      return () => phoneListeners.delete(listener);
+    },
+  };
+  const engine = createEnvironmentSpeechEngine({
+    player: {
+      enqueue: async (id, data, rate) => void log.push(`queue ${id} (${data.length}) x${rate}`),
+      stop: async () => void log.push("clips stop"),
+      subscribe: (listener) => {
+        clipListeners.add(listener);
+        return () => clipListeners.delete(listener);
+      },
+    },
+    fallback: phone,
+    request: () =>
+      options.voiced === false
+        ? null
+        : (text) => {
+            const request = { text, ...Promise.withResolvers<Uint8Array>() };
+            requests.push(request);
+            return request.promise;
+          },
+    rate: () => 1.15,
+  });
+  engine.subscribe((event) => events.push(event));
+  return {
+    engine,
+    log,
+    events,
+    requests,
+    clip: (type: "start" | "finish" | "cancel" | "error", id: string) => {
+      for (const listener of clipListeners) listener({ type, id });
+    },
+    phone: (event: SpeechEvent) => {
+      for (const listener of phoneListeners) listener(event);
+    },
+    // oxlint-disable-next-line t3code/no-real-time-wait-in-tests -- a zero-delay macrotask boundary, not a wait for time
+    settle: () => new Promise<void>((resolve) => setTimeout(resolve, 0)),
+  };
+}
+
+const sound = (length = 3) => new Uint8Array(length).fill(1);
+
+describe("the environment's voice", () => {
+  it("asks for pieces ahead of the one playing and reports where the reading has got to", async () => {
+    const h = harness();
+    await h.engine.speak({ id: "m1", text: TEXT, environmentId: MAC });
+    expect(h.requests.map((request) => request.text)).toEqual([
+      "First one. ",
+      "Second one. Third one.\n",
+    ]);
+    h.requests[0]!.resolve(sound());
+    await h.settle();
+    expect(h.log).toEqual(["queue m1/0 (3) x1.15"]);
+    expect(h.requests).toHaveLength(3);
+    h.clip("start", "m1/0");
+    h.requests[1]!.resolve(sound(4));
+    h.requests[2]!.resolve(sound(5));
+    await h.settle();
+    h.clip("finish", "m1/0");
+    h.clip("start", "m1/1");
+    h.clip("finish", "m1/1");
+    h.clip("start", "m1/2");
+    expect(h.events).toEqual([
+      { type: "progress", id: "m1", offset: 0 },
+      { type: "progress", id: "m1", offset: 11 },
+      { type: "progress", id: "m1", offset: 34 },
+    ]);
+    h.clip("finish", "m1/2");
+    expect(h.events.at(-1)).toEqual({ type: "finished", id: "m1" });
+    expect(h.log).toEqual([
+      "queue m1/0 (3) x1.15",
+      "queue m1/1 (4) x1.15",
+      "queue m1/2 (5) x1.15",
+      "clips stop",
+    ]);
+  });
+
+  it("holds only a few clips ready behind the one playing", async () => {
+    const h = harness();
+    const text = Array.from({ length: 12 }, (_, index) => `Paragraph ${index}.`).join("\n");
+    await h.engine.speak({ id: "m1", text, environmentId: MAC });
+    for (let turn = 0; turn < 12; turn += 1) {
+      for (const request of h.requests) request.resolve(sound());
+      await h.settle();
+    }
+    expect(h.log).toHaveLength(4);
+    h.clip("start", "m1/0");
+    h.clip("finish", "m1/0");
+    await h.settle();
+    for (const request of h.requests) request.resolve(sound());
+    await h.settle();
+    expect(h.log).toHaveLength(5);
+  });
+
+  it("skips a piece with nothing to say", async () => {
+    const h = harness();
+    await h.engine.speak({ id: "m1", text: "One.\n***\nTwo.", environmentId: MAC });
+    h.requests[0]!.resolve(sound());
+    h.requests[1]!.resolve(new Uint8Array());
+    await h.settle();
+    h.requests[2]!.resolve(sound());
+    await h.settle();
+    expect(h.log).toEqual(["queue m1/0 (3) x1.15", "queue m1/2 (3) x1.15"]);
+  });
+
+  it("stops at once, forgets what was on its way and says so", async () => {
+    const h = harness();
+    await h.engine.speak({ id: "m1", text: TEXT, environmentId: MAC });
+    h.requests[0]!.resolve(sound());
+    await h.settle();
+    h.clip("start", "m1/0");
+    await h.engine.stop();
+    h.clip("cancel", "m1/0");
+    h.requests[1]!.resolve(sound());
+    await h.settle();
+    expect(h.log).toEqual(["queue m1/0 (3) x1.15", "clips stop"]);
+    expect(h.events.at(-1)).toEqual({ type: "stopped", id: "m1" });
+  });
+
+  it("replaces what is being said when asked to say something else", async () => {
+    const h = harness();
+    await h.engine.speak({ id: "m1", text: "One.", environmentId: MAC });
+    await h.engine.speak({ id: "m2", text: "Two.", environmentId: MAC });
+    h.requests[0]!.resolve(sound());
+    h.requests[1]!.resolve(sound(7));
+    await h.settle();
+    expect(h.log).toEqual(["clips stop", "queue m2/0 (7) x1.15"]);
+    expect(h.events).toEqual([{ type: "stopped", id: "m1" }]);
+  });
+});
+
+describe("the phone's voice as the fallback", () => {
+  it("reads the whole message when the environment has no voice to offer", async () => {
+    const h = harness({ voiced: false });
+    await h.engine.speak({ id: "m1", text: TEXT, environmentId: MAC });
+    expect(h.log).toEqual([`phone speaks m1~phone: ${TEXT}`]);
+    h.phone({ type: "progress", id: "m1~phone", offset: 11 });
+    h.phone({ type: "finished", id: "m1~phone" });
+    expect(h.events).toEqual([
+      { type: "progress", id: "m1", offset: 11 },
+      { type: "finished", id: "m1" },
+    ]);
+  });
+
+  it("reads the whole message when the first piece cannot be fetched", async () => {
+    const h = harness();
+    await h.engine.speak({ id: "m1", text: TEXT, environmentId: MAC });
+    h.requests[0]!.reject(new Error("unreachable"));
+    await h.settle();
+    expect(h.log).toEqual([`phone speaks m1~phone: ${TEXT}`]);
+  });
+
+  it("lets the clips already made play out, then reads on from the piece that failed", async () => {
+    const h = harness();
+    await h.engine.speak({ id: "m1", text: TEXT, environmentId: MAC });
+    h.requests[0]!.resolve(sound());
+    await h.settle();
+    h.clip("start", "m1/0");
+    h.requests[1]!.reject(new Error("the connection dropped"));
+    await h.settle();
+    expect(h.log).toEqual(["queue m1/0 (3) x1.15"]);
+    h.clip("finish", "m1/0");
+    await h.settle();
+    expect(h.log.at(-1)).toBe(`phone speaks m1~phone: ${TEXT.slice(11)}`);
+    h.phone({ type: "progress", id: "m1~phone", offset: 12 });
+    h.phone({ type: "finished", id: "m1~phone" });
+    expect(h.events.slice(-2)).toEqual([
+      { type: "progress", id: "m1", offset: 23 },
+      { type: "finished", id: "m1" },
+    ]);
+  });
+
+  it("stops the phone's voice when it is the one speaking", async () => {
+    const h = harness({ voiced: false });
+    await h.engine.speak({ id: "m1", text: TEXT, environmentId: MAC });
+    await h.engine.stop();
+    h.phone({ type: "stopped", id: "m1~phone" });
+    expect(h.log.at(-1)).toBe("phone stops");
+    expect(h.events).toEqual([{ type: "stopped", id: "m1" }]);
+  });
+
+  it("reads with the phone's voice when the text came from no environment", async () => {
+    const h = harness();
+    await h.engine.speak({ id: "preview", text: "Hello.", environmentId: null });
+    expect(h.requests).toHaveLength(0);
+    expect(h.log).toEqual(["phone speaks preview~phone: Hello."]);
+  });
+});

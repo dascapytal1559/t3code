@@ -31,6 +31,7 @@ import * as SpeechPostProcessing from "./postProcessing.ts";
 import * as SpokenRewrite from "./SpokenRewrite.ts";
 import * as CloudSpeech from "./CloudSpeech.ts";
 import * as SpeechService from "./SpeechService.ts";
+import * as SpeechSynthesis from "./SpeechSynthesis.ts";
 
 const MAX_TRANSCRIBE_BODY_BYTES = SpeechService.MAX_SPEECH_BYTES + SPEECH_MAX_OPTIONS_BYTES + 4;
 const parseAudio = Option.liftThrowable(decodeSpeechPcmRequest);
@@ -85,6 +86,7 @@ export const speechHttpApiLayer = HttpApiBuilder.group(
     const cloud = yield* CloudSpeech.CloudSpeech;
     const postProcessing = yield* SpeechPostProcessing.SpeechPostProcessing;
     const spokenRewrite = yield* SpokenRewrite.SpokenRewrite;
+    const synthesis = yield* SpeechSynthesis.SpeechSynthesis;
     const guard = Effect.fnUntraced(function* (
       endpoint: string,
       scope: AuthEnvironmentScope = AuthOrchestrationOperateScope,
@@ -274,6 +276,46 @@ export const speechHttpApiLayer = HttpApiBuilder.group(
                 ),
               ),
             );
+        }),
+      )
+      .handle(
+        "speechSynthesisStatus",
+        Effect.fn("environment.voice.speechSynthesisStatus")(function* (args) {
+          yield* guard(args.endpoint.name);
+          return yield* synthesis.status;
+        }),
+      )
+      .handle(
+        "downloadSpeechSynthesisModel",
+        Effect.fn("environment.voice.downloadSpeechSynthesisModel")(function* (args) {
+          yield* guard(args.endpoint.name, AuthSettingsWriteScope);
+          return yield* synthesis.download.pipe(
+            Effect.catch((error) => failEnvironmentInternal("internal_error", error)),
+          );
+        }),
+      )
+      .handle(
+        "removeSpeechSynthesisModel",
+        Effect.fn("environment.voice.removeSpeechSynthesisModel")(function* (args) {
+          yield* guard(args.endpoint.name, AuthSettingsWriteScope);
+          return yield* synthesis.remove.pipe(
+            Effect.catch((error) => failEnvironmentInternal("internal_error", error)),
+          );
+        }),
+      )
+      .handle(
+        "speak",
+        Effect.fn("environment.voice.speak")(function* (args) {
+          yield* guard(args.endpoint.name);
+          return yield* synthesis.speak(args.payload).pipe(
+            Effect.catchTags({
+              SpeechSynthesisUnavailableError: (error) =>
+                failEnvironmentInvalidRequest(
+                  error.reason === "missing-model" ? "speech_unavailable" : "invalid_command",
+                ),
+              SpeechSynthesisError: (error) => failEnvironmentInternal("internal_error", error),
+            }),
+          );
         }),
       );
   }),

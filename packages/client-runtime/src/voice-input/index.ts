@@ -14,6 +14,10 @@ export {
 export {
   cancelEnvironmentSpeechModelDownload,
   downloadEnvironmentSpeechModel,
+  downloadEnvironmentSpeechSynthesisModel,
+  getEnvironmentSpeechSynthesisStatus,
+  removeEnvironmentSpeechSynthesisModel,
+  speakEnvironmentText,
   getEnvironmentSpeechModels,
   getCloudSpeechKeys,
   getCloudSpeechModels,

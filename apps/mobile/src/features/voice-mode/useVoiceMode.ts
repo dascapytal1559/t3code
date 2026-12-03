@@ -13,12 +13,15 @@ export function useVoiceModeHost(input: {
   readonly threadKey: string;
   readonly draftKey: string | null;
   readonly title: string;
+  /** Called as a spoken reply starts: whatever stands in for the reply box gives way to it. */
+  readonly openReplyBox: () => void;
   readonly send: () => Promise<boolean>;
 }) {
   const { threadRef, threadKey, draftKey } = input;
   // A reply spoken minutes after voice mode started goes out through the screen's send as it is
   // then, under the title it has then.
   const title = useEffectEvent(() => input.title);
+  const openReplyBox = useEffectEvent(() => input.openReplyBox());
   const send = useEffectEvent(() => input.send());
   const environmentId = threadRef?.environmentId ?? null;
   const threadId = threadRef?.threadId ?? null;
@@ -31,6 +34,7 @@ export function useVoiceModeHost(input: {
       threadRef: { environmentId, threadId },
       draftKey,
       title: () => title(),
+      openReplyBox: () => openReplyBox(),
       send: () => send(),
     });
   }, [environmentId, threadId, threadKey, draftKey]);

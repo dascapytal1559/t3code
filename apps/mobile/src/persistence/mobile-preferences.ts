@@ -141,6 +141,8 @@ const isThreadProject = Schema.is(ThreadProject);
 
 export const READ_ALOUD_SPEEDS = ["slow", "normal", "fast", "faster"] as const;
 export type ReadAloudSpeed = (typeof READ_ALOUD_SPEEDS)[number];
+export const READ_ALOUD_SOURCES = ["environment", "phone"] as const;
+export type ReadAloudSource = (typeof READ_ALOUD_SOURCES)[number];
 
 export interface Preferences {
   readonly navigationTabOrder?: readonly string[];
@@ -182,11 +184,20 @@ export interface Preferences {
   /** The client `language` setting: a locale code or "system". Unset means English. */
   readonly language?: string;
   readonly microphones?: ReadonlyArray<MicrophoneEntry>;
-  /** Fork: the voice that reads messages aloud. Unset lets the phone pick its best one. */
+  /** Fork: which of the phone's own voices reads messages aloud. Unset lets the phone pick its best one. */
   readonly readAloudVoice?: string;
+  /**
+   * Fork: whose voice reads aloud. Unset is the thread's environment, when it has a voice; the
+   * phone's own takes over whenever that one cannot be reached.
+   */
+  readonly readAloudSource?: ReadAloudSource;
+  /** Fork: which of the environment's voices reads aloud. Unset is the environment's default. */
+  readonly readAloudEnvironmentVoice?: string;
   readonly readAloudSpeed?: ReadAloudSpeed;
   /** Fork: have the agent's environment rewrite a message for the ear before it is read. */
   readonly readAloudRewrite?: boolean;
+  /** Fork: in voice mode, also read what the agent says after an automatic wake-up. */
+  readonly readAloudWakeUps?: boolean;
   readonly projectGroupingEnabled?: boolean;
   readonly projectGroupingMode?: SidebarProjectGroupingMode;
   readonly toolCallVisibility?: ToolCallVisibility;
@@ -289,8 +300,11 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     language?: string;
     microphones?: ReadonlyArray<MicrophoneEntry>;
     readAloudVoice?: string;
+    readAloudSource?: ReadAloudSource;
+    readAloudEnvironmentVoice?: string;
     readAloudSpeed?: ReadAloudSpeed;
     readAloudRewrite?: boolean;
+    readAloudWakeUps?: boolean;
     projectGroupingEnabled?: boolean;
     projectGroupingMode?: SidebarProjectGroupingMode;
     toolCallVisibility?: ToolCallVisibility;
@@ -464,10 +478,21 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   if (typeof parsed.readAloudVoice === "string" && parsed.readAloudVoice.length > 0) {
     preferences.readAloudVoice = parsed.readAloudVoice;
   }
+  const readAloudSource = READ_ALOUD_SOURCES.find((source) => source === parsed.readAloudSource);
+  if (readAloudSource) preferences.readAloudSource = readAloudSource;
+  if (
+    typeof parsed.readAloudEnvironmentVoice === "string" &&
+    parsed.readAloudEnvironmentVoice.length > 0
+  ) {
+    preferences.readAloudEnvironmentVoice = parsed.readAloudEnvironmentVoice;
+  }
   const readAloudSpeed = READ_ALOUD_SPEEDS.find((speed) => speed === parsed.readAloudSpeed);
   if (readAloudSpeed) preferences.readAloudSpeed = readAloudSpeed;
   if (typeof parsed.readAloudRewrite === "boolean") {
     preferences.readAloudRewrite = parsed.readAloudRewrite;
+  }
+  if (typeof parsed.readAloudWakeUps === "boolean") {
+    preferences.readAloudWakeUps = parsed.readAloudWakeUps;
   }
   if (typeof parsed.workingShelfEnabled === "boolean") {
     preferences.workingShelfEnabled = parsed.workingShelfEnabled;
