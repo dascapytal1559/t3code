@@ -5,6 +5,7 @@ import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 
 import { useUpdateEnvironmentSettings } from "../../hooks/useSettings";
+import { cn } from "../../lib/utils";
 import { environmentProjects } from "../../state/projects";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -36,6 +37,10 @@ import {
 } from "./UsageWorkGroupsSettings.logic";
 
 const OTHER = "";
+
+// Fills the row and wraps on a phone, as SettingsRow's own control slot does, so no control runs
+// out of the card. Baseline, so each switch's label sits on the select's or button's line.
+const CONTROLS_CLASS_NAME = "flex w-full flex-wrap items-baseline @min-[32rem]/settings-row:w-auto";
 
 /** Names the kinds of work the Usage page splits by, and puts this environment's projects in them. */
 export function UsageWorkGroupsSettings({
@@ -137,7 +142,7 @@ export function UsageWorkGroupsSettings({
             { projects: group.projectIds.length, folders: group.folders?.length ?? 0 },
           )}
           control={
-            <div className="flex items-center gap-3">
+            <div className={cn(CONTROLS_CLASS_NAME, "gap-3")}>
               <ColorInput
                 color={group.color ?? null}
                 readOnly={readOnly}
@@ -261,7 +266,7 @@ export function UsageWorkGroupsSettings({
           key={entry.folder}
           title={<span className="break-all">{entry.folder}</span>}
           control={
-            <div className="flex items-center gap-2">
+            <div className={cn(CONTROLS_CLASS_NAME, "gap-2")}>
               {opensFor(entry.group)
                 ? memberControls(folderMemberKey(entry.folder), entry.folder)
                 : null}
@@ -293,7 +298,7 @@ export function UsageWorkGroupsSettings({
             title={project.title}
             description={<span className="break-all">{project.workspaceRoot}</span>}
             control={
-              <div className="flex items-center gap-3">
+              <div className={cn(CONTROLS_CLASS_NAME, "gap-3")}>
                 {opensFor(current) ? memberControls(project.id, project.title) : null}
                 <GroupSelect
                   groups={groups}
@@ -328,7 +333,7 @@ function ColorInput({
   readonly onChange: (color: string | null) => void;
 }) {
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex items-center gap-1 self-center">
       <input
         key={color ?? ""}
         type="color"
