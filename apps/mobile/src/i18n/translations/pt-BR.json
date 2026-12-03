@@ -429,6 +429,28 @@
   "890caf08e6562baa": "Custo por processo",
   "1c50ed9ab44e4efe": "Custo por tipo de trabalho",
   "fefd80f206f101cc": "Custo por direção",
+  "435dd01dc4455e95": "Tokens processados por hora, por provedor",
+  "37069a5ef57ee9fa": "Custo por hora, por provedor",
+  "aa73a1b4208bc912": "Tokens processados por dia, por provedor",
+  "5c3c0e3a9f3e4717": "Custo por dia, por provedor",
+  "17ee6ea68b2d5f26": "Tokens processados por hora por dispositivo",
+  "cbcace2378d535cf": "Custo por hora por dispositivo",
+  "5b0884c21cbf3dc2": "Tokens processados por dia por dispositivo",
+  "79b9a7b8836640fd": "Custo por dia por dispositivo",
+  "c91ba00deecf5873": "Tokens processados por hora por processo",
+  "e69e384fdf14e609": "Custo por hora por processo",
+  "e938a0daa789f0e1": "Tokens processados por dia por processo",
+  "e3f5307cfa46db46": "Custo por dia por processo",
+  "8589ac36169a06b4": "Tokens processados por hora por tipo de trabalho",
+  "a0532e47e3fa0d09": "Custo por hora por tipo de trabalho",
+  "2512345ffe089df4": "Tokens processados por dia por tipo de trabalho",
+  "65625f81a2fc3d7a": "Custo por dia por tipo de trabalho",
+  "0e9f37e925746fa2": "Tokens processados por hora por direção",
+  "3f0dde8f919f0056": "Custo por hora por direção",
+  "2149101cc060eaa8": "Tokens processados por dia por direção",
+  "42b50007192b5969": "Custo diário por direção",
+  "fc8baa931e357c0c": "Custo por hora por velocidade",
+  "7b14f8db56f5a3ba": "Custo diário por velocidade",
   "54f795f0025a2632": "Celular",
   "63487676bf36f816": "Orquestrado",
   "56853ce13a5744be": "Direto",
@@ -5319,6 +5341,32 @@
   "a6f6f92c132e0412": "Uma nova versão foi baixada e será instalada automaticamente na próxima vez que você sair do app. Instalar agora?",
   "b0d022fe9d78def7": "Depois",
   "9d3fd34ff062c44b": "Instalar agora",
+  "b1407315384f1c1b": "Não foi possível salvar o acesso ao uso",
+  "04ce6b74fccf8b83": "Mostrar o uso dos agentes?",
+  "0f599478d23d645d": "O T3 Code lê isso de cada agente em todo o sistema. Escolha quais agentes permitir.",
+  "7c0dd5a5a1cd0f95": "Você pode mudar isso para cada agente em Configurações → Provedores, na web ou no desktop.",
+  "e374560884a7e12b": "{environment} · {detail}",
+  "77bc7873d636e9b6": "Permitir",
+  "a5120a92dce4546a": "Não permitir",
+  "4738ccd49e518443": "Excluded",
+  "9b7bd12e5b10feda": "Total {value}",
+  "e4f9fde741cf9454": "Anotações do gráfico",
+  "49c4cd88ca4d260a": "Nenhuma atividade nesta janela.",
+  "7853bd9e23f25bb6": "Total",
+  "b01bf98dd90ee819": "Estimativa da API",
+  "93258fd90ff5fb18": "{share} de leituras do cache",
+  "24c0c17ca8eaa0e5": "{count, plural, one {{sessions} session · {tokens} tokens} other {{sessions} sessions · {tokens} tokens}}",
+  "61571f4542da9903": "{count, plural, one {{formatted} sessão} other {{formatted} sessões}}",
+  "37b5d058e0f9c8d7": [
+    "API estimate excludes ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " ",
+    "unpriced records."
+  ],
   "6753deea17e91bf5": "Uso compartilhado do ChatGPT",
   "207a400af41d5310": [
     {
@@ -5328,17 +5376,6 @@
     },
     ". Abra o ChatGPT com a conta que você conectou."
   ],
-  "b1407315384f1c1b": "Não foi possível salvar o acesso ao uso",
-  "04ce6b74fccf8b83": "Mostrar o uso dos agentes?",
-  "0f599478d23d645d": "O T3 Code lê isso de cada agente em todo o sistema. Escolha quais agentes permitir.",
-  "7c0dd5a5a1cd0f95": "Você pode mudar isso para cada agente em Configurações → Provedores, na web ou no desktop.",
-  "e374560884a7e12b": "{environment} · {detail}",
-  "77bc7873d636e9b6": "Permitir",
-  "a5120a92dce4546a": "Não permitir",
-  "d448fd0638dcddfa": "Splits the chart this way",
-  "4738ccd49e518443": "Excluded",
-  "42eb3fdcda61ced3": "Counts this provider again",
-  "6bdf3a85318a071e": "Leaves this provider out of every figure",
   "a3d040c4ef4fc6e9": "Acima do ritmo",
   "b16fdf56b16d99c9": "No ritmo",
   "90f977e97ae8b6c6": "Abaixo do ritmo",
@@ -5434,6 +5471,19 @@
   "e4b6c8eab1e48ee2": "Mostrar rótulo da conta",
   "1f76510e608a9292": "Usando…",
   "fd121a8a212b5242": "Esta conexão não pode gerenciar contas de provedores.",
+  "8b7b761c81db9e5c": [
+    "Premium",
+    " ",
+    {
+      "t": "Text",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "k": "_gt_value_2",
+        "v": "v"
+      }
+    }
+  ],
   "43e655305262c0c7": "Custo",
   "88151c994a23d697": "Tokens",
   "e59972943b073c66": "Limites",
@@ -5455,14 +5505,12 @@
   "19f7b2512b080d03": "Carregando uso…",
   "3d3a23f398a8831d": "Atualizando uso…",
   "621d60f9c3bddcf3": "Uso atualizado",
-  "f84a568a46203b5d": "Filtrar ambientes do uso",
+  "5292171b8ce19e43": "Filtrar uso",
+  "c116779d1abad6fb": "Visualização de uso",
+  "2f96360836544ae6": "Período de uso",
   "9731ff4d8bd46087": "Uso",
   "a9b664b4dc630ffa": "Conecte um ambiente para ver o uso.",
   "c9180daea905a0a6": "Selecione um ambiente para ver o uso.",
-  "b01bf98dd90ee819": "Estimativa da API",
-  "93258fd90ff5fb18": "{share} de leituras do cache",
-  "24c0c17ca8eaa0e5": "{count, plural, one {{sessions} session · {tokens} tokens} other {{sessions} sessions · {tokens} tokens}}",
-  "61571f4542da9903": "{count, plural, one {{formatted} sessão} other {{formatted} sessões}}",
   "ab4208cfa3aa2c7c": [
     "Contado uma vez entre ambientes que compartilham um diretório de transcrições:",
     " ",
@@ -5472,31 +5520,6 @@
       "v": "v"
     }
   ],
-  "d1c32e217a2344a5": "Verificando as transcrições dos provedores…",
-  "37b5d058e0f9c8d7": [
-    "API estimate excludes ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " ",
-    "unpriced records."
-  ],
-  "8b7b761c81db9e5c": [
-    "Premium",
-    " ",
-    {
-      "t": "Text",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "k": "_gt_value_2",
-        "v": "v"
-      }
-    }
-  ],
-  "49c4cd88ca4d260a": "Nenhuma atividade nesta janela.",
   "d2bf6b6ea7fab036": "Dispensar erro da entrada de voz",
   "2ddb62c94293eb14": "Cancelar ditado",
   "f47533fed3606ffb": "Concluir ditado",

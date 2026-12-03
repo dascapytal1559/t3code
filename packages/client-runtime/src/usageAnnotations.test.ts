@@ -6,7 +6,7 @@ import {
   collectUsageAnnotations,
   layoutAnnotationChips,
   placeUsageAnnotations,
-} from "./usageAnnotations";
+} from "./usageAnnotations.ts";
 
 const note = (date: string, label: string, logo?: "t3"): UsageAnnotation => ({
   date: UsageDay.make(date),

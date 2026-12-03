@@ -586,7 +586,7 @@ period as stacked bars, so a long range stays readable.
 
 The Usage page has 6 months and 12 months periods on every client: on web and
 desktop also as `Cmd+Shift+5` and `Cmd+Shift+6`, and on the phone as **6m** and
-**12m** in the period picker. Every period draws one stacked bar per day or hour,
+**12m** in the period switch. Every period draws one stacked bar per day or hour,
 because upstream's overlapping lines turn into a smear over long ranges. The
 chart's title names the period, such as "Daily cost over 6 months" or
 "Processed tokens, last 24 hours". Both clients read the periods and the title
@@ -604,8 +604,10 @@ draw lines; the 6- and 12-month views and the bars stay the fork's.
 
 Upstream's fixes to its line chart are carried into the bar chart by hand on
 syncs, since `UsageProviderChart.tsx` is the fork's own: ticks stay on whole
-tokens or whole cents (`niceScale`'s `minStep`), and an hour that a
-spring-forward day repeats is dated (`breakdownHourLabel` in `usageBreakdown.ts`).
+tokens or whole cents (`niceScale`'s `minStep` in
+`packages/client-runtime/src/usageChart.ts`, the scale both clients' charts
+share), and an hour that a spring-forward day repeats is dated on web and
+desktop (`breakdownHourLabel` in `usageBreakdown.ts`).
 
 Upstream's "N malformed or inconsistent usage record(s) were skipped" sentence
 is not shown on the Usage page, web or mobile; the server still counts the
@@ -648,9 +650,11 @@ adds: `excludedProviders` in `mergeSelectedUsage`
 (`packages/client-runtime/src/state/usage.ts`, which web and mobile share), the
 row extras in `apps/web/src/components/usage/UsagePage.tsx` and the row switch
 in `UsageBreakdownBox.tsx`. Upstream's filter also hides a provider's Limits
-cards, so a row muted here hides them too. The phone has no provider menu and
-does not save a mute: it lasts while the Usage tab is open and leaves the Limits
-view alone.
+cards, so a row muted here hides them too. On the phone the header's filter
+menu lists the providers that have usage in the window under the environments
+while Cost or Tokens shows (the fork's; upstream's phone has no provider
+menu), and its button is filled while any is muted. The phone does not save a
+mute: it lasts while the app is open and leaves the Limits view alone.
 
 Upstream: partly: the provider menu in its Usage header filters the same way;
 clicking a row is the fork's.
@@ -697,7 +701,23 @@ compare them:
 The phone follows the same rules: no Totals, Cost or By model sections, the
 headline with its second line, and box rows whose figures fade and sit in
 columns. A phone or narrow screen puts the headline, chart and boxes in one
-column; a screen 600 points or wider puts the chart on the left.
+column; a screen 600 points or wider puts the chart on the left, with the
+period switch over the chart and the view switch over the boxes.
+
+The phone's page is its own set of components, made for a phone and modelled
+on the desktop page rather than adapted from upstream's phone sections: the
+desktop's raised-segment switches for the view and the period, its chart
+(gridlines, the scale on the right, at most five dates, mirror charts,
+annotations), its headline, and its open card over bare colour bars. What
+differs is what a finger needs: every control, row and folded bar is a touch
+area 44 points tall, so folded bars sit 36 points apart where the desktop's sit
+14 pixels apart; touching or dragging across the chart shows a day's figures
+where the desktop shows them on hover, and tapping the chart again clears
+them; and the page's edges sit 16 points in, in line with the header's buttons.
+The desktop's two header menus are the two parts of the phone's one filter
+menu: environments, then providers. The phone does not have the desktop's model
+prices dialog, keyboard shortcuts or saved choices: its view, period, open box
+and muted providers last while the app is open.
 
 For syncs, the fork's parts are: the headline's second line, the grid that
 puts the chart beside the boxes, and the missing Totals section in
@@ -707,8 +727,16 @@ order in `usageBreakdown.ts`; the value labels after the plot in
 `UsageProviderChart.tsx`; the scale in
 `packages/client-runtime/src/usageEmphasis.ts`; and
 `formatUsdShort` and `formatCacheReadShare` in `packages/shared/src/usageFormat.ts`.
-On the phone, `apps/mobile/src/features/usage/UsageRouteScreen.tsx` replaces
-upstream's sections.
+The phone's page is all the fork's, in `apps/mobile/src/features/usage/`:
+`UsageRouteScreen.tsx` (the page), `UsageSwitch.tsx`, `UsageHeadline.tsx`,
+`UsageOverview.tsx`, `UsageChart.tsx`, `UsageChartAnnotations.tsx`,
+`UsageBreakdownColumn.tsx`, `UsageBreakdownCard.tsx` and `UsageShareBar.tsx`,
+with their sizes and colours in `usageChartLayout.ts`, `usageBreakdownRows.ts`,
+`usageMotion.ts` and `usageInk.ts`. Upstream's Limits sections stay as they
+are. Codex and Grok are drawn in the theme's own text colour, as the desktop
+draws them (`useProviderColors` in `usageProviders.ts`); upstream's fixed greys
+in `providerColors.ts` now only colour the home-screen widget, which has no
+theme to read.
 
 Upstream: none.
 
@@ -737,7 +765,7 @@ parent one hue, its children neighbouring hues. The page remembers the open box
 and opened rows (`usagePagePreferences.ts`).
 
 Some boxes draw a mirror chart, one side rising from a centre line and the
-other hanging below it (`lowerGroups` in `UsagePage.tsx`): device and kind of
+other hanging below it (`lowerBandKeys` in `usageBreakdowns.ts`): device and kind of
 work when they have exactly two rows, the larger above; process with Direct
 above and Journal, Routines and Incidents below; direction with Input above and Output
 below. Each mirrors only when both sides have usage; the other boxes stack.
@@ -749,21 +777,24 @@ and show as an unlabelled grey end of its bar when it opens (`foldMembers` and
 `openedBarBands` in `usageBreakdowns.ts`).
 
 The phone has the same boxes under its chart, built by the same functions in
-`usageBreakdowns.ts`: tap a folded box to open it and split the chart, tap a
-parent row to open its children. Folded boxes keep their title above the bar,
-since a bare bar is no clear tap target, and the phone draws every box as a
-stack (no mirror chart). Its open box and opened rows are not saved. Both
-clients take the colours from one palette in
+`usageBreakdowns.ts`: tap a folded bar to open it and split the chart, tap a
+parent row to open its children. A folded box is its bare colour bar, as on the
+desktop, in a touch row 44 points tall; VoiceOver and TalkBack read its title.
+The phone draws the same mirror charts, from the same scale and stacking order
+(`packages/client-runtime/src/usageChart.ts`). Its open box and opened rows are
+not saved. Both clients take the colours from one palette in
 `packages/client-runtime/src/usageSplitPalette.ts`; the box builders take a
 paint function, and web draws the colours as oklch (`usageSplitCss.ts`) and
-mobile as the same colours in hex (`useUsageSplitPaint`).
+mobile as the same colours in hex, mixed from the theme's own text and
+background colours (`usageInk.ts`).
 
 The splits come from the server: each bucket carries `devices`, `work` and
 `workMembers` amounts, and `usageSplitBands` and `usageMemberBands` in
 `packages/shared/src/usageMerge.ts` merge them across servers, so web and
-mobile read one model. For syncs, the fork's parts are both clients'
-`UsageBreakdownBox.tsx`, `usageBreakdowns.ts`, the split modes in
-`UsageProviderChart.tsx`, the bucket splits in
+mobile read one model. For syncs, the fork's parts are web's
+`UsageBreakdownBox.tsx` and the phone's `UsageBreakdownCard.tsx` and
+`UsageBreakdownColumn.tsx`, `usageBreakdowns.ts`, the split modes in
+`UsageProviderChart.tsx` and the phone's `UsageChart.tsx`, the bucket splits in
 `apps/server/src/usage/usageAggregation.ts`, and the merge functions above.
 Upstream's provider rows and type bar become the provider and direction boxes,
 and on the phone also its Totals, Cost and By model sections; keep upstream's
@@ -1235,9 +1266,10 @@ Upstream: none.
 
 ## Chart annotations
 
-Dated notes from a file of your own show on the Usage chart: a thin line rises
-from the date to a dark chip with your label. The small signpost button beside
-the chart's title switches them off and on.
+Dated notes from a file of your own show on the Usage chart: a thin line drops
+from the date to a dark chip with your label, under the chart. The small
+signpost button under the chart (on the phone, beside the chart's title)
+switches them off and on.
 
 Put the file at `usage-annotations.json` in the server's data folder
 (`~/.t3-fork/userdata/` for the desktop app). It is a list; each note has a
@@ -1254,22 +1286,22 @@ Put the file at `usage-annotations.json` in the server's data folder
 - A note shows on every period that covers its day; in Past 24h it sits on the
   hour holding that day's midnight. With several servers selected, each
   server's notes show, once each.
-- Chips sit just above the bars under them and clear of each other, beside
-  their line when the bars under its centre reach the top. Only when the bars
-  leave no room anywhere near it does a chip cover the top of one. Chips never
-  take the mouse, so the tooltip works under them.
+- Chips hang under the chart's dates, each on a line from its date's place at
+  the foot of the bars (a mirror chart's centre line), in as many rows as they
+  need to stay clear of each other.
 - The server reads the file on each Usage request, so edits show on the next
   refresh. A missing file means no notes and no button; a file that is not
   such a list is ignored, with a warning in the server log.
 - The notes stay on that server and reach only the clients it serves, inside
   the usage summary they already read with the diagnostics read scope. Nothing
-  in the repo or a build carries them. The on/off choice is saved per browser.
-- The mobile app does not draw them.
+  in the repo or a build carries them. The on/off choice is saved per browser;
+  the phone's lasts while the app is open.
 
 Code: `apps/server/src/usage/usageAnnotations.ts` (read in `readSummary` in
 `UsageService.ts`), `UsageAnnotation` in `packages/contracts/src/usage.ts`,
-`apps/web/src/components/usage/usageAnnotations.ts` (placement) and
-`UsageChartAnnotations` in `UsageProviderChart.tsx`.
+`packages/client-runtime/src/usageAnnotations.ts` (placement, for both
+clients), `UsageChartAnnotations` in `UsageProviderChart.tsx`, and the phone's
+`UsageChartAnnotations.tsx`.
 
 Upstream: none.
 

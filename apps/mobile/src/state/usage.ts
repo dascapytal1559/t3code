@@ -19,7 +19,7 @@ import {
 } from "@t3tools/client-runtime/state/usage-access";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { msg, useMessages } from "gt-react-native";
-import { use, useCallback, useMemo } from "react";
+import { use, useCallback, useMemo, useState } from "react";
 
 import { useAtomValueWhileVisible } from "../features/home/home-route-visibility";
 import { keepMarked } from "../i18n/messages";
@@ -115,10 +115,16 @@ export interface UsageView {
   readonly merged: SelectedUsage;
   readonly environments: readonly EnvironmentUsageStatus[];
   readonly selectedEnvironments: readonly EnvironmentUsageStatus[];
-
-  readonly isPending: boolean;
-
-  readonly isPartial: boolean;
+  /**
+   * What the page draws: the window's own usage once any environment answers, and until then the
+   * last answered window for the same selection, so a new period loads over the old figures.
+   * Null while the first window is still loading.
+   */
+  readonly shown: {
+    readonly window: UsageSummaryInput;
+    readonly merged: SelectedUsage;
+    readonly environments: readonly EnvironmentUsageStatus[];
+  } | null;
   readonly refresh: (input?: UsageSummaryInput) => Promise<void>;
 }
 
@@ -205,12 +211,41 @@ export function useUsage(
     (environment) => environment.summary === null && environment.error === null,
   ).length;
 
+  const isPending = answeredCount === 0 && stillReporting > 0;
+
+  const [lastAnswered, setLastAnswered] = useState<
+    | (NonNullable<UsageView["shown"]> & {
+        readonly selection: typeof selectedEnvironmentIds;
+        readonly hidden: typeof hiddenProviders;
+      })
+    | null
+  >(null);
+  if (
+    answeredCount > 0 &&
+    (lastAnswered?.merged !== merged ||
+      lastAnswered.window !== input ||
+      lastAnswered.selection !== selectedEnvironmentIds ||
+      lastAnswered.hidden !== hiddenProviders)
+  ) {
+    setLastAnswered({
+      window: input,
+      merged,
+      environments: selectedEnvironments,
+      selection: selectedEnvironmentIds,
+      hidden: hiddenProviders,
+    });
+  }
+  const kept =
+    lastAnswered?.selection === selectedEnvironmentIds && lastAnswered.hidden === hiddenProviders
+      ? lastAnswered
+      : null;
+  const fresh = { window: input, merged, environments: selectedEnvironments };
+
   return {
     merged,
     environments,
     selectedEnvironments,
-    isPending: answeredCount === 0 && stillReporting > 0,
-    isPartial: answeredCount > 0 && stillReporting > 0,
+    shown: answeredCount > 0 ? fresh : (kept ?? (isPending ? null : fresh)),
     refresh,
   };
 }

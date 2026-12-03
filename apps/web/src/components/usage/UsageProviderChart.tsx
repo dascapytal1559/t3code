@@ -1,6 +1,6 @@
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import type { UsageAnnotation, UsageProviderKind } from "@t3tools/contracts";
-import { msg, T, useGT, useLocale, useMessages } from "gt-react";
+import { T, useGT, useLocale, useMessages } from "gt-react";
 import { useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import type { DailyTotals, HourlyTotals } from "@t3tools/shared/usageMerge";
@@ -11,15 +11,26 @@ import { PROVIDER_PRESENTATION } from "./usageProviders";
 import { breakdownHourLabel } from "./usageBreakdown";
 import { observeResize } from "~/lib/observeResize";
 import { T3Wordmark } from "../T3Wordmark";
-import { layoutAnnotationChips, type PlacedUsageAnnotation } from "./usageAnnotations";
+import {
+  layoutAnnotationChips,
+  type PlacedUsageAnnotation,
+} from "@t3tools/client-runtime/usage-annotations";
+import { usageChartCaption } from "@t3tools/client-runtime/usage-breakdowns";
+import {
+  axisLabelIndices,
+  buildPeriodColumns,
+  chartScale,
+  sideTotals,
+  stackOrder,
+  type ChartBand,
+  type DayColumn,
+} from "@t3tools/client-runtime/usage-chart";
 import { crossFade, followZero, morphBars, pourOver, reducedMotion } from "./usageMotion";
 
 const VIEW_WIDTH = 960;
 const VIEW_HEIGHT = 260;
-const TICK_COUNT = 4;
 const PLOT_TOP = 8;
 const MAX_BAR_WIDTH = 64;
-const MAX_AXIS_LABELS = 5;
 const NO_ANNOTATIONS: readonly PlacedUsageAnnotation[] = [];
 
 interface UsageChartWindowProps {
@@ -36,89 +47,11 @@ interface UsageChartWindowProps {
 export type UsageChartMetric = "tokens" | "cost";
 
 /** One band of the stacked bars: a provider, a device or a kind of work. */
-export interface ChartSeries {
-  readonly key: string;
+export interface ChartSeries extends ChartBand {
   readonly label: string;
   readonly color: string;
   /** Drawn before the label in the hover split; a colour dot when absent. */
   readonly icon?: ReactNode;
-  /** Its figures are still arriving, so it draws faded. */
-  readonly loading?: boolean;
-  /** Drawn below the centre line: the chart mirrors when any band is. */
-  readonly below?: boolean;
-}
-
-export interface DayColumn {
-  readonly bands: readonly { readonly key: string; readonly value: number }[];
-  readonly total: number;
-}
-
-export function buildPeriodColumns(
-  periods: readonly string[],
-  series: readonly ChartSeries[],
-  valueAt: (period: string, key: string) => number,
-): readonly DayColumn[] {
-  return periods.map((period) => {
-    const bands = series.map(({ key }) => ({ key, value: valueAt(period, key) }));
-    return { bands, total: bands.reduce((sum, band) => sum + band.value, 0) };
-  });
-}
-
-function niceScale(
-  peak: number,
-  count: number,
-  minStep: number,
-): { max: number; ticks: readonly number[] } {
-  if (peak <= 0) return { max: 0, ticks: [0] };
-
-  const rawStep = peak / count;
-  const magnitude = 10 ** Math.floor(Math.log10(rawStep));
-  const normalized = rawStep / magnitude;
-  const step = Math.max(
-    (normalized > 5 ? 10 : normalized > 2 ? 5 : normalized > 1 ? 2 : 1) * magnitude,
-    minStep,
-  );
-
-  const max = Math.ceil(peak / step) * step;
-  const ticks: number[] = [];
-  for (let value = 0; value <= max + step * 1e-6; value += step) ticks.push(value);
-  return { max, ticks };
-}
-
-const PLACEHOLDER_TICKS = Array.from({ length: TICK_COUNT + 1 }, (_, index) => index);
-
-export function stackedPeak(columns: readonly DayColumn[]) {
-  return columns.reduce((max, column) => Math.max(max, column.total), 0);
-}
-
-/** A column's bands above and below the centre line of a mirror chart. */
-function sideTotals(column: DayColumn, series: readonly ChartSeries[]) {
-  let up = 0;
-  let down = 0;
-  column.bands.forEach((band, slot) => {
-    if (series[slot]?.below === true) down += band.value;
-    else up += band.value;
-  });
-  return { up, down };
-}
-
-export function chartScale(
-  columns: readonly DayColumn[],
-  series: readonly ChartSeries[],
-  minStep: number,
-) {
-  const mirrored = series.some((entry) => entry.below === true);
-  // A mirror chart scales both halves alike, to the larger side's peak, with half the ticks each.
-  const peak = mirrored
-    ? columns.reduce((max, column) => {
-        const { up, down } = sideTotals(column, series);
-        return Math.max(max, up, down);
-      }, 0)
-    : stackedPeak(columns);
-  const count = mirrored ? TICK_COUNT / 2 : TICK_COUNT;
-  return peak === 0 && series.some((entry) => entry.loading === true)
-    ? { max: count, ticks: PLACEHOLDER_TICKS.slice(0, count + 1), labeled: false, mirrored }
-    : { ...niceScale(peak, count, minStep), labeled: true, mirrored };
 }
 
 const MIRROR_HALF = (VIEW_HEIGHT - PLOT_TOP) / 2;
@@ -139,26 +72,6 @@ export function barGeometry(count: number) {
   const gap = step < 4 ? 0 : Math.max(1, step * 0.2);
   const width = Math.min(step - gap, MAX_BAR_WIDTH);
   return { step, width, inset: (step - width) / 2 };
-}
-
-/** Evenly spaced buckets to label, counted back from the latest so it is always labelled. */
-export function axisLabelIndices(count: number): readonly number[] {
-  if (count === 0) return [];
-  const stride = Math.max(1, Math.ceil((count - 1) / (MAX_AXIS_LABELS - 1)));
-  const indices: number[] = [];
-  for (let index = count - 1; index >= 0; index -= stride) indices.unshift(index);
-  return indices;
-}
-
-/**
- * The series' slots in stacking order, top band first: the largest over the window on top,
- * whatever order the legend lists them in. One order for every bar, so a band never hops.
- */
-export function stackOrder(columns: readonly DayColumn[], count: number): readonly number[] {
-  const totals = Array.from({ length: count }, (_, slot) =>
-    columns.reduce((sum, column) => sum + (column.bands[slot]?.value ?? 0), 0),
-  );
-  return totals.map((_, slot) => slot).sort((a, b) => totals[b]! - totals[a]! || a - b);
 }
 
 /** A bar as the page draws it: its extent in the plot and its bands, top band first. */
@@ -590,63 +503,6 @@ export function UsageProviderChart({
       }}
     />
   );
-}
-
-export type UsageChartSplit = "provider" | "device" | "process" | "work" | "type" | "speed";
-
-/** The screen-reader caption of a chart's table, as a message. */
-export function usageChartCaption(
-  metric: UsageChartMetric,
-  resolution: "day" | "hour",
-  split: UsageChartSplit,
-): string {
-  const hourly = resolution === "hour";
-  const tokens = metric === "tokens";
-  switch (split) {
-    case "provider":
-      return hourly
-        ? tokens
-          ? msg("Hourly processed tokens by provider")
-          : msg("Hourly cost by provider")
-        : tokens
-          ? msg("Daily processed tokens by provider")
-          : msg("Daily cost by provider");
-    case "device":
-      return hourly
-        ? tokens
-          ? msg("Hourly processed tokens by device")
-          : msg("Hourly cost by device")
-        : tokens
-          ? msg("Daily processed tokens by device")
-          : msg("Daily cost by device");
-    case "process":
-      return hourly
-        ? tokens
-          ? msg("Hourly processed tokens by process")
-          : msg("Hourly cost by process")
-        : tokens
-          ? msg("Daily processed tokens by process")
-          : msg("Daily cost by process");
-    case "work":
-      return hourly
-        ? tokens
-          ? msg("Hourly processed tokens by kind of work")
-          : msg("Hourly cost by kind of work")
-        : tokens
-          ? msg("Daily processed tokens by kind of work")
-          : msg("Daily cost by kind of work");
-    case "type":
-      return hourly
-        ? tokens
-          ? msg("Hourly processed tokens by direction")
-          : msg("Hourly cost by direction")
-        : tokens
-          ? msg("Daily processed tokens by direction")
-          : msg("Daily cost by direction");
-    // Speed splits cost only.
-    case "speed":
-      return hourly ? msg("Hourly cost by speed") : msg("Daily cost by speed");
-  }
 }
 
 /**

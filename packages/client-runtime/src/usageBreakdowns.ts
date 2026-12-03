@@ -70,6 +70,61 @@ const BREAKDOWN_TITLES = {
   },
 } as const satisfies Record<"tokens" | "cost", Record<Exclude<UsageBreakdown, "speed">, string>>;
 
+/** The caption of a chart's table for screen readers, as a message. */
+export function usageChartCaption(
+  metric: "cost" | "tokens",
+  resolution: "day" | "hour",
+  split: UsageBreakdown,
+): string {
+  const hourly = resolution === "hour";
+  const tokens = metric === "tokens";
+  switch (split) {
+    case "provider":
+      return hourly
+        ? tokens
+          ? msg("Hourly processed tokens by provider")
+          : msg("Hourly cost by provider")
+        : tokens
+          ? msg("Daily processed tokens by provider")
+          : msg("Daily cost by provider");
+    case "device":
+      return hourly
+        ? tokens
+          ? msg("Hourly processed tokens by device")
+          : msg("Hourly cost by device")
+        : tokens
+          ? msg("Daily processed tokens by device")
+          : msg("Daily cost by device");
+    case "process":
+      return hourly
+        ? tokens
+          ? msg("Hourly processed tokens by process")
+          : msg("Hourly cost by process")
+        : tokens
+          ? msg("Daily processed tokens by process")
+          : msg("Daily cost by process");
+    case "work":
+      return hourly
+        ? tokens
+          ? msg("Hourly processed tokens by kind of work")
+          : msg("Hourly cost by kind of work")
+        : tokens
+          ? msg("Daily processed tokens by kind of work")
+          : msg("Daily cost by kind of work");
+    case "type":
+      return hourly
+        ? tokens
+          ? msg("Hourly processed tokens by direction")
+          : msg("Hourly cost by direction")
+        : tokens
+          ? msg("Daily processed tokens by direction")
+          : msg("Daily cost by direction");
+    // Speed splits cost only.
+    case "speed":
+      return hourly ? msg("Hourly cost by speed") : msg("Daily cost by speed");
+  }
+}
+
 /** One row of a box: a leaf band, or a parent's child. `label` is a message unless `named`. */
 export interface BoxBand {
   readonly key: string;
@@ -459,4 +514,30 @@ export function chartBands(box: BoxModel, open: ReadonlySet<string>): readonly B
   return box.groups.flatMap((group) =>
     open.has(group.key) && opensIntoChildren(group) ? group.children : [group],
   );
+}
+
+/**
+ * The groups a breakdown draws below the centre line of a mirror chart, or null for a stacked one:
+ * device and kind of work mirror when they split in two, the larger part above; process keeps
+ * direct above and the processes below; type keeps what goes in above and output below.
+ */
+function lowerGroups(model: BoxModel): readonly BoxGroup[] | null {
+  if (model.kind === "device" || model.kind === "work") {
+    return model.groups.length === 2 ? [model.groups[1]!] : null;
+  }
+  const below =
+    model.kind === "process"
+      ? model.groups.filter((group) => group.key !== "other")
+      : model.kind === "type"
+        ? model.groups.filter((group) => group.key === "output")
+        : [];
+  return below.length > 0 && below.length < model.groups.length ? below : null;
+}
+
+/** The bands a mirror chart draws below its centre line, each lower group with its children. */
+export function lowerBandKeys(model: BoxModel): ReadonlySet<string> | null {
+  const below = lowerGroups(model);
+  return below === null
+    ? null
+    : new Set(below.flatMap((group) => [group.key, ...group.children.map((child) => child.key)]));
 }

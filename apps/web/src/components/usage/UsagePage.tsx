@@ -95,7 +95,6 @@ import { UsagePriceOverrides } from "./UsagePriceOverrides";
 import {
   UsageChartFrame,
   UsageStackedChart,
-  usageChartCaption,
   type ChartSeries,
   type ChartTransition,
 } from "./UsageProviderChart";
@@ -104,13 +103,14 @@ import {
   breakdownTitle,
   chartBands,
   deviceBox,
+  lowerBandKeys,
   processBox,
   providerBox,
   shownBreakdowns,
   speedBox,
   typeBox,
+  usageChartCaption,
   workBox,
-  type BoxGroup,
   type BoxModel,
   type UsageBreakdown,
 } from "@t3tools/client-runtime/usage-breakdowns";
@@ -118,7 +118,10 @@ import { usageChartTitle } from "@t3tools/client-runtime/usage-periods";
 import { usageSplitCss } from "./usageSplitCss";
 import { UsageBreakdownBox, UsageBreakdownBoxSkeleton, type BoxOpening } from "./UsageBreakdownBox";
 import { keepStation, reducedMotion, regrow } from "./usageMotion";
-import { collectUsageAnnotations, placeUsageAnnotations } from "./usageAnnotations";
+import {
+  collectUsageAnnotations,
+  placeUsageAnnotations,
+} from "@t3tools/client-runtime/usage-annotations";
 import { SpeedPremium, UsageModelDialog } from "./UsageModelDialog";
 import {
   METRIC_OPTIONS,
@@ -138,24 +141,6 @@ import {
   saveUsagePagePreferences,
   type UsagePagePreferences,
 } from "./usagePagePreferences";
-
-/**
- * The groups a breakdown draws below the centre line of a mirror chart, or null for a stacked one:
- * device and kind of work mirror when they split in two, the larger part above; process keeps
- * direct above and the processes below; type keeps what goes in above and output below.
- */
-function lowerGroups(kind: UsageBreakdown, model: BoxModel): readonly BoxGroup[] | null {
-  if (kind === "device" || kind === "work") {
-    return model.groups.length === 2 ? [model.groups[1]!] : null;
-  }
-  const below =
-    kind === "process"
-      ? model.groups.filter((group) => group.key !== "other")
-      : kind === "type"
-        ? model.groups.filter((group) => group.key === "output")
-        : [];
-  return below.length > 0 && below.length < model.groups.length ? below : null;
-}
 
 function isUsageMetric(value: string | null | undefined): value is UsageMetric {
   return METRIC_OPTIONS.some((option) => option.value === value);
@@ -829,14 +814,7 @@ function UsageOverview({
   const openSetOf = (kind: UsageBreakdown): ReadonlySet<string> => new Set(openParents[kind] ?? []);
   const seriesOf = (kind: UsageBreakdown): readonly ChartSeries[] => {
     const model = models[kind];
-    // Each lower group's children draw on its side too.
-    const below = lowerGroups(kind, model);
-    const lower =
-      below === null
-        ? null
-        : new Set(
-            below.flatMap((group) => [group.key, ...group.children.map((child) => child.key)]),
-          );
+    const lower = lowerBandKeys(model);
     return chartBands(model, openSetOf(kind))
       .filter(
         (band) => kind !== "provider" || !excludedProviders.has(band.key as UsageProviderKind),

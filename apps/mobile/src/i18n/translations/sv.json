@@ -429,6 +429,28 @@
   "890caf08e6562baa": "Kostnad efter process",
   "1c50ed9ab44e4efe": "Kostnad efter typ av arbete",
   "fefd80f206f101cc": "Kostnad efter riktning",
+  "435dd01dc4455e95": "Bearbetade token per timme per leverantör",
+  "37069a5ef57ee9fa": "Kostnad per timme per leverantör",
+  "aa73a1b4208bc912": "Bearbetade token per dag per leverantör",
+  "5c3c0e3a9f3e4717": "Kostnad per dag per leverantör",
+  "17ee6ea68b2d5f26": "Bearbetade tokens per timme efter enhet",
+  "cbcace2378d535cf": "Kostnad per timme efter enhet",
+  "5b0884c21cbf3dc2": "Bearbetade tokens per dag efter enhet",
+  "79b9a7b8836640fd": "Kostnad per dag efter enhet",
+  "c91ba00deecf5873": "Bearbetade tokens per timme efter process",
+  "e69e384fdf14e609": "Kostnad per timme efter process",
+  "e938a0daa789f0e1": "Bearbetade tokens per dag efter process",
+  "e3f5307cfa46db46": "Kostnad per dag efter process",
+  "8589ac36169a06b4": "Bearbetade tokens per timme efter typ av arbete",
+  "a0532e47e3fa0d09": "Kostnad per timme efter typ av arbete",
+  "2512345ffe089df4": "Bearbetade tokens per dag efter typ av arbete",
+  "65625f81a2fc3d7a": "Kostnad per dag efter typ av arbete",
+  "0e9f37e925746fa2": "Bearbetade token per timme efter riktning",
+  "3f0dde8f919f0056": "Kostnad per timme efter riktning",
+  "2149101cc060eaa8": "Bearbetade token per dag efter riktning",
+  "42b50007192b5969": "Kostnad per dag efter riktning",
+  "fc8baa931e357c0c": "Kostnad per timme efter hastighet",
+  "7b14f8db56f5a3ba": "Kostnad per dag efter hastighet",
   "54f795f0025a2632": "Telefon",
   "63487676bf36f816": "Orkestrerat",
   "56853ce13a5744be": "Direkt",
@@ -5325,6 +5347,32 @@
   "a6f6f92c132e0412": "En ny version har laddats ned och installeras automatiskt nästa gång du lämnar appen. Vill du installera den nu i stället?",
   "b0d022fe9d78def7": "Senare",
   "9d3fd34ff062c44b": "Installera nu",
+  "b1407315384f1c1b": "Kunde inte spara användningsåtkomst",
+  "04ce6b74fccf8b83": "Visa agenternas användning?",
+  "0f599478d23d645d": "T3 Code läser det här från varje agent, i hela systemet. Välj vilka agenter du tillåter.",
+  "7c0dd5a5a1cd0f95": "Du kan ändra detta för varje agent under Inställningar → Leverantörer på webben eller i skrivbordsappen.",
+  "e374560884a7e12b": "{environment} · {detail}",
+  "77bc7873d636e9b6": "Tillåt",
+  "a5120a92dce4546a": "Tillåt inte",
+  "4738ccd49e518443": "Excluded",
+  "9b7bd12e5b10feda": "Totalt {value}",
+  "e4f9fde741cf9454": "Diagramanteckningar",
+  "49c4cd88ca4d260a": "Ingen aktivitet i det här fönstret.",
+  "7853bd9e23f25bb6": "Totalt",
+  "b01bf98dd90ee819": "API-uppskattning",
+  "93258fd90ff5fb18": "{share} cacheläsningar",
+  "24c0c17ca8eaa0e5": "{count, plural, one {{sessions} session · {tokens} tokens} other {{sessions} sessions · {tokens} tokens}}",
+  "61571f4542da9903": "{count, plural, one {{formatted} session} other {{formatted} sessioner}}",
+  "37b5d058e0f9c8d7": [
+    "API estimate excludes ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " ",
+    "unpriced records."
+  ],
   "6753deea17e91bf5": "Delad användning i ChatGPT",
   "207a400af41d5310": [
     {
@@ -5334,17 +5382,6 @@
     },
     ". Öppna ChatGPT med kontot du anslöt."
   ],
-  "b1407315384f1c1b": "Kunde inte spara användningsåtkomst",
-  "04ce6b74fccf8b83": "Visa agenternas användning?",
-  "0f599478d23d645d": "T3 Code läser det här från varje agent, i hela systemet. Välj vilka agenter du tillåter.",
-  "7c0dd5a5a1cd0f95": "Du kan ändra detta för varje agent under Inställningar → Leverantörer på webben eller i skrivbordsappen.",
-  "e374560884a7e12b": "{environment} · {detail}",
-  "77bc7873d636e9b6": "Tillåt",
-  "a5120a92dce4546a": "Tillåt inte",
-  "d448fd0638dcddfa": "Splits the chart this way",
-  "4738ccd49e518443": "Excluded",
-  "42eb3fdcda61ced3": "Counts this provider again",
-  "6bdf3a85318a071e": "Leaves this provider out of every figure",
   "a3d040c4ef4fc6e9": "Före takten",
   "b16fdf56b16d99c9": "I takt",
   "90f977e97ae8b6c6": "Under takten",
@@ -5440,6 +5477,19 @@
   "e4b6c8eab1e48ee2": "Visa kontoetikett",
   "1f76510e608a9292": "Använder…",
   "fd121a8a212b5242": "Den här anslutningen kan inte hantera leverantörskonton.",
+  "8b7b761c81db9e5c": [
+    "Premium",
+    " ",
+    {
+      "t": "Text",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "k": "_gt_value_2",
+        "v": "v"
+      }
+    }
+  ],
   "43e655305262c0c7": "Kostnad",
   "88151c994a23d697": "Token",
   "e59972943b073c66": "Gränser",
@@ -5461,14 +5511,12 @@
   "19f7b2512b080d03": "Läser in användning…",
   "3d3a23f398a8831d": "Uppdaterar användning…",
   "621d60f9c3bddcf3": "Användningen är aktuell",
-  "f84a568a46203b5d": "Filtrera användningsmiljöer",
+  "5292171b8ce19e43": "Filtrera användning",
+  "c116779d1abad6fb": "Användningsvy",
+  "2f96360836544ae6": "Användningsperiod",
   "9731ff4d8bd46087": "Användning",
   "a9b664b4dc630ffa": "Anslut en miljö för att se användning.",
   "c9180daea905a0a6": "Välj en miljö för att se användning.",
-  "b01bf98dd90ee819": "API-uppskattning",
-  "93258fd90ff5fb18": "{share} cacheläsningar",
-  "24c0c17ca8eaa0e5": "{count, plural, one {{sessions} session · {tokens} tokens} other {{sessions} sessions · {tokens} tokens}}",
-  "61571f4542da9903": "{count, plural, one {{formatted} session} other {{formatted} sessioner}}",
   "ab4208cfa3aa2c7c": [
     "Räknas en gång för miljöer som delar en transkriptkatalog:",
     " ",
@@ -5478,31 +5526,6 @@
       "v": "v"
     }
   ],
-  "d1c32e217a2344a5": "Genomsöker leverantörstranskript…",
-  "37b5d058e0f9c8d7": [
-    "API estimate excludes ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " ",
-    "unpriced records."
-  ],
-  "8b7b761c81db9e5c": [
-    "Premium",
-    " ",
-    {
-      "t": "Text",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "k": "_gt_value_2",
-        "v": "v"
-      }
-    }
-  ],
-  "49c4cd88ca4d260a": "Ingen aktivitet i det här fönstret.",
   "d2bf6b6ea7fab036": "Stäng felet för röstinmatning",
   "2ddb62c94293eb14": "Avbryt diktering",
   "f47533fed3606ffb": "Avsluta diktering",

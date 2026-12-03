@@ -5,6 +5,7 @@ import {
   chartBands,
   deviceBox,
   foldMembers,
+  lowerBandKeys,
   openedBarBands,
   processBox,
   shownBreakdowns,
@@ -205,5 +206,40 @@ describe("breakdown boxes", () => {
       ["t3", "t3", 5],
       ["remainder:Bones", "", 3],
     ]);
+  });
+
+  it("names the bands a mirror chart draws below its centre line, or none when one side is empty", () => {
+    // Two devices: the smaller one hangs below, with its children.
+    expect(lowerBandKeys(deviceBox(usage, "tokens", false, paint))).toEqual(
+      new Set(["phone", "phoneOrchestrated", "phoneDirect"]),
+    );
+    // Direct work stays above; every background process hangs below.
+    expect(lowerBandKeys(processBox(usage, "tokens", false, paint))).toEqual(
+      new Set(["incident", "routines", "journal"]),
+    );
+
+    const onlyDirect = new Map([["other", amount(140, 14)]]);
+    const oneSided = processBox(
+      {
+        processes: { totals: onlyDirect, daily: new Map([[day, onlyDirect]]), hourly: new Map() },
+      } as unknown as MergedUsage,
+      "tokens",
+      false,
+      paint,
+    );
+    expect(lowerBandKeys(oneSided)).toBeNull();
+
+    const speeds = new Map([
+      ["standard", amount(900, 30)],
+      ["fast", amount(0, 12)],
+    ]);
+    const speed = speedBox(
+      {
+        speeds: { totals: speeds, daily: new Map([[day, speeds]]), hourly: new Map() },
+      } as unknown as MergedUsage,
+      false,
+      paint,
+    );
+    expect(lowerBandKeys(speed)).toBeNull();
   });
 });

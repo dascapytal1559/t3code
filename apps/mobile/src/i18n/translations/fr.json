@@ -429,6 +429,28 @@
   "890caf08e6562baa": "Coût par processus",
   "1c50ed9ab44e4efe": "Coût par type de travail",
   "fefd80f206f101cc": "Coût par sens",
+  "435dd01dc4455e95": "Tokens traités par heure et par fournisseur",
+  "37069a5ef57ee9fa": "Coût par heure et par fournisseur",
+  "aa73a1b4208bc912": "Tokens traités par jour et par fournisseur",
+  "5c3c0e3a9f3e4717": "Coût par jour et par fournisseur",
+  "17ee6ea68b2d5f26": "Jetons traités par heure par appareil",
+  "cbcace2378d535cf": "Coût par heure par appareil",
+  "5b0884c21cbf3dc2": "Jetons traités par jour par appareil",
+  "79b9a7b8836640fd": "Coût par jour par appareil",
+  "c91ba00deecf5873": "Jetons traités par heure par processus",
+  "e69e384fdf14e609": "Coût par heure par processus",
+  "e938a0daa789f0e1": "Jetons traités par jour par processus",
+  "e3f5307cfa46db46": "Coût par jour par processus",
+  "8589ac36169a06b4": "Jetons traités par heure par type de travail",
+  "a0532e47e3fa0d09": "Coût par heure par type de travail",
+  "2512345ffe089df4": "Jetons traités par jour par type de travail",
+  "65625f81a2fc3d7a": "Coût par jour par type de travail",
+  "0e9f37e925746fa2": "Tokens traités par heure selon le sens",
+  "3f0dde8f919f0056": "Coût horaire selon le sens",
+  "2149101cc060eaa8": "Tokens traités par jour selon le sens",
+  "42b50007192b5969": "Coût quotidien selon le sens",
+  "fc8baa931e357c0c": "Coût horaire par vitesse",
+  "7b14f8db56f5a3ba": "Coût quotidien par vitesse",
   "54f795f0025a2632": "Téléphone",
   "63487676bf36f816": "Orchestré",
   "56853ce13a5744be": "Direct",
@@ -5319,6 +5341,32 @@
   "a6f6f92c132e0412": "Une nouvelle version a été téléchargée et s’installera automatiquement la prochaine fois que vous quitterez l’app. L’installer maintenant ?",
   "b0d022fe9d78def7": "Plus tard",
   "9d3fd34ff062c44b": "Installer maintenant",
+  "b1407315384f1c1b": "Impossible d'enregistrer l'accès à l'utilisation",
+  "04ce6b74fccf8b83": "Afficher l’utilisation des agents ?",
+  "0f599478d23d645d": "T3 Code lit ces données pour chaque agent, sur tout le système. Choisissez les agents à autoriser.",
+  "7c0dd5a5a1cd0f95": "Vous pouvez modifier ce choix pour chaque agent dans Réglages → Fournisseurs, sur le web ou l'ordinateur.",
+  "e374560884a7e12b": "{environment} · {detail}",
+  "77bc7873d636e9b6": "Autoriser",
+  "a5120a92dce4546a": "Ne pas autoriser",
+  "4738ccd49e518443": "Excluded",
+  "9b7bd12e5b10feda": "Total {value}",
+  "e4f9fde741cf9454": "Annotations du graphique",
+  "49c4cd88ca4d260a": "Aucune activité dans cette fenêtre.",
+  "7853bd9e23f25bb6": "Total",
+  "b01bf98dd90ee819": "Estimation API",
+  "93258fd90ff5fb18": "{share} de lectures du cache",
+  "24c0c17ca8eaa0e5": "{count, plural, one {{sessions} session · {tokens} tokens} other {{sessions} sessions · {tokens} tokens}}",
+  "61571f4542da9903": "{count, plural, one {{formatted} session} other {{formatted} sessions}}",
+  "37b5d058e0f9c8d7": [
+    "API estimate excludes ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " ",
+    "unpriced records."
+  ],
   "6753deea17e91bf5": "Utilisation partagée ChatGPT",
   "207a400af41d5310": [
     {
@@ -5328,17 +5376,6 @@
     },
     ". Ouvrez ChatGPT avec le compte que vous avez connecté."
   ],
-  "b1407315384f1c1b": "Impossible d'enregistrer l'accès à l'utilisation",
-  "04ce6b74fccf8b83": "Afficher l’utilisation des agents ?",
-  "0f599478d23d645d": "T3 Code lit ces données pour chaque agent, sur tout le système. Choisissez les agents à autoriser.",
-  "7c0dd5a5a1cd0f95": "Vous pouvez modifier ce choix pour chaque agent dans Réglages → Fournisseurs, sur le web ou l'ordinateur.",
-  "e374560884a7e12b": "{environment} · {detail}",
-  "77bc7873d636e9b6": "Autoriser",
-  "a5120a92dce4546a": "Ne pas autoriser",
-  "d448fd0638dcddfa": "Splits the chart this way",
-  "4738ccd49e518443": "Excluded",
-  "42eb3fdcda61ced3": "Counts this provider again",
-  "6bdf3a85318a071e": "Leaves this provider out of every figure",
   "a3d040c4ef4fc6e9": "En avance sur le rythme",
   "b16fdf56b16d99c9": "Dans le rythme",
   "90f977e97ae8b6c6": "En dessous du rythme",
@@ -5434,6 +5471,19 @@
   "e4b6c8eab1e48ee2": "Afficher le libellé du compte",
   "1f76510e608a9292": "Utilisation…",
   "fd121a8a212b5242": "Cette connexion ne peut pas gérer les comptes des fournisseurs.",
+  "8b7b761c81db9e5c": [
+    "Premium",
+    " ",
+    {
+      "t": "Text",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "k": "_gt_value_2",
+        "v": "v"
+      }
+    }
+  ],
   "43e655305262c0c7": "Coût",
   "88151c994a23d697": "Tokens",
   "e59972943b073c66": "Limites",
@@ -5455,14 +5505,12 @@
   "19f7b2512b080d03": "Chargement de l’utilisation…",
   "3d3a23f398a8831d": "Mise à jour de l’utilisation…",
   "621d60f9c3bddcf3": "Utilisation à jour",
-  "f84a568a46203b5d": "Filtrer les environnements d’utilisation",
+  "5292171b8ce19e43": "Filtrer l’utilisation",
+  "c116779d1abad6fb": "Vue de l’utilisation",
+  "2f96360836544ae6": "Période d’utilisation",
   "9731ff4d8bd46087": "Utilisation",
   "a9b664b4dc630ffa": "Connectez un environnement pour voir l’utilisation.",
   "c9180daea905a0a6": "Sélectionnez un environnement pour voir l’utilisation.",
-  "b01bf98dd90ee819": "Estimation API",
-  "93258fd90ff5fb18": "{share} de lectures du cache",
-  "24c0c17ca8eaa0e5": "{count, plural, one {{sessions} session · {tokens} tokens} other {{sessions} sessions · {tokens} tokens}}",
-  "61571f4542da9903": "{count, plural, one {{formatted} session} other {{formatted} sessions}}",
   "ab4208cfa3aa2c7c": [
     "Compté une seule fois pour les environnements qui partagent un répertoire de transcriptions :",
     " ",
@@ -5472,31 +5520,6 @@
       "v": "v"
     }
   ],
-  "d1c32e217a2344a5": "Analyse des transcriptions des fournisseurs…",
-  "37b5d058e0f9c8d7": [
-    "API estimate excludes ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " ",
-    "unpriced records."
-  ],
-  "8b7b761c81db9e5c": [
-    "Premium",
-    " ",
-    {
-      "t": "Text",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "k": "_gt_value_2",
-        "v": "v"
-      }
-    }
-  ],
-  "49c4cd88ca4d260a": "Aucune activité dans cette fenêtre.",
   "d2bf6b6ea7fab036": "Ignorer l’erreur de saisie vocale",
   "2ddb62c94293eb14": "Annuler la dictée",
   "f47533fed3606ffb": "Terminer la dictée",

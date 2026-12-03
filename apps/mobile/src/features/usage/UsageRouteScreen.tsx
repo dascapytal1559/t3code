@@ -1,83 +1,49 @@
-import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
-import { ChatGptUsageSummary } from "./ChatGptUsageSummary";
-import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
-import {
-  EnvironmentId,
-  USAGE_CONTRACT_VERSION,
-  type UsageProviderKind,
-  type UsageSummaryInput,
-} from "@t3tools/contracts";
 import { type RouteProp, useIsFocused, useRoute } from "@react-navigation/native";
 import {
   updatingProvidersLabel,
   usageEnvironmentProgress,
+  usageLoadingState,
   usageProgress,
 } from "@t3tools/client-runtime/state/usage-progress";
-import type { SelectedUsage } from "@t3tools/client-runtime/state/usage";
-import {
-  breakdownTitle,
-  chartBands,
-  deviceBox,
-  processBox,
-  providerBox,
-  shownBreakdowns,
-  speedBox,
-  typeBox,
-  workBox,
-  type BoxModel,
-  type UsageBreakdown,
-} from "@t3tools/client-runtime/usage-breakdowns";
-import {
-  USAGE_PERIODS,
-  usageChartTitle,
-  type UsagePeriodDays,
-} from "@t3tools/client-runtime/usage-periods";
-import { isCompatibleUsageContractVersion } from "@t3tools/shared/usageMerge";
-import {
-  enumerateDays,
-  enumerateHourStarts,
-  formatCount,
-  formatCacheReadShare,
-  formatPercent,
-  formatTokens,
-  formatUsd,
-  formatUsdShort,
-  makeWindow,
-} from "@t3tools/shared/usageFormat";
+import { collectUsageAnnotations } from "@t3tools/client-runtime/usage-annotations";
+import type { UsageBreakdown } from "@t3tools/client-runtime/usage-breakdowns";
+import { USAGE_PERIODS, type UsagePeriodDays } from "@t3tools/client-runtime/usage-periods";
+import { EnvironmentId, USAGE_CONTRACT_VERSION, type UsageProviderKind } from "@t3tools/contracts";
+import { makeWindow } from "@t3tools/shared/usageFormat";
 import { formatUsageContractMismatch, usageSourceMessages } from "@t3tools/shared/usageFormatCopy";
-import { msg, T, useGT, useLocale, useMessages, Var } from "gt-react-native";
-import { use, useRef, useState, type ReactNode } from "react";
+import { isCompatibleUsageContractVersion } from "@t3tools/shared/usageMerge";
+import { msg, T, useGT, useMessages, Var } from "gt-react-native";
+import { use, useRef, useState } from "react";
 import { View } from "react-native";
-import { RefreshControl } from "../../components/ui/RefreshControl";
-import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
+import Animated, { FadeIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { ProviderIcon } from "../../components/ProviderIcon";
-import { SegmentedControl } from "../../components/ui/SegmentedControl";
-import { useReduceMotionEnabled } from "../../lib/appState";
+import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { AppText as Text } from "../../components/ui/AppText";
-import { useWorkspaceSettledContentWidth } from "../layout/workspace-content-width";
+import { RefreshControl } from "../../components/ui/RefreshControl";
+import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import type { MessageResolver } from "../../i18n/messages";
-import { SettingsScreen } from "../settings/components/SettingsScreen";
+import { useReduceMotionEnabled } from "../../lib/appState";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 import { useUsage, type EnvironmentUsageStatus } from "../../state/usage";
-import { usageAxisDayLabel, usageAxisHourLabel } from "./usageAxisLabels";
+import { useWorkspaceSettledContentWidth } from "../layout/workspace-content-width";
+import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { UsageAccessCard, type UsageAccessPrompt } from "./UsageAccessCard";
-import { UsageBreakdownBox, type BoxRowExtras } from "./UsageBreakdownBox";
-import { UsageDailyChart } from "./UsageDailyChart";
 import { toggleUsageEnvironment } from "./usageEnvironmentSelection";
-import { useRefreshLimits } from "./UsageLimitsSection";
+import { UsageChatGptLink } from "./UsageHeadline";
 import { UsageLimitsSection } from "./UsageLimitsPooled";
-import type { UsageChartMetric, UsageChartSeries } from "./usageChartData";
+import { useRefreshLimits } from "./UsageLimitsSection";
 import {
-  PROVIDER_LABEL,
-  PROVIDER_ORDER,
-  useProviderColors,
-  usageProviderDriver,
-  useUsageSplitPaint,
-} from "./usageProviders";
+  USAGE_WIDE_BOXES_WIDTH,
+  USAGE_WIDE_COLUMN_GAP,
+  UsageOverview,
+  UsageOverviewSkeleton,
+  type OpenParents,
+} from "./UsageOverview";
+import { PROVIDER_LABEL, PROVIDER_ORDER } from "./usageProviders";
+import { UsageSwitch } from "./UsageSwitch";
 
-type UsageView = UsageChartMetric | "limits";
+type UsageView = "cost" | "tokens" | "limits";
 const VIEW_OPTIONS = [
   { value: "cost", label: msg("Cost", { $context: "usage view tab" }) },
   { value: "tokens", label: msg("Tokens", { $context: "usage view tab" }) },
@@ -112,8 +78,8 @@ const PERIOD_LABELS = {
   },
 } as const satisfies Record<UsagePeriodDays, { label: string; accessibilityLabel: string }>;
 
-const CHART_HEIGHT = 180;
-const WIDE_CHART_HEIGHT = 260;
+/** The header's buttons sit this far in, so the page's edges line up under them. */
+const PAGE_EDGE = 16;
 // Below this the page keeps the phone's single column.
 const WIDE_WIDTH = 600;
 const MAX_CONTENT_WIDTH = 1080;
@@ -131,7 +97,7 @@ function UsageScreen(props: {
   const gt = useGT();
   const m = useMessages();
   const viewOptions = VIEW_OPTIONS.map((option) => ({ ...option, label: m(option.label) }));
-  const windowOptions = USAGE_PERIODS.map((period) => ({
+  const periodOptions = USAGE_PERIODS.map((period) => ({
     value: period.days,
     label: m(PERIOD_LABELS[period.days].label),
     accessibilityLabel: m(PERIOD_LABELS[period.days].accessibilityLabel),
@@ -151,12 +117,11 @@ function UsageScreen(props: {
   const { view } = selection;
   const setView = (view: UsageView) => setSelection({ params: props.tabParam, view });
   const [breakdown, setBreakdown] = useState<UsageBreakdown>("provider");
-  const [openParents, setOpenParents] = useState<
-    Readonly<Partial<Record<UsageBreakdown, ReadonlySet<string>>>>
-  >({});
+  const [openParents, setOpenParents] = useState<OpenParents>({});
   const [hiddenProviders, setHiddenProviders] = useState<ReadonlySet<UsageProviderKind>>(
     () => new Set(),
   );
+  const [showAnnotations, setShowAnnotations] = useState(true);
   const [measuredWidth, setWidth] = useState(0);
   // A workspace pane knows its width in the render that resizes it; measuring lags a frame.
   const width = useWorkspaceSettledContentWidth() ?? measuredWidth;
@@ -166,10 +131,9 @@ function UsageScreen(props: {
     window: makeWindow(30),
   }));
   const { days: windowDays, window } = windowSelection;
-  const isPast24Hours = windowDays === 1;
   const [selectedEnvironmentIds, setSelectedEnvironmentIds] =
     useState<ReadonlySet<EnvironmentId> | null>(null);
-  const { merged, environments, selectedEnvironments, isPending, refresh } = useUsage(
+  const { environments, selectedEnvironments, shown, refresh } = useUsage(
     window,
     selectedEnvironmentIds,
     !headerOnly,
@@ -180,8 +144,11 @@ function UsageScreen(props: {
     selectedEnvironmentIds,
     isFocused && view === "limits" && !headerOnly,
   );
+  // While a new window loads, the page keeps the last one's figures and dims them.
+  const showingKept = shown !== null && shown.window !== window;
+  const shownEnvironments = shown?.environments ?? selectedEnvironments;
   const sourceMessages = usageSourceMessages(
-    selectedEnvironments.flatMap(
+    shownEnvironments.flatMap(
       (environment) =>
         environment.summary?.sources.filter(
           (source) => !hiddenProviders.has(source.fingerprint.provider),
@@ -202,15 +169,12 @@ function UsageScreen(props: {
   const [refreshingUsage, setRefreshingUsage] = useState(false);
   const refreshingRef = useRef(false);
   const showingLimits = view === "limits";
-  const metric: UsageChartMetric = view === "tokens" ? "tokens" : "cost";
   const progress = usageProgress(
     selectedEnvironments,
-    {
-      refreshing: refreshingUsage,
-      providerLabel,
-    },
+    { refreshing: refreshingUsage, providerLabel },
     m,
   );
+  const dimmed = showingKept || usageLoadingState(selectedEnvironments, refreshingUsage).partial;
   const selectWindow = (days: number) => {
     setWindowSelection({
       days,
@@ -219,7 +183,7 @@ function UsageScreen(props: {
   };
   const refreshWindow = () => {
     if (refreshingRef.current) return;
-    const nextWindow = makeWindow(windowDays, undefined, isPast24Hours ? "hour" : "day");
+    const nextWindow = makeWindow(windowDays, undefined, windowDays === 1 ? "hour" : "day");
     if (
       nextWindow.sinceDay !== window.sinceDay ||
       nextWindow.untilDay !== window.untilDay ||
@@ -236,38 +200,107 @@ function UsageScreen(props: {
     });
   };
 
-  const showEnvironmentFilter = environments.length > 0 || selectedEnvironmentIds !== null;
-  const environmentMenu = {
-    title: gt("Filter usage environments"),
+  const toggleProvider = (provider: UsageProviderKind) =>
+    setHiddenProviders((current) => {
+      const next = new Set(current);
+      if (next.has(provider)) next.delete(provider);
+      else next.add(provider);
+      return next;
+    });
+  const showFilter = environments.length > 0 || selectedEnvironmentIds !== null;
+  // Limits are not counted by provider here, so the provider choices show with cost and tokens.
+  const filteringProviders = !showingLimits && hiddenProviders.size > 0;
+  // A provider the window neither counts nor leaves out would be a row that does nothing.
+  const usedProviders = PROVIDER_ORDER.filter((provider) =>
+    [...(shown?.merged.providers ?? []), ...(shown?.merged.excludedProviders ?? [])].some(
+      (entry) => entry.provider === provider && (entry.totalTokens > 0 || entry.costUsd > 0),
+    ),
+  );
+  // The desktop's two header menus, as the two parts of the phone's one filter menu.
+  const filterMenu = {
+    title: gt("Filter usage"),
     icon:
-      selectedEnvironmentIds === null
+      selectedEnvironmentIds === null && !filteringProviders
         ? ("line.3.horizontal.decrease" as const)
         : ("line.3.horizontal.decrease.circle.fill" as const),
     items: [
       {
-        id: "all",
-        title: gt("All environments"),
-        selected: selectedEnvironmentIds === null,
-        onPress: () => setSelectedEnvironmentIds(null),
+        id: "environments",
+        inline: true,
+        items: [
+          {
+            id: "all",
+            title: gt("All environments"),
+            selected: selectedEnvironmentIds === null,
+            onPress: () => setSelectedEnvironmentIds(null),
+          },
+          ...environments.map((environment) => ({
+            id: `environment:${environment.environmentId}`,
+            title: environment.label,
+            subtitle: usageEnvironmentStatus(environment, refreshingUsage, m),
+            selected:
+              selectedEnvironmentIds === null ||
+              selectedEnvironmentIds.has(environment.environmentId),
+            onPress: () =>
+              setSelectedEnvironmentIds((selected) =>
+                toggleUsageEnvironment(selected, environments, environment.environmentId),
+              ),
+          })),
+        ],
       },
-      ...environments.map((environment) => ({
-        id: `environment:${environment.environmentId}`,
-        title: environment.label,
-        subtitle: usageEnvironmentStatus(environment, refreshingUsage, m),
-        selected:
-          selectedEnvironmentIds === null || selectedEnvironmentIds.has(environment.environmentId),
-        onPress: () =>
-          setSelectedEnvironmentIds((selected) =>
-            toggleUsageEnvironment(selected, environments, environment.environmentId),
-          ),
-      })),
+      ...(showingLimits
+        ? []
+        : [
+            {
+              id: "providers",
+              inline: true,
+              items: [
+                {
+                  id: "all-providers",
+                  title: gt("All providers"),
+                  selected: hiddenProviders.size === 0,
+                  onPress: () =>
+                    setHiddenProviders(
+                      hiddenProviders.size === 0 ? new Set(PROVIDER_ORDER) : new Set(),
+                    ),
+                },
+                ...usedProviders.map((provider) => ({
+                  id: `provider:${provider}`,
+                  title: PROVIDER_LABEL[provider],
+                  selected: !hiddenProviders.has(provider),
+                  onPress: () => toggleProvider(provider),
+                })),
+              ],
+            },
+          ]),
     ],
   };
+
+  const viewSwitch = (
+    <UsageSwitch
+      options={viewOptions}
+      selected={view}
+      onSelect={setView}
+      role="tab"
+      accessibilityLabel={gt("Usage view")}
+    />
+  );
+  const periodSwitch = (
+    <UsageSwitch
+      options={periodOptions}
+      selected={windowDays}
+      onSelect={selectWindow}
+      accessibilityLabel={gt("Usage period")}
+    />
+  );
+  const notice = (text: string) => (
+    <Text className="py-[56px] text-center text-sm text-foreground-muted">{text}</Text>
+  );
 
   return (
     <SettingsScreen
       title={gt("Usage", { $context: "screen title" })}
-      menus={showEnvironmentFilter ? [environmentMenu] : undefined}
+      menus={showFilter ? [filterMenu] : undefined}
       workspaceRoot={props.workspace}
     >
       {headerOnly ? null : (
@@ -275,8 +308,11 @@ function UsageScreen(props: {
           contentInsetAdjustmentBehavior="automatic"
           showsVerticalScrollIndicator={false}
           className="flex-1"
-          contentContainerClassName="px-5 pt-4"
-          contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
+          contentContainerStyle={{
+            paddingHorizontal: PAGE_EDGE,
+            paddingTop: 8,
+            paddingBottom: Math.max(insets.bottom, 18) + 18,
+          }}
           onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
           refreshControl={
             showingLimits || canReadDiagnostics ? (
@@ -287,41 +323,23 @@ function UsageScreen(props: {
             ) : undefined
           }
         >
-          <View className="w-full gap-6 self-center" style={{ maxWidth: MAX_CONTENT_WIDTH }}>
+          <View className="w-full self-center" style={{ maxWidth: MAX_CONTENT_WIDTH }}>
+            {/* The desktop's controls row, each switch over its column; a phone stacks the two. */}
             {wide ? (
-              <View className="flex-row items-center gap-3">
-                {showingLimits ? (
-                  <View className="flex-1" />
-                ) : (
-                  <SegmentedControl
-                    options={windowOptions}
-                    selected={windowDays}
-                    onSelect={selectWindow}
-                    size="compact"
-                    className="flex-1"
-                  />
-                )}
-                <SegmentedControl
-                  options={viewOptions}
-                  selected={view}
-                  onSelect={setView}
-                  size="compact"
-                  role="tab"
-                  className="flex-1"
-                />
+              <View className="flex-row" style={{ gap: USAGE_WIDE_COLUMN_GAP }}>
+                <View className="min-w-0 flex-1">{showingLimits ? null : periodSwitch}</View>
+                <View style={{ width: USAGE_WIDE_BOXES_WIDTH }}>{viewSwitch}</View>
               </View>
             ) : (
-              <SegmentedControl
-                options={viewOptions}
-                selected={view}
-                onSelect={setView}
-                role="tab"
-              />
+              <View className="gap-[4px]">
+                {viewSwitch}
+                {showingLimits ? null : periodSwitch}
+              </View>
             )}
             <Animated.View
               key={showingLimits ? "limits" : "usage"}
-              entering={FadeIn.duration(160).reduceMotion(ReduceMotion.System)}
-              className="gap-6"
+              entering={FadeIn.duration(160)}
+              className="mt-[16px] gap-[16px]"
             >
               {accessPrompts.length > 0 ? (
                 <UsageAccessCard prompts={accessPrompts} />
@@ -332,91 +350,74 @@ function UsageScreen(props: {
                   selectedEnvironmentIds={selectedEnvironmentIds}
                   wide={wide}
                 />
+              ) : selectedEnvironments.length === 0 ? (
+                notice(
+                  environments.length === 0
+                    ? gt("Connect an environment to see usage.")
+                    : gt("Select an environment to see usage."),
+                )
+              ) : shown === null ? (
+                <UsageOverviewSkeleton wide={wide} open={breakdown} />
+              ) : !canReadDiagnostics ? (
+                <View className="gap-[8px] py-[56px]">
+                  {selectedEnvironments.map((environment) => (
+                    <Text
+                      key={environment.environmentId}
+                      className="text-center text-sm text-foreground-muted"
+                    >
+                      {selectedEnvironments.length > 1 ? `${environment.label}: ` : null}
+                      {environment.error}
+                    </Text>
+                  ))}
+                </View>
               ) : (
                 <>
-                  {wide ? null : (
-                    <SegmentedControl
-                      options={windowOptions}
-                      selected={windowDays}
-                      onSelect={selectWindow}
-                      size="compact"
-                    />
-                  )}
-                  {merged.duplicateSources.length > 0 ? (
-                    <Text className="text-sm text-foreground-muted">
+                  {shown.merged.duplicateSources.length > 0 ? (
+                    <Text className="text-xs text-foreground-muted">
                       <T>
                         Counted once across environments sharing a transcript directory:{" "}
-                        <Var>{merged.duplicateSources.join(", ")}</Var>
+                        <Var>{shown.merged.duplicateSources.join(", ")}</Var>
                       </T>
                     </Text>
                   ) : null}
-                  {isPending ? (
-                    <Text className="py-16 text-center text-base text-foreground-muted">
-                      <T>Scanning provider transcripts…</T>
+                  {sourceMessages.map((message) => (
+                    <Text key={message} className="text-xs text-foreground-muted">
+                      {message}
                     </Text>
-                  ) : selectedEnvironments.length === 0 ? (
-                    <Text className="py-16 text-center text-base text-foreground-muted">
-                      {environments.length === 0
-                        ? gt("Connect an environment to see usage.")
-                        : gt("Select an environment to see usage.")}
-                    </Text>
-                  ) : !canReadDiagnostics ? (
-                    <View className="gap-2 py-16">
-                      {selectedEnvironments.map((environment) => (
-                        <Text
-                          key={environment.environmentId}
-                          className="text-center text-base text-foreground-muted"
-                        >
-                          {selectedEnvironments.length > 1 ? `${environment.label}: ` : null}
-                          {environment.error}
-                        </Text>
-                      ))}
-                    </View>
-                  ) : (
-                    <>
-                      {sourceMessages.map((message) => (
-                        <Text key={message} className="text-sm text-foreground-muted">
-                          {message}
-                        </Text>
-                      ))}
-                      <UsageUpdating dimmed={progress.dimmed} label={progress.label}>
-                        <UsageOverview
-                          merged={merged}
-                          metric={metric}
-                          hourly={isPast24Hours}
-                          window={window}
-                          wide={wide}
-                          breakdown={breakdown}
-                          onBreakdownChange={setBreakdown}
-                          openParents={openParents}
-                          onToggleParent={(kind, group) =>
-                            setOpenParents((current) => {
-                              const open = new Set(current[kind]);
-                              if (open.has(group)) open.delete(group);
-                              else open.add(group);
-                              return { ...current, [kind]: open };
-                            })
-                          }
-                          hiddenProviders={hiddenProviders}
-                          onToggleProvider={(provider) =>
-                            setHiddenProviders((current) => {
-                              const next = new Set(current);
-                              if (next.has(provider)) next.delete(provider);
-                              else next.add(provider);
-                              return next;
-                            })
-                          }
-                          chatGpt={
-                            hiddenProviders.has("codex") ? null : (
-                              <ChatGptUsageSummary
-                                selectedEnvironmentIds={selectedEnvironmentIds}
-                              />
-                            )
-                          }
-                        />
-                      </UsageUpdating>
-                    </>
-                  )}
+                  ))}
+                  <View>
+                    <UsageOverview
+                      merged={shown.merged}
+                      metric={view === "tokens" ? "tokens" : "cost"}
+                      window={shown.window}
+                      wide={wide}
+                      dimmed={dimmed}
+                      breakdown={breakdown}
+                      onBreakdownChange={setBreakdown}
+                      openParents={openParents}
+                      onToggleParent={(kind, group) =>
+                        setOpenParents((current) => {
+                          const open = new Set(current[kind]);
+                          if (open.has(group)) open.delete(group);
+                          else open.add(group);
+                          return { ...current, [kind]: open };
+                        })
+                      }
+                      hiddenProviders={hiddenProviders}
+                      onToggleProvider={toggleProvider}
+                      annotations={collectUsageAnnotations(
+                        shownEnvironments.map((environment) => environment.summary?.annotations),
+                      )}
+                      showAnnotations={showAnnotations}
+                      onShowAnnotationsChange={setShowAnnotations}
+                      chatGpt={
+                        hiddenProviders.has("codex") ? null : (
+                          <UsageChatGptLink selectedEnvironmentIds={selectedEnvironmentIds} />
+                        )
+                      }
+                    />
+                    <UsageUpdatingLabel label={progress.label} />
+                  </View>
                 </>
               )}
             </Animated.View>
@@ -427,304 +428,22 @@ function UsageScreen(props: {
   );
 }
 
-/**
- * The desktop's overview, laid out for a phone: the total, the chart, then the breakdown boxes.
- * The open box is how the chart splits its bars; the others fold to a titled colour bar.
- */
-function UsageOverview({
-  merged,
-  metric,
-  hourly,
-  window,
-  wide,
-  breakdown,
-  onBreakdownChange,
-  openParents,
-  onToggleParent,
-  hiddenProviders,
-  onToggleProvider,
-  chatGpt,
-}: {
-  readonly merged: SelectedUsage;
-  readonly metric: UsageChartMetric;
-  readonly hourly: boolean;
-  readonly window: UsageSummaryInput;
-  readonly wide: boolean;
-  readonly breakdown: UsageBreakdown;
-  readonly onBreakdownChange: (breakdown: UsageBreakdown) => void;
-  readonly openParents: Readonly<Partial<Record<UsageBreakdown, ReadonlySet<string>>>>;
-  readonly onToggleParent: (kind: UsageBreakdown, group: string) => void;
-  readonly hiddenProviders: ReadonlySet<UsageProviderKind>;
-  readonly onToggleProvider: (provider: UsageProviderKind) => void;
-  readonly chatGpt: ReactNode;
-}) {
-  const gt = useGT();
-  const m = useMessages();
-  const locale = useLocale();
-  const paint = useUsageSplitPaint();
-  const providerColors = useProviderColors();
-  const format =
-    metric === "tokens" ? formatTokens : (value: number) => formatUsdShort(value, locale);
-  const valueOf = (totals: { readonly costUsd: number; readonly totalTokens: number }) =>
-    metric === "cost" ? totals.costUsd : totals.totalTokens;
-
-  const days = enumerateDays(window.sinceDay, window.untilDay);
-  const periods =
-    hourly && window.sinceTime !== undefined && window.untilTime !== undefined
-      ? enumerateHourStarts(window.sinceTime, window.untilTime)
-      : days;
-  const periodTotals = new Map(
-    (hourly ? merged.hourly : merged.daily).map((entry) => [
-      "hourStart" in entry ? entry.hourStart : entry.day,
-      entry,
-    ]),
-  );
-
-  // A muted provider keeps its row, ranked by what it would have added, so muting it does not move it.
-  const providerRows = PROVIDER_ORDER.flatMap((provider) => {
-    const totals = (
-      hiddenProviders.has(provider) ? merged.excludedProviders : merged.providers
-    ).find((entry) => entry.provider === provider);
-    return totals === undefined || (totals.totalTokens <= 0 && totals.costUsd <= 0)
-      ? []
-      : [
-          {
-            provider,
-            label: PROVIDER_LABEL[provider],
-            color: providerColors[provider],
-            totalTokens: totals.totalTokens,
-            costUsd: totals.costUsd,
-          },
-        ];
-  }).sort((a, b) => valueOf(b) - valueOf(a));
-  const models: Record<UsageBreakdown, BoxModel> = {
-    provider: providerBox(providerRows, (period, key, by) => {
-      const entry = periodTotals.get(period)?.byProvider.get(key as UsageProviderKind);
-      return entry === undefined ? 0 : by === "cost" ? entry.costUsd : entry.totalTokens;
-    }),
-    device: deviceBox(merged, metric, hourly, paint),
-    process: processBox(merged, metric, hourly, paint),
-    work: workBox(merged, metric, hourly, paint),
-    type: typeBox(merged, metric, hourly, paint),
-    speed: speedBox(merged, hourly, paint),
-  };
-  const kinds = shownBreakdowns(metric, merged.speedCost.fast + merged.speedCost.ultrafast);
-  // A breakdown this view does not show, such as speed in the token view, leaves the chart by provider.
-  const split = kinds.includes(breakdown) ? breakdown : "provider";
-  const openSetOf = (kind: UsageBreakdown): ReadonlySet<string> => openParents[kind] ?? new Set();
-  // The chart stacks bottom first; the card lists its first band on top.
-  const series: readonly UsageChartSeries[] = chartBands(models[split], openSetOf(split))
-    .filter((band) => split !== "provider" || !hiddenProviders.has(band.key as UsageProviderKind))
-    .map((band) => ({ key: band.key, color: band.color }))
-    .reverse();
-  const providerExtras: Record<string, BoxRowExtras> = Object.fromEntries(
-    providerRows.map(({ provider }) => [
-      provider,
-      {
-        icon: <ProviderIcon provider={usageProviderDriver(provider)} size={14} />,
-        excluded: hiddenProviders.has(provider),
-        onToggle: () => onToggleProvider(provider),
-      },
-    ]),
-  );
-  const total = valueOf(merged);
-  const cacheReadShare = formatCacheReadShare(merged);
-
-  const summary = (
-    <View className="gap-1">
-      <View className="flex-row flex-wrap items-baseline gap-x-2">
-        <Text className="text-4xl font-t3-bold tabular-nums text-foreground">{format(total)}</Text>
-        {metric === "cost" ? (
-          <Text className="text-sm text-foreground-muted">{gt("API estimate")}</Text>
-        ) : cacheReadShare !== null ? (
-          <Text className="text-sm tabular-nums text-foreground-muted">
-            {gt("{share} cache reads", { share: cacheReadShare })}
-          </Text>
-        ) : null}
-      </View>
-      <Text className="text-sm tabular-nums text-foreground-muted">
-        {metric === "cost"
-          ? gt(
-              "{count, plural, one {{sessions} session · {tokens} tokens} other {{sessions} sessions · {tokens} tokens}}",
-              {
-                count: merged.sessions,
-                sessions: formatCount(merged.sessions, locale),
-                tokens: formatTokens(merged.totalTokens),
-              },
-            )
-          : gt("{count, plural, one {{formatted} session} other {{formatted} sessions}}", {
-              count: merged.sessions,
-              formatted: formatCount(merged.sessions, locale),
-            })}
-      </Text>
-      {metric === "cost" && merged.costQuality.unpricedShare > 0 ? (
-        <Text className="text-xs text-foreground-tertiary">
-          <T>
-            API estimate excludes <Var>{formatPercent(merged.costQuality.unpricedShare)}</Var>{" "}
-            unpriced records.
-          </T>
-        </Text>
-      ) : null}
-    </View>
-  );
-  const hasActivity = periods.some((period) => (periodTotals.get(period)?.totalTokens ?? 0) > 0);
-  const chart = (
-    <ChartCard
-      title={usageChartTitle(metric, hourly, days.length, m)}
-      periods={periods}
-      series={series}
-      valueAt={(period, key) => models[split].valueAt(period, key, metric)}
-      hasActivity={hasActivity}
-      hourly={hourly}
-      sinceDay={window.sinceDay}
-      untilDay={window.untilDay}
-      timeZone={window.timeZone}
-      height={wide ? WIDE_CHART_HEIGHT : CHART_HEIGHT}
-    />
-  );
-  const boxes = (
-    <View className="gap-1">
-      {kinds.map((kind, index) => (
-        // The open card sits as far from the bars around it as the bars sit from each other.
-        <View key={kind} className={kind === split ? (index === 0 ? "mb-2" : "my-2") : undefined}>
-          <UsageBreakdownBox
-            model={models[kind]}
-            title={m(breakdownTitle(metric, kind))}
-            open={kind === split}
-            metric={metric}
-            total={total}
-            format={format}
-            openParents={openSetOf(kind)}
-            onToggleParent={(group) => onToggleParent(kind, group)}
-            onOpen={() => onBreakdownChange(kind)}
-            paint={paint}
-            {...(kind === "provider" ? { extras: providerExtras } : {})}
-            {...(kind === "speed" && merged.speedCost.premium > 0
-              ? {
-                  footer: (
-                    <Text className="text-xs text-foreground-muted">
-                      <T>
-                        Premium{" "}
-                        <Text className="text-xs tabular-nums text-foreground">
-                          <Var>{formatUsd(merged.speedCost.premium, locale)}</Var>
-                        </Text>
-                      </T>
-                    </Text>
-                  ),
-                }
-              : {})}
-          />
-        </View>
-      ))}
-    </View>
-  );
-
-  return wide ? (
-    <View className="flex-row items-start gap-6">
-      <View className="min-w-0 flex-1">{chart}</View>
-      <View className="w-80 gap-5">
-        {summary}
-        {chatGpt}
-        {boxes}
-      </View>
-    </View>
-  ) : (
-    <View className="gap-5">
-      {summary}
-      {chatGpt}
-      {chart}
-      {boxes}
-    </View>
-  );
-}
-
-function UsageUpdating({
-  dimmed,
-  label,
-  children,
-}: {
-  readonly dimmed: boolean;
-  readonly label: string | null;
-  readonly children: ReactNode;
-}) {
+/** What is still loading, beside the total; the figures themselves dim while it shows. */
+function UsageUpdatingLabel({ label }: { readonly label: string | null }) {
   const reduceMotion = useReduceMotionEnabled();
-  // The delay keeps a quick refresh from flashing the content.
-  const dimStyle = {
-    opacity: dimmed ? 0.5 : 1,
-    transitionProperty: "opacity",
-    transitionDuration: reduceMotion ? 0 : 150,
-    transitionDelay: dimmed ? 150 : 0,
-  } as const;
-
+  if (label === null) return null;
   return (
-    <View>
-      <Animated.View style={dimStyle} accessibilityState={{ busy: dimmed }}>
-        {children}
-      </Animated.View>
-      {label !== null ? (
-        <Animated.View
-          entering={FadeIn.delay(150).duration(150).reduceMotion(ReduceMotion.System)}
-          accessibilityLiveRegion="polite"
-          pointerEvents="none"
-          className="absolute right-0 top-2 h-5 max-w-[55%] flex-row items-center gap-1.5"
-        >
-          <AppActivityIndicator size="small" colorClassName="accent-adaptive-sky-600-400" />
-          <Text className="shrink text-sm text-adaptive-sky-600-400" numberOfLines={1}>
-            {label}
-          </Text>
-        </Animated.View>
-      ) : null}
-    </View>
-  );
-}
-
-function ChartCard(props: {
-  readonly title: string;
-  readonly periods: readonly string[];
-  readonly series: readonly UsageChartSeries[];
-  readonly valueAt: (period: string, key: string) => number;
-  readonly hasActivity: boolean;
-  readonly hourly: boolean;
-  readonly sinceDay: string;
-  readonly untilDay: string;
-  readonly timeZone: string;
-  readonly height: number;
-}) {
-  const locale = useLocale();
-  return (
-    <View className="gap-4 rounded-[24px] border-continuous bg-grouped-card p-4">
-      <Text className="text-sm font-t3-medium text-foreground">{props.title}</Text>
-      {props.hasActivity ? (
-        <UsageDailyChart
-          days={props.periods}
-          series={props.series}
-          valueAt={props.valueAt}
-          height={props.height}
-        />
-      ) : (
-        <View style={{ height: props.height }} className="items-center justify-center">
-          <Text className="text-base text-foreground-muted">
-            <T>No activity in this window.</T>
-          </Text>
-        </View>
-      )}
-      <View className="flex-row items-center justify-between">
-        <Text className="text-xs text-foreground-tertiary">
-          {props.hourly
-            ? usageAxisHourLabel(props.periods[0] ?? "", locale, props.timeZone)
-            : usageAxisDayLabel(props.sinceDay, locale)}
-        </Text>
-        <Text className="text-xs text-foreground-tertiary">
-          {props.hourly
-            ? usageAxisHourLabel(
-                props.periods[props.periods.length - 1] ?? "",
-                locale,
-                props.timeZone,
-              )
-            : usageAxisDayLabel(props.untilDay, locale)}
-        </Text>
-      </View>
-    </View>
+    <Animated.View
+      entering={reduceMotion ? undefined : FadeIn.delay(150).duration(150)}
+      accessibilityLiveRegion="polite"
+      pointerEvents="none"
+      className="absolute right-0 top-[12px] h-[17px] max-w-[55%] flex-row items-center gap-[6px]"
+    >
+      <AppActivityIndicator size="small" colorClassName="accent-foreground-muted" />
+      <Text className="shrink text-xs text-foreground-muted" numberOfLines={1}>
+        {label}
+      </Text>
+    </Animated.View>
   );
 }
 

@@ -16,7 +16,8 @@ export function collectUsageAnnotations(
   for (const annotation of lists.flatMap((list) => list ?? [])) {
     byKey.set(JSON.stringify([annotation.date, annotation.label, annotation.logo]), annotation);
   }
-  return [...byKey.values()].toSorted((a, b) => a.date.localeCompare(b.date));
+  // The spread copies; Hermes lacks toSorted.
+  return [...byKey.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
 
 /** Only annotations whose day starts inside the shown periods; in hours, the hour holding its midnight. */
@@ -38,7 +39,7 @@ export function placeUsageAnnotations(
     month: "2-digit",
     day: "2-digit",
   });
-  const dayAt = (ms: number) => dayFormat.format(new Date(ms));
+  const dayAt = (ms: number) => dayFormat.format(ms);
   return annotations.flatMap((annotation) => {
     const index = periods.findIndex((period) => {
       const start = Date.parse(period);

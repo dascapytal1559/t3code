@@ -99,16 +99,18 @@ Ultrafast, with the premium the faster speeds cost under its card. It is cost on
 Tokens while it is open splits the chart by provider. One of them is open as a card, and the chart splits
 its bars the same way; the others fold down to their colour bar. Click a folded bar to open it in
 the chart. The card lists each part with its figure and share; the chart stacks its largest band over the window
-on top, so every bar stacks the same way. On web and desktop, **by device** and **by kind of work**
+on top, so every bar stacks the same way. **By device** and **by kind of work**
 draw as a mirror when they split in two: the larger part above a centre line, the other below.
 **By process** draws **Direct** above the line and the processes below it, and **by direction**
 draws **Input** above and **Output** below. Cost
 and Tokens work in every other breakdown, and hovering a bar names
-each band. On a phone the breakdowns sit under the chart: tap one to open it in the chart, and tap
-a row with an arrow to open its parts.
+each band. On a phone the breakdowns sit under the chart: tap a colour bar to open it in the chart,
+and tap a row with an arrow to open its parts. Touch the chart, or drag across it, to read a day's
+figures; tap the same day again to put them away.
 
 **By provider** lists each provider; click a provider's name (on a phone, tap its row) to leave it
-out of the totals, and again to bring it back.
+out of the totals, and again to bring it back. On a phone the filter button at the top lists the
+providers too, under the environments.
 
 **By device** shows **Phone** and **Computer**, by the origin described above. Click either to
 open it into **Orchestrated** and **Direct**: work agents sent for a prompt typed there, and the

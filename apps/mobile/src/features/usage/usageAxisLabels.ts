@@ -1,4 +1,7 @@
 import { formatDayShort, formatHourShort } from "@t3tools/shared/usageFormat";
+import { formatRelativeHourShort } from "@t3tools/shared/usageFormatCopy";
+
+import type { MessageResolver } from "../../i18n/messages";
 
 import { DEFAULT_LOCALE } from "../../i18n/locales";
 
@@ -39,4 +42,20 @@ export function usageAxisHourLabel(hourStart: string, locale: string, timeZone?:
     hour: "numeric",
     ...(isRepeatedHour ? { timeZoneName: "short" as const } : {}),
   }).format(instant);
+}
+
+/** An hour as the chart's readout names it: against the window's end, as "3 PM today". */
+export function usageReadoutHourLabel(
+  hourStart: string,
+  windowEnd: string | undefined,
+  locale: string,
+  timeZone: string,
+  resolve: MessageResolver,
+): string {
+  if (windowEnd === undefined) return usageAxisHourLabel(hourStart, locale, timeZone);
+  // English keeps the axis labels' 12-hour clock; other languages take their own.
+  const hour12 =
+    locale === DEFAULT_LOCALE ||
+    new Intl.DateTimeFormat(locale, { hour: "numeric" }).resolvedOptions().hour12 !== false;
+  return formatRelativeHourShort(hourStart, windowEnd, timeZone, hour12, resolve, locale);
 }

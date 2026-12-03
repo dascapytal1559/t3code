@@ -3,10 +3,9 @@ import {
   ProviderDriverKind,
   type UsageProviderKind,
 } from "@t3tools/contracts";
-import type { PaintUsageSplit } from "@t3tools/client-runtime/usage-breakdowns";
-import { usageSplitHex } from "@t3tools/client-runtime/usage-split-palette";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { providerColors } from "./providerColors";
+import { useUsageInk } from "./usageInk";
 
 export const PROVIDER_ORDER: readonly UsageProviderKind[] = [
   "codex",
@@ -40,16 +39,12 @@ export const PROVIDER_LABEL: Record<UsageProviderKind, string> = {
   muse: "Muse Code",
 };
 
+/** Provider colours as the desktop draws them: Codex and Grok in the theme's own text colour. */
 export function useProviderColors(): Record<UsageProviderKind, string> {
-  return providerColors(useAppearancePreferences().themeAppearance);
-}
-
-// The screen's text over its background, which split greys mix as on web.
-const LIGHT_GROUND = { foreground: "#27272a", background: "#fcfcfc" };
-const DARK_GROUND = { foreground: "#f5f5f5", background: "#0a0a0a" };
-
-/** Draws a usage split colour as hex in the current theme. */
-export function useUsageSplitPaint(): PaintUsageSplit {
-  const dark = useAppearancePreferences().themeAppearance === "dark";
-  return (color) => usageSplitHex(color, dark, dark ? DARK_GROUND : LIGHT_GROUND);
+  const ink = useUsageInk();
+  return {
+    ...providerColors(useAppearancePreferences().themeAppearance),
+    codex: ink.paint({ ink: 100 }),
+    grok: ink.paint({ ink: 72 }),
+  };
 }

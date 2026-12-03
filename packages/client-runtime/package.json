@@ -39,6 +39,14 @@
       "types": "./src/usageBreakdowns.ts",
       "default": "./src/usageBreakdowns.ts"
     },
+    "./usage-chart": {
+      "types": "./src/usageChart.ts",
+      "default": "./src/usageChart.ts"
+    },
+    "./usage-annotations": {
+      "types": "./src/usageAnnotations.ts",
+      "default": "./src/usageAnnotations.ts"
+    },
     "./usage-emphasis": {
       "types": "./src/usageEmphasis.ts",
       "default": "./src/usageEmphasis.ts"

@@ -429,6 +429,28 @@
   "890caf08e6562baa": "Costo por proceso",
   "1c50ed9ab44e4efe": "Costo por tipo de trabajo",
   "fefd80f206f101cc": "Coste por dirección",
+  "435dd01dc4455e95": "Tokens procesados por hora y proveedor",
+  "37069a5ef57ee9fa": "Coste por hora y proveedor",
+  "aa73a1b4208bc912": "Tokens procesados por día y proveedor",
+  "5c3c0e3a9f3e4717": "Coste por día y proveedor",
+  "17ee6ea68b2d5f26": "Tokens procesados por hora por dispositivo",
+  "cbcace2378d535cf": "Coste por hora por dispositivo",
+  "5b0884c21cbf3dc2": "Tokens procesados por día por dispositivo",
+  "79b9a7b8836640fd": "Coste por día por dispositivo",
+  "c91ba00deecf5873": "Tokens procesados por hora por proceso",
+  "e69e384fdf14e609": "Coste por hora por proceso",
+  "e938a0daa789f0e1": "Tokens procesados por día por proceso",
+  "e3f5307cfa46db46": "Coste por día por proceso",
+  "8589ac36169a06b4": "Tokens procesados por hora por tipo de trabajo",
+  "a0532e47e3fa0d09": "Coste por hora por tipo de trabajo",
+  "2512345ffe089df4": "Tokens procesados por día por tipo de trabajo",
+  "65625f81a2fc3d7a": "Coste por día por tipo de trabajo",
+  "0e9f37e925746fa2": "Tokens procesados por hora según dirección",
+  "3f0dde8f919f0056": "Coste por hora según dirección",
+  "2149101cc060eaa8": "Tokens procesados al día según dirección",
+  "42b50007192b5969": "Coste diario según dirección",
+  "fc8baa931e357c0c": "Coste por hora según velocidad",
+  "7b14f8db56f5a3ba": "Coste diario según velocidad",
   "54f795f0025a2632": "Teléfono",
   "63487676bf36f816": "Orquestado",
   "56853ce13a5744be": "Directo",
@@ -5318,6 +5340,32 @@
   "a6f6f92c132e0412": "Se ha descargado una versión nueva que se instala automáticamente la próxima vez que salgas de la app. ¿Instalarla ahora?",
   "b0d022fe9d78def7": "Más tarde",
   "9d3fd34ff062c44b": "Instalar ahora",
+  "b1407315384f1c1b": "No se pudo guardar el acceso al uso",
+  "04ce6b74fccf8b83": "¿Mostrar el uso de los agentes?",
+  "0f599478d23d645d": "T3 Code lee esto de cada agente en todo el sistema. Elige qué agentes permitir.",
+  "7c0dd5a5a1cd0f95": "Puedes cambiarlo para cada agente en Configuración → Proveedores en la web o el escritorio.",
+  "e374560884a7e12b": "{environment} · {detail}",
+  "77bc7873d636e9b6": "Permitir",
+  "a5120a92dce4546a": "No permitir",
+  "4738ccd49e518443": "Excluded",
+  "9b7bd12e5b10feda": "Total {value}",
+  "e4f9fde741cf9454": "Anotaciones del gráfico",
+  "49c4cd88ca4d260a": "No hay actividad en esta ventana.",
+  "7853bd9e23f25bb6": "Total",
+  "b01bf98dd90ee819": "Estimación de API",
+  "93258fd90ff5fb18": "{share} lecturas de caché",
+  "24c0c17ca8eaa0e5": "{count, plural, one {{sessions} session · {tokens} tokens} other {{sessions} sessions · {tokens} tokens}}",
+  "61571f4542da9903": "{count, plural, one {{formatted} sesión} other {{formatted} sesiones}}",
+  "37b5d058e0f9c8d7": [
+    "API estimate excludes ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " ",
+    "unpriced records."
+  ],
   "6753deea17e91bf5": "Uso compartido de ChatGPT",
   "207a400af41d5310": [
     {
@@ -5327,17 +5375,6 @@
     },
     ". Abre ChatGPT con la cuenta que conectaste."
   ],
-  "b1407315384f1c1b": "No se pudo guardar el acceso al uso",
-  "04ce6b74fccf8b83": "¿Mostrar el uso de los agentes?",
-  "0f599478d23d645d": "T3 Code lee esto de cada agente en todo el sistema. Elige qué agentes permitir.",
-  "7c0dd5a5a1cd0f95": "Puedes cambiarlo para cada agente en Configuración → Proveedores en la web o el escritorio.",
-  "e374560884a7e12b": "{environment} · {detail}",
-  "77bc7873d636e9b6": "Permitir",
-  "a5120a92dce4546a": "No permitir",
-  "d448fd0638dcddfa": "Splits the chart this way",
-  "4738ccd49e518443": "Excluded",
-  "42eb3fdcda61ced3": "Counts this provider again",
-  "6bdf3a85318a071e": "Leaves this provider out of every figure",
   "a3d040c4ef4fc6e9": "Por encima del ritmo",
   "b16fdf56b16d99c9": "Al ritmo",
   "90f977e97ae8b6c6": "Por debajo del ritmo",
@@ -5434,6 +5471,19 @@
   "e4b6c8eab1e48ee2": "Mostrar la etiqueta de la cuenta",
   "1f76510e608a9292": "Usando…",
   "fd121a8a212b5242": "Esta conexión no puede gestionar las cuentas de proveedores.",
+  "8b7b761c81db9e5c": [
+    "Premium",
+    " ",
+    {
+      "t": "Text",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "k": "_gt_value_2",
+        "v": "v"
+      }
+    }
+  ],
   "43e655305262c0c7": "Coste",
   "88151c994a23d697": "Tokens",
   "e59972943b073c66": "Límites",
@@ -5455,14 +5505,12 @@
   "19f7b2512b080d03": "Cargando el uso…",
   "3d3a23f398a8831d": "Actualizando el uso…",
   "621d60f9c3bddcf3": "Uso actualizado",
-  "f84a568a46203b5d": "Filtrar entornos de uso",
+  "5292171b8ce19e43": "Filtrar uso",
+  "c116779d1abad6fb": "Vista de uso",
+  "2f96360836544ae6": "Periodo de uso",
   "9731ff4d8bd46087": "Uso",
   "a9b664b4dc630ffa": "Conecta un entorno para ver el uso.",
   "c9180daea905a0a6": "Selecciona un entorno para ver el uso.",
-  "b01bf98dd90ee819": "Estimación de API",
-  "93258fd90ff5fb18": "{share} lecturas de caché",
-  "24c0c17ca8eaa0e5": "{count, plural, one {{sessions} session · {tokens} tokens} other {{sessions} sessions · {tokens} tokens}}",
-  "61571f4542da9903": "{count, plural, one {{formatted} sesión} other {{formatted} sesiones}}",
   "ab4208cfa3aa2c7c": [
     "Contado una sola vez entre los entornos que comparten un directorio de transcripciones:",
     " ",
@@ -5472,31 +5520,6 @@
       "v": "v"
     }
   ],
-  "d1c32e217a2344a5": "Escaneando las transcripciones de los proveedores…",
-  "37b5d058e0f9c8d7": [
-    "API estimate excludes ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " ",
-    "unpriced records."
-  ],
-  "8b7b761c81db9e5c": [
-    "Premium",
-    " ",
-    {
-      "t": "Text",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "k": "_gt_value_2",
-        "v": "v"
-      }
-    }
-  ],
-  "49c4cd88ca4d260a": "No hay actividad en esta ventana.",
   "d2bf6b6ea7fab036": "Descartar el error de entrada de voz",
   "2ddb62c94293eb14": "Cancelar dictado",
   "f47533fed3606ffb": "Terminar dictado",
