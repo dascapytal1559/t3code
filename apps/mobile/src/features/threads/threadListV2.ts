@@ -19,6 +19,10 @@ import type {
 } from "@t3tools/client-runtime/state/shell";
 import { resolveThreadCardHeading } from "@t3tools/client-runtime/thread-card-heading";
 import {
+  CREW_LABEL_FAILED,
+  CREW_LABEL_TESTING,
+  CREW_LABEL_WAITING_FOR_USER,
+  crewCoordinatorOf,
   resolveAppCoordinatorGroup,
   resolveCrewStatusLabel,
 } from "@t3tools/client-runtime/coordinator-group";
@@ -515,11 +519,36 @@ export interface ThreadListV2ThreadListItem {
   readonly moveDownTarget: string | null;
 }
 
-/** Fork: the agent tiles at the top of the list. */
+/**
+ * Fork: what a world home draws for one worker: a box that is working, waiting, or holding
+ * something for the user. The three are peers; none is an alarm.
+ */
+export type ThreadListV2CrewState = "working" | "waiting" | "forYou";
+
+/** Fork: an agent on the home. */
+export interface ThreadListV2Agent extends ThreadListV2Item {
+  /** Whether it coordinates workers, which a world home draws as a grid joined to it. */
+  readonly coordinator: boolean;
+  /** The agent's own box, or null while it has nothing going. */
+  readonly state: ThreadListV2CrewState | null;
+  /** The boxes of the workers it started, oldest first. */
+  readonly crewStates: ReadonlyArray<ThreadListV2CrewState>;
+}
+
+/** Fork: how many of an agent's workers are in each state. */
+export function countThreadListV2CrewStates(
+  states: ReadonlyArray<ThreadListV2CrewState>,
+): Readonly<Record<ThreadListV2CrewState, number>> {
+  const counts = { working: 0, waiting: 0, forYou: 0 };
+  for (const state of states) counts[state] += 1;
+  return counts;
+}
+
+/** Fork: the agents at the top of the list, as tiles or as a world. */
 export interface ThreadListV2AgentTilesListItem {
   readonly type: "v2-agent-tiles";
   readonly key: "v2-agent-tiles";
-  readonly agents: ReadonlyArray<ThreadListV2Item>;
+  readonly agents: ReadonlyArray<ThreadListV2Agent>;
 }
 
 /** Fork: the Workers section header, right after the agent tiles. */
@@ -594,7 +623,15 @@ export function threadListV2ListItemsAreEqual(
         previous.agents.length === item.agents.length &&
         previous.agents.every((agent, index) => {
           const next = item.agents[index];
-          return next !== undefined && agent.thread === next.thread && agent.wokeAt === next.wokeAt;
+          return (
+            next !== undefined &&
+            agent.thread === next.thread &&
+            agent.wokeAt === next.wokeAt &&
+            agent.coordinator === next.coordinator &&
+            agent.state === next.state &&
+            agent.crewStates.length === next.crewStates.length &&
+            agent.crewStates.every((state, seat) => state === next.crewStates[seat])
+          );
         })
       );
     case "v2-workers-shelf":
@@ -667,7 +704,7 @@ export function buildThreadListV2ListItems(input: {
   readonly items: ReadonlyArray<ThreadListV2Item>;
   readonly pendingTasks: ReadonlyArray<PendingNewTask>;
   /** Fork: the agent tiles, which lead the list. */
-  readonly agents?: ReadonlyArray<ThreadListV2Item>;
+  readonly agents?: ReadonlyArray<ThreadListV2Agent>;
   /** Fork: the Workers section, which holds the rest of the list; none while searching. */
   readonly workers?: { readonly count: number; readonly expanded: boolean };
   readonly selectedThreadKey?: string | null;
@@ -1039,9 +1076,73 @@ export function resolveThreadListV2AgentThreads(
   );
 }
 
+const FOR_YOU_STATUSES: ReadonlySet<ThreadListV2Status> = new Set([
+  "approval",
+  "input",
+  "request",
+  "failed",
+  "limited",
+]);
+
 /**
- * Fork: the agents the home shows as tiles: the agents in scope. A search lists every match
- * flat, so it shows none.
+ * Fork: the box a thread gets on a world home, or null for one that has finished and carries no
+ * label. It follows the thread's card, so the home and the Workers list never disagree: whatever
+ * the card would say (its own status first, then the coordinator's label) decides the box.
+ */
+export function resolveThreadListV2CrewState(
+  thread: EnvironmentThreadShell,
+  options: { readonly now: string; readonly crew: boolean },
+): ThreadListV2CrewState | null {
+  const status = resolveThreadListV2RowStatus(thread);
+  if (FOR_YOU_STATUSES.has(status)) return "forYou";
+  const woke = status === "ready" && resolveThreadListV2WokeAt(thread, options) !== null;
+  if (woke) return "forYou";
+  // Only a worker's card carries its coordinator's label.
+  const label = options.crew ? resolveThreadListV2CrewStatusLabel(thread, { status, woke }) : null;
+  if (label === CREW_LABEL_WAITING_FOR_USER || label === CREW_LABEL_FAILED) return "forYou";
+  if (label === CREW_LABEL_TESTING) return "working";
+  if (label !== null) return "waiting";
+  if (status === "waiting") return "waiting";
+  // A live run, or one the phone is still reaching: the worker is at it either way.
+  return status === "ready" ? null : "working";
+}
+
+/**
+ * Fork: each agent's workers among `listed`, in the order the agent started them. A worker of a
+ * worker (a secondmate's crew) sits with the agent at the top of its chain.
+ */
+function resolveThreadListV2AgentCrews(
+  listed: ReadonlyArray<EnvironmentThreadShell>,
+  agents: ReadonlyArray<EnvironmentThreadShell>,
+  crew: ReadonlySet<EnvironmentThreadShell>,
+): ReadonlyMap<EnvironmentThreadShell, EnvironmentThreadShell[]> {
+  const crews = new Map<EnvironmentThreadShell, EnvironmentThreadShell[]>(
+    agents.map((agent) => [agent, []]),
+  );
+  if (crew.size === 0) return crews;
+  const byKey = new Map(listed.map((thread) => [`${thread.environmentId}:${thread.id}`, thread]));
+  for (const member of crew) {
+    let top: EnvironmentThreadShell | undefined = member;
+    // A chain can only be as long as the list, which also ends a loop of threads naming each other.
+    for (let step = 0; step < listed.length && top !== undefined && crew.has(top); step += 1) {
+      const coordinatorId = crewCoordinatorOf(top);
+      top = coordinatorId === null ? undefined : byKey.get(`${top.environmentId}:${coordinatorId}`);
+    }
+    if (top !== undefined) crews.get(top)?.push(member);
+  }
+  for (const members of crews.values()) {
+    members.sort(
+      (left, right) =>
+        parseTimestampMs(left.createdAt) - parseTimestampMs(right.createdAt) ||
+        left.id.localeCompare(right.id),
+    );
+  }
+  return crews;
+}
+
+/**
+ * Fork: the agents the home shows as tiles or as a world: the agents in scope, each with its
+ * workers' boxes. A search lists every match flat, so it shows none.
  */
 export function resolveThreadListV2Agents(input: {
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
@@ -1052,23 +1153,34 @@ export function resolveThreadListV2Agents(input: {
   }> | null;
   readonly searchQuery: string;
   readonly now: string;
-}): ThreadListV2Item[] {
+}): ThreadListV2Agent[] {
   if (foldSearchQuery(input.searchQuery).length > 0) return [];
   const projectKeys = input.projectRefs
     ? new Set(input.projectRefs.map((ref) => `${ref.environmentId}:${ref.projectId}`))
     : null;
-  return resolveThreadListV2AgentThreads(
-    input.threads.filter(
-      (thread) =>
-        (input.environmentId === null || thread.environmentId === input.environmentId) &&
-        (projectKeys === null || projectKeys.has(`${thread.environmentId}:${thread.projectId}`)),
-    ),
-  ).map((thread) => ({
+  const scoped = input.threads.filter(
+    (thread) =>
+      (input.environmentId === null || thread.environmentId === input.environmentId) &&
+      (projectKeys === null || projectKeys.has(`${thread.environmentId}:${thread.projectId}`)),
+  );
+  const agents = resolveThreadListV2AgentThreads(scoped);
+  const listed = scoped.filter(
+    (thread) => thread.archivedAt === null && isListedThreadLineage(thread.lineage),
+  );
+  const group = resolveAppCoordinatorGroup(listed);
+  const crews = resolveThreadListV2AgentCrews(listed, agents, group.crew);
+  return agents.map((thread) => ({
     thread,
     variant: "card",
     snoozed: false,
     pinned: true,
     wokeAt: resolveThreadListV2WokeAt(thread, { now: input.now }),
     isLast: false,
+    coordinator: group.coordinators.has(thread),
+    state: resolveThreadListV2CrewState(thread, { now: input.now, crew: false }),
+    crewStates: (crews.get(thread) ?? []).flatMap((member) => {
+      const state = resolveThreadListV2CrewState(member, { now: input.now, crew: true });
+      return state === null ? [] : [state];
+    }),
   }));
 }

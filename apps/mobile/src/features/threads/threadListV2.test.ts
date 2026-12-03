@@ -46,7 +46,9 @@ import {
   resolveThreadListV2RowStatus,
   resolveThreadListV2Status,
   resolveThreadListV2WokeAt,
+  countThreadListV2CrewStates,
   resolveThreadListV2Agents,
+  resolveThreadListV2CrewState,
   resolveThreadListV2RowMoves,
   threadListV2ListItemsAreEqual,
   threadListV2RowAccessibilityLabel,
@@ -2073,5 +2075,149 @@ describe("agent tiles and Workers", () => {
       ),
     });
     expect(threadListV2ListItemsAreEqual(closed[0]!, working[0]!)).toBe(false);
+  });
+});
+
+describe("world home worker boxes", () => {
+  const at = (hour: number) => `2026-06-01T${String(hour).padStart(2, "0")}:00:00.000Z`;
+  const firstmate = makeThread({
+    id: ThreadId.make("firstmate"),
+    title: "Firstmate",
+    pinnedAt: at(0),
+    pinOrderKey: "h",
+    createdAt: at(1),
+    hasPendingApprovals: true,
+  });
+  const albert = makeThread({
+    id: ThreadId.make("albert"),
+    title: "Albert",
+    pinnedAt: at(0),
+    pinOrderKey: "n",
+    createdAt: at(2),
+    remoteWorking: true,
+  });
+  const worker = (id: string, hour: number, overrides: Partial<EnvironmentThreadShell> = {}) =>
+    makeThread({
+      id: ThreadId.make(id),
+      title: id,
+      crewOf: ThreadId.make("firstmate"),
+      createdAt: at(hour),
+      ...overrides,
+    });
+  const agentsOf = (threads: ReadonlyArray<EnvironmentThreadShell>) =>
+    resolveThreadListV2Agents({ threads, environmentId: null, searchQuery: "", now: NOW });
+
+  it.each([
+    { card: "a live run", overrides: { remoteWorking: true }, state: "working" },
+    { card: "FirstMate's Testing", overrides: { statusLabel: "Testing" }, state: "working" },
+    { card: "FirstMate's Waiting", overrides: { statusLabel: "Waiting" }, state: "waiting" },
+    { card: "a queued hand-over", overrides: { statusLabel: "Queued" }, state: "waiting" },
+    { card: "a dated wait", overrides: { statusLabel: "Scheduled · 2 Dec" }, state: "waiting" },
+    {
+      card: "Waiting for captain",
+      overrides: { statusLabel: "Waiting for captain" },
+      state: "forYou",
+    },
+    { card: "FirstMate's Failed", overrides: { statusLabel: "Failed" }, state: "forYou" },
+    { card: "an approval", overrides: { hasPendingApprovals: true }, state: "forYou" },
+    { card: "a question", overrides: { hasPendingUserInput: true }, state: "forYou" },
+    {
+      card: "an approval under a stale Testing label",
+      overrides: { hasPendingApprovals: true, statusLabel: "Testing" },
+      state: "forYou",
+    },
+    { card: "nothing: finished and unlabelled", overrides: {}, state: null },
+  ] as const)("draws a worker whose card says $card as $state", ({ overrides, state }) => {
+    expect(resolveThreadListV2CrewState(worker("w", 3, overrides), { now: NOW, crew: true })).toBe(
+      state,
+    );
+  });
+
+  it("reads a coordinator's label only on a worker's card", () => {
+    const labelled = makeThread({
+      id: ThreadId.make("solo"),
+      title: "solo",
+      statusLabel: "Waiting for captain",
+    });
+    expect(resolveThreadListV2CrewState(labelled, { now: NOW, crew: false })).toBeNull();
+  });
+
+  it("gives a coordinator its workers' boxes in the order it started them", () => {
+    const agents = agentsOf([
+      worker("third", 5, { statusLabel: "Waiting for captain" }),
+      albert,
+      worker("first", 3, { remoteWorking: true }),
+      firstmate,
+      worker("finished", 6),
+      worker("second", 4, { statusLabel: "Queued" }),
+    ]);
+    expect(
+      agents.map((agent) => ({
+        id: agent.thread.id,
+        coordinator: agent.coordinator,
+        state: agent.state,
+        crewStates: agent.crewStates,
+      })),
+    ).toEqual([
+      {
+        id: "firstmate",
+        coordinator: true,
+        state: "forYou",
+        crewStates: ["working", "waiting", "forYou"],
+      },
+      { id: "albert", coordinator: false, state: "working", crewStates: [] },
+    ]);
+    expect(countThreadListV2CrewStates(agents[0]?.crewStates ?? [])).toEqual({
+      working: 1,
+      waiting: 1,
+      forYou: 1,
+    });
+  });
+
+  it("seats a secondmate's crew with the agent at the top of its chain", () => {
+    const secondmate = worker("secondmate", 3, { remoteWorking: true });
+    const deckhand = makeThread({
+      id: ThreadId.make("deckhand"),
+      title: "deckhand",
+      crewOf: ThreadId.make("secondmate"),
+      createdAt: at(4),
+      statusLabel: "Testing",
+    });
+    expect(agentsOf([deckhand, firstmate, secondmate])[0]?.crewStates).toEqual([
+      "working",
+      "working",
+    ]);
+  });
+
+  it("leaves out archived workers and keeps a flagged coordinator with none", () => {
+    const flagged = makeThread({
+      id: ThreadId.make("flagged"),
+      title: "Flagged",
+      coordinator: true,
+      pinnedAt: at(0),
+      pinOrderKey: "a",
+    });
+    const archived = makeThread({
+      id: ThreadId.make("archived"),
+      title: "archived",
+      crewOf: ThreadId.make("flagged"),
+      archivedAt: at(9),
+      remoteWorking: true,
+    });
+    const [agent] = agentsOf([flagged, archived]);
+    expect(agent?.coordinator).toBe(true);
+    expect(agent?.crewStates).toEqual([]);
+  });
+
+  it("re-renders the home when a worker's box changes", () => {
+    const before = agentsOf([firstmate, worker("w", 3, { remoteWorking: true })]);
+    const after = agentsOf([firstmate, worker("w", 3, { statusLabel: "Waiting for captain" })]);
+    const item = (agents: typeof before): ThreadListV2ListItem => ({
+      type: "v2-agent-tiles",
+      key: "v2-agent-tiles",
+      agents,
+    });
+    expect(threadListV2ListItemsAreEqual(item(before), item(before))).toBe(true);
+    expect(threadListV2ListItemsAreEqual(item(before), item(after))).toBe(false);
   });
 });

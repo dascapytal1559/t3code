@@ -27,6 +27,7 @@ import type { AndroidNavigationStyle } from "../lib/androidNavigationStyle";
 import type { MobileFontId, MobileMonoFontId } from "../lib/fontFamilies";
 import type { ComposerEnterBehavior } from "../lib/composerEnterBehavior";
 import type { FollowUpBehavior } from "../lib/followUpBehavior";
+import { HOME_STYLES, type HomeStyle } from "../lib/homeStyle";
 import { isMicrophoneKind, type MicrophoneEntry } from "../lib/microphonePriority";
 import { MOBILE_THEME_IDS, type MobileThemeId, type MobileThemeMode } from "../lib/mobileTheme";
 import * as MobileDatabase from "./mobile-database";
@@ -216,6 +217,8 @@ export interface Preferences {
   readonly threadListWorkingShelfExpanded?: boolean;
   /** Fork: whether the thread list's Workers section is open. */
   readonly threadListWorkersExpanded?: boolean;
+  /** Fork: how the phone home draws its agents; the tiles when unset. */
+  readonly homeStyle?: HomeStyle;
   readonly threadListFilters?: ThreadListFilters;
   readonly pullRequestListFilters?: PullRequestListPreferences;
   readonly workspaceSelections?: WorkspaceSelections;
@@ -317,6 +320,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     threadListSnoozedShelfExpanded?: boolean;
     threadListWorkingShelfExpanded?: boolean;
     threadListWorkersExpanded?: boolean;
+    homeStyle?: HomeStyle;
     threadListFilters?: ThreadListFilters;
     pullRequestListFilters?: PullRequestListPreferences;
     workspaceSelections?: WorkspaceSelections;
@@ -526,6 +530,8 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   if (typeof parsed.threadListWorkersExpanded === "boolean") {
     preferences.threadListWorkersExpanded = parsed.threadListWorkersExpanded;
   }
+  const homeStyle = HOME_STYLES.find((style) => style === parsed.homeStyle);
+  if (homeStyle) preferences.homeStyle = homeStyle;
   if (isThreadListFilters(parsed.threadListFilters)) {
     preferences.threadListFilters = parsed.threadListFilters;
   }

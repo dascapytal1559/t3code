@@ -83,7 +83,7 @@ export function isCrewOf<T extends CrewThread>(thread: T, coordinator: T | null)
 /** The label FirstMate puts on a crewmate that is waiting for the user. */
 export const CREW_LABEL_WAITING_FOR_USER = "Waiting for captain";
 /** The label FirstMate puts on a crewmate in a validation run. */
-const CREW_LABEL_TESTING = "Testing";
+export const CREW_LABEL_TESTING = "Testing";
 /** The label FirstMate puts on a crewmate whose run broke; it reads red like T3's own Failed. */
 export const CREW_LABEL_FAILED = "Failed";
 

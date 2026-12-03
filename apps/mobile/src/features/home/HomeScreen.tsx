@@ -82,12 +82,15 @@ import {
   ThreadListV2WorkersShelfHeader,
   ThreadListV2WorkingShelfHeader,
 } from "../threads/thread-list-v2-items";
+import { HomeWorldChart } from "../threads/home-world-chart";
+import { HomeWorldDeck } from "../threads/home-world-deck";
 import { ThreadListV2AgentTiles } from "../threads/thread-list-v2-agent-tiles";
 import { useThreadRowProviderInstanceResolver } from "../threads/thread-provider-instance";
 import { useOpenThreadPullRequests } from "../threads/use-open-thread-pull-requests";
 import type { ThreadPrPresentation } from "../../state/thread-pr-presentation";
 import { threadListV2ListItemsAreEqual, type ThreadListV2ListItem } from "../threads/threadListV2";
 import { useThreadListV2ShelfPreferences } from "../threads/use-thread-list-v2-shelf-preferences";
+import { useHomeStyle } from "./use-home-style";
 import type { HomeListFilterMenuEnvironment } from "./home-list-filter-menu";
 import {
   buildHomeProjectScopes,
@@ -376,6 +379,7 @@ export function HomeScreen(props: HomeScreenProps) {
     workersExpanded,
     toggleWorkers,
   } = useThreadListV2ShelfPreferences();
+  const homeStyle = useHomeStyle();
   const now = useThreadListNow(props.threads);
   const listEnvironments = useAtomValue(threadListEnvironmentsAtom);
   const rowPermissionsByEnvironmentId = useAtomValue(threadRowPermissionsAtom);
@@ -471,19 +475,24 @@ export function HomeScreen(props: HomeScreenProps) {
       );
     }
     if (item.type === "v2-agent-tiles") {
-      return (
-        <ThreadListV2AgentTiles
-          agents={item.agents}
-          pane={sidebarSurface ? "sidebar" : "screen"}
-          selectedThreadKey={selectedThreadKey}
-          projectOf={(thread) =>
-            projectByKey.get(scopedProjectKey(thread.environmentId, thread.projectId)) ?? null
-          }
-          pinningSupported={(thread) => pinningEnvironmentIds.has(thread.environmentId)}
-          onSelectThread={selectThread}
-          onUnpinThread={handleUnpinThread}
-        />
-      );
+      const agents = {
+        agents: item.agents,
+        selectedThreadKey,
+        projectOf: (thread: EnvironmentThreadShell) =>
+          projectByKey.get(scopedProjectKey(thread.environmentId, thread.projectId)) ?? null,
+        pinningSupported: (thread: EnvironmentThreadShell) =>
+          pinningEnvironmentIds.has(thread.environmentId),
+        onSelectThread: selectThread,
+        onUnpinThread: handleUnpinThread,
+      };
+      // A world needs the phone's width; a sidebar keeps the tiles.
+      if (!sidebarSurface && homeStyle === "seaChart") {
+        return <HomeWorldChart {...agents} onPressWorkers={toggleWorkers} />;
+      }
+      if (!sidebarSurface && homeStyle === "commandDeck") {
+        return <HomeWorldDeck {...agents} onPressWorkers={toggleWorkers} />;
+      }
+      return <ThreadListV2AgentTiles {...agents} pane={sidebarSurface ? "sidebar" : "screen"} />;
     }
     if (item.type === "v2-workers-shelf") {
       return (
