@@ -26,7 +26,6 @@ import { useTheme } from "../../hooks/useTheme";
 import { readFileAsDataUrl } from "../../lib/imageCompression";
 import { randomUUID } from "../../lib/utils";
 import { m } from "../../i18n/messages";
-import { readLocalApi } from "../../localApi";
 import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
 import { attachBoardImage, type BoardAttachTarget } from "./boardAttach";
@@ -289,13 +288,8 @@ export function BoardPanel(props: { readonly composerDraftTarget: BoardAttachTar
     setBusy(false);
   };
 
-  const clear = async () => {
-    if (!api) return;
-    const confirmed = await readLocalApi()?.dialogs.confirm(gt("Clear the board?"), {
-      variant: "destructive",
-    });
-    if (!confirmed) return;
-    api.updateScene({ elements: [], captureUpdate: CaptureUpdateAction.IMMEDIATELY });
+  const clear = () => {
+    api?.updateScene({ elements: [], captureUpdate: CaptureUpdateAction.IMMEDIATELY });
   };
 
   return (
@@ -321,7 +315,7 @@ export function BoardPanel(props: { readonly composerDraftTarget: BoardAttachTar
           variant="ghost-destructive"
           aria-label={gt("Clear board")}
           disabled={!api}
-          onClick={() => void clear()}
+          onClick={clear}
         >
           <Trash2Icon />
         </Button>

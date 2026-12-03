@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
+import { userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
 import { DraftId } from "../../composerDraftStore";
 import { isEditableFocused } from "../../lib/editableFocus";
 import { pasteTextToFocusComposer, shouldTypeToFocusComposer } from "../chat/composerFocusRedirect";
 import { BoardPanel } from "./BoardPanel";
+import { clearBoard, loadBoard } from "./boardStorage";
 
 function paste(target: HTMLElement, data: File | string) {
   const clipboardData = new DataTransfer();
@@ -51,5 +53,30 @@ describe("BoardPanel", () => {
 
     composer.focus();
     expect(paste(composer, await screenshot()).defaultPrevented).toBe(false);
+  });
+
+  it("clears at once and Cmd+Z brings the drawing back", async () => {
+    await clearBoard();
+    {
+      await using screen = await render(
+        <div style={{ display: "flex", width: 600, height: 600 }}>
+          <BoardPanel composerDraftTarget={null} />
+        </div>,
+      );
+      await expect.element(screen.getByRole("button", { name: "Copy board" })).toBeEnabled();
+      const canvas = screen.container.querySelector<HTMLElement>(".excalidraw-container");
+      if (!canvas) throw new Error("Board missing.");
+      canvas.focus();
+      paste(canvas, await screenshot());
+      await expect.poll(async () => (await loadBoard())?.elements.length).toBe(1);
+
+      await screen.getByRole("button", { name: "Clear board" }).click();
+      expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+      await expect.poll(async () => (await loadBoard())?.elements.length).toBe(0);
+
+      canvas.focus();
+      await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
+    }
+    await expect.poll(async () => (await loadBoard())?.elements.length).toBe(1);
   });
 });
