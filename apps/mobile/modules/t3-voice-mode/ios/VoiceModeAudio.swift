@@ -36,6 +36,7 @@ final class VoiceModeAudio: NSObject {
   private var observers: [NSObjectProtocol] = []
   private var isSessionRunning = false
   private var isRecordingConfigured = false
+  private var watchesInputMute = false
 
   init(emit: @escaping Emit) {
     self.emit = emit
@@ -149,13 +150,16 @@ final class VoiceModeAudio: NSObject {
   // MARK: Session
 
   /// Safe to call again: it takes the audio back after something else in the app used it.
-  func startSession() throws {
+  /// `watchInputMute` reports mute changes, which also opts the app into iOS's AirPods mute
+  /// gesture while it records through them (WWDC23 session 10233).
+  func startSession(watchInputMute: Bool) throws {
     try session.setCategory(.playback, mode: .spokenAudio, options: [])
     try session.setActive(true)
     let wasRunning = isSessionRunning
     isSessionRunning = true
     startKeepalive()
     guard !wasRunning else { return }
+    watchesInputMute = watchInputMute
     registerRemoteCommands()
     observeSystem()
   }
@@ -190,6 +194,18 @@ final class VoiceModeAudio: NSObject {
     ]
     info[MPMediaItemPropertyArtwork] = Self.artwork
     MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+  }
+
+  /// The microphone a recording would use; an empty port while nothing records.
+  func input() -> [String: Any] {
+    guard let input = session.currentRoute.inputs.first else {
+      return ["port": "", "highQuality": false]
+    }
+    var highQuality = false
+    if #available(iOS 26.0, *) {
+      highQuality = input.bluetoothMicrophoneExtension?.highQualityRecording.isEnabled ?? false
+    }
+    return ["port": input.portType.rawValue, "highQuality": highQuality]
   }
 
   func route() -> [String: Any] {
@@ -281,6 +297,7 @@ final class VoiceModeAudio: NSObject {
         let raw = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
         let reason = AVAudioSession.RouteChangeReason(rawValue: raw)
       else { return }
+      self.emit("onInput", self.input())
       // A category change also changes the route; only a device coming or going is news.
       guard reason == .oldDeviceUnavailable || reason == .newDeviceAvailable else { return }
       self.startKeepalive()
@@ -292,6 +309,13 @@ final class VoiceModeAudio: NSObject {
       forName: AVAudioSession.mediaServicesWereResetNotification, object: session, queue: .main
     ) { [weak self] _ in
       self?.emit("onInterruption", ["type": "reset"])
+    })
+    guard watchesInputMute else { return }
+    observers.append(center.addObserver(
+      forName: AVAudioApplication.inputMuteStateChangeNotification, object: nil, queue: .main
+    ) { [weak self] notification in
+      let muted = (notification.userInfo?[AVAudioApplication.muteStateKey] as? NSNumber)?.boolValue
+      self?.emit("onInputMute", ["muted": muted ?? AVAudioApplication.shared.isInputMuted])
     })
   }
 
@@ -331,13 +355,22 @@ final class VoiceModeAudio: NSObject {
 
   // MARK: Recording
 
-  func configureRecording(allowBluetoothMicrophone: Bool) throws {
+  /// Records through the headphones only at full quality, else from the phone. Never the
+  /// Bluetooth call link (HFP): iOS keeps every headphone press on it from the app. Given alone,
+  /// the full-quality option is used where the headphones support it and ignored elsewhere, and
+  /// with no HFP option iOS offers no Bluetooth microphone at all.
+  func configureRecording() throws {
     var options: AVAudioSession.CategoryOptions = [.allowBluetoothA2DP, .defaultToSpeaker]
-    if allowBluetoothMicrophone { options.insert(.allowBluetoothHFP) }
+    if #available(iOS 26.0, *) { options.insert(.bluetoothHighQualityRecording) }
     try session.setCategory(.playAndRecord, mode: .default, options: options)
     try session.setActive(true)
     isRecordingConfigured = true
+    // A mute gesture's mute outlives its recording; voice mode never mutes on purpose.
+    if watchesInputMute && AVAudioApplication.shared.isInputMuted {
+      try? AVAudioApplication.shared.setInputMuted(false)
+    }
     startKeepalive()
+    emit("onInput", input())
   }
 
   func prepareRecording() throws -> String {
@@ -394,6 +427,7 @@ final class VoiceModeAudio: NSObject {
       } else {
         try? self.session.setActive(false, options: .notifyOthersOnDeactivation)
       }
+      self.emit("onInput", self.input())
       completion()
     }
   }

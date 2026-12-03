@@ -22,7 +22,7 @@ function harness(options: { readonly granted?: boolean; readonly heard?: Readonl
   };
   const recorder = createReplyRecorder({
     native: {
-      configureRecording: async (bluetooth) => void log.push(`configure bluetooth=${bluetooth}`),
+      configureRecording: async () => void log.push("configure"),
       prepareRecording: async () => `file:///recording-${++recordings}.m4a`,
       startRecording: async () => void log.push("record"),
       stopRecording: async () => void log.push("stop"),
@@ -37,7 +37,6 @@ function harness(options: { readonly granted?: boolean; readonly heard?: Readonl
     getTranscriber: () => transcriber,
     requestPermission: async () => ({ granted: options.granted ?? true, canAskAgain: true }),
     deleteRecording: (uri) => void log.push(`delete ${uri}`),
-    allowBluetoothMicrophone: () => true,
   });
   recorder.subscribe((event) => {
     events.push(event);
@@ -67,7 +66,7 @@ describe("createReplyRecorder", () => {
     const started = h.until("started");
     h.recorder.start();
     await started;
-    expect(h.log).toEqual(["configure bluetooth=true", "record"]);
+    expect(h.log).toEqual(["configure", "record"]);
 
     const transcribed = h.until("transcribed");
     h.recorder.finish();

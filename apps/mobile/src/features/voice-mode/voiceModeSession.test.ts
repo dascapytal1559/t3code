@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import type { SpeechEvent } from "./speechEngine";
 import {
+  headphonePressesBlocked,
   VoiceModeSession,
   type ReplyRecorderEvent,
   type VoiceModeSignal,
@@ -308,6 +309,35 @@ describe("VoiceModeSession", () => {
     expect(h.views.at(-1)?.problem).toBeNull();
   });
 
+  it("shows the microphone a recording uses, and publishes it only when it changes", async () => {
+    const h = await harness();
+    const builtIn = { port: "MicrophoneBuiltIn", highQuality: false };
+    await h.run(() => h.signal({ type: "input", input: builtIn }));
+    expect(h.views.at(-1)?.input).toEqual(builtIn);
+
+    const published = h.views.length;
+    await h.run(() => h.signal({ type: "input", input: { ...builtIn } }));
+    expect(h.views).toHaveLength(published);
+
+    await h.run(() => h.signal({ type: "input", input: null }));
+    expect(h.views.at(-1)?.input).toBeNull();
+  });
+
+  it("numbers every control and mute change received, keeping the newest three", async () => {
+    const h = await harness();
+    await h.run(
+      () => h.remote("pause"),
+      () => h.signal({ type: "inputMute", muted: true }),
+      () => h.signal({ type: "inputMute", muted: false }),
+      () => h.remote("previous"),
+    );
+    expect(h.views.at(-1)?.received).toEqual([
+      { count: 2, signal: "muted" },
+      { count: 3, signal: "unmuted" },
+      { count: 4, signal: "previous" },
+    ]);
+  });
+
   it("publishes nothing for speech progress", async () => {
     const h = await harness();
     await h.run(() => h.session.receive("A", A));
@@ -334,5 +364,14 @@ describe("VoiceModeSession", () => {
     expect(before.log).toEqual(["discard recording", "stop speech"]);
     const after = await harness({ announce: false });
     expect(after.started).toEqual(["claim audio"]);
+  });
+});
+
+describe("headphonePressesBlocked", () => {
+  it("is true only on the Bluetooth call link", () => {
+    expect(headphonePressesBlocked({ port: "BluetoothHFP", highQuality: false })).toBe(true);
+    expect(headphonePressesBlocked({ port: "BluetoothHFP", highQuality: true })).toBe(false);
+    expect(headphonePressesBlocked({ port: "MicrophoneBuiltIn", highQuality: false })).toBe(false);
+    expect(headphonePressesBlocked(null)).toBe(false);
   });
 });

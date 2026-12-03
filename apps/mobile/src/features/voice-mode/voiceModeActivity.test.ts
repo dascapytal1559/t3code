@@ -28,6 +28,8 @@ function viewAfter(events: ReadonlyArray<VoiceModeEvent>, draftEmpty = true): Vo
     recordings: state.recordings,
     lastCommand: null,
     output: null,
+    input: null,
+    received: [],
     problem: null,
   };
 }

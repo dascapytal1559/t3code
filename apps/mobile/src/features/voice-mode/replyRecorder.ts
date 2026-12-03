@@ -26,14 +26,12 @@ export interface ReplyRecorderInput extends Pick<
   /** Names the reply box, so a transcript never lands in another thread's. */
   readonly ownerKey: string;
   readonly readText: () => string;
-  /** False keeps the phone's own microphone, which leaves the headphones in full quality. */
-  readonly allowBluetoothMicrophone: () => boolean;
 }
 
 /**
- * Records a spoken reply for voice mode. Dictation's controller does the transcribing and the
- * merge into the reply box's text; the microphone itself is voice mode's own, because it shares
- * the audio session that is reading aloud and keeping the app awake.
+ * Records a spoken reply for voice mode. Dictation's controller transcribes and merges into the
+ * reply box; the microphone, and which one records, is voice mode's own: it shares the audio
+ * session reading aloud, and dictation's order could put the headphones on their call link.
  */
 export function createReplyRecorder(input: ReplyRecorderInput): ReplyRecorder & {
   dispose(): void;
@@ -77,7 +75,7 @@ export function createReplyRecorder(input: ReplyRecorderInput): ReplyRecorder & 
     getTranscriber: input.getTranscriber,
     requestPermission: input.requestPermission,
     deleteRecording: input.deleteRecording,
-    configureRecording: () => native.configureRecording(input.allowBluetoothMicrophone()),
+    configureRecording: () => native.configureRecording(),
     releaseRecording: () => native.releaseRecording(),
     readDraft: () => {
       const text = input.readText();

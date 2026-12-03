@@ -5617,6 +5617,7 @@
   "f4ab9a7d5b2a3f52": "{count, plural, one {{count} mensaje en espera} other {{count} mensajes en espera}}",
   "021dbea9907c5f50": "{count, plural, one {{count} grabación} other {{count} grabaciones}}",
   "ce12795bccc7f411": "Los auriculares enviaron: {command}",
+  "bf347b648c2d36b5": "Tus auriculares están en modo llamada, así que sus pulsaciones no llegan a esta grabación. Usa los botones.",
   "00e791af70df5259": "Tu respuesta: {text}",
   "f643c731b765d4ad": "3 pulsaciones",
   "e46cc0962506f8b1": "1 pulsación",

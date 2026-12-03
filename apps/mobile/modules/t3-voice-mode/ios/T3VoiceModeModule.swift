@@ -6,6 +6,10 @@ struct VoiceModeSpeakOptions: Record {
   @Field var pitch: Double = 1
 }
 
+struct VoiceModeSessionOptions: Record {
+  @Field var watchInputMute: Bool = false
+}
+
 struct VoiceModeNowPlaying: Record {
   @Field var title: String = ""
   @Field var subtitle: String = ""
@@ -20,7 +24,8 @@ public class T3VoiceModeModule: Module {
   public func definition() -> ModuleDefinition {
     Name("T3VoiceMode")
 
-    Events("onSpeech", "onClip", "onRemoteCommand", "onRecording", "onInterruption", "onRouteChange")
+    Events("onSpeech", "onClip", "onRemoteCommand", "onRecording", "onInterruption", "onRouteChange",
+      "onInput", "onInputMute")
 
     Function("voices") { VoiceModeAudio.voices() }
 
@@ -37,7 +42,9 @@ public class T3VoiceModeModule: Module {
 
     AsyncFunction("stopClips") { self.audio.stopClips() }.runOnQueue(.main)
 
-    AsyncFunction("startSession") { try self.audio.startSession() }.runOnQueue(.main)
+    AsyncFunction("startSession") { (options: VoiceModeSessionOptions) in
+      try self.audio.startSession(watchInputMute: options.watchInputMute)
+    }.runOnQueue(.main)
 
     AsyncFunction("stopSession") { self.audio.stopSession() }.runOnQueue(.main)
 
@@ -51,9 +58,7 @@ public class T3VoiceModeModule: Module {
       self.audio.playCue(name) { promise.resolve(nil) }
     }.runOnQueue(.main)
 
-    AsyncFunction("configureRecording") { (allowBluetoothMicrophone: Bool) in
-      try self.audio.configureRecording(allowBluetoothMicrophone: allowBluetoothMicrophone)
-    }.runOnQueue(.main)
+    AsyncFunction("configureRecording") { try self.audio.configureRecording() }.runOnQueue(.main)
 
     AsyncFunction("prepareRecording") { try self.audio.prepareRecording() }.runOnQueue(.main)
 

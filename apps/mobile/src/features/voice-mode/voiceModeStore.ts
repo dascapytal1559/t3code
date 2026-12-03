@@ -26,10 +26,7 @@ import {
   getComposerDraftSnapshot,
   setComposerDraftText,
 } from "../../state/use-composer-drafts";
-import {
-  deviceMicrophoneOrder,
-  localVoiceTranscriberAtom,
-} from "../voice-input/VoiceInputProvider";
+import { localVoiceTranscriberAtom } from "../voice-input/VoiceInputProvider";
 import { runSpeech, voiceRouteAtom } from "../voice-input/voiceDestination";
 import { addPendingCiteToDraft } from "../threads/citeDraft";
 import { createAgentMessageTracker } from "./agentMessages";
@@ -39,6 +36,7 @@ import { readAloudPreferences, speechEngine } from "./activeSpeechEngine";
 import { sendVoiceReply } from "./sendVoiceReply";
 import { prepareSpokenText } from "./spokenText";
 import { voiceModeAtom } from "./voiceModeAtom";
+import { VOICE_MODE_DIAGNOSTICS } from "./voiceModeDiagnostics";
 import { VOICE_MODE_STATUS_LABEL } from "./voiceModeLabels";
 import {
   VoiceModeSession,
@@ -239,7 +237,7 @@ function createAudio(): VoiceModeAudio {
         });
         token = claimed;
       }
-      await native.startSession();
+      await native.startSession({ watchInputMute: VOICE_MODE_DIAGNOSTICS });
     },
     stop: async () => {
       const held = token;
@@ -275,6 +273,10 @@ function createAudio(): VoiceModeAudio {
             output: { name, headphones },
           }),
         ),
+        native.addListener("onInput", ({ port, highQuality }) =>
+          listener({ type: "input", input: port === "" ? null : { port, highQuality } }),
+        ),
+        native.addListener("onInputMute", ({ muted }) => listener({ type: "inputMute", muted })),
       ];
       return () => {
         listeners.delete(listener);
@@ -340,8 +342,6 @@ async function startVoiceMode(threadRef: ScopedThreadRef): Promise<void> {
       getTranscriber: transcriber,
       requestPermission: requestRecordingPermissionsAsync,
       deleteRecording: (uri) => new File(uri).delete(),
-      allowBluetoothMicrophone: () =>
-        deviceMicrophoneOrder(readAloudPreferences().microphones)[0]?.kind !== "builtIn",
     });
     const latest = tracker.next(appAtomRegistry.get(threadAtom)).latest;
     const session = new VoiceModeSession(

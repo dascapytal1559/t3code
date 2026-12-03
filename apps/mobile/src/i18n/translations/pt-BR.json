@@ -5617,6 +5617,7 @@
   "f4ab9a7d5b2a3f52": "{count, plural, one {{count} mensagem aguardando} other {{count} mensagens aguardando}}",
   "021dbea9907c5f50": "{count, plural, one {{count} gravação} other {{count} gravações}}",
   "ce12795bccc7f411": "Os fones enviaram: {command}",
+  "bf347b648c2d36b5": "Seus fones estão no modo de chamada, então os toques neles não chegam a esta gravação. Use os botões.",
   "00e791af70df5259": "Sua resposta: {text}",
   "f643c731b765d4ad": "3 toques",
   "e46cc0962506f8b1": "1 toque",

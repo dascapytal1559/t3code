@@ -5617,6 +5617,7 @@
   "f4ab9a7d5b2a3f52": "{count, plural, one {{count} message en attente} other {{count} messages en attente}}",
   "021dbea9907c5f50": "{count, plural, one {{count} enregistrement} other {{count} enregistrements}}",
   "ce12795bccc7f411": "Les écouteurs ont envoyé : {command}",
+  "bf347b648c2d36b5": "Vos écouteurs sont en mode appel : leurs pressions n’atteignent pas cet enregistrement. Utilisez les boutons.",
   "00e791af70df5259": "Votre réponse : {text}",
   "f643c731b765d4ad": "3 pressions",
   "e46cc0962506f8b1": "1 pression",

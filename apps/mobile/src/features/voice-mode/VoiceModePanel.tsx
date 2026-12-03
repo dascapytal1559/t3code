@@ -15,8 +15,9 @@ import { useComposerDraft } from "../../state/use-composer-drafts";
 import { useAgentVoiceName } from "./useAgentVoice";
 import type { VoiceModeAction } from "./voiceModeMachine";
 import { voiceModeAtom } from "./voiceModeAtom";
+import { VOICE_MODE_DIAGNOSTICS, voiceModeDiagnostics } from "./voiceModeDiagnostics";
 import { VOICE_MODE_ACTION_LABEL, VOICE_MODE_STATUS_LABEL } from "./voiceModeLabels";
-import type { RemoteCommand } from "./voiceModeSession";
+import { headphonePressesBlocked, type RemoteCommand } from "./voiceModeSession";
 import {
   requestVoiceMode,
   stopVoiceMode,
@@ -216,7 +217,8 @@ export function VoiceModePanel(props: {
           count: view.recordings,
         })
       : null,
-    view.lastCommand === null
+    // The diagnostics list every control received, this one among them.
+    view.lastCommand === null || VOICE_MODE_DIAGNOSTICS
       ? null
       : gt("Headphones sent {command}", { command: m(COMMAND_LABEL[view.lastCommand]) }),
   ].filter((part) => part !== null);
@@ -257,6 +259,18 @@ export function VoiceModePanel(props: {
             </Text>
             <AgentVoiceButton threadRef={active.threadRef} />
           </View>
+          {VOICE_MODE_DIAGNOSTICS ? (
+            <Text className="pl-7 text-xs text-foreground-muted" selectable>
+              {voiceModeDiagnostics(view)}
+            </Text>
+          ) : null}
+          {headphonePressesBlocked(view.input) ? (
+            <Text accessibilityRole="alert" className="pl-7 text-xs text-warning-foreground">
+              {gt(
+                "Your headphones are on their call link, so their presses can't reach this recording. Use the buttons.",
+              )}
+            </Text>
+          ) : null}
         </View>
         {reply.length > 0 ? (
           <ScrollView

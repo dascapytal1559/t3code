@@ -5625,6 +5625,7 @@
   "f4ab9a7d5b2a3f52": "{count, plural, one {{count} message waiting} other {{count} messages waiting}}",
   "021dbea9907c5f50": "{count, plural, one {{count} recording} other {{count} recordings}}",
   "ce12795bccc7f411": "Headphones sent {command}",
+  "bf347b648c2d36b5": "Your headphones are on their call link, so their presses can't reach this recording. Use the buttons.",
   "00e791af70df5259": "Your reply: {text}",
   "f643c731b765d4ad": "3 presses",
   "e46cc0962506f8b1": "1 press",

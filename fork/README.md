@@ -511,6 +511,13 @@ played on the phone.
   | A reply is ready          | Record more                 | Send                          | Take the newest recording out |
   | Headphones left or a call | Pick the reading back up    | Skip                          | Skip                          |
 
+- **The microphone is voice mode's own choice.** A recording uses the
+  headphones' microphone only where iOS 26 can record from them at full
+  quality (certain AirPods models), and the phone's otherwise. It never uses
+  the Bluetooth call link that Settings → Voice → Preferred order can pick for
+  dictation: on that link iOS keeps every headphone press from the app, so the
+  stem could not end a recording. If a recording still lands on it, the panel
+  says so and points to its buttons.
 - **A reply** is the thread's own reply box. Each recording is transcribed and
   added to it, by the transcriber chosen under Settings → Voice. Sending goes
   through the same send as the button, and ends the message that was
@@ -533,7 +540,12 @@ played on the phone.
   (read out whole to VoiceOver), and the three gestures as buttons, each
   labelled with what it would do right now, so everything works without
   headphones too. It also names the last control the headphones sent, which
-  shows what a given pair really sends. To type or edit the reply, end voice
+  shows what a given pair really sends. While `VOICE_MODE_DIAGNOSTICS` in
+  [voiceModeDiagnostics.ts](../apps/mobile/src/features/voice-mode/voiceModeDiagnostics.ts)
+  is on (the AirPods recording test build), that line instead shows iOS's port
+  type for the microphone recording and the last three controls and mute
+  changes received, numbered; it also opts into iOS's AirPods mute gesture,
+  which is the only way to see a mute press. To type or edit the reply, end voice
   mode: the message box comes back holding it. A quote being made shows in
   its place, and a question waiting for an answer hides it, as each does the
   message box.

@@ -5606,6 +5606,7 @@
   "f4ab9a7d5b2a3f52": "{count, plural, other {{count} 条消息待读}}",
   "021dbea9907c5f50": "{count, plural, other {{count} 段录音}}",
   "ce12795bccc7f411": "耳机发来：{command}",
+  "bf347b648c2d36b5": "耳机处于通话模式，按压无法控制这段录音。请使用按钮。",
   "00e791af70df5259": "你的回复：{text}",
   "f643c731b765d4ad": "按 3 下",
   "e46cc0962506f8b1": "按 1 下",

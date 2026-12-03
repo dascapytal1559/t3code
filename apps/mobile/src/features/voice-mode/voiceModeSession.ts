@@ -26,7 +26,10 @@ export type VoiceModeSignal =
   /** Something else in this app took the sound; it has to be claimed again before speaking. */
   | { readonly type: "taken" }
   | { readonly type: "outputLost"; readonly output: VoiceModeOutput }
-  | { readonly type: "outputGained"; readonly output: VoiceModeOutput };
+  | { readonly type: "outputGained"; readonly output: VoiceModeOutput }
+  /** The microphone changed; null when nothing records. */
+  | { readonly type: "input"; readonly input: VoiceModeInput | null }
+  | { readonly type: "inputMute"; readonly muted: boolean };
 
 export interface VoiceModeOutput {
   /** The output's name as iOS shows it, such as the AirPods' name. */
@@ -34,6 +37,26 @@ export interface VoiceModeOutput {
   /** True when only the wearer hears it. */
   readonly headphones: boolean;
 }
+
+export interface VoiceModeInput {
+  /** iOS's port type, such as `BluetoothHFP` or `MicrophoneBuiltIn`. */
+  readonly port: string;
+  /** Bluetooth headphones recording at full quality rather than over their call link. */
+  readonly highQuality: boolean;
+}
+
+/** True on the Bluetooth call link, where iOS keeps every headphone press from the app. */
+export function headphonePressesBlocked(input: VoiceModeInput | null): boolean {
+  return input !== null && input.port === "BluetoothHFP" && !input.highQuality;
+}
+
+/** A headphone or lock-screen control, or a mute change, as it arrived; `count` numbers them all. */
+export interface VoiceModeReceived {
+  readonly count: number;
+  readonly signal: RemoteCommand | "muted" | "unmuted";
+}
+
+const RECEIVED_KEPT = 3;
 
 export interface VoiceModeAudio {
   /** Claims the sound, the headphone controls and the right to keep running while locked. */
@@ -95,6 +118,10 @@ export interface VoiceModeView {
   /** The last headphone or lock-screen control received, to show what the hardware sends. */
   readonly lastCommand: RemoteCommand | null;
   readonly output: VoiceModeOutput | null;
+  /** The microphone recording; null while nothing records. */
+  readonly input: VoiceModeInput | null;
+  /** The newest controls and mute changes received, oldest first. */
+  readonly received: ReadonlyArray<VoiceModeReceived>;
   readonly problem: string | null;
 }
 
@@ -115,6 +142,8 @@ function sameView(left: VoiceModeView, right: VoiceModeView): boolean {
     left.recordings === right.recordings &&
     left.lastCommand === right.lastCommand &&
     left.output === right.output &&
+    left.input === right.input &&
+    left.received === right.received &&
     left.problem === right.problem &&
     left.gestures.press === right.gestures.press &&
     left.gestures.doublePress === right.gestures.doublePress &&
@@ -151,6 +180,8 @@ export class VoiceModeSession {
   private readonly segments: Array<{ readonly before: string; readonly after: string }> = [];
   private lastCommand: RemoteCommand | null = null;
   private output: VoiceModeOutput | null = null;
+  private input: VoiceModeInput | null = null;
+  private received: ReadonlyArray<VoiceModeReceived> = [];
   private problem: string | null = null;
   private needsAudio = false;
   private stopped = false;
@@ -324,7 +355,22 @@ export class VoiceModeSession {
     switch (signal.type) {
       case "remote":
         this.lastCommand = signal.command;
+        this.logReceived(signal.command);
         this.dispatch({ type: GESTURE[signal.command] });
+        return;
+      case "input":
+        if (
+          signal.input?.port === this.input?.port &&
+          signal.input?.highQuality === this.input?.highQuality
+        ) {
+          return;
+        }
+        this.input = signal.input;
+        this.publish();
+        return;
+      case "inputMute":
+        this.logReceived(signal.muted ? "muted" : "unmuted");
+        this.publish();
         return;
       case "interrupted":
         this.dispatch({ type: "outputLost" });
@@ -347,6 +393,11 @@ export class VoiceModeSession {
         else this.publish();
         return;
     }
+  }
+
+  private logReceived(signal: VoiceModeReceived["signal"]): void {
+    const count = (this.received.at(-1)?.count ?? 0) + 1;
+    this.received = [...this.received.slice(1 - RECEIVED_KEPT), { count, signal }];
   }
 
   private handleRecorder(event: ReplyRecorderEvent): void {
@@ -406,6 +457,8 @@ export class VoiceModeSession {
       recordings: this.state.recordings,
       lastCommand: this.lastCommand,
       output: this.output,
+      input: this.input,
+      received: this.received,
       problem: this.problem,
     };
   }

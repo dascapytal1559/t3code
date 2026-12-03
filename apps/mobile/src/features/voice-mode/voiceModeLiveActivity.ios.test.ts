@@ -84,6 +84,8 @@ function on(events: ReadonlyArray<{ type: "press" } | { type: "recordingStarted"
     recordings: 0,
     lastCommand: null,
     output: null,
+    input: null,
+    received: [],
     problem: null,
   };
   appAtomRegistry.set(voiceModeAtom, { threadKey: "env-1:thread-1", threadRef, view });

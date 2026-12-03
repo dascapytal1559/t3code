@@ -27,6 +27,13 @@ export interface NativeAudioRoute {
   readonly headphones: boolean;
 }
 
+export interface NativeAudioInput {
+  /** iOS's port type, such as `BluetoothHFP` or `MicrophoneBuiltIn`; empty while nothing records. */
+  readonly port: string;
+  /** Recording through Bluetooth headphones at full quality rather than over the call link. */
+  readonly highQuality: boolean;
+}
+
 export interface VoiceModeNativeEvents {
   readonly onSpeech: {
     readonly type: "start" | "progress" | "finish" | "cancel";
@@ -53,6 +60,10 @@ export interface VoiceModeNativeEvents {
     | { readonly type: "began" | "reset" }
     | { readonly type: "ended"; readonly resume: boolean };
   readonly onRouteChange: NativeAudioRoute & { readonly reason: "lost" | "gained" };
+  /** The microphone changed, whatever the reason, including a recording starting or ending. */
+  readonly onInput: NativeAudioInput;
+  /** Only sent to a session started with `watchInputMute`. */
+  readonly onInputMute: { readonly muted: boolean };
 }
 
 export interface VoiceModeNativeModule {
@@ -67,8 +78,11 @@ export interface VoiceModeNativeModule {
   enqueueClip(id: string, data: Uint8Array, rate: number): Promise<void>;
   /** Silences the clip playing and drops the ones queued. */
   stopClips(): Promise<void>;
-  /** Takes the audio session, keeps the app running in the background and claims the headphone controls. */
-  startSession(): Promise<void>;
+  /**
+   * Takes the audio session, keeps the app running in the background and claims the headphone
+   * controls. `watchInputMute` reports mute changes, which also opts into iOS's AirPods mute gesture.
+   */
+  startSession(options: { readonly watchInputMute: boolean }): Promise<void>;
   stopSession(): Promise<void>;
   setNowPlaying(info: {
     readonly title: string;
@@ -78,7 +92,11 @@ export interface VoiceModeNativeModule {
   route(): Promise<NativeAudioRoute>;
   /** Resolves when the cue has finished sounding. */
   playCue(name: VoiceModeCueName): Promise<void>;
-  configureRecording(allowBluetoothMicrophone: boolean): Promise<void>;
+  /**
+   * Readies the microphone: the headphones' own where they record at full quality (iOS 26),
+   * otherwise the phone's. Never the Bluetooth call link, where iOS keeps headphone presses.
+   */
+  configureRecording(): Promise<void>;
   /** Returns the file the recording will be written to. */
   prepareRecording(): Promise<string>;
   startRecording(): Promise<void>;
