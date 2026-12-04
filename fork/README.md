@@ -525,13 +525,16 @@ played on the phone.
   it for Siri or noise control), so three presses stand where a hold was asked
   for.
 
-  | While                                      | 1 press                | 2 presses                     | 3 presses                     |
-  | ------------------------------------------ | ---------------------- | ----------------------------- | ----------------------------- |
-  | Reading                                    | Pause                  | Stop reading, start a reply   | Skip to the next message      |
-  | Paused: one press, headphones left, a call | Play from its sentence | Start a reply                 | Skip to the next message      |
-  | Waiting, nothing to read                   | Start a new message    | Send what is in the reply box | Read the last message again   |
-  | Recording                                  | Keep the recording     | Keep it and send              | Throw the recording away      |
-  | A reply is ready                           | Record more            | Send                          | Take the newest recording out |
+  | While                                      | 1 press                     | 2 presses                   | 3 presses                     |
+  | ------------------------------------------ | --------------------------- | --------------------------- | ----------------------------- |
+  | Reading                                    | Pause                       | Stop reading, start a reply | Skip to the next message      |
+  | Paused: one press, headphones left, a call | Play from its sentence      | Start a reply               | Skip to the next message      |
+  | Waiting, nothing to read                   | Read the last message again | Start a new message         | Send what is in the reply box |
+  | Recording                                  | Keep the recording          | Keep it and send            | Throw the recording away      |
+  | A reply is ready                           | Record more                 | Send                        | Take the newest recording out |
+
+  Recording starts on two presses wherever it can start, so the hand never has
+  to know whether something is being read first.
 
   A recording still being written down takes presses as a ready reply would,
   except that three throw it away. While the microphone opens only three
@@ -581,8 +584,8 @@ played on the phone.
   interrupted. Only taking the recordings back out (three presses) resumes
   that message, from the start of the sentence it was cut in. The box emptied
   any other way, such as by the message box's own Send, also ends it, so a
-  message is never read again unasked; three presses with nothing to act on
-  read the last one again.
+  message is never read again unasked; one press with nothing being read
+  reads the last one again.
 - **With a quote open** ([Cite on the phone](#cite-on-the-phone) turns the
   message box into a quote box), starting a reply first puts the quote into the
   reply box, as the quote box's tick would, so a recording never lands in a

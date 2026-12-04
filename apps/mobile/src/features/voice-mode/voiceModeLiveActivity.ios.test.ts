@@ -74,7 +74,7 @@ import type { VoiceModeView } from "./voiceModeSession";
 const threadRef = { environmentId: "env-1" as EnvironmentId, threadId: "thread-1" as ThreadId };
 
 function on(
-  events: ReadonlyArray<{ type: "press" } | { type: "recordingStarted" }>,
+  events: ReadonlyArray<{ type: "doublePress" } | { type: "recordingStarted" }>,
   input: VoiceModeView["input"] = null,
 ): void {
   let state = initialVoiceModeState(true);
@@ -129,13 +129,13 @@ describe("voice mode on the lock screen", () => {
       deepLink: "t3code-fork:///threads/env-1/thread-1",
     });
 
-    on([{ type: "press" }, { type: "recordingStarted" }]);
+    on([{ type: "doublePress" }, { type: "recordingStarted" }]);
     await running.settled();
     expect(first?.update).toHaveBeenCalledTimes(1);
     expect(first?.update.mock.calls[0]?.[0]).toMatchObject({ phase: "listening" });
 
     // The same view again sends nothing to the lock screen.
-    on([{ type: "press" }, { type: "recordingStarted" }]);
+    on([{ type: "doublePress" }, { type: "recordingStarted" }]);
     await running.settled();
     expect(first?.update).toHaveBeenCalledTimes(1);
 
@@ -153,7 +153,7 @@ describe("voice mode on the lock screen", () => {
   ])(
     "drives the gesture behind each button while recording from $microphone, and ignores other activities and passed states",
     async ({ input }) => {
-      on([{ type: "press" }, { type: "recordingStarted" }], input);
+      on([{ type: "doublePress" }, { type: "recordingStarted" }], input);
       await running.settled();
 
       tap("activity-1", "keep");
@@ -177,9 +177,9 @@ describe("voice mode on the lock screen", () => {
     on([]);
     await running.settled();
     native.state.started[0]?.update.mockRejectedValueOnce(new Error("gone"));
-    on([{ type: "press" }]);
+    on([{ type: "doublePress" }]);
     await running.settled();
-    on([{ type: "press" }, { type: "recordingStarted" }]);
+    on([{ type: "doublePress" }, { type: "recordingStarted" }]);
     await running.settled();
     expect(native.factory.start).toHaveBeenCalledTimes(1);
     expect(native.state.started[0]?.end).toHaveBeenCalledWith("immediate");

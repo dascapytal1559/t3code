@@ -20,6 +20,7 @@ function after(
 }
 
 const press: VoiceModeEvent = { type: "press" };
+const doublePress: VoiceModeEvent = { type: "doublePress" };
 const recordingStarted: VoiceModeEvent = { type: "recordingStarted" };
 const transcribed: VoiceModeEvent = { type: "transcribed" };
 
@@ -29,11 +30,11 @@ const states = {
   waiting: after([]),
   "waiting, a message to read again": initialVoiceModeState(true, A),
   "waiting, words typed": initialVoiceModeState(false),
-  opening: after([press]),
-  listening: after([press, recordingStarted]),
-  transcribing: after([press, recordingStarted, press]),
-  ready: after([press, recordingStarted, press, transcribed]),
-  sending: after([press, recordingStarted, { type: "doublePress" }, transcribed]),
+  opening: after([doublePress]),
+  listening: after([doublePress, recordingStarted]),
+  transcribing: after([doublePress, recordingStarted, press]),
+  ready: after([doublePress, recordingStarted, press, transcribed]),
+  sending: after([doublePress, recordingStarted, doublePress, transcribed]),
 };
 
 describe("counted presses", () => {
@@ -55,9 +56,9 @@ describe("counted presses", () => {
   it.each([
     { state: "reading", limit: 3, atOnce: false },
     { state: "paused", limit: 3, atOnce: false },
-    { state: "waiting", limit: 1, atOnce: true },
-    { state: "waiting, a message to read again", limit: 3, atOnce: false },
-    { state: "waiting, words typed", limit: 2, atOnce: false },
+    { state: "waiting", limit: 2, atOnce: false },
+    { state: "waiting, a message to read again", limit: 2, atOnce: false },
+    { state: "waiting, words typed", limit: 3, atOnce: false },
     { state: "opening", limit: 3, atOnce: false },
     { state: "listening", limit: 3, atOnce: true },
     { state: "transcribing", limit: 3, atOnce: true },

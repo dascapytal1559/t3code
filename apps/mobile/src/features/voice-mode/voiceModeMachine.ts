@@ -2,8 +2,9 @@ import { sentenceStartBefore } from "./speakableText";
 
 /**
  * Voice mode as a pure state machine: what each headphone gesture means in each situation.
- * The reader works through the agent's messages and the reply is the user's answer; a press hands
- * the floor to the reply, and the reader takes it back once the reply is sent or its box is empty.
+ * The reader works through the agent's messages and the reply is the user's answer; two presses
+ * hand the floor to the reply, and the reader takes it back once the reply is sent or its box is
+ * empty.
  */
 
 export type VoiceModeCue =
@@ -503,10 +504,9 @@ export interface VoiceModeGestures {
 }
 
 /**
- * The press map: what one, two and three presses do right now. It is the only one. Every control
- * that sends presses (the headphones' stem, the Action button) goes through it in
- * `reduceVoiceMode`, and the shelf's and lock screen's buttons are labelled from it. While a
- * message is read or paused, one press pauses and plays it, two reply and three skip it.
+ * The press map: what one, two and three presses do right now, and the only one. The stem and the
+ * Action button go through it in `reduceVoiceMode`; the shelf's and lock screen's buttons are
+ * labelled from it. Two presses start a reply wherever one can start, so it never moves.
  */
 export function voiceModeGestures(state: VoiceModeState): VoiceModeGestures {
   switch (state.reply.kind) {
@@ -521,9 +521,9 @@ export function voiceModeGestures(state: VoiceModeState): VoiceModeGestures {
         };
       }
       return {
-        press: "reply",
-        doublePress: state.draftEmpty ? null : "send",
-        triplePress: state.lastRead !== null && !state.suspended ? "replay" : null,
+        press: state.lastRead !== null && !state.suspended ? "replay" : null,
+        doublePress: "reply",
+        triplePress: state.draftEmpty ? null : "send",
       };
     }
     case "ready":

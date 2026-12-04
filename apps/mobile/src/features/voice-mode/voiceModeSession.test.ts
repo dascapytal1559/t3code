@@ -222,7 +222,7 @@ describe("VoiceModeSession", () => {
   it("removes only the recording's words when the reply box was edited since", async () => {
     const h = await harness({ draft: "Typed." });
     await h.run(
-      () => h.remote("toggle"),
+      () => h.remote("next"),
       () => h.recorder({ type: "started" }),
       () => h.remote("toggle"),
       () => h.recorder({ type: "transcribed", text: "Typed. Spoken." }),
@@ -239,10 +239,8 @@ describe("VoiceModeSession", () => {
       await h.run(
         () => h.session.receive("A", A),
         () => h.speech({ type: "progress", id: "A#1", offset: 30 }),
-        // Two presses reply over a message being read; one does with nothing being read.
-        ...(options.interrupted
-          ? [() => h.remote("next")]
-          : [() => h.speech({ type: "finished", id: "A#1" }), () => h.remote("toggle")]),
+        ...(options.interrupted ? [] : [() => h.speech({ type: "finished", id: "A#1" })]),
+        () => h.remote("next"),
         () => h.recorder({ type: "started" }),
         () => h.remote("toggle"),
         () => h.recorder({ type: "transcribed", text: "Ship it." }),
@@ -277,7 +275,7 @@ describe("VoiceModeSession", () => {
       const h = await replyReady({ interrupted: true });
       await h.run(
         () => h.type(""),
-        () => h.remote("previous"),
+        () => h.remote("toggle"),
       );
       expect(h.log).toEqual([`speak A#2: ${A}`]);
     });
@@ -297,7 +295,7 @@ describe("VoiceModeSession", () => {
         () => h.session.receive("B", "Message B."),
         () => h.remote("next"),
         () => h.remote("previous"),
-        () => h.remote("previous"),
+        () => h.remote("toggle"),
       );
       await h.session.stop();
       return [...h.started, ...h.log];
@@ -320,12 +318,12 @@ describe("VoiceModeSession", () => {
 
     it("sounds again from the next cue once unmuted", async () => {
       const h = await harness({ muted: true });
-      await h.run(() => h.remote("next"));
+      await h.run(() => h.remote("previous"));
       expect(h.log).toEqual([]);
 
       h.setMuted(false);
       h.releaseCues();
-      await h.run(() => h.remote("next"));
+      await h.run(() => h.remote("previous"));
       expect(h.log).toEqual(["cue nothing"]);
     });
   });
@@ -358,7 +356,7 @@ describe("VoiceModeSession", () => {
 
   it("keeps the reply and sounds the error when sending fails", async () => {
     const h = await harness({ draft: "Typed.", sends: false });
-    await h.run(() => h.remote("next"));
+    await h.run(() => h.remote("previous"));
     expect(h.log).toEqual(["send: Typed.", "cue error"]);
     expect(h.views.at(-1)?.status).toBe("ready");
   });
@@ -377,7 +375,7 @@ describe("VoiceModeSession", () => {
     {
       name: "opens no microphone",
       before: (_h: Harness) => {},
-      ask: (h: Harness) => h.remote("play"),
+      ask: (h: Harness) => h.remote("next"),
     },
     {
       name: "reads nothing",
@@ -453,7 +451,7 @@ describe("VoiceModeSession", () => {
   it("shows why a recording failed until the next gesture", async () => {
     const h = await harness();
     await h.run(
-      () => h.remote("toggle"),
+      () => h.remote("next"),
       () => h.recorder({ type: "failed", message: "Microphone access is required." }),
     );
     expect(h.log).toEqual(["open microphone", "cue error"]);
@@ -596,10 +594,14 @@ describe("the Action button", () => {
     expect(h.log).toHaveLength(4);
   });
 
-  it("opens the microphone at once where only one press means anything, and throws the recording away with three", async () => {
+  it("opens the microphone at the second press while waiting, where a third would mean nothing, and throws the recording away with three", async () => {
     using _clock = fakeClock();
     const h = await harness();
-    await h.run(() => h.actionButton());
+    await h.run(
+      () => h.actionButton(),
+      () => h.wait(600),
+      () => h.actionButton(),
+    );
     expect(h.log).toEqual(["open microphone"]);
     await h.run(
       () => h.recorder({ type: "started" }),
@@ -622,10 +624,12 @@ describe("the Action button", () => {
     expect(h.views.at(-1)?.status).toBe("waiting");
   });
 
-  it("sends typed words at the second press while waiting, where a third would mean nothing", async () => {
+  it("sends typed words at the third press while waiting", async () => {
     using _clock = fakeClock();
     const h = await harness({ draft: "Typed." });
     await h.run(
+      () => h.actionButton(),
+      () => h.wait(600),
       () => h.actionButton(),
       () => h.wait(600),
       () => h.actionButton(),

@@ -114,25 +114,25 @@ it("shows over every screen only while voice mode holds the microphone open", ()
   banner.update([]);
   expect(banner.overlay()).toBeNull();
 
-  banner.update([{ type: "press" }]);
+  banner.update([{ type: "doublePress" }]);
   expect(banner.text()).toBe("Opening the microphone · Albert");
 
-  banner.update([{ type: "press" }, { type: "recordingStarted" }]);
+  banner.update([{ type: "doublePress" }, { type: "recordingStarted" }]);
   expect(banner.overlay()).not.toBeNull();
   expect(banner.text()).toBe("Listening · Albert");
 
-  banner.update([{ type: "press" }, { type: "recordingStarted" }, { type: "press" }]);
+  banner.update([{ type: "doublePress" }, { type: "recordingStarted" }, { type: "press" }]);
   expect(banner.overlay()).toBeNull();
 });
 
 it("closes the microphone from the banner: Done keeps the recording, Discard drops one still opening", () => {
   using banner = renderBanner();
-  banner.update([{ type: "press" }]);
+  banner.update([{ type: "doublePress" }]);
   expect(banner.button()?.textContent).toBe("Discard");
   act(() => banner.button()?.click());
   expect(controls.triplePress).toHaveBeenCalledTimes(1);
 
-  banner.update([{ type: "press" }, { type: "recordingStarted" }]);
+  banner.update([{ type: "doublePress" }, { type: "recordingStarted" }]);
   expect(banner.button()?.textContent).toBe("Done");
   act(() => banner.button()?.click());
   expect(controls.press).toHaveBeenCalledTimes(1);

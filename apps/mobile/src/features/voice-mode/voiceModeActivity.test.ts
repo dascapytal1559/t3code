@@ -35,9 +35,10 @@ function viewAfter(events: ReadonlyArray<VoiceModeEvent>, draftEmpty = true): Vo
 }
 
 const press: VoiceModeEvent = { type: "press" };
+const doublePress: VoiceModeEvent = { type: "doublePress" };
 const recordingStarted: VoiceModeEvent = { type: "recordingStarted" };
 const reading = viewAfter([{ type: "message", message: A }]);
-const recording = viewAfter([press, recordingStarted]);
+const recording = viewAfter([doublePress, recordingStarted]);
 
 describe("the lock screen's buttons", () => {
   it.each([
@@ -51,17 +52,17 @@ describe("the lock screen's buttons", () => {
     {
       state: "waiting with a draft",
       view: viewAfter([], false),
-      actions: ["replay", "reply", "send"],
+      actions: ["send", "replay", "reply"],
     },
     { state: "recording", view: recording, actions: ["discard", "keep", "send"] },
     {
       state: "a reply ready",
-      view: viewAfter([press, recordingStarted, press, { type: "transcribed" }]),
+      view: viewAfter([doublePress, recordingStarted, press, { type: "transcribed" }]),
       actions: ["dropLast", "another", "send"],
     },
     {
       state: "sending",
-      view: viewAfter([press, recordingStarted, { type: "doublePress" }, { type: "transcribed" }]),
+      view: viewAfter([doublePress, recordingStarted, doublePress, { type: "transcribed" }]),
       actions: [],
     },
   ])("offers what $state allows, in the shelf's order", ({ view, actions }) => {

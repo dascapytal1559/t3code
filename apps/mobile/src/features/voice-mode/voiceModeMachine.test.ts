@@ -90,10 +90,10 @@ describe("reading", () => {
     expect(last.status).toBe("waiting");
   });
 
-  it("reads the last message again on a triple press with nothing else to do", () => {
-    const again = play([message(B), finished("B#1"), triplePress]);
+  it("reads the last message again on a press with nothing else to do", () => {
+    const again = play([message(B), finished("B#1"), press]);
     expect(again.effects).toEqual([`speak:${B.text}`]);
-    expect(play([doublePress], initialVoiceModeState(true)).effects).toEqual(["cue:nothing"]);
+    expect(play([press], initialVoiceModeState(true)).effects).toEqual(["cue:nothing"]);
   });
 });
 
@@ -117,12 +117,12 @@ describe("the on-screen controls", () => {
 
   it("offers the newest message on screen without reading it unasked", () => {
     const state = initialVoiceModeState(true, B);
-    expect(voiceModeGestures(state).triplePress).toBe("replay");
-    expect(play([triplePress], state).effects).toEqual([`speak:${B.text}`]);
+    expect(voiceModeGestures(state).press).toBe("replay");
+    expect(play([press], state).effects).toEqual([`speak:${B.text}`]);
   });
 
   it.each([
-    { name: "waiting", events: [], gestures: ["reply", null, null] },
+    { name: "waiting", events: [], gestures: [null, "reply", null] },
     { name: "reading", events: [message(A)], gestures: ["pause", "reply", "skip"] },
     { name: "paused", events: [message(A), press], gestures: ["resume", "reply", "skip"] },
     {
@@ -130,13 +130,17 @@ describe("the on-screen controls", () => {
       events: [message(A), { type: "outputLost" } as const],
       gestures: ["resume", "reply", "skip"],
     },
-    { name: "opening", events: [press], gestures: [null, null, "discard"] },
-    { name: "listening", events: [press, recordingStarted], gestures: ["keep", "send", "discard"] },
+    { name: "opening", events: [doublePress], gestures: [null, null, "discard"] },
+    {
+      name: "listening",
+      events: [doublePress, recordingStarted],
+      gestures: ["keep", "send", "discard"],
+    },
     { name: "a reply ready", events: repliedOnce, gestures: ["another", "send", "dropLast"] },
     {
       name: "typed words only",
       events: [draft(false)],
-      gestures: ["reply", "send", null],
+      gestures: [null, "reply", "send"],
     },
     { name: "sending", events: [...repliedOnce, doublePress], gestures: [null, null, null] },
   ])("labels the gestures while $name", ({ events, gestures }) => {
@@ -253,8 +257,8 @@ describe("replying", () => {
     expect(during.state.queue).toEqual([B]);
   });
 
-  it("records a new prompt on a press with nothing being read, and sends it", () => {
-    const prompt = play([press, recordingStarted, press, transcribed, doublePress, sent]);
+  it("records a new prompt on two presses with nothing being read, and sends it", () => {
+    const prompt = play([doublePress, recordingStarted, press, transcribed, doublePress, sent]);
     expect(prompt.all).toEqual([
       "startRecording",
       "cue:listen",
@@ -308,7 +312,7 @@ describe("failures", () => {
   });
 
   it("keeps what was said when the recorder stops by itself", () => {
-    const ended = play([press, recordingStarted, { type: "recordingEnded" }]);
+    const ended = play([doublePress, recordingStarted, { type: "recordingEnded" }]);
     expect(ended.effects).toEqual(["cue:captured"]);
     expect(ended.status).toBe("transcribing");
   });
@@ -329,13 +333,20 @@ describe("losing the headphones", () => {
   });
 
   it("keeps a recording in progress", () => {
-    const lost = play([press, recordingStarted, { type: "outputLost" }]);
+    const lost = play([doublePress, recordingStarted, { type: "outputLost" }]);
     expect(lost.effects).toEqual(["finishRecording"]);
     expect(lost.status).toBe("transcribing");
   });
 
   it("drops another recording asked for while one was transcribing", () => {
-    const lost = play([press, recordingStarted, press, press, { type: "outputLost" }, transcribed]);
+    const lost = play([
+      doublePress,
+      recordingStarted,
+      press,
+      press,
+      { type: "outputLost" },
+      transcribed,
+    ]);
     expect(lost.effects).toEqual([]);
     expect(lost.status).toBe("ready");
   });
@@ -384,6 +395,17 @@ describe("the press map", () => {
     ]);
   });
 
+  it.each([
+    { name: "waiting", from: initialVoiceModeState(true) },
+    { name: "waiting, a message to read again", from: initialVoiceModeState(true, B) },
+    { name: "waiting, words typed", from: initialVoiceModeState(false) },
+    { name: "reading", from: play([message(A)]).state },
+    { name: "paused", from: play([message(A), press]).state },
+  ])("starts a reply on two presses while $name", ({ from }) => {
+    expect(voiceModeGestures(from).doublePress).toBe("reply");
+    expect(play([doublePress], from).status).toBe("opening");
+  });
+
   it("does what each gesture is labelled with, in every state", () => {
     const states = [
       initialVoiceModeState(true),
@@ -392,9 +414,9 @@ describe("the press map", () => {
       play([message(A)]).state,
       play([message(A), press]).state,
       play([message(A), { type: "speechStopped", utteranceId: "A#1", replaced: true }]).state,
-      play([press]).state,
-      play([press, recordingStarted]).state,
-      play([press, recordingStarted, press]).state,
+      play([doublePress]).state,
+      play([doublePress, recordingStarted]).state,
+      play([doublePress, recordingStarted, press]).state,
       play(repliedOnce).state,
       play([...repliedOnce, doublePress]).state,
     ];
@@ -416,7 +438,7 @@ describe("the press map", () => {
 
 describe("gestureFor", () => {
   it("finds the gesture that does an action right now, and none for an action no gesture does", () => {
-    const recording = play([press, recordingStarted]).state;
+    const recording = play([doublePress, recordingStarted]).state;
     const gestures = voiceModeGestures(recording);
     expect(gestureFor(gestures, "keep")).toBe("press");
     expect(gestureFor(gestures, "send")).toBe("doublePress");
