@@ -13,6 +13,7 @@ import {
   pickComposerFiles,
   pickComposerMedia,
   removePersistedComposerAttachmentFile,
+  takeComposerPhoto,
   type DraftComposerAttachment,
 } from "../lib/composerImages";
 import {
@@ -78,6 +79,21 @@ export function useComposerAttachmentActions(props: {
       });
       report(
         m(msg("Could not attach photo or video")),
+        result.error,
+        await append(key, signal, result.attachments, insertion),
+      );
+    });
+  };
+  const onTakeDraftPhoto = async () => {
+    const key = props.draftKey;
+    if (!key || props.locked) return;
+    const insertion = captureComposerDraftInsertion(key);
+    await withDraftOperation(key, async (signal) => {
+      const result = await takeComposerPhoto({
+        existingCount: countComposerDraftAttachmentsAfterSelection(key, insertion),
+      });
+      report(
+        m(msg("Could not attach photo")),
         result.error,
         await append(key, signal, result.attachments, insertion),
       );
@@ -160,5 +176,11 @@ export function useComposerAttachmentActions(props: {
       }
     });
   };
-  return { onPickDraftMedia, onPickDraftFiles, onNativePasteImages, onNativePasteText };
+  return {
+    onPickDraftMedia,
+    onTakeDraftPhoto,
+    onPickDraftFiles,
+    onNativePasteImages,
+    onNativePasteText,
+  };
 }

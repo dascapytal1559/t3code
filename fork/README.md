@@ -3685,7 +3685,8 @@ An original lives exactly as long as its attachment, and is never served to
 clients or guests, since it can hold where a photo was taken. A server that
 refuses originals, or a photo that cannot be kept, still sends the image alone;
 nothing on screen changes. Web and desktop keep one for every image the composer
-changed; T3 Fork for photo library and Files picks, not yet for shares or pastes.
+changed; T3 Fork for photo library and Files picks and camera shots, not yet
+for shares or pastes.
 
 Carry forward, on the server:
 
@@ -3711,6 +3712,32 @@ and the draft image in `composerDraftStore.ts`; on the phone, `composerImages.ts
 `composer-image-schema.ts` and `attachmentUpload.ts`.
 
 Upstream: none.
+
+## Take a photo from the phone
+
+The phone's + button offers Take Photo beside Photo Library and Choose Files: it
+opens the camera, and the shot attaches as a library photo would, with the same
+preview, size limit, downscale and upload. Cancelling attaches nothing.
+
+![The phone's + menu opened above the reply box: Choose Files, Take Photo, Photo Library](media/phone-take-photo.png)
+
+The camera is asked for on first use only. If access was refused before, an
+alert says so and offers Open Settings, the same alert the pairing scanner
+shows. A shot is named by when it was taken (`photo-2026-12-04-153012.jpg`),
+since the camera gives no file name. Answers to an agent's question take photos
+the same way. Without file support on the server, the + button still opens a
+menu, with the two photo choices.
+
+Carry forward: `takeComposerPhoto` and `composerImageFromPickerAsset` in
+`apps/mobile/src/lib/composerImages.ts` (the library and the camera share the
+second), `ensureCameraAccess` in `apps/mobile/src/lib/cameraAccess.ts`, the
+`camera` action in `ComposerAttachmentButton.tsx`, `onTakeDraftPhoto` in
+`use-composer-attachment-actions.ts`, the `camera` kind in
+`question-attachment-preparation.ts`, and `CAMERA_USAGE` in
+`apps/mobile/app.config.ts`, which both expo-camera and expo-image-picker write
+as the camera prompt.
+
+Upstream: none. Its + button offers Photo Library and Choose Files.
 
 ## Telemetry off
 

@@ -62,6 +62,7 @@ Every difference from upstream, in the order [fork/README.md](fork/README.md) de
 - [Work records its cause](fork/README.md#work-records-its-cause): each worker records which of your prompts started it.
 - [Stash a queued message](fork/README.md#stash-a-queued-message): move a queued message into the stash with its images and files.
 - [Photo originals for agents](fork/README.md#photo-originals-for-agents): agents can read a photo exactly as you picked it, EXIF included, beside its downscaled copy.
+- [Take a photo from the phone](fork/README.md#take-a-photo-from-the-phone): the phone's + button opens the camera and attaches the shot.
 - [Telemetry off](fork/README.md#telemetry-off): nothing is sent unless you opt in.
 - [Links that work](fork/README.md#links-that-work): a path in a Markdown file opens from that file's folder; headings and lines open; media plays.
 - [FirstMate edits any file](fork/README.md#firstmate-edits-any-file): FirstMate's thread edits files outside its own project.

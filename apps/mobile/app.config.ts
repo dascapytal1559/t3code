@@ -241,6 +241,10 @@ const sharingPlugin: NonNullable<ExpoConfig["plugins"]>[number] = [
 
 // Match iOS PostScript names on Android so RN and the native composer share fonts before runtime loading.
 
+// expo-camera and expo-image-picker both write NSCameraUsageDescription; the later plugin wins.
+const CAMERA_USAGE =
+  "Allow T3 Code to use your camera to scan pairing QR codes and to take a photo to attach to a message.";
+
 const config: ExpoConfig = {
   name: variant.appName,
   slug: "t3-code",
@@ -409,7 +413,7 @@ const config: ExpoConfig = {
     [
       "expo-camera",
       {
-        cameraPermission: "Allow T3 Code to access your camera so you can scan pairing QR codes.",
+        cameraPermission: CAMERA_USAGE,
         microphonePermission: false,
         barcodeScannerEnabled: true,
         recordAudioAndroid: false,
@@ -419,6 +423,7 @@ const config: ExpoConfig = {
       "expo-image-picker",
       {
         photosPermission: false,
+        cameraPermission: CAMERA_USAGE,
         // `false` makes this plugin add RECORD_AUDIO to blockedPermissions, breaking Android dictation.
         microphonePermission: "Allow T3 Code to use your microphone for voice input.",
       },

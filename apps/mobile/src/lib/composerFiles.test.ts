@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   documentUri: "file:///documents",
   pickFile: vi.fn(),
   pickMedia: vi.fn(),
+  takePhoto: vi.fn(),
+  ensureCameraAccess: vi.fn(),
   copy: vi.fn(),
   delete: vi.fn(),
   open: vi.fn(),
@@ -85,7 +87,11 @@ vi.mock("expo-file-system", () => {
   };
 });
 
-vi.mock("expo-image-picker", () => ({ launchImageLibraryAsync: mocks.pickMedia }));
+vi.mock("expo-image-picker", () => ({
+  launchImageLibraryAsync: mocks.pickMedia,
+  launchCameraAsync: mocks.takePhoto,
+}));
+vi.mock("./cameraAccess", () => ({ ensureCameraAccess: mocks.ensureCameraAccess }));
 vi.mock("expo-document-picker", () => ({ getDocumentAsync: mocks.pickFile }));
 vi.mock("expo-image-manipulator", () => ({
   SaveFormat: { JPEG: "jpeg", PNG: "png", WEBP: "webp" },
@@ -100,6 +106,7 @@ import {
   pickComposerImages,
   pickComposerMedia,
   removePersistedComposerAttachmentFile,
+  takeComposerPhoto,
 } from "./composerImages";
 import { isForegroundHandoffActive } from "./foreground-handoff";
 import { retainComposerAttachmentFile } from "./composerAttachmentFiles";
@@ -119,6 +126,9 @@ describe("composer file attachments", () => {
     mocks.documentUri = "file:///documents";
     mocks.pickFile.mockReset();
     mocks.pickMedia.mockReset();
+    mocks.takePhoto.mockReset();
+    mocks.ensureCameraAccess.mockReset();
+    mocks.ensureCameraAccess.mockResolvedValue(true);
     mocks.copy.mockReset();
     mocks.delete.mockReset();
     mocks.open.mockReset();
@@ -357,6 +367,104 @@ describe("composer file attachments", () => {
       await expect(pickComposerImages({ existingCount: 0 })).resolves.toEqual({
         images: [],
         error: "Failed to read 'photo.HEIC'.",
+      });
+    });
+
+    describe("camera photos", () => {
+      const shot: ImagePickerAsset = {
+        uri: "file:///cache/ImagePicker/shot.jpg",
+        type: "image",
+        fileName: null,
+        mimeType: "image/jpeg",
+        width: 1,
+        height: 1,
+      };
+
+      it("stores a taken photo like a picked one, named by when it was taken", async () => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(new Date(2026, 11, 4, 9, 5, 7));
+        mocks.takePhoto.mockResolvedValue({ canceled: false, assets: [shot] });
+        mocks.readBase64.mockResolvedValue("/9j/2Q==");
+        imageFiles.set(shot.uri, "/9j/2Q==");
+
+        const result = await takeComposerPhoto({ existingCount: 0 });
+        vi.useRealTimers();
+
+        expect(mocks.takePhoto).toHaveBeenCalledWith(
+          expect.objectContaining({ mediaTypes: ["images"], base64: false }),
+        );
+        expect(result).toEqual({
+          attachments: [
+            expect.objectContaining({
+              type: "image",
+              name: "photo-2026-12-04-090507.jpg",
+              mimeType: "image/jpeg",
+              fileUri: `${STORED}-photo-2026-12-04-090507.jpg`,
+            }),
+          ],
+          error: null,
+        });
+        expect(isForegroundHandoffActive()).toBe(false);
+      });
+
+      it("renders an oversized shot to a bounded JPEG and keeps the original", async () => {
+        mocks.takePhoto.mockResolvedValue({ canceled: false, assets: [shot] });
+        sizeOtherFilesAs(PROVIDER_SEND_TURN_MAX_IMAGE_BYTES + 1);
+
+        const result = await takeComposerPhoto({ existingCount: 0 });
+
+        expect(mocks.manipulate).toHaveBeenCalledWith(shot.uri);
+        expect(result.attachments).toEqual([
+          expect.objectContaining({ mimeType: "image/jpeg", original: expect.anything() }),
+        ]);
+      });
+
+      it("attaches nothing when the camera is cancelled", async () => {
+        mocks.takePhoto.mockResolvedValue({ canceled: true, assets: null });
+
+        await expect(takeComposerPhoto({ existingCount: 0 })).resolves.toEqual({
+          attachments: [],
+          error: null,
+        });
+        expect(mocks.copy).not.toHaveBeenCalled();
+        expect(isForegroundHandoffActive()).toBe(false);
+      });
+
+      it("does not open the camera without access", async () => {
+        mocks.ensureCameraAccess.mockResolvedValue(false);
+
+        await expect(takeComposerPhoto({ existingCount: 0 })).resolves.toEqual({
+          attachments: [],
+          error: null,
+        });
+        expect(mocks.takePhoto).not.toHaveBeenCalled();
+      });
+
+      it("does not open the camera when the message is full", async () => {
+        const result = await takeComposerPhoto({ existingCount: 100 });
+
+        expect(result.error).toBe("You can attach up to 100 attachments per message.");
+        expect(mocks.ensureCameraAccess).not.toHaveBeenCalled();
+        expect(mocks.takePhoto).not.toHaveBeenCalled();
+      });
+
+      it("reports a camera that cannot open", async () => {
+        mocks.takePhoto.mockRejectedValue(new Error("Camera not available on simulator"));
+
+        await expect(takeComposerPhoto({ existingCount: 0 })).resolves.toEqual({
+          attachments: [],
+          error: "Camera not available on simulator",
+        });
+        expect(isForegroundHandoffActive()).toBe(false);
+      });
+
+      it("drops a shot whose draft moved on while the camera was open", async () => {
+        mocks.takePhoto.mockResolvedValue({ canceled: false, assets: [shot] });
+
+        await expect(
+          takeComposerPhoto({ existingCount: 0, acceptSelection: () => false }),
+        ).resolves.toEqual({ attachments: [], error: null });
+        expect(mocks.copy).not.toHaveBeenCalled();
       });
     });
   });
