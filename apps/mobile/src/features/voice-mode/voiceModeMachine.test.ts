@@ -367,66 +367,43 @@ describe("the lock screen's pause", () => {
   });
 });
 
-describe("the Action button's intents", () => {
+describe("the press map", () => {
   const pause: VoiceModeEvent = { type: "pause" };
-  const reply: VoiceModeEvent = { type: "reply" };
-  const send: VoiceModeEvent = { type: "send" };
-  const resume: VoiceModeEvent = { type: "resume" };
-  const discard: VoiceModeEvent = { type: "discard" };
 
-  it("starts a reply over a paused message, and reads on once it is sent", () => {
+  it("starts a reply over a paused message only once it is picked back up", () => {
     const paused = play([message(A), progress("A#1", 30), pause]);
-    const replying = play([reply], paused.state);
-    expect(replying.effects).toEqual(["startRecording"]);
-    expect(replying.state.suspended).toBe(false);
-    const answered = play([recordingStarted, send, transcribed, message(B), sent], replying.state);
-    expect(answered.all).toEqual([
-      "cue:listen",
-      "finishRecording",
-      "cue:captured",
-      "send",
-      "cue:sent",
-      `speak:${B.text}`,
-    ]);
+    const resumed = play([press], paused.state);
+    expect(resumed.effects).toEqual(["speak:Second sentence of A. Third."]);
+    const replying = play([press], resumed.state);
+    expect(replying.effects).toEqual(["stopSpeech", "startRecording"]);
   });
 
-  it("records more after a reply that is ready or still being written down, but never over a send", () => {
-    const ready = play([...repliedOnce]);
-    expect(play([reply], ready.state).effects).toEqual(["startRecording"]);
-    const writing = play([message(A), press, recordingStarted, press]);
-    expect(play([reply, transcribed], writing.state).effects).toEqual(["startRecording"]);
-    const sending = play([message(A), press, recordingStarted, send]);
-    expect(play([reply, transcribed], sending.state).effects).toEqual(["send"]);
-    expect(play([reply], play([press]).state).all).toEqual([]);
-  });
-
-  it("sends a reply being recorded, written down or ready, and has nothing to send otherwise", () => {
-    expect(play([press, recordingStarted, send]).effects).toEqual([
-      "finishRecording",
-      "cue:captured",
-    ]);
-    expect(play([press, recordingStarted, press, send, transcribed]).effects).toEqual(["send"]);
-    expect(play([send], play(repliedOnce).state).effects).toEqual(["send"]);
-    expect(play([send]).effects).toEqual(["cue:nothing"]);
-  });
-
-  it("picks a paused message back up, and does nothing when nothing is paused", () => {
-    const paused = play([message(A), progress("A#1", 30), pause]);
-    expect(play([resume], paused.state).effects).toEqual(["speak:Second sentence of A. Third."]);
-    expect(play([message(A), resume]).all).toEqual([`speak:${A.text}`]);
-    expect(play([press, recordingStarted, resume]).status).toBe("listening");
-  });
-
-  it("throws a recording away, takes the newest out of a ready reply, and has nothing to throw away otherwise", () => {
-    expect(play([press, recordingStarted, discard]).effects).toEqual([
-      "cancelRecording",
-      "cue:discarded",
-    ]);
-    expect(play([discard], play(repliedOnce).state).effects).toEqual([
-      "dropLastRecording",
-      "cue:discarded",
-    ]);
-    expect(play([message(A), discard]).effects).toEqual(["cue:nothing"]);
+  it("does what each gesture is labelled with, in every state", () => {
+    const states = [
+      initialVoiceModeState(true),
+      initialVoiceModeState(true, B),
+      play([draft(false)]).state,
+      play([message(A)]).state,
+      play([message(A), pause]).state,
+      play([press]).state,
+      play([press, recordingStarted]).state,
+      play([press, recordingStarted, press]).state,
+      play(repliedOnce).state,
+      play([...repliedOnce, doublePress]).state,
+    ];
+    const did = (step: ReturnType<typeof reduceVoiceMode>) => step.effects.map(label).join(",");
+    for (const state of states) {
+      const gestures = voiceModeGestures(state);
+      for (const gesture of [press, doublePress, triplePress] as const) {
+        const action = gestures[gesture.type];
+        const step = reduceVoiceMode(state, gesture);
+        if (action === null) {
+          expect(["", "cue:nothing"]).toContain(did(step));
+        } else {
+          expect(step.state === state && step.effects.length === 0).toBe(false);
+        }
+      }
+    }
   });
 });
 

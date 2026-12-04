@@ -1,13 +1,6 @@
 import type { ScopedThreadRef } from "@t3tools/contracts";
 
-import {
-  actionButtonLimit,
-  actionButtonPlan,
-  actionButtonPressed,
-  actionButtonSettled,
-  type ActionButtonPlan,
-  type ActionButtonStep,
-} from "./actionButton";
+import { firstPressActsAtOnce, gestureOfPresses, pressLimit } from "./countedPresses";
 import { PressCounter } from "./pressCounter";
 import type { SpeechEngine } from "./speechEngine";
 import {
@@ -143,6 +136,12 @@ export interface VoiceModeView {
   readonly problem: string | null;
 }
 
+/** An Action button run: how many presses can mean anything, and whether its first acted as it came. */
+interface PressRun {
+  readonly limit: number;
+  readonly actedAtOnce: boolean;
+}
+
 const GESTURE: Record<RemoteCommand, "press" | "doublePress" | "triplePress"> = {
   // iOS picks play or pause from what it believes is playing, and wired remotes send toggle.
   play: "press",
@@ -204,9 +203,9 @@ export class VoiceModeSession {
   private needsAudio = false;
   private stopped = false;
   private writingReplyBox = false;
-  private readonly actionPresses = new PressCounter<ActionButtonPlan>((plan, count) =>
-    this.act(actionButtonSettled(plan, count)),
-  );
+  private readonly actionPresses = new PressCounter<PressRun>((run, count) => {
+    if (count > 1 || !run.actedAtOnce) this.presses(count);
+  });
 
   constructor(
     dependencies: VoiceModeSessionDependencies,
@@ -304,21 +303,20 @@ export class VoiceModeSession {
     });
   }
 
+  /** A run ends at once on reaching the most presses that mean anything, else when its window closes. */
   private actionButton(at: number): void {
-    const plan = actionButtonPlan(this.state);
+    const limit = pressLimit(this.state);
+    const run = { limit, actedAtOnce: firstPressActsAtOnce(this.state) };
     const window = this.dependencies.actionButtonWindow();
-    const press = this.actionPresses.press(at, window, plan, actionButtonLimit(plan));
-    if (press) this.act(actionButtonPressed(press.first, press.count));
+    const press = this.actionPresses.press(at, window, run, limit);
+    if (press === null) return;
+    if (press.count === press.first.limit || (press.count === 1 && press.first.actedAtOnce)) {
+      this.presses(press.count);
+    }
   }
 
-  private act(step: ActionButtonStep): void {
-    if (step.length === 0 || this.stopped) return;
-    this.problem = null;
-    for (const event of step) {
-      if (event !== "nothing") this.dispatch(event);
-      else this.enqueue(() => this.dependencies.audio.playCue("nothing"));
-    }
-    this.publish();
+  private presses(count: number): void {
+    this.dispatch({ type: gestureOfPresses(count) });
   }
 
   private dispatch(event: VoiceModeEvent): void {

@@ -71,20 +71,12 @@ export interface VoiceModeState {
 }
 
 export type VoiceModeEvent =
-  /** One press of the stem: play/pause. */
+  /** One press, of any control: the stem's play/pause, or one Action button press. */
   | { readonly type: "press" }
-  /** Two presses: next track. */
+  /** Two presses: the stem's next track. */
   | { readonly type: "doublePress" }
-  /** Three presses: previous track. Stands in for the press-and-hold iOS keeps for itself. */
+  /** Three presses: the stem's previous track. Stands in for the press-and-hold iOS keeps for itself. */
   | { readonly type: "triplePress" }
-  /** Start a reply whatever is being read, a paused message too. */
-  | { readonly type: "reply" }
-  /** Send the reply being recorded, written down or ready. */
-  | { readonly type: "send" }
-  /** Throw away the recording under way, or take the newest one back out of a reply that is ready. */
-  | { readonly type: "discard" }
-  /** Pick a paused message back up. */
-  | { readonly type: "resume" }
   | { readonly type: "message"; readonly message: VoiceModeMessage }
   /** The Read aloud button on one message: read it now, ahead of anything waiting. */
   | { readonly type: "readNow"; readonly message: VoiceModeMessage }
@@ -245,83 +237,27 @@ function send(state: VoiceModeState): VoiceModeStep {
   return { state: { ...state, reply: { kind: "sending" } }, effects: [{ type: "send" }] };
 }
 
-function press(state: VoiceModeState): VoiceModeStep {
-  switch (state.reply.kind) {
-    case "none":
-      // With the sound cut off, a press is "play": pick the reading back up.
-      if (state.suspended && (state.reader.kind === "held" || state.queue.length > 0)) {
-        return read({ ...state, suspended: false });
-      }
-      return startRecording({ ...state, suspended: false });
-    case "ready":
-      return startRecording(state);
-    case "recording":
-      return {
-        state: { ...state, reply: { kind: "transcribing", next: "keep" } },
-        effects: [{ type: "finishRecording" }, cue("captured")],
-      };
-    case "transcribing":
-      return unchanged({ ...state, reply: { kind: "transcribing", next: "record" } });
-    case "starting":
-    case "sending":
-      return unchanged(state);
-  }
-}
-
-function doublePress(state: VoiceModeState): VoiceModeStep {
-  if (state.reply.kind !== "none") return sendReply(state);
-  if (state.reader.kind !== "idle") return skip(state);
-  return state.draftEmpty ? { state, effects: [cue("nothing")] } : send(state);
+/** Closes the microphone and has the recording written down, then `next`. */
+function closeMicrophone(state: VoiceModeState, next: AfterTranscription): VoiceModeStep {
+  return {
+    state: { ...state, reply: { kind: "transcribing", next } },
+    effects: [{ type: "finishRecording" }, cue("captured")],
+  };
 }
 
 function sendReply(state: VoiceModeState): VoiceModeStep {
   switch (state.reply.kind) {
+    case "none":
     case "ready":
       return send(state);
     case "recording":
-      return {
-        state: { ...state, reply: { kind: "transcribing", next: "send" } },
-        effects: [{ type: "finishRecording" }, cue("captured")],
-      };
+      return closeMicrophone(state, "send");
     case "transcribing":
       return unchanged({ ...state, reply: { kind: "transcribing", next: "send" } });
-    case "none":
-      return { state, effects: [cue("nothing")] };
     case "starting":
     case "sending":
       return unchanged(state);
   }
-}
-
-function reply(state: VoiceModeState): VoiceModeStep {
-  switch (state.reply.kind) {
-    case "none":
-      return startRecording({ ...state, suspended: false });
-    case "ready":
-      return startRecording(state);
-    case "transcribing":
-      // A send already asked for goes ahead.
-      return state.reply.next === "send"
-        ? unchanged(state)
-        : unchanged({ ...state, reply: { kind: "transcribing", next: "record" } });
-    case "starting":
-    case "recording":
-    case "sending":
-      return unchanged(state);
-  }
-}
-
-function resume(state: VoiceModeState): VoiceModeStep {
-  return state.reply.kind === "none" && state.suspended
-    ? read({ ...state, suspended: false })
-    : unchanged(state);
-}
-
-function triplePress(state: VoiceModeState): VoiceModeStep {
-  if (state.reply.kind !== "none") return discard(state);
-  if (state.reader.kind !== "idle") return skip(state);
-  if (state.lastRead === null || state.suspended) return { state, effects: [cue("nothing")] };
-  return speak(state, state.lastRead, 0);
 }
 
 function discard(state: VoiceModeState): VoiceModeStep {
@@ -347,22 +283,42 @@ function discard(state: VoiceModeState): VoiceModeStep {
   }
 }
 
-export function reduceVoiceMode(state: VoiceModeState, event: VoiceModeEvent): VoiceModeStep {
-  switch (event.type) {
-    case "press":
-      return press(state);
-    case "doublePress":
-      return doublePress(state);
-    case "triplePress":
-      return triplePress(state);
+/** Does what the press map says a gesture does right now. */
+function perform(state: VoiceModeState, action: VoiceModeAction | null): VoiceModeStep {
+  switch (action) {
+    case null:
+      // A note would sound into a microphone being opened, or over a reply going out.
+      return state.reply.kind === "starting" || state.reply.kind === "sending"
+        ? unchanged(state)
+        : { state, effects: [cue("nothing")] };
     case "reply":
-      return reply(state);
+      return startRecording({ ...state, suspended: false });
+    case "resume":
+      return read({ ...state, suspended: false });
+    case "skip":
+      return skip(state);
+    case "replay":
+      return state.lastRead ? speak(state, state.lastRead, 0) : unchanged(state);
+    case "keep":
+      return closeMicrophone(state, "keep");
+    case "another":
+      return state.reply.kind === "transcribing"
+        ? unchanged({ ...state, reply: { kind: "transcribing", next: "record" } })
+        : startRecording(state);
     case "send":
       return sendReply(state);
     case "discard":
+    case "dropLast":
       return discard(state);
-    case "resume":
-      return resume(state);
+  }
+}
+
+export function reduceVoiceMode(state: VoiceModeState, event: VoiceModeEvent): VoiceModeStep {
+  switch (event.type) {
+    case "press":
+    case "doublePress":
+    case "triplePress":
+      return perform(state, voiceModeGestures(state)[event.type]);
 
     case "message":
       return read({ ...state, queue: [...state.queue, event.message] });
@@ -530,7 +486,7 @@ export function voiceModeStatus(state: VoiceModeState): VoiceModeStatus {
   }
 }
 
-/** What a gesture would do right now, for labelling the on-screen controls. Null does nothing. */
+/** What a gesture does: an entry of the press map. Null has nothing to act on. */
 export type VoiceModeAction =
   | "reply"
   | "keep"
@@ -548,6 +504,11 @@ export interface VoiceModeGestures {
   readonly triplePress: VoiceModeAction | null;
 }
 
+/**
+ * The press map: what one, two and three presses do right now. It is the only one. Every control
+ * that sends presses (the headphones' stem, the Action button) goes through it in
+ * `reduceVoiceMode`, and the panel's and lock screen's buttons are labelled from it.
+ */
 export function voiceModeGestures(state: VoiceModeState): VoiceModeGestures {
   switch (state.reply.kind) {
     case "none": {

@@ -526,7 +526,7 @@ describe("the Action button", () => {
     return { [Symbol.dispose]: () => vi.useRealTimers() };
   }
 
-  it("answers a message with presses alone: pause, two to reply, one to keep, two to send", async () => {
+  it("answers a message with presses alone, as the stem does: one to reply, one to keep, two to send", async () => {
     using _clock = fakeClock();
     const h = await harness();
     await h.run(
@@ -534,23 +534,23 @@ describe("the Action button", () => {
       () => h.speech({ type: "progress", id: "A#1", offset: 30 }),
       () => h.actionButton(),
     );
-    expect(h.log).toEqual([`speak A#1: ${A}`, "stop speech"]);
-    expect(h.views.at(-1)?.status).toBe("paused");
-
-    await h.run(
-      () => h.wait(600),
-      () => h.actionButton(),
-    );
-    // A third press could still make it a skip, so the reply waits for the window.
-    expect(h.log.at(-1)).toBe("stop speech");
+    // A second press would make it a skip, so the reply waits for the window.
+    expect(h.log).toEqual([`speak A#1: ${A}`]);
     await h.run(
       () => h.wait(ACTION_BUTTON_WINDOW),
       () => h.recorder({ type: "started" }),
       () => h.actionButton(),
+    );
+    // Keeping the recording acts at once: two presses (send) and three (throw away) build on it.
+    expect(h.log.at(-1)).toBe("cue captured");
+    await h.run(
+      () => h.wait(ACTION_BUTTON_WINDOW),
+      () => h.recorder({ type: "transcribed", text: "Ship it." }),
+      () => h.actionButton(),
       () => h.wait(600),
       () => h.actionButton(),
-      () => h.recorder({ type: "transcribed", text: "Ship it." }),
     );
+    // A third press would take the recording back out, so the send waits for the window.
     expect(h.log.at(-1)).toBe("cue captured");
     await h.run(
       () => h.wait(ACTION_BUTTON_WINDOW),
@@ -570,36 +570,43 @@ describe("the Action button", () => {
     ]);
   });
 
-  it("skips the message being read with three presses and reads on", async () => {
+  it("skips the message being read with two presses once the window closes, and with three at once", async () => {
     using _clock = fakeClock();
     const h = await harness();
     await h.run(
       () => h.session.receive("A", A),
       () => h.session.receive("B", "Message B."),
-      () => h.actionButton(),
-      () => h.wait(600),
+      () => h.session.receive("C", "Message C."),
       () => h.actionButton(),
       () => h.wait(600),
       () => h.actionButton(),
     );
+    expect(h.log).toEqual([`speak A#1: ${A}`]);
+    await h.run(() => h.wait(ACTION_BUTTON_WINDOW));
     expect(h.log).toEqual([
       `speak A#1: ${A}`,
       "stop speech",
       "cue skipped",
       "speak B#2: Message B.",
     ]);
-    await h.run(() => h.wait(ACTION_BUTTON_WINDOW));
-    expect(h.log).toHaveLength(4);
-  });
 
-  it("opens the microphone at the second press while waiting, and throws the recording away with three", async () => {
-    using _clock = fakeClock();
-    const h = await harness();
+    h.log.length = 0;
     await h.run(
       () => h.actionButton(),
       () => h.wait(600),
       () => h.actionButton(),
+      () => h.wait(600),
+      () => h.actionButton(),
     );
+    expect(h.log).toEqual(["stop speech", "cue skipped", "speak C#3: Message C."]);
+    await h.run(() => h.wait(ACTION_BUTTON_WINDOW));
+    expect(h.log).toHaveLength(3);
+  });
+
+  it("opens the microphone at once where only one press means anything, and throws the recording away with three", async () => {
+    using _clock = fakeClock();
+    const h = await harness();
+    await h.run(() => h.actionButton());
     expect(h.log).toEqual(["open microphone"]);
     await h.run(
       () => h.recorder({ type: "started" }),
@@ -622,23 +629,24 @@ describe("the Action button", () => {
     expect(h.views.at(-1)?.status).toBe("waiting");
   });
 
-  it("sounds nothing once the window closes on a lone press with nothing to pause", async () => {
+  it("sends typed words at the second press while waiting, where a third would mean nothing", async () => {
     using _clock = fakeClock();
-    const h = await harness();
-    await h.run(() => h.actionButton());
-    expect(h.log).toEqual([]);
-    await h.run(() => h.wait(ACTION_BUTTON_WINDOW));
-    expect(h.log).toEqual(["cue nothing"]);
+    const h = await harness({ draft: "Typed." });
+    await h.run(
+      () => h.actionButton(),
+      () => h.wait(600),
+      () => h.actionButton(),
+    );
+    expect(h.log).toEqual(["send: Typed.", "cue sent"]);
   });
 
-  it("resumes a paused message with a lone press, once no second press came", async () => {
+  it("picks a paused message back up with a lone press, once no second press came", async () => {
     using _clock = fakeClock();
     const h = await harness();
     await h.run(
       () => h.session.receive("A", A),
       () => h.speech({ type: "progress", id: "A#1", offset: 30 }),
-      () => h.actionButton(),
-      () => h.wait(ACTION_BUTTON_WINDOW),
+      () => h.session.pause(),
       () => h.actionButton(),
     );
     expect(h.log).toEqual([`speak A#1: ${A}`, "stop speech"]);
@@ -649,10 +657,14 @@ describe("the Action button", () => {
   it("finishes nothing a press started once voice mode ends", async () => {
     using _clock = fakeClock();
     const h = await harness();
-    await h.run(() => h.actionButton());
+    await h.run(
+      () => h.session.receive("A", A),
+      () => h.actionButton(),
+    );
     await h.session.stop();
+    h.log.length = 0;
     await h.run(() => h.wait(ACTION_BUTTON_WINDOW));
-    expect(h.log).not.toContain("cue nothing");
+    expect(h.log).toEqual([]);
   });
 });
 
