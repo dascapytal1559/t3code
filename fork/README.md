@@ -2678,7 +2678,7 @@ happen.
 
 **Start a new session** in a pinned agent's context window popover (and the
 phone's context sheet) sends `thread.session.rotate`. That command becomes a short
-system note, "T3 started a new session for this thread at the user's request…",
+system note, "T3 started a new session for this thread…",
 whose run starts fresh as an armed `/clear` does however warm the cache. The new
 session ends the old process, and FirstMate's worker monitoring with it, so the
 note makes this turn FirstMate's real session start: if its startup summary
@@ -2859,8 +2859,9 @@ subagent rules) and no pull-request linking. It keeps everything else: the
 runtime note, the thread, environment and secret-request lines, visuals and
 preview, and on Claude the background-wait and text-the-user notes.
 
-Only the coordinator (`coordinator` on the thread) gets it, so workers, side
-chats, subagents and delegated threads in the project keep the full set. On
+Only the project's own coordinator (`coordinator` on the thread, with no
+`crewOf`) gets it, so workers, side chats, subagents, delegated threads and a
+crew coordinator such as a secondmate, which delegates, keep the full set. On
 FirstMate's Claude thread it cut T3's added text from 10,933 to 3,712
 characters. The setting is part of Claude's live process key, so a change
 starts a new process.
