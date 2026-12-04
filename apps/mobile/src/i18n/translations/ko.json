@@ -5418,16 +5418,12 @@
   "b16fdf56b16d99c9": "예상대로",
   "90f977e97ae8b6c6": "예상보다 느림",
   "897aceb6c7196649": "계정",
-  "e339cc2761dac83a": "구간 {index}, {account}, {remaining}% 남음, {resetsIn}, {credits, plural, other {적립된 초기화 크레딧 {credits}개}}",
-  "288ade531cfcf90c": "구간 {index}, {account}, {remaining}% 남음, {resetsIn}",
-  "d0d366d02d9fd98e": "구간 {index}, {account}, {remaining}% 남음, {credits, plural, other {적립된 초기화 크레딧 {credits}개}}",
-  "811008ce95331531": "구간 {index}, {account}, {remaining}% 남음",
-  "e71c96e5114f7718": "계정 세부 정보 표시",
   "0013f3b084afe69b": "계정 {number}",
   "aa47fa924bc0bbbf": "{account}, {window}: {remaining}% 남음, {pace}, {resetsIn}",
   "a429f7bd3d774647": "{account}, {window}: {remaining}% 남음, {resetsIn}",
   "16060cd4752cf581": "{account}, {window}: {remaining}% 남음, {pace}",
   "ec8c5cebbaf96c60": "{account}, {window}: {remaining}% 남음",
+  "e71c96e5114f7718": "계정 세부 정보 표시",
   "d2d071e45a2d6b89": "한도를 보려면 환경을 선택하세요.",
   "f411a8cef140a5ea": "선택한 환경에 구독 한도를 보고하는 제공자가 없습니다.",
   "b29a752dd8ee9aa7": "계정",
@@ -5435,22 +5431,6 @@
   "0d3e9f1f27c0e780": "계정 이메일 표시",
   "9217e0c91cee3cf8": "로그인됨",
   "5f12a194d158f9b1": "소스",
-  "65a7507ffde6d3f8": [
-    {
-      "t": "Text",
-      "i": 1,
-      "c": [
-        {
-          "i": 2,
-          "k": "_gt_value_2",
-          "v": "v"
-        },
-        "%"
-      ]
-    },
-    " ",
-    "남음"
-  ],
   "6af5e3cf03861f55": [
     {
       "i": 1,
@@ -5506,9 +5486,6 @@
   "8864ac914d8205e8": "초기화 크레딧을 사용할까요?",
   "e32c2c7e61a16f4b": "크레딧 사용",
   "b58a90dc5356f80a": "지금 초기화됨",
-  "1d8c701d90e48e07": "↻ 지금 +{percent}%",
-  "949db5acc5a82add": "↻ +{percent}% 곧 초기화됨",
-  "96f9e0677375a802": "↻ {duration} 후 +{percent}%",
   "f8a9ced202b79202": "계정 레이블 숨기기",
   "e4b6c8eab1e48ee2": "계정 레이블 표시",
   "1f76510e608a9292": "사용 중…",
@@ -5562,6 +5539,8 @@
       "v": "v"
     }
   ],
+  "ea8a3424196a520a": "주간",
+  "8c46c2dd646ba512": "월간",
   "d2bf6b6ea7fab036": "음성 입력 오류 닫기",
   "2ddb62c94293eb14": "받아쓰기 취소",
   "f47533fed3606ffb": "받아쓰기 완료",

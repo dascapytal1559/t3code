@@ -5413,16 +5413,12 @@
   "b16fdf56b16d99c9": "ペースどおり",
   "90f977e97ae8b6c6": "ペースより遅い",
   "897aceb6c7196649": "アカウント",
-  "e339cc2761dac83a": "セグメント {index}、{account}、残り {remaining}%、{resetsIn}、{credits, plural, other {リセットクレジット {credits} 件を保有}}",
-  "288ade531cfcf90c": "セグメント {index}、{account}、残り {remaining}%、{resetsIn}",
-  "d0d366d02d9fd98e": "セグメント {index}、{account}、残り {remaining}%、{credits, plural, other {リセットクレジット {credits} 件を保有}}",
-  "811008ce95331531": "セグメント {index}、{account}、残り {remaining}%",
-  "e71c96e5114f7718": "アカウントの詳細を表示",
   "0013f3b084afe69b": "アカウント {number}",
   "aa47fa924bc0bbbf": "{account}、{window}：残り {remaining}%、{pace}、{resetsIn}",
   "a429f7bd3d774647": "{account}、{window}：残り {remaining}%、{resetsIn}",
   "16060cd4752cf581": "{account}、{window}：残り {remaining}%、{pace}",
   "ec8c5cebbaf96c60": "{account}、{window}：残り {remaining}%",
+  "e71c96e5114f7718": "アカウントの詳細を表示",
   "d2d071e45a2d6b89": "上限を表示するには環境を選択してください。",
   "f411a8cef140a5ea": "選択した環境には、サブスクリプションの上限を報告するプロバイダーがありません。",
   "b29a752dd8ee9aa7": "アカウント",
@@ -5430,22 +5426,6 @@
   "0d3e9f1f27c0e780": "アカウントのメールアドレスを表示",
   "9217e0c91cee3cf8": "サインイン済み",
   "5f12a194d158f9b1": "取得元",
-  "65a7507ffde6d3f8": [
-    "残り",
-    " ",
-    {
-      "t": "Text",
-      "i": 1,
-      "c": [
-        {
-          "i": 2,
-          "k": "_gt_value_2",
-          "v": "v"
-        },
-        "%"
-      ]
-    }
-  ],
   "6af5e3cf03861f55": [
     {
       "i": 1,
@@ -5502,9 +5482,6 @@
   "8864ac914d8205e8": "リセットクレジットを使用しますか？",
   "e32c2c7e61a16f4b": "クレジットを使用",
   "b58a90dc5356f80a": "今すぐリセット",
-  "1d8c701d90e48e07": "↻ 今すぐ +{percent}%",
-  "949db5acc5a82add": "↻ +{percent}% まもなくリセット",
-  "96f9e0677375a802": "↻ {duration}後に +{percent}%",
   "f8a9ced202b79202": "アカウントのラベルを非表示",
   "e4b6c8eab1e48ee2": "アカウントのラベルを表示",
   "1f76510e608a9292": "使用中…",
@@ -5558,6 +5535,8 @@
       "v": "v"
     }
   ],
+  "ea8a3424196a520a": "週間",
+  "8c46c2dd646ba512": "月間",
   "d2bf6b6ea7fab036": "音声入力のエラーを閉じる",
   "2ddb62c94293eb14": "音声入力をキャンセル",
   "f47533fed3606ffb": "音声入力を終了",

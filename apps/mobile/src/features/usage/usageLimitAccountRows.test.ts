@@ -6,7 +6,8 @@ import {
 import { collectLimitPools, type LimitAccount } from "@t3tools/shared/usageLimits";
 import { describe, expect, it } from "vite-plus/test";
 
-import { limitAccountTable, limitColumnLabel, limitColumnSpan } from "./usageLimitAccountRows";
+import { m } from "../../i18n/messages";
+import { limitAccountTable, limitColumnLabel } from "./usageLimitAccountRows";
 
 const now = Date.parse("2026-09-03T12:00:00.000Z");
 const resetsAt = "2026-09-06T12:00:00.000Z";
@@ -16,6 +17,7 @@ const session = {
   label: "Session",
   usedPercent: 10,
   resetsAt: "2026-09-03T14:00:00.000Z",
+  windowDurationMins: 300,
 } as const satisfies ServerProviderUsageWindow;
 const weekly = {
   id: "seven_day",
@@ -43,9 +45,10 @@ const account = (
   key: string,
   accountNumber: number,
   windows: ServerProviderUsageWindow[],
+  driver = "claudeAgent",
 ): LimitAccount => ({
   key,
-  driver: ProviderDriverKind.make("claudeAgent"),
+  driver: ProviderDriverKind.make(driver),
   displayName: key,
   email: undefined,
   plan: undefined,
@@ -59,8 +62,17 @@ const account = (
   limits: { checkedAt: "2026-09-03T11:00:00.000Z", windows },
 });
 
+const cursorWindow = (id: string, label: string, usedPercent: number) =>
+  ({
+    id,
+    kind: "monthly",
+    label,
+    usedPercent,
+    resetsAt,
+  }) as const satisfies ServerProviderUsageWindow;
+
 describe("limitAccountTable", () => {
-  it("lists each account as a row of its weekly, then Fable, then the session, leaving spend off", () => {
+  it("leads with the weekly, then Fable, then the session, leaving spend off", () => {
     const [pool] = collectLimitPools(
       [
         account("Claude2", 2, [session, { ...weekly, usedPercent: 50 }, fable, spend]),
@@ -83,6 +95,53 @@ describe("limitAccountTable", () => {
     ]);
   });
 
+  it("puts Codex's weekly ahead of its session and monthly credit limit", () => {
+    const [pool] = collectLimitPools(
+      [
+        account(
+          "Codex",
+          1,
+          [
+            { ...session, id: "primary" },
+            { ...weekly, id: "secondary" },
+            { id: "individual", kind: "monthly", label: "Monthly credit limit", usedPercent: 5 },
+          ],
+          "codex",
+        ),
+      ],
+      now,
+    );
+
+    expect(limitAccountTable(pool!).columns.map((column) => column.kind)).toEqual([
+      "weekly",
+      "session",
+      "monthly",
+    ]);
+  });
+
+  it("leads with the first window when a provider has no weekly", () => {
+    const [pool] = collectLimitPools(
+      [
+        account(
+          "Cursor",
+          1,
+          [
+            cursorWindow("apiPercentUsed", "Other Models", 40),
+            cursorWindow("autoPercentUsed", "Cursor Models", 30),
+            cursorWindow("totalPercentUsed", "Overall", 35),
+          ],
+          "cursor",
+        ),
+      ],
+      now,
+    );
+
+    expect(limitAccountTable(pool!).columns.map((column) => column.id)).toEqual([
+      "autoPercentUsed",
+      "apiPercentUsed",
+    ]);
+  });
+
   it("leaves a cell empty where an account does not report that window", () => {
     const [pool] = collectLimitPools(
       [account("Claude", 1, [session, weekly, fable]), account("Claude2", 2, [weekly])],
@@ -95,7 +154,7 @@ describe("limitAccountTable", () => {
     ]);
   });
 
-  it("carries the pool's member, so a spent weekly blocks the session as the pooled bars do", () => {
+  it("carries the pool's member, so a spent weekly blocks the session", () => {
     const [pool] = collectLimitPools(
       [
         account("Claude", 1, [
@@ -113,18 +172,63 @@ describe("limitAccountTable", () => {
   });
 });
 
-describe("limitColumnSpan", () => {
-  it("splits the bar line's 12 parts weekly 6, a model's share 3, the session 3", () => {
-    expect(limitColumnSpan(weekly)).toBe(6);
-    expect(limitColumnSpan(fable)).toBe(3);
-    expect(limitColumnSpan(session)).toBe(3);
-  });
-});
-
 describe("limitColumnLabel", () => {
-  it("names a model's share of the weekly by the model alone", () => {
-    expect(limitColumnLabel(fable)).toBe("Fable");
-    expect(limitColumnLabel(weekly)).toBe("Weekly");
-    expect(limitColumnLabel(session)).toBe("Session");
+  const headings = (accounts: LimitAccount[]) => {
+    const [pool] = collectLimitPools(accounts, now);
+    return limitAccountTable(pool!).columns.map((column) => limitColumnLabel(pool!, column, m));
+  };
+
+  it("names a model's share by the model and the session by its length", () => {
+    expect(headings([account("Claude", 1, [session, weekly, fable])])).toEqual([
+      "Weekly",
+      "Fable",
+      "5h",
+    ]);
+  });
+
+  it("keeps the session's length when a spent weekly blocks it", () => {
+    expect(
+      headings([
+        account("Claude", 1, [
+          session,
+          { ...weekly, usedPercent: 100, resetsAt: "2026-09-04T12:00:00.000Z" },
+        ]),
+      ]),
+    ).toEqual(["Weekly", "5h"]);
+  });
+
+  it("shortens a monthly limit to Monthly", () => {
+    expect(
+      headings([
+        account(
+          "Codex",
+          1,
+          [
+            { ...weekly, id: "secondary" },
+            { id: "individual", kind: "monthly", label: "Monthly credit limit", usedPercent: 5 },
+          ],
+          "codex",
+        ),
+      ]),
+    ).toEqual(["Weekly", "Monthly"]);
+  });
+
+  it("uses Cursor's names, and none for its lone overall limit", () => {
+    expect(
+      headings([
+        account(
+          "Cursor",
+          1,
+          [
+            cursorWindow("autoPercentUsed", "Cursor Models", 30),
+            cursorWindow("apiPercentUsed", "Other Models", 40),
+          ],
+          "cursor",
+        ),
+      ]),
+    ).toEqual(["Cursor Models", "Other Models"]);
+    expect(
+      headings([account("Cursor", 1, [cursorWindow("totalPercentUsed", "Overall", 35)], "cursor")]),
+    ).toEqual([null]);
   });
 });

@@ -5440,16 +5440,12 @@
   "b16fdf56b16d99c9": "Im Tempo",
   "90f977e97ae8b6c6": "Unter dem Tempo",
   "897aceb6c7196649": "Konto",
-  "e339cc2761dac83a": "Segment {index}, {account}, {remaining} % übrig, {resetsIn}, {credits, plural, one {{credits} Reset-Guthaben angespart} other {{credits} Reset-Guthaben angespart}}",
-  "288ade531cfcf90c": "Segment {index}, {account}, {remaining} % übrig, {resetsIn}",
-  "d0d366d02d9fd98e": "Segment {index}, {account}, {remaining} % übrig, {credits, plural, one {{credits} Reset-Guthaben angespart} other {{credits} Reset-Guthaben angespart}}",
-  "811008ce95331531": "Segment {index}, {account}, {remaining} % übrig",
-  "e71c96e5114f7718": "Kontodetails anzeigen",
   "0013f3b084afe69b": "Konto {number}",
   "aa47fa924bc0bbbf": "{account}, {window}: {remaining} % übrig, {pace}, {resetsIn}",
   "a429f7bd3d774647": "{account}, {window}: {remaining} % übrig, {resetsIn}",
   "16060cd4752cf581": "{account}, {window}: {remaining} % übrig, {pace}",
   "ec8c5cebbaf96c60": "{account}, {window}: {remaining} % übrig",
+  "e71c96e5114f7718": "Kontodetails anzeigen",
   "d2d071e45a2d6b89": "Wähle eine Umgebung, um Limits zu sehen.",
   "f411a8cef140a5ea": "Kein Anbieter in den ausgewählten Umgebungen meldet Abo-Limits.",
   "b29a752dd8ee9aa7": "Konto",
@@ -5457,22 +5453,6 @@
   "0d3e9f1f27c0e780": "Konto-E-Mail anzeigen",
   "9217e0c91cee3cf8": "Angemeldet",
   "5f12a194d158f9b1": "Quelle",
-  "65a7507ffde6d3f8": [
-    "noch",
-    " ",
-    {
-      "t": "Text",
-      "i": 1,
-      "c": [
-        {
-          "i": 2,
-          "k": "_gt_value_2",
-          "v": "v"
-        },
-        " %"
-      ]
-    }
-  ],
   "6af5e3cf03861f55": [
     {
       "i": 1,
@@ -5528,9 +5508,6 @@
   "8864ac914d8205e8": "Ein Reset-Guthaben verwenden?",
   "e32c2c7e61a16f4b": "Guthaben verwenden",
   "b58a90dc5356f80a": "wird jetzt zurückgesetzt",
-  "1d8c701d90e48e07": "↻ +{percent} % jetzt",
-  "949db5acc5a82add": "↻ +{percent} % Wird gleich zurückgesetzt",
-  "96f9e0677375a802": "↻ +{percent} % in {duration}",
   "f8a9ced202b79202": "Kontobezeichnung ausblenden",
   "e4b6c8eab1e48ee2": "Kontobezeichnung anzeigen",
   "1f76510e608a9292": "Wird verwendet…",
@@ -5584,6 +5561,8 @@
       "v": "v"
     }
   ],
+  "ea8a3424196a520a": "Wöchentlich",
+  "8c46c2dd646ba512": "Monatlich",
   "d2bf6b6ea7fab036": "Fehler der Spracheingabe schließen",
   "2ddb62c94293eb14": "Diktieren abbrechen",
   "f47533fed3606ffb": "Diktieren beenden",

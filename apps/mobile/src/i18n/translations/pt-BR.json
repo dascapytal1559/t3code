@@ -5434,16 +5434,12 @@
   "b16fdf56b16d99c9": "No ritmo",
   "90f977e97ae8b6c6": "Abaixo do ritmo",
   "897aceb6c7196649": "Conta",
-  "e339cc2761dac83a": "Segmento {index}, {account}, {remaining}% restante, {resetsIn}, {credits, plural, one {{credits} crédito de redefinição guardado} other {{credits} créditos de redefinição guardados}}",
-  "288ade531cfcf90c": "Segmento {index}, {account}, {remaining}% restante, {resetsIn}",
-  "d0d366d02d9fd98e": "Segmento {index}, {account}, {remaining}% restante, {credits, plural, one {{credits} crédito de redefinição guardado} other {{credits} créditos de redefinição guardados}}",
-  "811008ce95331531": "Segmento {index}, {account}, {remaining}% restante",
-  "e71c96e5114f7718": "Mostrar detalhes da conta",
   "0013f3b084afe69b": "Conta {number}",
   "aa47fa924bc0bbbf": "{account}, {window}: {remaining}% restantes, {pace}, {resetsIn}",
   "a429f7bd3d774647": "{account}, {window}: {remaining}% restantes, {resetsIn}",
   "16060cd4752cf581": "{account}, {window}: {remaining}% restantes, {pace}",
   "ec8c5cebbaf96c60": "{account}, {window}: {remaining}% restantes",
+  "e71c96e5114f7718": "Mostrar detalhes da conta",
   "d2d071e45a2d6b89": "Selecione um ambiente para ver os limites.",
   "f411a8cef140a5ea": "Nenhum provedor nos ambientes selecionados informa limites de assinatura.",
   "b29a752dd8ee9aa7": "Conta",
@@ -5451,22 +5447,6 @@
   "0d3e9f1f27c0e780": "Mostrar e-mail da conta",
   "9217e0c91cee3cf8": "Conectado",
   "5f12a194d158f9b1": "Origem",
-  "65a7507ffde6d3f8": [
-    {
-      "t": "Text",
-      "i": 1,
-      "c": [
-        {
-          "i": 2,
-          "k": "_gt_value_2",
-          "v": "v"
-        },
-        "%"
-      ]
-    },
-    " ",
-    "restante"
-  ],
   "6af5e3cf03861f55": [
     {
       "i": 1,
@@ -5522,9 +5502,6 @@
   "8864ac914d8205e8": "Usar um crédito de redefinição?",
   "e32c2c7e61a16f4b": "Usar crédito",
   "b58a90dc5356f80a": "renova agora",
-  "1d8c701d90e48e07": "↻ +{percent}% agora",
-  "949db5acc5a82add": "↻ +{percent}% Renova em instantes",
-  "96f9e0677375a802": "↻ +{percent}% em {duration}",
   "f8a9ced202b79202": "Ocultar rótulo da conta",
   "e4b6c8eab1e48ee2": "Mostrar rótulo da conta",
   "1f76510e608a9292": "Usando…",
@@ -5578,6 +5555,8 @@
       "v": "v"
     }
   ],
+  "ea8a3424196a520a": "Semanal",
+  "8c46c2dd646ba512": "Mensal",
   "d2bf6b6ea7fab036": "Dispensar erro da entrada de voz",
   "2ddb62c94293eb14": "Cancelar ditado",
   "f47533fed3606ffb": "Concluir ditado",

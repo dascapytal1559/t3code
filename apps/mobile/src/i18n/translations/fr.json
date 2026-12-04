@@ -5434,16 +5434,12 @@
   "b16fdf56b16d99c9": "Dans le rythme",
   "90f977e97ae8b6c6": "En dessous du rythme",
   "897aceb6c7196649": "Compte",
-  "e339cc2761dac83a": "Segment {index}, {account}, {remaining} % restant, {resetsIn}, {credits, plural, one {{credits} crédit de réinitialisation en réserve} other {{credits} crédits de réinitialisation en réserve}}",
-  "288ade531cfcf90c": "Segment {index}, {account}, {remaining} % restant, {resetsIn}",
-  "d0d366d02d9fd98e": "Segment {index}, {account}, {remaining} % restant, {credits, plural, one {{credits} crédit de réinitialisation en réserve} other {{credits} crédits de réinitialisation en réserve}}",
-  "811008ce95331531": "Segment {index}, {account}, {remaining} % restant",
-  "e71c96e5114f7718": "Afficher les détails du compte",
   "0013f3b084afe69b": "Compte {number}",
   "aa47fa924bc0bbbf": "{account}, {window} : {remaining} % restant, {pace}, {resetsIn}",
   "a429f7bd3d774647": "{account}, {window} : {remaining} % restant, {resetsIn}",
   "16060cd4752cf581": "{account}, {window} : {remaining} % restant, {pace}",
   "ec8c5cebbaf96c60": "{account}, {window} : {remaining} % restant",
+  "e71c96e5114f7718": "Afficher les détails du compte",
   "d2d071e45a2d6b89": "Sélectionnez un environnement pour voir les limites.",
   "f411a8cef140a5ea": "Aucun fournisseur des environnements sélectionnés ne signale de limites d’abonnement.",
   "b29a752dd8ee9aa7": "Compte",
@@ -5451,22 +5447,6 @@
   "0d3e9f1f27c0e780": "Afficher l’e-mail du compte",
   "9217e0c91cee3cf8": "Connecté",
   "5f12a194d158f9b1": "Source",
-  "65a7507ffde6d3f8": [
-    {
-      "t": "Text",
-      "i": 1,
-      "c": [
-        {
-          "i": 2,
-          "k": "_gt_value_2",
-          "v": "v"
-        },
-        " %"
-      ]
-    },
-    " ",
-    "restants"
-  ],
   "6af5e3cf03861f55": [
     {
       "i": 1,
@@ -5522,9 +5502,6 @@
   "8864ac914d8205e8": "Utiliser un crédit de réinitialisation ?",
   "e32c2c7e61a16f4b": "Utiliser le crédit",
   "b58a90dc5356f80a": "réinitialisation maintenant",
-  "1d8c701d90e48e07": "↻ +{percent} % maintenant",
-  "949db5acc5a82add": "↻ +{percent} % Réinitialisation imminente",
-  "96f9e0677375a802": "↻ +{percent} % dans {duration}",
   "f8a9ced202b79202": "Masquer le libellé du compte",
   "e4b6c8eab1e48ee2": "Afficher le libellé du compte",
   "1f76510e608a9292": "Utilisation…",
@@ -5578,6 +5555,8 @@
       "v": "v"
     }
   ],
+  "ea8a3424196a520a": "Hebdomadaire",
+  "8c46c2dd646ba512": "Mensuel",
   "d2bf6b6ea7fab036": "Ignorer l’erreur de saisie vocale",
   "2ddb62c94293eb14": "Annuler la dictée",
   "f47533fed3606ffb": "Terminer la dictée",

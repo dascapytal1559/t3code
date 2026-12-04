@@ -1095,26 +1095,31 @@ The phone's page is all the fork's, in `apps/mobile/src/features/usage/`:
 `UsageOverview.tsx`, `UsageChart.tsx`, `UsageChartAnnotations.tsx`,
 `UsageBreakdownTabs.tsx`, `UsageBreakdownCard.tsx` and `UsageShareBar.tsx`,
 with their sizes and colours in `usageChartLayout.ts`, `usageBreakdownRows.ts`,
-`usageMotion.ts` and `usageInk.ts`. Its Limits view is upstream's, compacted so
-every provider fits one phone screen: each provider is one card with one row
-per limit window, account segments label themselves (`usageLimitSegments.ts`)
-in place of upstream's per-account legend, and a model's share of the weekly
-(Fable's) is a smaller, muted row, as the desktop draws it. A segment opens its
-account, which keeps the per-account reset time and reset credits.
+`usageMotion.ts` and `usageInk.ts`.
 
-Claude lists each account as a row of two lines instead: its weekly, Fable and
-5-hour session figures over one bar line split 6, 3 and 3. Each bar is the
-same drawing as a pooled segment (`LimitBar`: the quota left, the hatched part
-its reset restores and the even-pace tick), read from that account's own
-window, and the weekly bar carries the pace word the pooled rows print, laid
-on the bar on the wider side of the tick (`PaceWord`) so it never covers it.
-There is no room for the word on the figure line, and the account's reset time
-already sits there in place of the pooled rows' refill note.
+Its Limits view draws every provider the same way: one card listing each
+account as a row of two lines, figures over thin bars (`AccountLimitRows`).
+The lead limit, the weekly or a provider's first limit when it has none (Grok
+Build's), takes the row's spare width, with its figure at the right and its
+reset after the account's name; a provider's only account shows the reset
+alone. Every other limit, such as Fable's share of the weekly, the 5-hour
+session or Codex's monthly credit limit, is a side column as wide as the wider
+of its heading and "100%", with its figure and bar muted and centred. Each side
+column holds a hidden copy of its heading and "100%" (`SideWidth`), which keeps
+the heading line and every row in line at any text size without measuring.
+Bars are one colour with the even-pace tick across them (`ThinBar`); the card
+has no pace words, refill notes or low-quota colours, and VoiceOver still says
+the lead limit's pace. Any limit opens its account, which keeps that limit's
+reset time, the reset credits and, for Grok Build, which models an allowance
+covers. Upstream instead draws one pooled bar per limit window with a segment
+per account.
 
-<img src="media/phone-limits.png" width="300" alt="The phone's Limits page with made-up data: the Codex card's Session and Weekly bars with their pace ticks, then the Claude card listing Account 1, 2 and 3, each with weekly, Fable and session figures over three bars drawn the same way, the weekly bar saying Ahead of pace, Under pace or On pace, then the Grok card's Weekly bar"> <img src="media/phone-limits-dark.png" width="300" alt="The same page in dark mode">
-
-For syncs, that is `PoolWindowRow`, `AccountLimitRows` and the section in
-`UsageLimitsPooled.tsx`, with the row table in `usageLimitAccountRows.ts`.
+For syncs, that is `AccountLimitRows`, `AccountLimitRow`, `ThinBar`,
+`SideWidth` and the section in `UsageLimitsPooled.tsx`, with the row table and
+headings in `usageLimitAccountRows.ts`. The fork deleted upstream's
+`PoolWindowCard`, `AccountChip`, `PaceGap` and `AccountSegment` there, and
+`refillLabel` in `UsageLimitsSection.tsx`, so upstream changes to them have
+nothing to land on.
 Codex and Grok are drawn in the theme's own text colour, as the desktop draws
 them (`useProviderColors` in `usageProviders.ts`); upstream's fixed greys
 in `providerColors.ts` now only colour the home-screen widget, which has no

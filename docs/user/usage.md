@@ -324,14 +324,16 @@ where it is signed in, and its reset time. On web, you can hover too. Codex and 
 with banked reset credits show a ticket count and the **Use reset** action in the account details.
 Claude resets are not available when the server runs on macOS, where Claude keeps its login in the
 Keychain. On narrow web and desktop windows, numbered rows below
-the bar show each account's quota, countdown, and credits. Tap a row to open its details. On a
-phone, each provider fits one card so every limit shows on one screen: each segment carries its
-account's quota, and its countdown and credits are a tap away. Model-only windows, such as Fable's
-weekly, sit as a smaller row under the overall weekly. Claude is the exception on a phone: each
-account gets two lines, its weekly, Fable, and 5-hour session figures over one bar line where the
-weekly takes half and Fable and the session a quarter each. Those bars are drawn like the other
-cards' bars, with the even-pace tick, and each weekly bar says whether that account is ahead of,
-on, or under pace. Its monthly spend is not shown there.
+the bar show each account's quota, countdown, and credits. Tap a row to open its details.
+
+On a phone, every provider's card lists its accounts as rows, one under the other. The long bar is
+the account's weekly limit, or the provider's main limit when it has no weekly one, with how much
+is left at its right and when it resets after the account's name. A provider with one account
+shows only the reset. The short, paler bars to the right are its other limits, such as Fable's
+share of the weekly or the 5-hour session, each under its own heading. The line across a bar marks
+even pace: how much would be left now if you spread the limit evenly over its window. Tap a bar for
+that limit's reset time, the account's plan, where it is signed in, and any reset credits. Claude's
+monthly spend is not shown there.
 
 The same account signed in on more than one environment, or reported by a hub as well, counts once.
 Filter with the environment dropdown to see what a single machine has.
@@ -366,7 +368,8 @@ in OpenCode with an API key. A Console browser sign-in alone does not report the
 your Go API key as `OPENCODE_API_KEY` in the OpenCode instance's **Environment variables**, then
 refresh provider status. Grok Build reports
 its monthly allowance, including separate Auto and API usage, for `CURSOR_AUTH_TOKEN` when it is set,
-otherwise for the account you signed in with in T3 or set as `CURSOR_API_KEY`.
+otherwise for the account you signed in with in T3 or set as `CURSOR_API_KEY`. On a phone, tap one
+of those allowances to see which models it covers.
 Sign-in and API keys report limits only with Cursor's default API endpoint. If you configure a custom
 Cursor endpoint, use an explicit `CURSOR_AUTH_TOKEN` for limits.
 

@@ -5442,16 +5442,12 @@
   "b16fdf56b16d99c9": "W tempie",
   "90f977e97ae8b6c6": "Poniżej tempa",
   "897aceb6c7196649": "Konto",
-  "e339cc2761dac83a": "Segment {index}, {account}, pozostało {remaining}%, {resetsIn}, {credits, plural, one {zgromadzono {credits} kredyt resetu} few {zgromadzono {credits} kredyty resetu} many {zgromadzono {credits} kredytów resetu} other {zgromadzono {credits} kredytów resetu}}",
-  "288ade531cfcf90c": "Segment {index}, {account}, pozostało {remaining}%, {resetsIn}",
-  "d0d366d02d9fd98e": "Segment {index}, {account}, pozostało {remaining}%, {credits, plural, one {zgromadzono {credits} kredyt resetu} few {zgromadzono {credits} kredyty resetu} many {zgromadzono {credits} kredytów resetu} other {zgromadzono {credits} kredytów resetu}}",
-  "811008ce95331531": "Segment {index}, {account}, pozostało {remaining}%",
-  "e71c96e5114f7718": "Pokaż szczegóły konta",
   "0013f3b084afe69b": "Konto {number}",
   "aa47fa924bc0bbbf": "{account}, {window}: pozostało {remaining}%, {pace}, {resetsIn}",
   "a429f7bd3d774647": "{account}, {window}: pozostało {remaining}%, {resetsIn}",
   "16060cd4752cf581": "{account}, {window}: pozostało {remaining}%, {pace}",
   "ec8c5cebbaf96c60": "{account}, {window}: pozostało {remaining}%",
+  "e71c96e5114f7718": "Pokaż szczegóły konta",
   "d2d071e45a2d6b89": "Wybierz środowisko, aby zobaczyć limity.",
   "f411a8cef140a5ea": "Żaden dostawca w wybranych środowiskach nie zgłasza limitów subskrypcji.",
   "b29a752dd8ee9aa7": "Konto",
@@ -5459,22 +5455,6 @@
   "0d3e9f1f27c0e780": "Odkryj adres e-mail konta",
   "9217e0c91cee3cf8": "Zalogowano",
   "5f12a194d158f9b1": "Źródło",
-  "65a7507ffde6d3f8": [
-    {
-      "t": "Text",
-      "i": 1,
-      "c": [
-        {
-          "i": 2,
-          "k": "_gt_value_2",
-          "v": "v"
-        },
-        "%"
-      ]
-    },
-    " ",
-    "pozostało"
-  ],
   "6af5e3cf03861f55": [
     {
       "i": 1,
@@ -5530,9 +5510,6 @@
   "8864ac914d8205e8": "Użyć kredytu resetu?",
   "e32c2c7e61a16f4b": "Użyj kredytu",
   "b58a90dc5356f80a": "resetuje się teraz",
-  "1d8c701d90e48e07": "↻ +{percent}% teraz",
-  "949db5acc5a82add": "↻ +{percent}% resetuje się za chwilę",
-  "96f9e0677375a802": "↻ +{percent}% za {duration}",
   "f8a9ced202b79202": "Ukryj etykietę konta",
   "e4b6c8eab1e48ee2": "Odkryj etykietę konta",
   "1f76510e608a9292": "Korzystanie…",
@@ -5586,6 +5563,8 @@
       "v": "v"
     }
   ],
+  "ea8a3424196a520a": "Tygodniowy",
+  "8c46c2dd646ba512": "Miesięczny",
   "d2bf6b6ea7fab036": "Odrzuć błąd wejścia głosowego",
   "2ddb62c94293eb14": "Anuluj dyktowanie",
   "f47533fed3606ffb": "Zakończ dyktowanie",

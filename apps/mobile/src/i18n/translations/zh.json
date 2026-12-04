@@ -5422,16 +5422,12 @@
   "b16fdf56b16d99c9": "用量消耗适中",
   "90f977e97ae8b6c6": "用量消耗偏慢",
   "897aceb6c7196649": "账户",
-  "e339cc2761dac83a": "分段 {index}，{account}，剩余 {remaining}%，{resetsIn}，{credits, plural, other {已存有 {credits} 个重置额度}}",
-  "288ade531cfcf90c": "分段 {index}，{account}，剩余 {remaining}%，{resetsIn}",
-  "d0d366d02d9fd98e": "分段 {index}，{account}，剩余 {remaining}%，{credits, plural, other {已存有 {credits} 个重置额度}}",
-  "811008ce95331531": "分段 {index}，{account}，剩余 {remaining}%",
-  "e71c96e5114f7718": "显示账户详情",
   "0013f3b084afe69b": "账户 {number}",
   "aa47fa924bc0bbbf": "{account}，{window}：剩余 {remaining}%，{pace}，{resetsIn}",
   "a429f7bd3d774647": "{account}，{window}：剩余 {remaining}%，{resetsIn}",
   "16060cd4752cf581": "{account}，{window}：剩余 {remaining}%，{pace}",
   "ec8c5cebbaf96c60": "{account}，{window}：剩余 {remaining}%",
+  "e71c96e5114f7718": "显示账户详情",
   "d2d071e45a2d6b89": "选择一个环境即可查看限制。",
   "f411a8cef140a5ea": "选中的环境上没有提供方报告订阅限制。",
   "b29a752dd8ee9aa7": "账户",
@@ -5439,22 +5435,6 @@
   "0d3e9f1f27c0e780": "显示账户邮箱",
   "9217e0c91cee3cf8": "已登录",
   "5f12a194d158f9b1": "来源",
-  "65a7507ffde6d3f8": [
-    "剩余",
-    " ",
-    {
-      "t": "Text",
-      "i": 1,
-      "c": [
-        {
-          "i": 2,
-          "k": "_gt_value_2",
-          "v": "v"
-        },
-        "%"
-      ]
-    }
-  ],
   "6af5e3cf03861f55": [
     {
       "i": 1,
@@ -5511,9 +5491,6 @@
   "8864ac914d8205e8": "使用一次重置额度？",
   "e32c2c7e61a16f4b": "使用额度",
   "b58a90dc5356f80a": "已到重置时间",
-  "1d8c701d90e48e07": "↻ 现在 +{percent}%",
-  "949db5acc5a82add": "↻ +{percent}% 即将重置",
-  "96f9e0677375a802": "↻ {duration} 后 +{percent}%",
   "f8a9ced202b79202": "隐藏账户标签",
   "e4b6c8eab1e48ee2": "显示账户标签",
   "1f76510e608a9292": "正在使用…",
@@ -5567,6 +5544,8 @@
       "v": "v"
     }
   ],
+  "ea8a3424196a520a": "每周",
+  "8c46c2dd646ba512": "每月",
   "d2bf6b6ea7fab036": "关闭语音输入错误提示",
   "2ddb62c94293eb14": "取消听写",
   "f47533fed3606ffb": "完成听写",

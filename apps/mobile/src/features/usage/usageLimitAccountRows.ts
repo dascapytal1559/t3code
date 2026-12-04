@@ -1,13 +1,15 @@
 import {
+  displayLimitWindows,
   isModelScopedWindow,
   type LimitAccount,
   type LimitPool,
   type LimitPoolMember,
   type LimitPoolWindow,
 } from "@t3tools/shared/usageLimits";
+import { cursorUsageWindowDetails } from "@t3tools/shared/usageLimitsCopy";
+import { msg } from "gt-react-native";
 
-/** Fork: providers whose Limits card lists each account as a row of its weekly and session. */
-export const ACCOUNT_ROW_DRIVERS: ReadonlySet<string> = new Set(["claudeAgent"]);
+import type { MessageResolver } from "../../i18n/messages";
 
 export interface LimitAccountRow {
   readonly account: LimitAccount;
@@ -16,20 +18,26 @@ export interface LimitAccountRow {
 }
 
 /**
- * Fork: a provider's limits as a table: a row per account, a column per window. The account-wide
- * weekly leads, then each model's share of it (Fable's), then the session; the monthly spend stays
- * off the row.
+ * Fork: a provider's limits as a table: a row per account, a column per window. The lead column
+ * comes first and takes the row's spare width: the account-wide weekly, or the provider's first
+ * window when it has none. Each model's share of the weekly (Fable's), the session and any other
+ * window follow as narrow side columns. Claude's monthly spend is money, not quota, so it stays off.
  */
-export function limitAccountTable(pool: Pick<LimitPool, "accounts" | "windows">): {
+export function limitAccountTable(pool: LimitPool): {
   readonly columns: readonly LimitPoolWindow[];
   readonly rows: readonly LimitAccountRow[];
 } {
-  const weekly = pool.windows.filter((window) => window.kind === "weekly");
-  const columns = [
-    ...weekly.filter(isAccountWeekly),
-    ...weekly.filter(isModelScopedWindow),
-    ...pool.windows.filter((window) => window.kind === "session"),
-  ];
+  const windows = displayLimitWindows(pool).filter((window) => window.id !== "monthly_spend");
+  const lead = windows.find(isAccountWeekly) ?? windows[0];
+  const side = windows.filter((window) => window !== lead);
+  const columns = lead
+    ? [
+        lead,
+        ...side.filter(isModelScopedWindow),
+        ...side.filter((window) => window.kind === "session"),
+        ...side.filter((window) => !isModelScopedWindow(window) && window.kind !== "session"),
+      ]
+    : [];
   return {
     columns,
     rows: pool.accounts.map((account) => ({
@@ -41,18 +49,43 @@ export function limitAccountTable(pool: Pick<LimitPool, "accounts" | "windows">)
   };
 }
 
-/** Fork: the account-wide weekly, the column whose bar says its pace in words. */
-export function isAccountWeekly(window: Pick<LimitPoolWindow, "id" | "kind">): boolean {
+function isAccountWeekly(window: Pick<LimitPoolWindow, "id" | "kind">): boolean {
   return window.kind === "weekly" && !isModelScopedWindow(window);
 }
 
-/** Fork: a column's share of the bar line, of 12: the weekly 6, a model's share and the session 3. */
-export function limitColumnSpan(window: Pick<LimitPoolWindow, "id" | "kind">): number {
-  return isAccountWeekly(window) ? 6 : 3;
+/**
+ * Fork: a column's heading, short enough for a side column: "Fable" for a model's share, "5h" for
+ * the session, Cursor's names for its allowances. Null when the card's title already says it.
+ */
+export function limitColumnLabel(
+  pool: LimitPool,
+  window: LimitPoolWindow,
+  resolve: MessageResolver,
+): string | null {
+  const cursor =
+    pool.driver === "cursor" ? cursorUsageWindowDetails(window.id, pool, resolve) : undefined;
+  if (cursor) return cursor.label;
+  if (isModelScopedWindow(window)) return window.label.split(" · ").at(-1) ?? window.label;
+  const hours = window.kind === "session" ? windowHours(window) : undefined;
+  if (hours !== undefined) return resolve(msg("{hours}h", { hours }));
+  if (window.kind === "weekly") {
+    return resolve(msg("Weekly", { $context: "heading of a usage limit that resets every week" }));
+  }
+  if (window.kind === "monthly") {
+    return resolve(
+      msg("Monthly", { $context: "heading of a usage limit that resets every month" }),
+    );
+  }
+  return window.label;
 }
 
-/** Fork: a column's heading: a model's share of the weekly goes by the model's name alone. */
-export function limitColumnLabel(window: Pick<LimitPoolWindow, "id" | "kind" | "label">): string {
-  if (!isModelScopedWindow(window)) return window.label;
-  return window.label.split(" · ").at(-1) ?? window.label;
+function windowHours(window: LimitPoolWindow): number | undefined {
+  for (const { account, window: shown } of window.members) {
+    // A spent weekly clears its session's length on the member, so read what the account reported.
+    const minutes = account.limits.windows.find(
+      (reported) => reported.id === shown.id,
+    )?.windowDurationMins;
+    if (minutes) return Math.round(minutes / 60);
+  }
+  return undefined;
 }

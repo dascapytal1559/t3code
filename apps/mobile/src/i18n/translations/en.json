@@ -5442,16 +5442,12 @@
   "b16fdf56b16d99c9": "On pace",
   "90f977e97ae8b6c6": "Under pace",
   "897aceb6c7196649": "Account",
-  "e339cc2761dac83a": "Segment {index}, {account}, {remaining}% left, {resetsIn}, {credits, plural, one {{credits} reset credit banked} other {{credits} reset credits banked}}",
-  "288ade531cfcf90c": "Segment {index}, {account}, {remaining}% left, {resetsIn}",
-  "d0d366d02d9fd98e": "Segment {index}, {account}, {remaining}% left, {credits, plural, one {{credits} reset credit banked} other {{credits} reset credits banked}}",
-  "811008ce95331531": "Segment {index}, {account}, {remaining}% left",
-  "e71c96e5114f7718": "Show account details",
   "0013f3b084afe69b": "Account {number}",
   "aa47fa924bc0bbbf": "{account}, {window}: {remaining}% left, {pace}, {resetsIn}",
   "a429f7bd3d774647": "{account}, {window}: {remaining}% left, {resetsIn}",
   "16060cd4752cf581": "{account}, {window}: {remaining}% left, {pace}",
   "ec8c5cebbaf96c60": "{account}, {window}: {remaining}% left",
+  "e71c96e5114f7718": "Show account details",
   "d2d071e45a2d6b89": "Select an environment to see limits.",
   "f411a8cef140a5ea": "No provider on the selected environments reports subscription limits.",
   "b29a752dd8ee9aa7": "Account",
@@ -5459,22 +5455,6 @@
   "0d3e9f1f27c0e780": "Reveal account email",
   "9217e0c91cee3cf8": "Signed in",
   "5f12a194d158f9b1": "Source",
-  "65a7507ffde6d3f8": [
-    {
-      "t": "Text",
-      "i": 1,
-      "c": [
-        {
-          "i": 2,
-          "k": "_gt_value_2",
-          "v": "v"
-        },
-        "%"
-      ]
-    },
-    " ",
-    "left"
-  ],
   "6af5e3cf03861f55": [
     {
       "i": 1,
@@ -5530,9 +5510,6 @@
   "8864ac914d8205e8": "Use a reset credit?",
   "e32c2c7e61a16f4b": "Use credit",
   "b58a90dc5356f80a": "resets now",
-  "1d8c701d90e48e07": "↻ +{percent}% now",
-  "949db5acc5a82add": "↻ +{percent}% Resets momentarily",
-  "96f9e0677375a802": "↻ +{percent}% in {duration}",
   "f8a9ced202b79202": "Hide account label",
   "e4b6c8eab1e48ee2": "Reveal account label",
   "1f76510e608a9292": "Using…",
@@ -5586,6 +5563,8 @@
       "v": "v"
     }
   ],
+  "ea8a3424196a520a": "Weekly",
+  "8c46c2dd646ba512": "Monthly",
   "d2bf6b6ea7fab036": "Dismiss voice input error",
   "2ddb62c94293eb14": "Cancel dictation",
   "f47533fed3606ffb": "Finish dictation",
