@@ -291,7 +291,7 @@ export function ReadAloudSettings() {
       <SettingsSection
         title={gt("Action button")}
         footer={gt(
-          "To use it, choose Shortcut under Action Button in the Settings app, then Voice Reply. With voice mode on and this app on screen, one press pauses the reading, two start a reply and three skip the message. While you record, one press keeps the recording, two send it and three throw it away. Presses further apart than this count on their own.",
+          "To use it, make a shortcut in the Shortcuts app that runs Voice Reply, and choose it under Action Button in the Settings app. With voice mode on and this app on screen, one press pauses the reading, two start a reply and three skip the message. While you record, one press keeps the recording, two send it and three throw it away. Presses further apart than this count on their own.",
         )}
       >
         <SliderRow

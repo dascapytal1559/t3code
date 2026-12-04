@@ -25,14 +25,3 @@ struct VoiceReplyIntent: AppIntent, LiveActivityIntent {
     return .result(value: true)
   }
 }
-
-struct VoiceReplyShortcuts: AppShortcutsProvider {
-  static var appShortcuts: [AppShortcut] {
-    AppShortcut(
-      intent: VoiceReplyIntent(),
-      phrases: ["Voice reply in \(.applicationName)"],
-      shortTitle: "Voice Reply",
-      systemImageName: "mic.fill"
-    )
-  }
-}

@@ -511,11 +511,13 @@ played on the phone.
   | A reply is ready          | Record more                 | Send                          | Take the newest recording out |
   | Headphones left or a call | Pick the reading back up    | Skip                          | Skip                          |
 
-- **The iPhone's Action button** counts presses the same way, set to T3
-  Fork's Voice Reply (iOS Settings → Action Button → Shortcut → T3 Fork →
-  Voice Reply). It has no click: each press is a hold until the buzz, and iOS
-  runs Voice Reply once per press, so the app counts them. A hold is not a
-  separate input. The captain's mapping (4 Dec), to test drive:
+- **The iPhone's Action button** counts presses the same way, through T3
+  Fork's Voice Reply action: a shortcut in the Shortcuts app that runs it,
+  chosen under iOS Settings → Action Button → Shortcut. Voice Reply is not an
+  App Shortcut: one declared in the `t3-voice-mode` pod never reached the
+  app's App Intents metadata, so it would not be listed there directly. It
+  has no click: each press is a hold until the buzz, and iOS runs Voice Reply
+  once per press, so the app counts them. A hold is not a separate input. The captain's mapping (4 Dec), to test drive:
 
   | While            | 1 press                  | 2 presses        | 3 presses                     |
   | ---------------- | ------------------------ | ---------------- | ----------------------------- |

@@ -5596,7 +5596,7 @@
   "7a9d6dc2b5dbbcfa": "Ljud för åtgärder",
   "bffa55d3de5e8d65": "Korta ljud när röstläget startar, spelar in, skickar eller hoppar över, för när telefonen inte syns. Högtalarknappen i röstläget slår också på och av dem.",
   "1f57790b7b7a2241": "Åtgärdsknapp",
-  "d3a0357ec5020f88": "Välj Genväg under Åtgärdsknapp i appen Inställningar och sedan Voice Reply. När röstläget är på och den här appen syns på skärmen pausar ett tryck uppläsningen, två börjar ett svar och tre hoppar över meddelandet. Medan du spelar in behåller ett tryck inspelningen, två skickar den och tre slänger den. Tryck som ligger längre isär än så räknas var för sig.",
+  "3e7fee5dd3e71c2a": "Skapa en genväg i appen Genvägar som kör Voice Reply och välj den under Åtgärdsknapp i appen Inställningar. När röstläget är på och den här appen syns på skärmen pausar ett tryck uppläsningen, två börjar ett svar och tre hoppar över meddelandet. Medan du spelar in behåller ett tryck inspelningen, två skickar den och tre slänger den. Tryck som ligger längre isär än så räknas var för sig.",
   "485a636d3838ac23": "Tid mellan tryck",
   "b696ea0a2c85192c": "{seconds} s",
   "e929189dcb073c3f": "Före uppläsning",
