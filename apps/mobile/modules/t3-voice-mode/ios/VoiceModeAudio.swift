@@ -162,11 +162,16 @@ final class VoiceModeAudio: NSObject {
     watchesInputMute = watchInputMute
     registerRemoteCommands()
     observeSystem()
+    VoiceModeActionButton.receiver = { [weak self] at in self?.emit("onActionButton", ["at": at]) }
+    // The screen stays on for the Action button, so a pocket must turn it off, as in a call.
+    UIDevice.current.isProximityMonitoringEnabled = true
   }
 
   func stopSession() {
     guard isSessionRunning else { return }
     isSessionRunning = false
+    VoiceModeActionButton.receiver = nil
+    UIDevice.current.isProximityMonitoringEnabled = false
     synthesizer.stopSpeaking(at: .immediate)
     stopClips()
     discardRecorder()

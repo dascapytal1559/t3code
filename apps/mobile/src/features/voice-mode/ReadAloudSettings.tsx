@@ -11,6 +11,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { ListActionRow } from "../../components/ui/ListActionRow";
 import { ListChoiceRow } from "../../components/ui/ListChoiceRow";
 import { ListRow } from "../../components/ui/ListRow";
+import { SliderRow } from "../../components/ui/SliderRow";
 import { formatBytes } from "../../lib/formatBytes";
 import { READ_ALOUD_SPEEDS, type ReadAloudSpeed } from "../../persistence/mobile-preferences";
 import { useEnvironments } from "../../state/environments";
@@ -18,6 +19,7 @@ import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/prefer
 import { useAtomCommand } from "../../state/use-atom-command";
 import { SettingsSection } from "../settings/components/SettingsSection";
 import { SettingsSwitchRow } from "../settings/components/SettingsSwitchRow";
+import { ACTION_BUTTON_WINDOW, voiceModeActionButtonWindow } from "./actionButtonWindow";
 import { phoneVoices, speechEngine } from "./activeSpeechEngine";
 import { ENVIRONMENT_VOICE_SAMPLE, useEnvironmentVoice } from "./environmentVoice";
 import { voiceModeMicrophone } from "./replyRecorder";
@@ -136,6 +138,7 @@ export function ReadAloudSettings() {
     voiceModeCuesMuted = false,
   } = preferences.value;
   const microphone = voiceModeMicrophone(preferences.value);
+  const actionButtonWindow = voiceModeActionButtonWindow(preferences.value);
   const chosen = voices.find((voice) => voice.id === readAloudVoice) ?? null;
   const automatic = pickDefaultVoice(voices, language);
   const voiced = environments.filter(
@@ -283,6 +286,30 @@ export function ReadAloudSettings() {
           )}
           value={!voiceModeCuesMuted}
           onValueChange={(value) => void savePreferences({ voiceModeCuesMuted: !value })}
+        />
+      </SettingsSection>
+      <SettingsSection
+        title={gt("Action button")}
+        footer={gt(
+          "To use it, choose Shortcut under Action Button in the Settings app, then Voice Reply. With voice mode on and this app on screen, one press pauses the reading, two start a reply and three skip the message. While you record, one press keeps the recording, two send it and three throw it away. Presses further apart than this count on their own.",
+        )}
+      >
+        <SliderRow
+          icon="timer"
+          label={gt("Time between presses")}
+          valueLabel={gt("{seconds} s", { seconds: actionButtonWindow / 1000 })}
+          min={ACTION_BUTTON_WINDOW.min}
+          max={ACTION_BUTTON_WINDOW.max}
+          step={ACTION_BUTTON_WINDOW.step}
+          value={actionButtonWindow}
+          onChange={(value) =>
+            void savePreferences({
+              transform: () => ({
+                voiceModeActionButtonWindow:
+                  value === ACTION_BUTTON_WINDOW.default ? undefined : value,
+              }),
+            })
+          }
         />
       </SettingsSection>
       <SettingsSection title={gt("Before reading")}>

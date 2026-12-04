@@ -511,6 +511,33 @@ played on the phone.
   | A reply is ready          | Record more                 | Send                          | Take the newest recording out |
   | Headphones left or a call | Pick the reading back up    | Skip                          | Skip                          |
 
+- **The iPhone's Action button** counts presses the same way, set to T3
+  Fork's Voice Reply (iOS Settings → Action Button → Shortcut → T3 Fork →
+  Voice Reply). It has no click: each press is a hold until the buzz, and iOS
+  runs Voice Reply once per press, so the app counts them. A hold is not a
+  separate input. The captain's mapping (4 Dec), to test drive:
+
+  | While            | 1 press                  | 2 presses        | 3 presses                     |
+  | ---------------- | ------------------------ | ---------------- | ----------------------------- |
+  | Reading          | Pause                    | Start a reply    | Skip to the next message      |
+  | Paused           | Pick the reading back up | Start a reply    | Skip it, staying paused       |
+  | Waiting          | Nothing (a quiet note)   | Start a reply    | —                             |
+  | Recording        | Keep it in the reply box | Keep it and send | Throw the recording away      |
+  | A reply is ready | Nothing                  | Record more      | Take the newest recording out |
+
+  A press acts at once where more presses only build on it (pause, keep);
+  anything a further press would change waits until no press has come for
+  Settings → Voice → Action button → Time between presses (2 s by default),
+  so two presses while reading open the microphone only once that time has
+  passed. Recording cannot start with the app in the background, so the app
+  has to be on screen: voice mode keeps the screen awake, and turns it off
+  while the proximity sensor is covered, as in a call, so a pocket cannot
+  press the panel. Voice Reply returns whether voice mode took the press, so a
+  shortcut in the Shortcuts app can keep the button's Silent mode for when
+  voice mode is off: Voice Reply, then If the result is false, Set Silent Mode
+  to Toggle. That runs T3 Fork in the background on every press, so Silent
+  mode is slower while T3 Fork is not running.
+
 - **The microphone is voice mode's own choice**, under Settings → Voice →
   Voice mode microphone, not dictation's Preferred order. **AirPods
   microphone** (the default) records through the connected Bluetooth headset,

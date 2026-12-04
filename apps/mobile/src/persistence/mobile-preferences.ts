@@ -23,6 +23,7 @@ import {
   type SidebarProjectGroupingMode,
 } from "@t3tools/contracts";
 import { ToolCallVisibility } from "@t3tools/contracts/settings";
+import { ACTION_BUTTON_WINDOW } from "../features/voice-mode/actionButtonWindow";
 import { type AgentVoices, sanitizeAgentVoices } from "../features/voice-mode/agentVoice";
 import type { AndroidNavigationStyle } from "../lib/androidNavigationStyle";
 import type { MobileFontId, MobileMonoFontId } from "../lib/fontFamilies";
@@ -208,6 +209,8 @@ export interface Preferences {
   readonly voiceModeMicrophone?: VoiceModeMicrophone;
   /** Fork: voice mode plays none of its sounds for actions, such as on, captured or skipped. */
   readonly voiceModeCuesMuted?: boolean;
+  /** Fork: how long voice mode waits for the next Action button press, in milliseconds. */
+  readonly voiceModeActionButtonWindow?: number;
   readonly projectGroupingEnabled?: boolean;
   readonly projectGroupingMode?: SidebarProjectGroupingMode;
   readonly toolCallVisibility?: ToolCallVisibility;
@@ -320,6 +323,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     readAloudWakeUps?: boolean;
     voiceModeMicrophone?: VoiceModeMicrophone;
     voiceModeCuesMuted?: boolean;
+    voiceModeActionButtonWindow?: number;
     projectGroupingEnabled?: boolean;
     projectGroupingMode?: SidebarProjectGroupingMode;
     toolCallVisibility?: ToolCallVisibility;
@@ -518,6 +522,13 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   if (voiceModeMicrophone) preferences.voiceModeMicrophone = voiceModeMicrophone;
   if (typeof parsed.voiceModeCuesMuted === "boolean") {
     preferences.voiceModeCuesMuted = parsed.voiceModeCuesMuted;
+  }
+  if (
+    typeof parsed.voiceModeActionButtonWindow === "number" &&
+    parsed.voiceModeActionButtonWindow >= ACTION_BUTTON_WINDOW.min &&
+    parsed.voiceModeActionButtonWindow <= ACTION_BUTTON_WINDOW.max
+  ) {
+    preferences.voiceModeActionButtonWindow = parsed.voiceModeActionButtonWindow;
   }
   if (typeof parsed.workingShelfEnabled === "boolean") {
     preferences.workingShelfEnabled = parsed.workingShelfEnabled;

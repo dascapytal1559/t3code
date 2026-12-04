@@ -1,5 +1,14 @@
 import type { ScopedThreadRef } from "@t3tools/contracts";
 
+import {
+  actionButtonLimit,
+  actionButtonPlan,
+  actionButtonPressed,
+  actionButtonSettled,
+  type ActionButtonPlan,
+  type ActionButtonStep,
+} from "./actionButton";
+import { PressCounter } from "./pressCounter";
 import type { SpeechEngine } from "./speechEngine";
 import {
   initialVoiceModeState,
@@ -20,6 +29,8 @@ export type RemoteCommand = "play" | "pause" | "toggle" | "next" | "previous";
 
 export type VoiceModeSignal =
   | { readonly type: "remote"; readonly command: RemoteCommand }
+  /** A press of the iPhone's Action button, at `at` milliseconds. */
+  | { readonly type: "actionButton"; readonly at: number }
   /** A call or another app took the sound. */
   | { readonly type: "interrupted" }
   | { readonly type: "interruptionEnded"; readonly resume: boolean }
@@ -109,6 +120,8 @@ export interface VoiceModeSessionDependencies {
   readonly prepare: (markdown: string) => Promise<string>;
   /** The agent's thread: its environment's voice reads its messages, in the agent's own choice. */
   readonly threadRef: ScopedThreadRef | null;
+  /** How long after an Action button press a second one counts as two presses, in milliseconds. */
+  readonly actionButtonWindow: () => number;
   readonly onChange: (view: VoiceModeView) => void;
 }
 
@@ -191,6 +204,9 @@ export class VoiceModeSession {
   private needsAudio = false;
   private stopped = false;
   private writingReplyBox = false;
+  private readonly actionPresses = new PressCounter<ActionButtonPlan>((plan, count) =>
+    this.act(actionButtonSettled(plan, count)),
+  );
 
   constructor(
     dependencies: VoiceModeSessionDependencies,
@@ -244,6 +260,7 @@ export class VoiceModeSession {
   async stop(options: { readonly handOver?: boolean } = {}): Promise<void> {
     if (this.stopped) return;
     this.stopped = true;
+    this.actionPresses.reset();
     for (const unsubscribe of this.subscriptions.splice(0)) unsubscribe();
     const { audio, speech, recorder } = this.dependencies;
     recorder.cancel();
@@ -285,6 +302,23 @@ export class VoiceModeSession {
       const spoken = await text;
       if (!this.stopped && spoken.trim().length > 0) then(spoken);
     });
+  }
+
+  private actionButton(at: number): void {
+    const plan = actionButtonPlan(this.state);
+    const window = this.dependencies.actionButtonWindow();
+    const press = this.actionPresses.press(at, window, plan, actionButtonLimit(plan));
+    if (press) this.act(actionButtonPressed(press.first, press.count));
+  }
+
+  private act(step: ActionButtonStep): void {
+    if (step.length === 0 || this.stopped) return;
+    this.problem = null;
+    for (const event of step) {
+      if (event !== "nothing") this.dispatch(event);
+      else this.enqueue(() => this.dependencies.audio.playCue("nothing"));
+    }
+    this.publish();
   }
 
   private dispatch(event: VoiceModeEvent): void {
@@ -370,6 +404,9 @@ export class VoiceModeSession {
         this.lastCommand = signal.command;
         this.logReceived(signal.command);
         this.dispatch({ type: GESTURE[signal.command] });
+        return;
+      case "actionButton":
+        this.actionButton(signal.at);
         return;
       case "input":
         if (

@@ -29,7 +29,7 @@ public class T3VoiceModeModule: Module {
     Name("T3VoiceMode")
 
     Events("onSpeech", "onClip", "onRemoteCommand", "onRecording", "onInterruption", "onRouteChange",
-      "onInput", "onInputMute")
+      "onInput", "onInputMute", "onActionButton")
 
     Function("voices") { VoiceModeAudio.voices() }
 

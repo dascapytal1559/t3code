@@ -66,6 +66,8 @@ export interface VoiceModeNativeEvents {
   readonly onInput: NativeAudioInput;
   /** Only sent to a session started with `watchInputMute`. */
   readonly onInputMute: { readonly muted: boolean };
+  /** A press of the Action button running Voice Reply, at `at` milliseconds since 1970. */
+  readonly onActionButton: { readonly at: number };
 }
 
 export interface VoiceModeNativeModule {
@@ -82,7 +84,8 @@ export interface VoiceModeNativeModule {
   stopClips(): Promise<void>;
   /**
    * Takes the audio session, keeps the app running in the background and claims the headphone
-   * controls. `watchInputMute` reports mute changes, which also opts into iOS's AirPods mute gesture.
+   * controls and the Action button's presses. Turns the screen off while something covers it, as
+   * in a call. `watchInputMute` reports mute changes, which also opts into iOS's AirPods mute gesture.
    */
   startSession(options: { readonly watchInputMute: boolean }): Promise<void>;
   stopSession(): Promise<void>;

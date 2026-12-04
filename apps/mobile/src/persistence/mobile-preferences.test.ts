@@ -50,3 +50,15 @@ describe("voice mode action sounds preference", () => {
     }),
   );
 });
+
+describe("voice mode Action button window preference", () => {
+  it.effect("is remembered across launches, and a value out of range is dropped", () =>
+    Effect.gen(function* () {
+      yield* (yield* launch).savePatch({ voiceModeActionButtonWindow: 1500 });
+      expect((yield* (yield* launch).load).voiceModeActionButtonWindow).toBe(1500);
+
+      yield* (yield* launch).savePatch({ voiceModeActionButtonWindow: 60_000 });
+      expect((yield* (yield* launch).load).voiceModeActionButtonWindow).toBeUndefined();
+    }),
+  );
+});

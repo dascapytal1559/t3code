@@ -77,6 +77,14 @@ export type VoiceModeEvent =
   | { readonly type: "doublePress" }
   /** Three presses: previous track. Stands in for the press-and-hold iOS keeps for itself. */
   | { readonly type: "triplePress" }
+  /** Start a reply whatever is being read, a paused message too. */
+  | { readonly type: "reply" }
+  /** Send the reply being recorded, written down or ready. */
+  | { readonly type: "send" }
+  /** Throw away the recording under way, or take the newest one back out of a reply that is ready. */
+  | { readonly type: "discard" }
+  /** Pick a paused message back up. */
+  | { readonly type: "resume" }
   | { readonly type: "message"; readonly message: VoiceModeMessage }
   /** The Read aloud button on one message: read it now, ahead of anything waiting. */
   | { readonly type: "readNow"; readonly message: VoiceModeMessage }
@@ -261,10 +269,13 @@ function press(state: VoiceModeState): VoiceModeStep {
 }
 
 function doublePress(state: VoiceModeState): VoiceModeStep {
+  if (state.reply.kind !== "none") return sendReply(state);
+  if (state.reader.kind !== "idle") return skip(state);
+  return state.draftEmpty ? { state, effects: [cue("nothing")] } : send(state);
+}
+
+function sendReply(state: VoiceModeState): VoiceModeStep {
   switch (state.reply.kind) {
-    case "none":
-      if (state.reader.kind !== "idle") return skip(state);
-      return state.draftEmpty ? { state, effects: [cue("nothing")] } : send(state);
     case "ready":
       return send(state);
     case "recording":
@@ -274,19 +285,49 @@ function doublePress(state: VoiceModeState): VoiceModeStep {
       };
     case "transcribing":
       return unchanged({ ...state, reply: { kind: "transcribing", next: "send" } });
+    case "none":
+      return { state, effects: [cue("nothing")] };
     case "starting":
     case "sending":
       return unchanged(state);
   }
 }
 
-function triplePress(state: VoiceModeState): VoiceModeStep {
+function reply(state: VoiceModeState): VoiceModeStep {
   switch (state.reply.kind) {
-    case "none": {
-      if (state.reader.kind !== "idle") return skip(state);
-      if (state.lastRead === null || state.suspended) return { state, effects: [cue("nothing")] };
-      return speak(state, state.lastRead, 0);
-    }
+    case "none":
+      return startRecording({ ...state, suspended: false });
+    case "ready":
+      return startRecording(state);
+    case "transcribing":
+      // A send already asked for goes ahead.
+      return state.reply.next === "send"
+        ? unchanged(state)
+        : unchanged({ ...state, reply: { kind: "transcribing", next: "record" } });
+    case "starting":
+    case "recording":
+    case "sending":
+      return unchanged(state);
+  }
+}
+
+function resume(state: VoiceModeState): VoiceModeStep {
+  return state.reply.kind === "none" && state.suspended
+    ? read({ ...state, suspended: false })
+    : unchanged(state);
+}
+
+function triplePress(state: VoiceModeState): VoiceModeStep {
+  if (state.reply.kind !== "none") return discard(state);
+  if (state.reader.kind !== "idle") return skip(state);
+  if (state.lastRead === null || state.suspended) return { state, effects: [cue("nothing")] };
+  return speak(state, state.lastRead, 0);
+}
+
+function discard(state: VoiceModeState): VoiceModeStep {
+  switch (state.reply.kind) {
+    case "none":
+      return { state, effects: [cue("nothing")] };
     case "ready":
       if (state.recordings === 0) return { state, effects: [cue("nothing")] };
       // The reply box reports back as `draftChanged`, which decides whether reading resumes.
@@ -314,6 +355,14 @@ export function reduceVoiceMode(state: VoiceModeState, event: VoiceModeEvent): V
       return doublePress(state);
     case "triplePress":
       return triplePress(state);
+    case "reply":
+      return reply(state);
+    case "send":
+      return sendReply(state);
+    case "discard":
+      return discard(state);
+    case "resume":
+      return resume(state);
 
     case "message":
       return read({ ...state, queue: [...state.queue, event.message] });

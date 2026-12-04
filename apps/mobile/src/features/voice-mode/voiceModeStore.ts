@@ -3,6 +3,7 @@ import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contract
 import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
 import { requestRecordingPermissionsAsync } from "expo-audio";
+import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { File } from "expo-file-system";
 import { msg } from "gt-react-native";
 
@@ -29,6 +30,7 @@ import {
 import { localVoiceTranscriberAtom } from "../voice-input/VoiceInputProvider";
 import { runSpeech, voiceRouteAtom } from "../voice-input/voiceDestination";
 import { addPendingCiteToDraft } from "../threads/citeDraft";
+import { voiceModeActionButtonWindow } from "./actionButtonWindow";
 import { createAgentMessageTracker } from "./agentMessages";
 import { createReplyRecorder, voiceModeMicrophone } from "./replyRecorder";
 import { toSpeakableText } from "./speakableText";
@@ -233,6 +235,8 @@ function activeTitle(): string {
   return appAtomRegistry.get(environmentThreadShells.threadShellAtom(threadRef))?.title ?? "";
 }
 
+const KEEP_AWAKE_TAG = "voice-mode";
+
 /** The phone's sound for voice mode, held from start to End across every agent it moves to. */
 function createAudio(): VoiceModeAudio {
   const native = voiceModeNative!;
@@ -250,10 +254,13 @@ function createAudio(): VoiceModeAudio {
         token = claimed;
       }
       await native.startSession({ watchInputMute: VOICE_MODE_DIAGNOSTICS });
+      // The Action button can only open the microphone with the app on screen.
+      await activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => {});
     },
     stop: async () => {
       const held = token;
       token = null;
+      void deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => {});
       await native.stopSession();
       if (held) await releaseAudioSession(held);
     },
@@ -289,6 +296,7 @@ function createAudio(): VoiceModeAudio {
           listener({ type: "input", input: port === "" ? null : { port, highQuality } }),
         ),
         native.addListener("onInputMute", ({ muted }) => listener({ type: "inputMute", muted })),
+        native.addListener("onActionButton", ({ at }) => listener({ type: "actionButton", at })),
       ];
       return () => {
         listeners.delete(listener);
@@ -396,6 +404,7 @@ async function startVoiceMode(threadRef: ScopedThreadRef): Promise<void> {
         },
         prepare: (markdown) => spokenText(markdown, threadRef),
         threadRef,
+        actionButtonWindow: () => voiceModeActionButtonWindow(readAloudPreferences()),
         onChange: (view) => publish(threadKey, view),
       },
       latest && { id: latest.id, text: toSpeakableText(latest.markdown) },
