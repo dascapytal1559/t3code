@@ -186,6 +186,6 @@ export const SESSION_ROTATION_NOTE = {
   summary: "T3 started a new session",
   text: [
     "T3 started a new session for this thread at the user's request.",
-    "This turn is your session start: if your startup summary shows anything waiting under WAKE QUEUE, run `bin/fm-wake-drain.sh` now, handle what it shows, and run the acknowledgement it prints. Then reply briefly.",
+    "This turn is your session start: if your startup summary shows anything waiting under WAKE QUEUE, run `bin/fm-wake-drain.sh` now, handle what it shows, and run the acknowledgement it prints.",
   ].join(" "),
 } as const;

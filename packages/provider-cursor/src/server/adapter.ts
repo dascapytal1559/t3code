@@ -3005,6 +3005,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
             }),
             hasT3Mcp: mcpServers !== undefined,
             hasDeviceTools,
+            leanT3Instructions: turnInput.runtimePolicy.leanT3Instructions === true,
             orchestrationDelivered: delivered.orchestration,
             deviceInstructionsDelivered: delivered.device,
             providerInstructions: CURSOR_BACKGROUND_WAIT_INSTRUCTIONS,
@@ -3140,7 +3141,9 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                 ? undefined
                 : cursorMcpServers(mcpSession);
               const hasDeviceTools =
-                mcpServers !== undefined && mcpSession?.capabilities?.has("device") === true;
+                mcpServers !== undefined &&
+                mcpSession?.capabilities?.has("device") === true &&
+                turnInput.runtimePolicy.leanT3Instructions !== true;
               // A replay resends the stopped request as written, T3 instructions included.
               const { message, prompt, runtimeInstructions } =
                 resume === "native"

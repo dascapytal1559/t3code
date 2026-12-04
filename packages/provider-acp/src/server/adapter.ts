@@ -10402,6 +10402,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             hasDeviceTools: mcpSession?.capabilities?.has("device") === true,
             threadInstructions: turnInput.runtimePolicy.instructions,
             ...(toolExposure === undefined ? {} : { toolExposure }),
+            leanT3Instructions: turnInput.runtimePolicy.leanT3Instructions === true,
           } satisfies T3AcpInstructionState;
           const userText =
             flavor.rewriteUserText === undefined

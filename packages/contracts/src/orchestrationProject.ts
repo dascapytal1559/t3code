@@ -27,6 +27,7 @@ export const OrchestrationProjectShell = Schema.Struct({
   clearAfterQuiet: Schema.optional(Schema.NullOr(ProjectClearAfterQuiet)),
   idleCompaction: Schema.optional(ProjectIdleCompaction),
   leanClaudeStartup: Schema.optional(Schema.Boolean),
+  leanT3Instructions: Schema.optional(Schema.Boolean),
   faviconPath: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
   projectIcon: Schema.optional(Schema.NullOr(ReceivedProjectIcon)),
   scripts: Schema.Array(ProjectScript),

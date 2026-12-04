@@ -75,6 +75,11 @@ export const ProviderAdapterV2RuntimePolicy = Schema.Struct({
   instructions: Schema.optional(Schema.String),
   /** Fork: the project's lean Claude startup; other adapters ignore it. */
   leanClaudeStartup: Schema.optional(Schema.Boolean),
+  /**
+   * Fork: the project's pinned coordinator gets T3 instructions without the folder list, device,
+   * delegation and pull-request guidance. No other thread carries it.
+   */
+  leanT3Instructions: Schema.optional(Schema.Boolean),
   /** Fork: the project's idle compaction, read by Claude's resume dialog; other adapters ignore it. */
   idleCompaction: Schema.optional(IdleCompactionMode),
   /**

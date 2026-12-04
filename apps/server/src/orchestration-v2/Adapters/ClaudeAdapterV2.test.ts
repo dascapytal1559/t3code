@@ -861,6 +861,26 @@ describe("ClaudeAdapterV2 MCP query overrides", () => {
     assert.equal(new Set(keys).size, keys.length);
   });
 
+  it("invalidates live-query reuse when lean T3 instructions change", () => {
+    const queryPolicy = ClaudeAdapterV2.claudeRuntimeQueryPolicyForRuntimePolicy(
+      ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        runtimeMode: "approval-required",
+        interactionMode: "default",
+        cwd: "/workspace",
+      }),
+    );
+    const keyFor = (leanT3Instructions: boolean | undefined) =>
+      ClaudeAdapterV2.claudeEffectiveQueryPolicyKey(
+        queryPolicy,
+        {},
+        undefined,
+        undefined,
+        leanT3Instructions,
+      );
+    assert.notEqual(keyFor(true), keyFor(undefined));
+    assert.equal(keyFor(false), keyFor(undefined));
+  });
+
   it("adds the user's servers and skill switches next to t3-code, and reopens when they change", () => {
     const threadId = ThreadId.make("thread-claude-user-tools");
     const mcpSession: McpProviderSession.McpProviderSessionConfig = {
@@ -1076,6 +1096,8 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
     readonly mcp: boolean;
     readonly deviceToolsAvailable: boolean;
     readonly agentFeedback?: "off" | "on-request" | "auto";
+    readonly workspace?: ProviderAdapter.ProviderAdapterV2RuntimePolicy["workspace"];
+    readonly leanT3Instructions?: boolean;
   }) =>
     ClaudeAdapterV2.makeClaudeQueryOptions({
       modelSelection: {
@@ -1091,6 +1113,10 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
       deviceToolsAvailable: input.deviceToolsAvailable,
       agentFeedback: input.agentFeedback ?? "off",
       environment: {},
+      ...(input.workspace === undefined ? {} : { workspace: input.workspace }),
+      ...(input.leanT3Instructions === undefined
+        ? {}
+        : { leanT3Instructions: input.leanT3Instructions }),
     });
   const append = (input: Parameters<typeof options>[0]) =>
     (options(input).systemPrompt as { readonly append?: string }).append ?? "";
@@ -1099,6 +1125,39 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
     const text = append({ mcp: true, deviceToolsAvailable: true });
     assert.include(text, T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH);
     assert.include(text, "Use `delegate_task`");
+  });
+
+  it("gives a lean coordinator no folder, device, delegation or PR guidance, and keeps the rest", () => {
+    const session = {
+      mcp: true,
+      deviceToolsAvailable: true,
+      workspace: {
+        folders: [{ name: "api", path: "/repos/api", isGitRepository: true }],
+        extraRoots: ["/repos/api"],
+      },
+    };
+    const full = append(session);
+    const lean = append({ ...session, leanT3Instructions: true });
+    for (const block of [
+      "<workspace_folders>",
+      "## T3 Code devices",
+      "Call `orchestrator_capabilities`",
+      "<pull_request_linking>",
+    ]) {
+      assert.include(full, block);
+      assert.notInclude(lean, block);
+    }
+    for (const kept of [
+      "<runtime_info>",
+      "### Visuals and preview",
+      "### Background work you wait on",
+      "### Text the user must read mid-turn",
+      "`request_secret`",
+    ]) {
+      assert.include(lean, kept);
+    }
+    assert.isUndefined(options({ ...session, leanT3Instructions: true }).hooks?.SubagentStart);
+    assert.equal(append({ ...session, leanT3Instructions: false }), full);
   });
 
   it("leaves the device block out without device access or without T3 tools", () => {

@@ -2529,7 +2529,7 @@ whose run starts fresh as an armed `/clear` does however warm the cache. The new
 session ends the old process, and FirstMate's worker monitoring with it, so the
 note makes this turn FirstMate's real session start: if its startup summary
 shows anything waiting under WAKE QUEUE, it runs `bin/fm-wake-drain.sh`, handles
-what that shows and acknowledges it, then replies briefly. It is refused while
+what that shows and acknowledges it. It is refused while
 FirstMate is busy (a run, a queued message, a question, a fork or merge-back, or
 a pending restart). The note's run is a coordinator's supervision run, so its
 end makes no sound, notification, toast or badge in any notification mode, and
@@ -2637,6 +2637,32 @@ Only the Claude adapter reads the setting. Code:
 `makeClaudeQueryOptions` and `leanClaudeStartup` in
 `apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts`; the project
 flows to it through `RuntimePolicy.ts`.
+
+Upstream: none.
+
+## Lean T3 instructions
+
+A project can give its pinned coordinator a shorter set of T3's own
+instructions (**Settings → Projects → Lean T3 instructions**, or
+`leanT3Instructions` on `t3_project_update`). FirstMate's main thread uses it:
+it never edits a project itself, its workers drive phones, its guard refuses T3
+delegation, and it opens no pull requests. So the coordinator gets no folder
+list, no device block, no delegation guidance (the `delegate_task` and native
+subagent rules) and no pull-request linking. It keeps everything else: the
+runtime note, the thread, environment and secret-request lines, visuals and
+preview, and on Claude the background-wait and text-the-user notes.
+
+Only the coordinator (`coordinator` on the thread) gets it, so workers, side
+chats, subagents and delegated threads in the project keep the full set. On
+FirstMate's Claude thread it cut T3's added text from 10,933 to 3,712
+characters. The setting is part of Claude's live process key, so a change
+starts a new process.
+
+It reaches every provider through the shared builders in
+`packages/provider-core/src/server/runtimeInstructions.ts` and
+`orchestrationInstructions.ts`, which read `leanT3Instructions` from the runtime
+policy `RuntimePolicy.ts` resolves. Pi keeps the full set: its instructions are
+baked into the extension it loads once.
 
 Upstream: none.
 

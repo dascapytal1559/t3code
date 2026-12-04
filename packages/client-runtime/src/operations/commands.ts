@@ -83,6 +83,7 @@ export interface UpdateProjectInput extends CommandMetadata {
   readonly clearAfterQuiet?: ProjectClearAfterQuiet | null;
   readonly idleCompaction?: ProjectIdleCompaction;
   readonly leanClaudeStartup?: boolean;
+  readonly leanT3Instructions?: boolean;
   readonly projectIcon?: ProjectIconOverride | null;
   readonly faviconPath?: string | null;
   readonly defaultThreadEnvMode?: ThreadEnvMode | null;
@@ -522,6 +523,9 @@ export const updateProject = Effect.fn("EnvironmentCommands.updateProject")(func
     ...(input.leanClaudeStartup === undefined
       ? {}
       : { leanClaudeStartup: input.leanClaudeStartup }),
+    ...(input.leanT3Instructions === undefined
+      ? {}
+      : { leanT3Instructions: input.leanT3Instructions }),
     ...(input.projectIcon === undefined ? {} : { projectIcon: input.projectIcon }),
     ...(input.faviconPath === undefined ? {} : { faviconPath: input.faviconPath }),
     ...(input.defaultThreadEnvMode === undefined

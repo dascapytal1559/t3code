@@ -30,6 +30,7 @@ export type ProjectGroupUpdate = Partial<{
   clearAfterQuiet: ProjectClearAfterQuiet | null;
   idleCompaction: ProjectIdleCompaction;
   leanClaudeStartup: boolean;
+  leanT3Instructions: boolean;
   faviconPath: string | null;
   projectIcon: ProjectIconOverride | null;
   pinned: boolean;

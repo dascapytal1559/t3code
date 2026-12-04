@@ -45,6 +45,11 @@ export const ensureForkSchema = Effect.fn("ensureForkSchema")(function* () {
       ALTER TABLE projection_projects ADD COLUMN lean_claude_startup INTEGER NOT NULL DEFAULT 0
     `;
   }
+  if (!hasProjectColumn("lean_t3_instructions")) {
+    yield* sql`
+      ALTER TABLE projection_projects ADD COLUMN lean_t3_instructions INTEGER NOT NULL DEFAULT 0
+    `;
+  }
   // What an agent claimed for Usage: a session or folder run outside T3, or a T3 run (turn),
   // counted to the prompt that caused it or straight to a device. A session claim may start at a
   // time (`claimed_from`, an ISO time, or '' for the whole session).

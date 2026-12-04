@@ -82,3 +82,26 @@ describe("Codex device context", () => {
 function runtimeInstructions(runtime: Parameters<typeof buildCodexAdditionalContext>[0]) {
   return buildCodexAdditionalContext(runtime).t3_code_runtime!.value;
 }
+
+describe("Codex lean T3 instructions", () => {
+  it("leaves device, delegation and PR guidance out of a lean coordinator's context", () => {
+    const text = (leanT3Instructions: boolean) =>
+      Object.values(
+        buildCodexAdditionalContext(
+          { model: "gpt-6.1-sol" },
+          { browser: true, device: true, leanT3Instructions },
+        ),
+      )
+        .map((entry) => entry.value)
+        .join("\n");
+    const full = text(false);
+    const lean = text(true);
+    for (const block of ["## T3 Code devices", "delegate_task", "<pull_request_linking>"]) {
+      NodeAssert.ok(full.includes(block), block);
+      NodeAssert.ok(!lean.includes(block), block);
+    }
+    for (const kept of ["<runtime_info>", "### Visuals and preview", "`request_secret`"]) {
+      NodeAssert.ok(lean.includes(kept), kept);
+    }
+  });
+});

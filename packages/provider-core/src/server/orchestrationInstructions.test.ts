@@ -5,6 +5,8 @@ import {
   T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH,
   T3_CODE_ORCHESTRATION_INSTRUCTIONS,
   t3AcpPromptWithInstructions,
+  t3CodeOrchestrationInstructions,
+  t3CodeOrchestrationSections,
   t3OrchestrationPrompt,
   t3OrchestrationSystemPrompt,
 } from "./orchestrationInstructions.ts";
@@ -130,5 +132,68 @@ describe("T3 device instructions", () => {
       t3AcpPromptWithInstructions({ prompt: "Next.", state, previousState: state }),
       "Next.",
     );
+  });
+});
+
+describe("Lean T3 instructions", () => {
+  const delegation = ["delegate_task", "orchestrator_capabilities", "task_cancel", "Subagents:"];
+  const kept = [
+    "## T3 Code orchestration",
+    "`request_secret`",
+    "`t3_thread_launch`",
+    "### Visuals and preview",
+    "`html_preview`",
+  ];
+
+  it("leave out delegation and keep the coordinator's other guidance", () => {
+    const lean = t3CodeOrchestrationInstructions({ leanT3Instructions: true });
+    for (const text of delegation) assert.notInclude(lean, text);
+    for (const text of kept) assert.include(lean, text);
+    assert.equal(t3CodeOrchestrationInstructions(), T3_CODE_ORCHESTRATION_INSTRUCTIONS);
+    for (const text of delegation) assert.include(T3_CODE_ORCHESTRATION_INSTRUCTIONS, text);
+    assert.deepEqual(
+      t3CodeOrchestrationSections({ leanT3Instructions: true }).slice(1),
+      t3CodeOrchestrationSections().slice(1),
+    );
+  });
+
+  it("leave out device guidance on every prompt path, even with device access", () => {
+    const system = t3OrchestrationSystemPrompt(true, true, true);
+    assert.notInclude(system, "## T3 Code devices");
+    assert.notInclude(system, "delegate_task");
+    assert.include(system, "`request_secret`");
+
+    const prompt = (deviceInstructionsDelivered: boolean, orchestrationDelivered: boolean) =>
+      t3OrchestrationPrompt({
+        prompt: "Check the fleet.",
+        hasT3Mcp: true,
+        hasDeviceTools: true,
+        leanT3Instructions: true,
+        orchestrationDelivered,
+        deviceInstructionsDelivered,
+      });
+    assert.notInclude(prompt(false, false), "## T3 Code devices");
+    assert.notInclude(prompt(false, false), "delegate_task");
+    assert.include(prompt(false, false), "`request_secret`");
+    assert.equal(prompt(false, true), "Check the fleet.");
+
+    const state = {
+      interactionMode: "default",
+      hasT3Mcp: true,
+      hasDeviceTools: true,
+      leanT3Instructions: true,
+    } as const;
+    const acp = t3AcpPromptWithInstructions({ prompt: "Check the fleet.", state });
+    assert.notInclude(acp, "## T3 Code devices");
+    assert.notInclude(acp, "Call `orchestrator_capabilities`");
+    assert.include(acp, "`request_secret`");
+    // Turning it off mid-thread resends the full set.
+    const full = t3AcpPromptWithInstructions({
+      prompt: "Again.",
+      state: { ...state, leanT3Instructions: false },
+      previousState: state,
+    });
+    assert.include(full, T3_CODE_DEVICE_TOOL_INSTRUCTIONS);
+    assert.include(full, "Call `orchestrator_capabilities`");
   });
 });

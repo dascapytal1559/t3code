@@ -239,6 +239,10 @@ export const layerFromProjectStore: Layer.Layer<
           ...threadConfigOf(input.thread),
           ...(maxRuntimeMode === undefined ? {} : { maxRuntimeMode }),
           ...(project?.leanClaudeStartup === true ? { leanClaudeStartup: true } : {}),
+          // Workers and other threads keep the full set; only the coordinator never edits code.
+          ...(project?.leanT3Instructions === true && input.thread.coordinator === true
+            ? { leanT3Instructions: true }
+            : {}),
           ...(project?.idleCompaction === undefined || project.idleCompaction === "default"
             ? {}
             : { idleCompaction: project.idleCompaction }),

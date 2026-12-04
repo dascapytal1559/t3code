@@ -42,6 +42,7 @@ export interface ProjectMetaUpdateCommand {
   readonly clearAfterQuiet?: ProjectClearAfterQuiet | null;
   readonly idleCompaction?: ProjectIdleCompaction;
   readonly leanClaudeStartup?: boolean;
+  readonly leanT3Instructions?: boolean;
   readonly faviconPath?: string | null;
   readonly projectIcon?: ProjectIconOverride | null;
   readonly scripts?: ReadonlyArray<ProjectScript>;
@@ -229,6 +230,9 @@ export function planProjectCommand(input: {
           ...(command.leanClaudeStartup === undefined
             ? {}
             : { leanClaudeStartup: command.leanClaudeStartup }),
+          ...(command.leanT3Instructions === undefined
+            ? {}
+            : { leanT3Instructions: command.leanT3Instructions }),
           ...(command.faviconPath === undefined ? {} : { faviconPath: command.faviconPath }),
           ...(command.projectIcon === undefined ? {} : { projectIcon: command.projectIcon }),
           ...(command.scripts === undefined ? {} : { scripts: command.scripts }),

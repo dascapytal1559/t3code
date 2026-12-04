@@ -3,6 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import {
   AGENT_FEEDBACK_INSTRUCTIONS,
   buildRuntimeInstructions,
+  buildWorkspaceInstructions,
   PULL_REQUEST_LINKING_INSTRUCTIONS,
 } from "./runtimeInstructions.ts";
 
@@ -153,5 +154,36 @@ describe("buildRuntimeInstructions", () => {
     assert.isAbove(shown, 0);
     assert.include(block, `\n- Not listed: ${128 - shown} more\n</workspace_folders>`);
     assert.isBelow(new TextEncoder().encode(block).length, 4000);
+  });
+
+  it("leaves the folder list and PR linking out of a lean thread, and keeps the rest", () => {
+    const runtimePolicy = {
+      cwd: "/work/firstmate",
+      workspace: {
+        folders: [{ name: "api", path: "/work/api", isGitRepository: true }],
+        extraRoots: [],
+      },
+    };
+    const full = buildRuntimeInstructions({ harness: "Claude Code", runtimePolicy });
+    assert.include(full, "<pull_request_linking>");
+    assert.include(full, "<workspace_folders>");
+
+    const lean = buildRuntimeInstructions({
+      harness: "Claude Code",
+      agentFeedback: "auto",
+      runtimePolicy: { ...runtimePolicy, leanT3Instructions: true },
+    });
+    assert.notInclude(lean, "<pull_request_linking>");
+    assert.notInclude(lean, "<workspace_folders>");
+    assert.include(lean, "through the Claude Code harness.");
+    assert.include(lean, AGENT_FEEDBACK_INSTRUCTIONS.auto);
+    assert.equal(buildWorkspaceInstructions({ ...runtimePolicy, leanT3Instructions: true }), "");
+    assert.equal(
+      buildRuntimeInstructions({
+        harness: "Claude Code",
+        runtimePolicy: { ...runtimePolicy, leanT3Instructions: false },
+      }),
+      full,
+    );
   });
 });

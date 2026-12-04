@@ -37,6 +37,7 @@ function makeThread(input: {
   readonly now: DateTime.Utc;
   readonly worktreePath: string | null;
   readonly runtimeMode?: RuntimeMode;
+  readonly coordinator?: boolean | undefined;
 }): OrchestrationV2AppThread {
   const threadId = ThreadId.make("thread:runtime-policy");
   return {
@@ -51,6 +52,7 @@ function makeThread(input: {
     interactionMode: "default",
     branch: null,
     worktreePath: input.worktreePath,
+    ...(input.coordinator === undefined ? {} : { coordinator: input.coordinator }),
     activeProviderThreadId: null,
     lineage: {
       parentThreadId: null,
@@ -142,6 +144,7 @@ const layerWithPolicy = (
               hasCustomTitle: false,
               autoPull: false,
               leanClaudeStartup: true,
+              leanT3Instructions: true,
               faviconPath: null,
               projectIcon: null,
               scripts: [],
@@ -221,6 +224,21 @@ it.layer(layerTest)("RuntimePolicyV2", (it) => {
           assert.isTrue(resolved.leanClaudeStartup);
         }
       }),
+  );
+
+  it.effect("gives lean T3 instructions only to the project's coordinator thread", () =>
+    Effect.gen(function* () {
+      const policy = yield* RuntimePolicy.RuntimePolicyV2;
+      const now = yield* DateTime.now;
+      const resolve = (coordinator: boolean | undefined) =>
+        policy.resolve({
+          thread: makeThread({ now, worktreePath: null, coordinator }),
+          modelSelection: { instanceId: providerInstanceId, model: "test-model" },
+        });
+      assert.isTrue((yield* resolve(true)).leanT3Instructions);
+      assert.isUndefined((yield* resolve(false)).leanT3Instructions);
+      assert.isUndefined((yield* resolve(undefined)).leanT3Instructions);
+    }),
   );
 
   it.effect("runs a mode the provider does not offer in Supervised", () =>

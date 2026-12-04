@@ -38,6 +38,7 @@ Every difference from upstream, in the order [fork/README.md](fork/README.md) de
 - [Auto clearing (cold clear)](fork/README.md#auto-clearing-cold-clear): a project can opt its threads into a fresh session once they go cold; FirstMate starts one only when you ask.
 - [Project idle compaction](fork/README.md#project-idle-compaction): a project can set its own Compact idle threads mode, over its Claude instance's and the environment's; FirstMate compacts before its cache expires.
 - [Lean Claude startup](fork/README.md#lean-claude-startup): a project can start Claude with only T3's and its folder's MCP servers, for a smaller first request.
+- [Lean T3 instructions](fork/README.md#lean-t3-instructions): a project's coordinator, such as FirstMate, gets T3's instructions without the folder, device, delegation and pull-request guidance.
 - [Folder MCP servers on Antigravity](fork/README.md#folder-mcp-servers-on-antigravity): an Antigravity thread gets its folder's `.mcp.json` servers, as Claude does.
 - [T3's tools say what they are](fork/README.md#t3s-tools-say-what-they-are): Codex sees a description of T3's MCP tools, so agents use them instead of clicking T3's window.
 - [macOS Automation for agents](fork/README.md#macos-automation-for-agents): agents can use Codex Computer Use and raise macOS Automation prompts, from open upstream PR #33869 until upstream ships an equivalent.

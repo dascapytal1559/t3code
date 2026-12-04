@@ -401,6 +401,7 @@ function ProjectDetail({
     );
   };
   const leanClaudeStartup = filePickerProject.leanClaudeStartup === true;
+  const leanT3Instructions = filePickerProject.leanT3Instructions === true;
 
   const [faviconPickerOpen, setFaviconPickerOpen] = useComposerMenuState(!canEditGroup);
   const [iconPickerOpen, setIconPickerOpen] = useComposerMenuState(!canEditGroup);
@@ -817,6 +818,25 @@ function ProjectDetail({
                   )
                 }
                 aria-label={gt("Lean Claude startup")}
+              />
+            }
+          />
+          <SettingsRow
+            title={gt("Lean T3 instructions")}
+            description={gt(
+              "This project's coordinator thread gets T3's instructions without the folder list, device, delegation and pull-request guidance, for a thread that never edits code itself.",
+            )}
+            control={
+              <Switch
+                checked={leanT3Instructions}
+                disabled={!canEditGroup}
+                onCheckedChange={(checked) =>
+                  void updateAllMembers(
+                    { leanT3Instructions: Boolean(checked) },
+                    gt("Failed to save lean T3 instructions"),
+                  )
+                }
+                aria-label={gt("Lean T3 instructions")}
               />
             }
           />

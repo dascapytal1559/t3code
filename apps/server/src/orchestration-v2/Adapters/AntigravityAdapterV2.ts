@@ -209,7 +209,9 @@ export function makeAntigravityAcpAdapterFlavor(
               ? {}
               : { threadEnvironment: input.runtimePolicy.environment }),
             clientFileReads: true,
-            sessionSystemPromptAppend: PULL_REQUEST_LINKING_INSTRUCTIONS,
+            ...(input.runtimePolicy.leanT3Instructions === true
+              ? {}
+              : { sessionSystemPromptAppend: PULL_REQUEST_LINKING_INSTRUCTIONS }),
           }),
         )
         .pipe(Effect.provideService(Scope.Scope, scope));

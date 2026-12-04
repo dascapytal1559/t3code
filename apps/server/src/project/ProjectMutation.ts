@@ -49,6 +49,9 @@ export const projectMutationOperation = Effect.fn("projectMutationOperation")(fu
         ...(mutation.leanClaudeStartup === undefined
           ? {}
           : { leanClaudeStartup: mutation.leanClaudeStartup }),
+        ...(mutation.leanT3Instructions === undefined
+          ? {}
+          : { leanT3Instructions: mutation.leanT3Instructions }),
         ...(mutation.projectIcon === undefined ? {} : { projectIcon: mutation.projectIcon }),
         ...(mutation.faviconPath === undefined ? {} : { faviconPath: mutation.faviconPath }),
         ...(mutation.defaultThreadEnvMode === undefined

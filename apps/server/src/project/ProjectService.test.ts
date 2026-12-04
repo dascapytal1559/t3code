@@ -287,6 +287,7 @@ it.layer(layerTest)("ProjectService", (it) => {
         clearAfterQuiet: 10,
         idleCompaction: "beforeCacheExpires",
         leanClaudeStartup: true,
+        leanT3Instructions: true,
         projectIcon: { kind: "emoji", emoji: "🦊" },
         faviconPath: "/work/project/custom.svg",
         defaultThreadEnvMode: "worktree",
@@ -296,6 +297,8 @@ it.layer(layerTest)("ProjectService", (it) => {
       assert.equal(updated.clearAfterQuiet, 10);
       assert.equal(updated.idleCompaction, "beforeCacheExpires");
       assert.isTrue(updated.leanClaudeStartup);
+      assert.isFalse(created.leanT3Instructions);
+      assert.isTrue(updated.leanT3Instructions);
       assert.equal(updated.createdAt, created.createdAt);
       assert.isTrue(updated.autoPull);
       assert.deepEqual(updated.projectIcon, { kind: "emoji", emoji: "🦊" });
@@ -316,6 +319,7 @@ it.layer(layerTest)("ProjectService", (it) => {
       assert.equal(shell.clearAfterQuiet, 10);
       assert.equal(shell.idleCompaction, "beforeCacheExpires");
       assert.isTrue(shell.leanClaudeStartup);
+      assert.isTrue(shell.leanT3Instructions);
       const reset = yield* service.update({
         commandId: CommandId.make("command:project:reset-appearance"),
         projectId,
@@ -324,6 +328,7 @@ it.layer(layerTest)("ProjectService", (it) => {
         clearAfterQuiet: null,
         idleCompaction: "default",
         leanClaudeStartup: false,
+        leanT3Instructions: false,
         projectIcon: null,
         faviconPath: null,
         defaultThreadEnvMode: null,
@@ -333,6 +338,7 @@ it.layer(layerTest)("ProjectService", (it) => {
       assert.isNull(reset.clearAfterQuiet);
       assert.equal(reset.idleCompaction, "default");
       assert.isFalse(reset.leanClaudeStartup);
+      assert.isFalse(reset.leanT3Instructions);
       assert.isNull(reset.projectIcon);
       assert.equal(
         (yield* waitForProject(

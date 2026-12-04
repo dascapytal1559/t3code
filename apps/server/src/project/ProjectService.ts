@@ -228,6 +228,7 @@ export const make = Effect.gen(function* () {
     clearAfterQuiet: row.clearAfterQuiet ?? null,
     idleCompaction: row.idleCompaction ?? "default",
     leanClaudeStartup: row.leanClaudeStartup ?? false,
+    leanT3Instructions: row.leanT3Instructions ?? false,
     projectIcon: row.projectIcon,
     scripts: row.scripts,
     trackedFolders: row.trackedFolders,
@@ -662,6 +663,9 @@ export const make = Effect.gen(function* () {
         ...(input.leanClaudeStartup === undefined
           ? {}
           : { leanClaudeStartup: input.leanClaudeStartup }),
+        ...(input.leanT3Instructions === undefined
+          ? {}
+          : { leanT3Instructions: input.leanT3Instructions }),
         ...(input.projectIcon === undefined ? {} : { projectIcon: input.projectIcon }),
         ...(input.faviconPath === undefined ? {} : { faviconPath: input.faviconPath }),
         ...(input.defaultThreadEnvMode === undefined

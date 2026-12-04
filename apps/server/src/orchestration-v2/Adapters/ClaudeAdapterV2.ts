@@ -237,7 +237,7 @@ import {
 import type { ManagedServerProvider } from "@t3tools/provider-core/server/snapshot";
 import {
   T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH,
-  T3_CODE_ORCHESTRATION_INSTRUCTIONS,
+  t3CodeOrchestrationInstructions,
 } from "@t3tools/provider-core/server/orchestrationInstructions";
 import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
 import {
@@ -2688,6 +2688,8 @@ export function makeClaudeQueryOptions(input: {
   readonly toolSearchOverride?: "true";
   /** Fork: besides T3's server, only this config's MCP servers (none when absent), and no skills list. */
   readonly leanStartup?: { readonly mcpConfigPath?: string };
+  /** Fork: no folder list, device, delegation or PR-linking guidance; see the runtime policy. */
+  readonly leanT3Instructions?: boolean;
 }): ClaudeAgentSdkQueryOptions {
   const compiledSelection = compileClaudeModelSelection(input.modelSelection, input.modelCatalog);
   const {
@@ -2782,7 +2784,9 @@ export function makeClaudeQueryOptions(input: {
               : { ENABLE_TOOL_SEARCH: input.toolSearchOverride }),
           },
         } as ClaudeSdkSettings);
-  const deviceInstructions = input.mcpServers !== undefined && input.deviceToolsAvailable === true;
+  const leanT3Instructions = input.leanT3Instructions === true;
+  const deviceInstructions =
+    input.mcpServers !== undefined && input.deviceToolsAvailable === true && !leanT3Instructions;
   const agentFeedback = input.mcpServers === undefined ? "off" : (input.agentFeedback ?? "off");
   const options: ClaudeAgentSdkQueryOptions = {
     model: compiledSelection.apiModelId,
@@ -2843,11 +2847,11 @@ export function makeClaudeQueryOptions(input: {
         buildRuntimeInstructions({
           harness: "Claude Code",
           agentFeedback,
-          runtimePolicy: { cwd: input.cwd, workspace: input.workspace },
+          runtimePolicy: { cwd: input.cwd, workspace: input.workspace, leanT3Instructions },
         }) +
           (input.mcpServers?.[CLAUDE_T3_MCP_SERVER] === undefined
             ? ""
-            : T3_CODE_ORCHESTRATION_INSTRUCTIONS +
+            : t3CodeOrchestrationInstructions({ leanT3Instructions }) +
               CLAUDE_BACKGROUND_WAIT_INSTRUCTIONS +
               CLAUDE_SEND_TO_USER_INSTRUCTIONS +
               (deviceInstructions
@@ -4306,6 +4310,8 @@ export function claudeEffectiveQueryPolicyKey(
   workspace?: ProviderAdapter.ProviderAdapterV2RuntimePolicy["workspace"],
   // Fork: lean startup is fixed when the process starts, so a change needs a new one.
   leanStartup?: Parameters<typeof makeClaudeQueryOptions>[0]["leanStartup"],
+  // Fork: so is the system prompt that lean T3 instructions shorten.
+  leanT3Instructions?: boolean,
 ): string {
   return JSON.stringify({
     workspace,
@@ -4317,6 +4323,7 @@ export function claudeEffectiveQueryPolicyKey(
     }),
     mcpServers: mcpOverrides.mcpServers,
     ...(leanStartup === undefined ? {} : { leanStartup }),
+    ...(leanT3Instructions === true ? { leanT3Instructions } : {}),
     // Skill switches load at process start, so a change reopens the query.
     sdkSettings: mcpOverrides.sdkSettings,
   });
@@ -14520,6 +14527,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             mcpOverrides,
             turnInput.runtimePolicy.workspace,
             leanStartup,
+            turnInput.runtimePolicy.leanT3Instructions,
           );
           const resumeSessionAt = yield* getNativeConversationHeadId(turnInput.providerThread);
           const existing = yield* Ref.get(queryContext);
@@ -14766,6 +14774,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               : { threadInstructions: turnInput.runtimePolicy.instructions }),
             ...(toolSearchOverride === undefined ? {} : { toolSearchOverride }),
             ...(leanStartup === undefined ? {} : { leanStartup }),
+            ...(turnInput.runtimePolicy.leanT3Instructions === true
+              ? { leanT3Instructions: true }
+              : {}),
           });
           const resolvedTurnCwd = yield* fileSystem
             .realPath(turnInput.runtimePolicy.cwd ?? ".")

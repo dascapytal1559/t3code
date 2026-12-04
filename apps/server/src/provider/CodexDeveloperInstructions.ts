@@ -15,6 +15,8 @@ export interface T3CodeToolAvailability {
   readonly browser: boolean;
   readonly device: boolean;
   readonly nativeSubagents?: boolean;
+  /** Fork: no device, delegation or PR-linking guidance; see the runtime policy. */
+  readonly leanT3Instructions?: boolean;
 }
 
 const normalizeAvailability = (
@@ -44,18 +46,28 @@ export function buildCodexAdditionalContext(
   toolsAvailable: boolean | T3CodeToolAvailability = true,
 ): Record<string, V2TurnStartParams__AdditionalContextEntry> {
   const availability = normalizeAvailability(toolsAvailable);
-  const tools = toolInstructions(availability);
+  const lean = availability.leanT3Instructions === true;
+  const tools = toolInstructions({ ...availability, device: availability.device && !lean });
   // Split values to fit per-entry caps; number keys because Codex emits them in key order.
   return {
     ...Object.fromEntries(
-      t3CodeOrchestrationSections(availability.nativeSubagents).map((section, index) => [
+      t3CodeOrchestrationSections({
+        ...(availability.nativeSubagents === undefined
+          ? {}
+          : { nativeSubagents: availability.nativeSubagents }),
+        leanT3Instructions: lean,
+      }).map((section, index) => [
         `t3_code_orchestration_${String(index + 1).padStart(2, "0")}`,
         { kind: "application" as const, value: section },
       ]),
     ),
     t3_code_runtime: {
       kind: "application",
-      value: buildRuntimeInstructions({ harness: "Codex", ...runtime }),
+      value: buildRuntimeInstructions({
+        harness: "Codex",
+        ...runtime,
+        ...(lean ? { pullRequestLinking: false } : {}),
+      }),
     },
     ...(tools ? { t3_code_tools: { kind: "application", value: tools } } : {}),
   };

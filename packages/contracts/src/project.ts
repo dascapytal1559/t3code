@@ -215,6 +215,9 @@ export const Project = Schema.Struct({
   idleCompaction: Schema.optional(ProjectIdleCompaction),
   // Fork: Claude starts with only T3's and the folder's MCP servers, and no skills list.
   leanClaudeStartup: Schema.optional(Schema.Boolean),
+  // Fork: the project's pinned coordinator gets T3's instructions without the folder list,
+  // device, delegation and pull-request guidance; it never edits code itself.
+  leanT3Instructions: Schema.optional(Schema.Boolean),
   scripts: Schema.Array(ProjectScript),
   // Absent from older servers; that means a single-folder project.
   trackedFolders: Schema.optional(ProjectTrackedFolders),
@@ -267,6 +270,11 @@ export const ProjectUpdatePayload = Schema.Struct({
   leanClaudeStartup: Schema.optional(
     Schema.Boolean.annotate({
       description: "Claude loads only T3 and the folder's .mcp.json servers, no skills.",
+    }),
+  ),
+  leanT3Instructions: Schema.optional(
+    Schema.Boolean.annotate({
+      description: "The coordinator gets no folder, device, delegation or PR guidance.",
     }),
   ),
   projectIcon: Schema.optional(Schema.NullOr(ProjectIconOverride)),
