@@ -894,6 +894,27 @@ push and the app group; the key still uploads. It needs CocoaPods
 Fork", with an internal tester group that receives every build. A build expires
 in TestFlight after 90 days; the script prints a date to ship a fresh one by.
 
+Each build also keeps Metro's source map, gzipped, beside the archive
+(`main.jsbundle.map.gz`, named in `release.json`). A JavaScript stack from that
+build maps back to source with it through `metro-symbolicate`, without
+reinstalling the commit's exact packages; the script's header shows how.
+
+### Phone errors reach your server
+
+The phone saves every JavaScript error, fatal or not, to its own storage before
+React Native can abort the app: message, stack, build, time and the screen it
+was on. Once it is connected, it sends what it saved to a T3 server it is paired
+with, which appends one JSON line per error to
+`<base dir>/userdata/logs/mobile-errors.ndjson` (`~/.t3-fork/userdata/...` for the
+fork desktop). The server stops adding lines at 20 MB. Nothing goes to an outside
+service, so this does not follow **Send crash reports**.
+
+Upstream's crash reporting (Expo Observe) only sends to its relay, which the fork
+leaves off, and its saved events cannot be read from JavaScript, so this sits in
+front of it rather than reusing it. Native crashes, which kill the app before
+JavaScript runs, still reach only App Store Connect's TestFlight crash feedback.
+In a release build an unhandled promise rejection is saved too, as non-fatal.
+
 ### Pairing the phone
 
 1. On the iPhone, open TestFlight and install T3 Fork.

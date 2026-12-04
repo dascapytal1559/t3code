@@ -13,6 +13,10 @@ When turned on, the server sends usage events to `ingest.t3.codes` under a hashe
 - **Managed policy**: Administrators can set `"telemetry": false` in [managed policy](./managed-policy.md#other-capabilities) to keep it off for servers and desktop apps.
 - **Mobile app**: Toggle **Send crash reports** and **Send connection traces** separately in **Settings → About T3 Code → Diagnostics**.
 
+## Phone errors
+
+The mobile app saves its own JavaScript errors and sends them, once connected, to the T3 server you paired it with. That server keeps them in `logs/mobile-errors.ndjson` under its data folder. They go to no one else, so **Send crash reports** does not affect them.
+
 ## Relay connection diagnostics
 
 When telemetry is turned on, T3 Connect sends connection timings, request paths, environment/thread IDs, and error types (no addresses, logs, or stack frames) to Axiom. `DO_NOT_TRACK=1`, `T3CODE_OTEL_SDK_DISABLED`, or `OTEL_SDK_DISABLED` keeps it off.

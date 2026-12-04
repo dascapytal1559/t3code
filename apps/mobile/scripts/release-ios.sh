@@ -32,6 +32,13 @@
 # without leading zeros in the time); override with BUILD_NUMBER=... Output goes
 # to ~/Library/Developer/phone-apps/t3-fork/<build>/, or under PHONE_APPS_BUILD_DIR,
 # with one line per upload in releases.tsv beside it, as phone-apps keeps.
+#
+# Each build keeps Metro's source map, gzipped, as main.jsbundle.map.gz beside the
+# archive. Hermes compiles the unminified bundle, so a JavaScript stack from that build
+# (a phone error report, or a crash log's JS frames) maps back to source with it, without
+# rebuilding the commit's exact packages:
+#   gunzip -k main.jsbundle.map.gz
+#   npx metro-symbolicate main.jsbundle.map < stack.txt
 set -euo pipefail
 
 MOBILE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -95,6 +102,9 @@ OUT="$OUT_ROOT/$APP/$BUILD_NUMBER"
 [[ "$MODE" == check ]] && OUT="$OUT_ROOT/$APP/check-$BUILD_NUMBER"
 # Shared between builds so a nightly rebuild reuses the compiled pods.
 DERIVED_DATA="$OUT_ROOT/$APP/DerivedData"
+# React Native's bundling phase splits EXTRA_PACKAGER_ARGS on spaces.
+[[ "$OUT" != *" "* ]] || die "the build folder path must not contain spaces: $OUT"
+SOURCE_MAP="$OUT/main.jsbundle.map"
 mkdir -p "$OUT"
 LOG="$OUT/build.log"
 step() { printf '\n== %s\n' "$*" | tee -a "$LOG"; }
@@ -119,7 +129,8 @@ SCHEME="$(basename "$WORKSPACE" .xcworkspace)"
 ARCHIVE="$OUT/$SCHEME.xcarchive"
 ARCHIVE_ARGS=(archive -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release
   -destination "generic/platform=iOS" -archivePath "$ARCHIVE" -derivedDataPath "$DERIVED_DATA"
-  CURRENT_PROJECT_VERSION="$BUILD_NUMBER" COMPILER_INDEX_STORE_ENABLE=NO)
+  CURRENT_PROJECT_VERSION="$BUILD_NUMBER" COMPILER_INDEX_STORE_ENABLE=NO
+  EXTRA_PACKAGER_ARGS="--sourcemap-output $SOURCE_MAP")
 
 if [[ "$MODE" == check ]]; then
   step "archiving for devices, unsigned"
@@ -132,6 +143,9 @@ else
   step "archiving for devices, signed (automatic signing through Xcode's Apple ID)"
   run xcodebuild "${ARCHIVE_ARGS[@]}" DEVELOPMENT_TEAM="$APPLE_TEAM_ID" -allowProvisioningUpdates
 fi
+
+[[ -s "$SOURCE_MAP" ]] || die "the archive left no JavaScript source map at $SOURCE_MAP"
+gzip -f -9 "$SOURCE_MAP"
 
 APP_BUNDLE="$ARCHIVE/Products/Applications/$SCHEME.app"
 BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP_BUNDLE/Info.plist")"
@@ -203,6 +217,7 @@ cat > "$OUT/release.json" <<JSON
   "version": "$VERSION",
   "build": "$BUILD_NUMBER",
   "commit": "$COMMIT",
+  "jsSourceMap": "main.jsbundle.map.gz",
   "uploadedAt": "$UPLOADED",
   "refreshBy": "$REFRESH_BY",
   "expiresAround": "$EXPIRES",
