@@ -2,11 +2,16 @@ import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { useGT } from "gt-react-native";
-import { useEffectEvent, useRef, useState } from "react";
+import { useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { Modal, Pressable, View, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+  type SharedValue,
+} from "react-native-reanimated";
+import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -39,8 +44,6 @@ export function WorkersDropDown(props: {
   readonly onClosed: () => void;
 }) {
   const gt = useGT();
-  const insets = useSafeAreaInsets();
-  const { height: windowHeight } = useWindowDimensions();
   const openDetail = useOpenWorkspaceDetail();
   const crew = useCoordinatorCrew(props.environmentId, props.threadId);
   const threads = useLaunchingThreads(useAtomValue(steadyNavigationThreadShellsAtom));
@@ -70,15 +73,6 @@ export function WorkersDropDown(props: {
   const selectThread = (thread: EnvironmentThreadShell) =>
     selectThreadRoute({ environmentId: String(thread.environmentId), threadId: String(thread.id) });
 
-  const listHeight = Math.min(
-    windowHeight * 0.62,
-    Math.max(ROW_ESTIMATE * 2, members.length * ROW_ESTIMATE + 24),
-  );
-  const panelHeight = insets.top + 52 + listHeight + 28;
-  const panelStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: (progress.get() - 1) * panelHeight + Math.min(0, drag.get()) }],
-  }));
-  const backdropStyle = useAnimatedStyle(() => ({ opacity: progress.get() }));
   const onDragEnd = useEffectEvent((translationY: number, velocityY: number) => {
     if (translationY < -CLOSE_DRAG || velocityY < -800) close();
     else drag.set(withTiming(0, { duration: CLOSE_MS }));
@@ -101,41 +95,38 @@ export function WorkersDropDown(props: {
       onRequestClose={() => close()}
     >
       <GestureHandlerRootView className="flex-1">
-        <Animated.View className="absolute inset-0 bg-backdrop" style={backdropStyle}>
-          <Pressable
-            className="flex-1"
-            accessibilityRole="button"
-            accessibilityLabel={gt("Close workers")}
-            onPress={() => close()}
-          />
-        </Animated.View>
-        <Animated.View
-          accessibilityViewIsModal
-          className="absolute inset-x-0 top-0 overflow-hidden rounded-b-3xl bg-screen"
-          style={[{ height: panelHeight, paddingTop: insets.top }, panelStyle]}
-        >
-          <View className="h-[52px] flex-row items-center gap-2 pl-screen-edge pr-2">
-            <Text className="flex-1 text-lg font-t3-bold text-foreground" numberOfLines={1}>
-              {gt("Workers", { $context: "thread list section" })}
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={gt("Close workers")}
-              onPress={() => close()}
-              hitSlop={8}
-              className="size-9 items-center justify-center rounded-full bg-foreground/10"
-              style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}
-            >
-              <SymbolView
-                name="xmark"
-                size={14}
-                weight="semibold"
-                type="monochrome"
-                tintColorClassName="accent-foreground-muted"
-              />
-            </Pressable>
-          </View>
-          <View style={{ height: listHeight }}>
+        {/* A Modal is its own native hierarchy; the presenting screen's insets include its bar. */}
+        <SafeAreaProvider style={{ flex: 1 }}>
+          <WorkersPanel
+            progress={progress}
+            drag={drag}
+            rows={members.length}
+            onClose={close}
+            header={
+              <View className="h-[52px] flex-row items-center gap-2 px-screen-edge">
+                <Text className="flex-1 text-lg font-t3-bold text-foreground" numberOfLines={1}>
+                  {gt("Workers", { $context: "thread list section" })}
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={gt("Close workers")}
+                  onPress={() => close()}
+                  hitSlop={8}
+                  className="size-9 items-center justify-center rounded-full bg-foreground/10"
+                  style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}
+                >
+                  <SymbolView
+                    name="xmark"
+                    size={14}
+                    weight="semibold"
+                    type="monochrome"
+                    tintColorClassName="accent-foreground-muted"
+                  />
+                </Pressable>
+              </View>
+            }
+            handle={<DragHandle gesture={dragToClose} label={gt("Drag up to close workers")} />}
+          >
             {members.length === 0 ? (
               <View className="flex-1 items-center justify-center px-8">
                 <Text className="text-center text-sm text-foreground-muted">
@@ -156,11 +147,57 @@ export function WorkersDropDown(props: {
                 visible
               />
             )}
-          </View>
-          <DragHandle gesture={dragToClose} label={gt("Drag up to close workers")} />
-        </Animated.View>
+          </WorkersPanel>
+        </SafeAreaProvider>
       </GestureHandlerRootView>
     </Modal>
+  );
+}
+
+/** The dimmed page and the panel over it, sized from the Modal's own safe area. */
+function WorkersPanel(props: {
+  readonly progress: SharedValue<number>;
+  readonly drag: SharedValue<number>;
+  readonly rows: number;
+  readonly onClose: () => void;
+  readonly header: ReactNode;
+  readonly handle: ReactNode;
+  /** The list. */
+  readonly children: ReactNode;
+}) {
+  const gt = useGT();
+  const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
+  const { progress, drag } = props;
+  const listHeight = Math.min(
+    windowHeight * 0.62,
+    Math.max(ROW_ESTIMATE * 2, props.rows * ROW_ESTIMATE + 24),
+  );
+  const panelHeight = insets.top + 52 + listHeight + 28;
+  const panelStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: (progress.get() - 1) * panelHeight + Math.min(0, drag.get()) }],
+  }));
+  const backdropStyle = useAnimatedStyle(() => ({ opacity: progress.get() }));
+  return (
+    <>
+      <Animated.View className="absolute inset-0 bg-backdrop" style={backdropStyle}>
+        <Pressable
+          className="flex-1"
+          accessibilityRole="button"
+          accessibilityLabel={gt("Close workers")}
+          onPress={props.onClose}
+        />
+      </Animated.View>
+      <Animated.View
+        accessibilityViewIsModal
+        className="absolute inset-x-0 top-0 overflow-hidden rounded-b-3xl bg-screen"
+        style={[{ height: panelHeight, paddingTop: insets.top }, panelStyle]}
+      >
+        {props.header}
+        <View style={{ height: listHeight }}>{props.children}</View>
+        {props.handle}
+      </Animated.View>
+    </>
   );
 }
 
