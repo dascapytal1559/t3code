@@ -12,6 +12,7 @@ import {
   remainingPercent,
   resetCreditsForWindow,
   type LimitAccount,
+  type LimitPool,
   type LimitPoolWindow,
 } from "@t3tools/shared/usageLimits";
 import {
@@ -38,6 +39,12 @@ import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-con
 import { useAtomValueWhileVisible } from "../home/home-route-visibility";
 import { refillLabel, ResetCredits, resetLabels } from "./UsageLimitsSection";
 import { limitSegmentLabel } from "./usageLimitSegments";
+import {
+  ACCOUNT_ROW_DRIVERS,
+  limitAccountTable,
+  limitColumnLabel,
+  type LimitAccountRow,
+} from "./usageLimitAccountRows";
 import { limitsDriverLabel, usageProviderKind, useProviderColors } from "./usageProviders";
 
 const PACE_LABEL = {
@@ -426,6 +433,141 @@ function PoolWindowRow({
   );
 }
 
+/**
+ * Fork: a provider's accounts as rows, each with its windows side by side under the column
+ * headings: the weekly, then each model's share of it (Fable's), then the session. A cell reads
+ * the account's own figure and reset; tapping it opens that account, as a bar segment does.
+ */
+function AccountLimitRows({
+  pool,
+  color,
+  now,
+  environmentIds,
+}: {
+  readonly pool: LimitPool;
+  readonly color: string;
+  readonly now: number;
+  readonly environmentIds: readonly string[] | null;
+}) {
+  const navigation = useNavigation();
+  const m = useMessages();
+  const gt = useGT();
+  const { columns, rows } = limitAccountTable(pool);
+  const label = (account: LimitAccount) =>
+    account.accountNumber === null
+      ? accountName(account, m)
+      : gt("Account {number}", { number: account.accountNumber });
+  return (
+    <View className="gap-[10px]">
+      <View className="flex-row gap-[8px]">
+        <View className={ACCOUNT_LABEL_COLUMN} />
+        {columns.map((column) => (
+          <Text
+            key={`${column.kind}:${column.id}`}
+            numberOfLines={1}
+            className="min-w-0 flex-1 text-xs text-foreground-muted"
+          >
+            {limitColumnLabel(column)}
+          </Text>
+        ))}
+      </View>
+      {rows.map((row) => (
+        <AccountLimitRow
+          key={row.account.key}
+          row={row}
+          label={label(row.account)}
+          columns={columns}
+          color={normalizeProviderAccentColor(row.account.accentColor) ?? color}
+          now={now}
+          onOpen={(column) =>
+            navigation.navigate("SettingsUsageAccount", {
+              accountKey: row.account.key,
+              windowId: column.id,
+              windowKind: column.kind,
+              environmentIds,
+            })
+          }
+        />
+      ))}
+    </View>
+  );
+}
+
+const ACCOUNT_LABEL_COLUMN = "w-[84px]";
+
+function AccountLimitRow({
+  row,
+  label,
+  columns,
+  color,
+  now,
+  onOpen,
+}: {
+  readonly row: LimitAccountRow;
+  readonly label: string;
+  readonly columns: readonly LimitPoolWindow[];
+  readonly color: string;
+  readonly now: number;
+  readonly onOpen: (column: LimitPoolWindow) => void;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  return (
+    <View className="flex-row items-start gap-[8px]">
+      <Text
+        numberOfLines={1}
+        className={`${ACCOUNT_LABEL_COLUMN} pt-[2px] text-sm font-t3-medium text-foreground`}
+      >
+        {label}
+      </Text>
+      {row.cells.map((window, index) => {
+        const column = columns[index]!;
+        if (!window) return <View key={`${column.kind}:${column.id}`} className="min-w-0 flex-1" />;
+        const percent = remainingPercent(window);
+        const reset = resetLabels(window, now, m);
+        const values = { account: label, window: limitColumnLabel(column), remaining: percent };
+        return (
+          <Pressable
+            key={`${column.kind}:${column.id}`}
+            accessibilityRole="button"
+            accessibilityLabel={
+              reset
+                ? gt("{account}, {window}: {remaining}% left, {resetsIn}", {
+                    ...values,
+                    resetsIn: reset.full,
+                  })
+                : gt("{account}, {window}: {remaining}% left", values)
+            }
+            accessibilityHint={gt("Show account details")}
+            onPress={() => onOpen(column)}
+            className="min-w-0 flex-1 gap-[3px] active:opacity-60"
+          >
+            <Text className="text-base font-t3-bold tabular-nums text-foreground">{percent}%</Text>
+            <View className="h-1 flex-row overflow-hidden rounded-full bg-subtle">
+              <View
+                className={
+                  percent <= 10
+                    ? "rounded-full bg-red-500"
+                    : percent <= 30
+                      ? "rounded-full bg-amber-500"
+                      : "rounded-full"
+                }
+                style={[{ flex: percent }, percent > 30 ? { backgroundColor: color } : null]}
+              />
+              <View style={{ flex: 100 - percent }} />
+            </View>
+            {reset ? (
+              <Text numberOfLines={1} className="text-xs tabular-nums text-foreground-tertiary">
+                {reset.compact}
+              </Text>
+            ) : null}
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 export function UsageLimitsSection({
   now,
   failedLabels,
@@ -497,24 +639,37 @@ export function UsageLimitsSection({
                 {limitsDriverLabel(pool.driver)}
               </Text>
             </View>
-            {windows.map((window) => {
-              const details =
-                pool.driver === "cursor" ? cursorUsageWindowDetails(window.id, pool, m) : undefined;
-              return (
-                <PoolWindowRow
-                  key={`${window.kind}:${window.id}`}
-                  pool={window}
-                  color={colors[usageProviderKind(pool.driver) ?? "codex"]}
-                  now={now}
-                  environmentIds={
-                    selectedEnvironmentIds === null ? null : [...selectedEnvironmentIds]
-                  }
-                  label={details?.label}
-                  description={details?.description}
-                  wide={wide}
-                />
-              );
-            })}
+            {ACCOUNT_ROW_DRIVERS.has(pool.driver) ? (
+              <AccountLimitRows
+                pool={pool}
+                color={colors[usageProviderKind(pool.driver) ?? "codex"]}
+                now={now}
+                environmentIds={
+                  selectedEnvironmentIds === null ? null : [...selectedEnvironmentIds]
+                }
+              />
+            ) : (
+              windows.map((window) => {
+                const details =
+                  pool.driver === "cursor"
+                    ? cursorUsageWindowDetails(window.id, pool, m)
+                    : undefined;
+                return (
+                  <PoolWindowRow
+                    key={`${window.kind}:${window.id}`}
+                    pool={window}
+                    color={colors[usageProviderKind(pool.driver) ?? "codex"]}
+                    now={now}
+                    environmentIds={
+                      selectedEnvironmentIds === null ? null : [...selectedEnvironmentIds]
+                    }
+                    label={details?.label}
+                    description={details?.description}
+                    wide={wide}
+                  />
+                );
+              })
+            )}
           </View>
         );
       })}

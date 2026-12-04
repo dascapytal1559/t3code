@@ -76,7 +76,10 @@ export interface AppBarSearch {
 
 export interface AppBarProps {
   readonly title: string;
-  /** Replaces the title text: Android's brand title, or an iPhone thread's agent tabs. */
+  /**
+   * Replaces the title text: Android's brand title, or an iPhone thread's agent tabs or its name
+   * with the workers mini-map.
+   */
   readonly titleContent?: ReactNode;
   readonly subtitle?: string | null;
   readonly actions?: ReadonlyArray<AppBarAction>;
@@ -111,10 +114,7 @@ export interface AppBarProps {
   readonly closeAccessibilityLabel?: string;
   /** A sheet's confirm button, last in the bar. */
   readonly confirm?: AppBarConfirm;
-  /**
-   * Android: replaces the sidebar button at the start of the bar. iOS: a custom item after Back,
-   * such as a coordinator's workers mini-map.
-   */
+  /** Android: replaces the sidebar button at the start of the bar. */
   readonly leading?: ReactNode;
   /**
    * Workspace shell only: a second bar inside a route whose own bar is drawn elsewhere, such as

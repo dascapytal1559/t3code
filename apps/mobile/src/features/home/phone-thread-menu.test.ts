@@ -65,7 +65,7 @@ describe("phoneThreadMenuItems", () => {
     ]);
   });
 
-  it("always offers Workers, even on a thread with no tools", () => {
+  it("offers Workers on a thread with no tools", () => {
     const items = phoneThreadMenuItems({
       endVoiceMode: null,
       tools: [],
@@ -75,5 +75,29 @@ describe("phoneThreadMenuItems", () => {
     });
 
     expect(ids(items)).toEqual(["places", "workers"]);
+  });
+
+  it("leaves Workers out of a coordinator's menu, whose bar mini-map opens them", () => {
+    const items = phoneThreadMenuItems({
+      endVoiceMode: null,
+      tools: [{ id: "files", title: "Files", onPress: noop }],
+      unpin: { title: "Unpin", onPress: noop },
+      workers: null,
+      agents: [{ key: "env:third", title: "Third", selected: false, onPress: noop }],
+    });
+
+    expect(ids(items)).toEqual(["thread", "files", "unpin", "places", "agent:env:third"]);
+  });
+
+  it("drops the places group when it has nothing in it", () => {
+    const items = phoneThreadMenuItems({
+      endVoiceMode: null,
+      tools: [{ id: "files", title: "Files", onPress: noop }],
+      unpin: null,
+      workers: null,
+      agents: [],
+    });
+
+    expect(ids(items)).toEqual(["thread", "files"]);
   });
 });

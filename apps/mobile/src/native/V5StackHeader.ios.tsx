@@ -10,7 +10,7 @@ import { KeyboardController, useKeyboardState } from "react-native-keyboard-cont
 import { isDuoDevice } from "../lib/device-type";
 import { useMobileNavigationTheme } from "../lib/useMobileNavigationTheme";
 import { useDeviceType, useNativeLayoutMetrics } from "./native-layout-metrics";
-import { HeaderItemsWidthContext } from "./header-items-width";
+import { HEADER_TITLE_GAP, HeaderItemsContext } from "./header-items";
 import {
   SearchBar,
   Stack,
@@ -287,11 +287,8 @@ export function V5StackHeader(props: {
     return () => cancelAnimationFrame(frame);
   }, [searchOptions?.autoFocus, autofocusRef]);
   const searchButton = !bottomSearch && searchOptions?.placement === "integratedButton";
-  const itemsWidth =
-    BAR_MARGINS +
-    (props.canGoBack && options.headerBackVisible !== false ? BAR_BUTTON_WIDTH : 0) +
-    (searchButton ? BAR_BUTTON_WIDTH : 0) +
-    [...leading, ...trailing].reduce(
+  const widthOf = (items: readonly HeaderItem[]) =>
+    items.reduce(
       (width, item) =>
         width +
         (item.type === "spacer"
@@ -304,6 +301,12 @@ export function V5StackHeader(props: {
             : BAR_BUTTON_WIDTH),
       0,
     );
+  const leadingWidth =
+    (props.canGoBack && options.headerBackVisible !== false ? BAR_BUTTON_WIDTH : 0) +
+    widthOf(leading);
+  const itemsWidth =
+    BAR_MARGINS + leadingWidth + (searchButton ? BAR_BUTTON_WIDTH : 0) + widthOf(trailing);
+  const titleStart = BAR_MARGINS / 2 + (leadingWidth > 0 ? leadingWidth + HEADER_TITLE_GAP : 0);
   const titleStyle = StyleSheet.flatten(options.headerTitleStyle);
   const headerStyle = StyleSheet.flatten(options.headerStyle);
   const appearance = {
@@ -320,7 +323,7 @@ export function V5StackHeader(props: {
     subtitleFontColor: options.headerSubtitleStyle?.color,
   };
   return (
-    <HeaderItemsWidthContext value={itemsWidth}>
+    <HeaderItemsContext value={{ width: itemsWidth, titleStart }}>
       <Stack.HeaderConfig
         hidden={options.headerShown === false}
         transparent={options.headerTransparent}
@@ -376,6 +379,6 @@ export function V5StackHeader(props: {
           scrollEdgeAppearance: appearance,
         }}
       />
-    </HeaderItemsWidthContext>
+    </HeaderItemsContext>
   );
 }

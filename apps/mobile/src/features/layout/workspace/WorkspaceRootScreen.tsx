@@ -13,7 +13,7 @@ import { useKeyboardState } from "react-native-keyboard-controller";
 import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CompactBrandTitle } from "../../../components/CompactBrandTitle";
-import { HeaderItemsWidthContext } from "../../../native/header-items-width";
+import { HeaderItemsContext } from "../../../native/header-items";
 import { NativeStackScreenOptions } from "../../../native/StackHeader";
 import {
   NativePrimaryColumnContext,
@@ -62,7 +62,7 @@ function WorkspaceRootTitle(props: {
   const gt = useGT();
   const m = useMessages();
   const { state, settingsOpen } = useWorkspaceTabs()!;
-  const maxWidth = Math.max(0, props.columnWidth - (use(HeaderItemsWidthContext) ?? 160));
+  const maxWidth = Math.max(0, props.columnWidth - (use(HeaderItemsContext)?.width ?? 160));
   const enabled = useEnabledNavigationTabs();
   const tabTitle = settingsOpen
     ? gt("Settings")

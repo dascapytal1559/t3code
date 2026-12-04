@@ -7,7 +7,7 @@ import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import { useProjects } from "../../state/entities";
 import { steadyNavigationThreadShellsAtom } from "../../state/threads";
 import { scopedProjectKey, scopedThreadKey } from "../../lib/scopedEntities";
-import { HeaderItemsWidthContext } from "../../native/header-items-width";
+import { HEADER_TITLE_GAP, HeaderItemsContext } from "../../native/header-items";
 import { cn } from "../../lib/cn";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { AgentIcon } from "./AgentIcon";
@@ -90,8 +90,6 @@ const TAB_WIDTH = 52;
 const MIN_TAB_WIDTH = 38;
 // The bar's full height, Apple's smallest touch target. The highlight drawn inside stays shorter.
 const TAB_TOUCH_HEIGHT = 44;
-// UIKit keeps this gap between a custom title and the bar's buttons on each side.
-const TITLE_GAP = 12;
 
 /**
  * Fork: a phone's thread bar as tabs of the agents, each its tile's icon. Tapping one shows that
@@ -105,7 +103,7 @@ export function ThreadAgentTabs(props: { readonly selectedThreadKey: string }) {
   // The bar's title space, so the tabs sit centred between Back and the options button.
   const titleWidth = Math.max(
     TAB_WIDTH,
-    width - (use(HeaderItemsWidthContext) ?? 160) - 2 * TITLE_GAP,
+    width - (use(HeaderItemsContext)?.width ?? 160) - 2 * HEADER_TITLE_GAP,
   );
   // Tabs narrow to fit every agent; past that they scroll, with the open one starting in view.
   const tabWidth = Math.max(MIN_TAB_WIDTH, Math.min(TAB_WIDTH, titleWidth / tabs.length));

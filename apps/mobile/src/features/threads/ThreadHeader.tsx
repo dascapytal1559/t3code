@@ -22,6 +22,7 @@ import { useNoHome } from "../home/use-phone-home";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { WorkersDropDown } from "./WorkersDropDown";
 import { useIsCoordinatorThread, WorkersMiniMap } from "./WorkersMiniMap";
+import { ThreadBarTitle } from "./ThreadBarTitle";
 
 type ThreadHeaderProps = {
   readonly title: string;
@@ -94,8 +95,8 @@ function PhoneThreadHeader(props: ThreadHeaderProps) {
 
 /**
  * Fork: without a home, the options menu top right holds the thread's tools and the places the
- * nav has no seat for. A coordinator's bar leads with its workers mini-map, which drops the
- * workers list down from the top.
+ * nav has no seat for. An agent's bar leads with its name, so the name holds its place as you
+ * switch agents; a coordinator's workers mini-map sits centred and drops the workers list down.
  */
 function NoHomeThreadHeader(props: ThreadHeaderProps) {
   const gt = useGT();
@@ -108,24 +109,35 @@ function NoHomeThreadHeader(props: ThreadHeaderProps) {
   const agentHeading = useAgentTabHeading();
   const coordinator = useIsCoordinatorThread(threadKey);
   const [workersOpen, setWorkersOpen] = useState(false);
-  const items = usePhoneThreadMenuItems(threadKey, phoneThreadActions(props, gt, m));
   const { threadRef } = props;
+  const miniMap = coordinator && threadRef !== undefined;
+  const items = usePhoneThreadMenuItems(threadKey, phoneThreadActions(props, gt, m), {
+    workers: !miniMap,
+  });
+  const heading = agentTab ? agentHeading(agentTab).heading : props.title;
   return (
     <>
       <AppBar
-        title={agentTab ? agentHeading(agentTab).heading : props.title}
-        subtitle={agentTab ? null : props.subtitle}
-        onBackToList={agentTab ? undefined : goBack}
-        noBack={agentTab !== undefined}
-        leading={
-          coordinator && threadRef ? (
-            <WorkersMiniMap
-              environmentId={threadRef.environmentId}
-              threadId={threadRef.threadId}
-              onPress={() => setWorkersOpen(true)}
+        title={heading}
+        subtitle={agentTab || miniMap ? null : props.subtitle}
+        titleContent={
+          agentTab || miniMap ? (
+            <ThreadBarTitle
+              heading={heading}
+              center={
+                miniMap ? (
+                  <WorkersMiniMap
+                    environmentId={threadRef.environmentId}
+                    threadId={threadRef.threadId}
+                    onPress={() => setWorkersOpen(true)}
+                  />
+                ) : undefined
+              }
             />
           ) : undefined
         }
+        onBackToList={agentTab ? undefined : goBack}
+        noBack={agentTab !== undefined}
         menus={[{ title: gt("More actions"), icon: "ellipsis", items }]}
         hideBottomBorder
       />

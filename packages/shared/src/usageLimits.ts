@@ -395,6 +395,8 @@ export interface LimitAccount {
   readonly accentColor: string | undefined;
   /** Position in the providers tabs, environment by environment; null for hub-only accounts. */
   readonly providerOrder: number | null;
+  /** Its number among its provider's accounts, as model badges show it; null for hub-only accounts. */
+  readonly accountNumber: number | null;
   readonly environments: ReadonlyArray<{
     readonly environmentId: EnvironmentId;
     readonly label: string;
@@ -489,6 +491,7 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
       plan: planSources.get(key)?.plan ?? previous.plan ?? next.plan,
       accentColor: previous.accentColor ?? next.accentColor,
       providerOrder: previous.providerOrder ?? next.providerOrder,
+      accountNumber: previous.accountNumber ?? next.accountNumber,
       environments,
       sourceLabel: environments.length > 0 ? null : (previous.sourceLabel ?? next.sourceLabel),
       checkedBy: winner.checkedBy,
@@ -507,9 +510,14 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
   let providerOrder = 0;
   for (const [environmentId, presentation] of presentations) {
     const label = presentation.entry.target.label;
+    const providerInstances = presentation.serverConfig?.settings?.providerInstances;
     const providers = sortByProvidersTab(
       providersWithLimits(presentation.serverConfig?.providers ?? []),
-      presentation.serverConfig?.settings?.providerInstances,
+      providerInstances,
+    );
+    const accountNumbers = providerAccountNumbers(
+      presentation.serverConfig?.providers ?? [],
+      providerInstances,
     );
     for (const provider of providers) {
       if (!provider.usageLimits || limitsNotice(provider.usageLimits) !== null) continue;
@@ -521,6 +529,7 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
         plan: provider.auth.label,
         accentColor: provider.accentColor,
         providerOrder: providerOrder++,
+        accountNumber: accountNumbers.get(provider.instanceId)?.number ?? null,
         environments: [{ environmentId, label }],
         sourceLabel: null,
         checkedBy: environmentId,
@@ -549,6 +558,7 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
           plan: account.plan,
           accentColor: undefined,
           providerOrder: null,
+          accountNumber: null,
           environments: [],
           sourceLabel,
           checkedBy: environmentId,

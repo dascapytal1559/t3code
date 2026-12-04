@@ -411,6 +411,27 @@ describe("pools", () => {
       );
     expect(numbers(listed)).toEqual({ claudeAgent: "1/3", claude_2: "2/3", claude_3: "3/3" });
     expect(numbers(reordered)).toEqual({ claudeAgent: "1/3", claude_3: "2/3", claude_2: "3/3" });
+
+    const limitNumbers = (providerInstances: ServerSettings["providerInstances"]) =>
+      collectLimitAccounts(
+        new Map([
+          [
+            EnvironmentId.make("env-a"),
+            { ...laptop, serverConfig: { providers, settings: { providerInstances } } },
+          ],
+        ]),
+      ).map((account) => [account.displayName, account.accountNumber]);
+    // A limit account carries the number its model badge shows.
+    expect(limitNumbers(listed)).toEqual([
+      ["Claude", 1],
+      ["Claude2", 2],
+      ["Claude3", 3],
+    ]);
+    expect(limitNumbers(reordered)).toEqual([
+      ["Claude", 1],
+      ["Claude3", 2],
+      ["Claude2", 3],
+    ]);
   });
 
   it("numbers accounts within their own group, counting disabled ones", () => {
@@ -1265,6 +1286,7 @@ describe("pools", () => {
           plan: undefined,
           accentColor: undefined,
           providerOrder: null,
+          accountNumber: null,
           environments: [],
           sourceLabel: null,
           checkedBy: EnvironmentId.make("env-a"),
@@ -1316,6 +1338,7 @@ describe("pools", () => {
             plan: undefined,
             accentColor: undefined,
             providerOrder: null,
+            accountNumber: null,
             environments: [],
             sourceLabel: null,
             checkedBy: EnvironmentId.make("env-a"),
@@ -1346,6 +1369,7 @@ describe("pooled account columns", () => {
     plan: undefined,
     accentColor: undefined,
     providerOrder: null,
+    accountNumber: null,
     environments: [],
     sourceLabel: "Hub",
     checkedBy: EnvironmentId.make("env-a"),

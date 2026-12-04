@@ -178,11 +178,13 @@ function useUnpinAgent() {
 
 /**
  * Fork: an iPhone thread's options menu without a home: what the bottom nav's More offered before
- * its seat became Settings. `tools` are the thread's files and terminal.
+ * its seat became Settings. `tools` are the thread's files and terminal. `workers` is false where
+ * the bar's own workers mini-map opens them.
  */
 export function usePhoneThreadMenuItems(
   threadKey: string | undefined,
   tools: ReadonlyArray<AppBarMenuItem>,
+  options: { readonly workers: boolean },
 ): AppBarMenuItem[] {
   const gt = useGT();
   const agents = useAgentTabs();
@@ -210,10 +212,12 @@ export function usePhoneThreadMenuItems(
             onPress: () => unpin(openAgent),
           }
         : null,
-    workers: {
-      title: gt("Workers", { $context: "thread list section" }),
-      onPress: () => selectTab("threads"),
-    },
+    workers: options.workers
+      ? {
+          title: gt("Workers", { $context: "thread list section" }),
+          onPress: () => selectTab("threads"),
+        }
+      : null,
     agents: agents.slice(BOTTOM_NAV_AGENT_SEATS).map((agent) => ({
       key: agent.key,
       title: agentHeading(agent).heading,

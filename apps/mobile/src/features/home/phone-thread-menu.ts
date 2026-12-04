@@ -30,7 +30,8 @@ export function bottomNavSelectedSeat(
 /**
  * Fork: an iPhone thread's options menu without a home, top right. It holds what the bottom nav's
  * More used to: ending voice mode, the thread's own tools and Unpin, then the places the nav has
- * no seat for (Workers and the agents past the nav's two).
+ * no seat for (Workers and the agents past the nav's two). A coordinator's thread leaves Workers
+ * out: its bar's workers mini-map opens them.
  */
 export function phoneThreadMenuItems(input: {
   readonly endVoiceMode: {
@@ -41,7 +42,7 @@ export function phoneThreadMenuItems(input: {
   /** The thread's files and terminal. */
   readonly tools: ReadonlyArray<AppBarMenuItem>;
   readonly unpin: { readonly title: string; readonly onPress: () => void } | null;
-  readonly workers: { readonly title: string; readonly onPress: () => void };
+  readonly workers: { readonly title: string; readonly onPress: () => void } | null;
   readonly agents: ReadonlyArray<{
     readonly key: string;
     readonly title: string;
@@ -54,6 +55,25 @@ export function phoneThreadMenuItems(input: {
     ...(input.unpin
       ? [{ id: "unpin", title: input.unpin.title, icon: "pin.slash", onPress: input.unpin.onPress }]
       : []),
+  ];
+  const places: AppBarMenuItem[] = [
+    ...(input.workers
+      ? [
+          {
+            id: "workers",
+            title: input.workers.title,
+            icon: "person.2",
+            onPress: input.workers.onPress,
+          },
+        ]
+      : []),
+    ...input.agents.map((agent) => ({
+      id: `agent:${agent.key}`,
+      title: agent.title,
+      icon: "text.bubble",
+      selected: agent.selected,
+      onPress: agent.onPress,
+    })),
   ];
   return [
     ...(input.endVoiceMode
@@ -68,24 +88,6 @@ export function phoneThreadMenuItems(input: {
         ]
       : []),
     ...(thread.length > 0 ? [{ id: "thread", inline: true, items: thread }] : []),
-    {
-      id: "places",
-      inline: true,
-      items: [
-        {
-          id: "workers",
-          title: input.workers.title,
-          icon: "person.2",
-          onPress: input.workers.onPress,
-        },
-        ...input.agents.map((agent) => ({
-          id: `agent:${agent.key}`,
-          title: agent.title,
-          icon: "text.bubble",
-          selected: agent.selected,
-          onPress: agent.onPress,
-        })),
-      ],
-    },
+    ...(places.length > 0 ? [{ id: "places", inline: true, items: places }] : []),
   ];
 }
