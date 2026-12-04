@@ -46,6 +46,9 @@ export const projectMutationOperation = Effect.fn("projectMutationOperation")(fu
         ...(mutation.idleCompaction === undefined
           ? {}
           : { idleCompaction: mutation.idleCompaction }),
+        ...(mutation.clearBeforeAutoCompact === undefined
+          ? {}
+          : { clearBeforeAutoCompact: mutation.clearBeforeAutoCompact }),
         ...(mutation.leanClaudeStartup === undefined
           ? {}
           : { leanClaudeStartup: mutation.leanClaudeStartup }),

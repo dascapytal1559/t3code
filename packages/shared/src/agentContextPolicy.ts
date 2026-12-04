@@ -1,0 +1,208 @@
+import {
+  type IdleCompactionMode,
+  isPinnedAgentThread,
+  isPrimaryCoordinator,
+  type OrchestrationV2AppThread,
+  type OrchestrationV2ProviderTurnTokenUsage,
+  type ProjectClearAfterQuiet,
+  type ProjectIdleCompaction,
+  resolveIdleCompaction,
+  type ServerSettings,
+} from "@t3tools/contracts";
+
+import { COMPACTION_SUGGESTION_MIN_TOKENS } from "./claudeCompaction.ts";
+
+/**
+ * Claude Code compacts this far short of its window (20k kept for the summary plus a 13k buffer):
+ * Claude Code 2.1.305's getContextUsage reports a 150,000 window as a 117,000 threshold.
+ */
+export const CLAUDE_AUTO_COMPACT_RESERVE_TOKENS = 33_000;
+
+/**
+ * Fork: how far below Claude's auto-compact point a pinned agent starts its new session. It can
+ * start only between turns, so this is room for one more turn: on FirstMate's thread, 95% of
+ * 5,692 turns past 150k grew the context by under 26k (p90 17k, p99 64k; 4 Dec 2026).
+ */
+const NEW_SESSION_MARGIN_TOKENS = 30_000;
+
+/**
+ * Idle compaction starts this long before the cache expires: enough for the session to resume and
+ * send the compaction while the cache is still warm.
+ */
+export const IDLE_COMPACTION_LEAD_MS = 2 * 60_000;
+
+/**
+ * Fork: the idle compaction mode a thread follows. FirstMate's main thread compacts before its
+ * cache expires unless its project picks a mode.
+ */
+export function threadIdleCompaction(
+  settings: Parameters<typeof resolveIdleCompaction>[0],
+  thread: Pick<OrchestrationV2AppThread, "coordinator" | "crewOf" | "providerInstanceId">,
+  projectIdleCompaction: ProjectIdleCompaction | undefined,
+): IdleCompactionMode {
+  return isPrimaryCoordinator(thread) && (projectIdleCompaction ?? "default") === "default"
+    ? "beforeCacheExpires"
+    : resolveIdleCompaction(settings, thread.providerInstanceId, projectIdleCompaction);
+}
+
+/**
+ * Where Claude counts the context as full: the auto-compact point it reports, or else its window
+ * less the reserve (also where it would compact were auto-compact on). Null with no window.
+ */
+export function claudeContextFullTokens(
+  usage: Pick<OrchestrationV2ProviderTurnTokenUsage, "autoCompactThreshold" | "maxTokens">,
+): number | null {
+  if (usage.autoCompactThreshold !== undefined) return usage.autoCompactThreshold;
+  return usage.maxTokens == null || usage.maxTokens <= CLAUDE_AUTO_COMPACT_RESERVE_TOKENS
+    ? null
+    : usage.maxTokens - CLAUDE_AUTO_COMPACT_RESERVE_TOKENS;
+}
+
+/** Fork: the context past which a pinned agent's finished turn starts a new session. */
+export function newSessionThresholdTokens(contextFullTokens: number): number {
+  return Math.max(0, contextFullTokens - NEW_SESSION_MARGIN_TOKENS);
+}
+
+interface AgentContextProject {
+  readonly clearAfterQuiet?: ProjectClearAfterQuiet | null | undefined;
+  readonly idleCompaction?: ProjectIdleCompaction | undefined;
+  readonly clearBeforeAutoCompact?: boolean | undefined;
+}
+
+export type AgentContextFullChoice = "compact" | "newSession";
+export type AgentCacheColdChoice = "compact" | "newSession" | "nothing";
+
+/** Fork: what a pinned agent does when its context fills, from its project's setting. */
+export function agentContextFullChoice(
+  project: AgentContextProject | undefined,
+): AgentContextFullChoice {
+  return project?.clearBeforeAutoCompact === true ? "newSession" : "compact";
+}
+
+/**
+ * Fork: what a pinned agent does when its cache goes cold. Compaction before the cache expires
+ * comes first, so it wins over a new session when both are set.
+ */
+export function agentCacheCold(
+  settings: Parameters<typeof resolveIdleCompaction>[0],
+  thread: Pick<OrchestrationV2AppThread, "coordinator" | "crewOf" | "providerInstanceId">,
+  project: AgentContextProject | undefined,
+):
+  | { readonly choice: "compact" }
+  | { readonly choice: "newSession"; readonly after: ProjectClearAfterQuiet }
+  | { readonly choice: "nothing" } {
+  if (threadIdleCompaction(settings, thread, project?.idleCompaction) === "beforeCacheExpires") {
+    return { choice: "compact" };
+  }
+  const after = project?.clearAfterQuiet ?? null;
+  return after === null ? { choice: "nothing" } : { choice: "newSession", after };
+}
+
+/**
+ * Fork: the project settings that make `choice` what a pinned agent does when its cache goes
+ * cold; only those that change. Leaving compaction turns idle compaction off, which also drops
+ * the "When you return" offer; a new session keeps a quiet time the project already set.
+ */
+export function agentCacheColdPatch(
+  choice: AgentCacheColdChoice,
+  settings: Parameters<typeof resolveIdleCompaction>[0],
+  thread: Pick<OrchestrationV2AppThread, "coordinator" | "crewOf" | "providerInstanceId">,
+  project: AgentContextProject | undefined,
+): {
+  readonly idleCompaction?: ProjectIdleCompaction;
+  readonly clearAfterQuiet?: ProjectClearAfterQuiet | null;
+} {
+  const idle = threadIdleCompaction(settings, thread, project?.idleCompaction);
+  const after = project?.clearAfterQuiet ?? null;
+  const idleCompaction: ProjectIdleCompaction | undefined =
+    choice === "compact"
+      ? idle === "beforeCacheExpires"
+        ? undefined
+        : "beforeCacheExpires"
+      : idle === "off"
+        ? undefined
+        : "off";
+  const clearAfterQuiet: ProjectClearAfterQuiet | null | undefined =
+    choice === "newSession"
+      ? after === null
+        ? "cache"
+        : undefined
+      : after === null
+        ? undefined
+        : null;
+  return {
+    ...(idleCompaction === undefined ? {} : { idleCompaction }),
+    ...(clearAfterQuiet === undefined ? {} : { clearAfterQuiet }),
+  };
+}
+
+type AgentContextSettings = Parameters<typeof resolveIdleCompaction>[0];
+
+/** Whether a provider instance runs Claude; the built-in instance has no settings entry. */
+export function isClaudeInstance(
+  settings: Pick<ServerSettings, "providerInstances">,
+  instanceId: OrchestrationV2AppThread["providerInstanceId"],
+): boolean {
+  return Object.hasOwn(settings.providerInstances, instanceId)
+    ? settings.providerInstances[instanceId]?.driver === "claudeAgent"
+    : instanceId === "claudeAgent";
+}
+
+/** Fork: what a pinned agent's context window shows and sets for its two events. */
+export interface AgentContextPolicy {
+  readonly contextFull: {
+    readonly choice: AgentContextFullChoice;
+    /** Where Claude compacts, or null when it has not reported its window yet. */
+    readonly compactAtTokens: number | null;
+    readonly autoCompactOff: boolean;
+    /** Where a finished turn starts a new session instead. */
+    readonly newSessionAtTokens: number | null;
+  };
+  readonly cacheCold: {
+    readonly choice: AgentCacheColdChoice;
+    /** For a new session: when the session counts as cold. */
+    readonly after: ProjectClearAfterQuiet | null;
+    readonly compactLeadMinutes: number;
+    readonly compactMinTokens: number;
+  };
+}
+
+/**
+ * Fork: a pinned agent's two context events as its settings resolve them, or null for any other
+ * thread, or one not on Claude. `usage` is the active session's latest report.
+ */
+export function resolveAgentContextPolicy(input: {
+  readonly thread: Parameters<typeof isPinnedAgentThread>[0] &
+    Pick<OrchestrationV2AppThread, "providerInstanceId">;
+  readonly project: AgentContextProject | undefined;
+  readonly settings: AgentContextSettings;
+  readonly usage:
+    | Pick<
+        OrchestrationV2ProviderTurnTokenUsage,
+        "autoCompactThreshold" | "autoCompactOff" | "maxTokens"
+      >
+    | null
+    | undefined;
+}): AgentContextPolicy | null {
+  const { thread, project, settings, usage } = input;
+  if (!isPinnedAgentThread(thread) || !isClaudeInstance(settings, thread.providerInstanceId)) {
+    return null;
+  }
+  const fullTokens = usage == null ? null : claudeContextFullTokens(usage);
+  const autoCompactOff = usage?.autoCompactOff === true;
+  const cacheCold = agentCacheCold(settings, thread, project);
+  return {
+    contextFull: {
+      choice: agentContextFullChoice(project),
+      compactAtTokens: autoCompactOff ? null : fullTokens,
+      autoCompactOff,
+      newSessionAtTokens: fullTokens === null ? null : newSessionThresholdTokens(fullTokens),
+    },
+    cacheCold: {
+      choice: cacheCold.choice,
+      after: cacheCold.choice === "newSession" ? cacheCold.after : null,
+      compactLeadMinutes: IDLE_COMPACTION_LEAD_MS / 60_000,
+      compactMinTokens: COMPACTION_SUGGESTION_MIN_TOKENS,
+    },
+  };
+}

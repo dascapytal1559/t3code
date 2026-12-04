@@ -6,6 +6,7 @@ import {
   type RunId,
   type ThreadId,
 } from "@t3tools/contracts";
+import { isClaudeInstance, threadIdleCompaction } from "@t3tools/shared/agentContextPolicy";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -15,7 +16,7 @@ import * as Stream from "effect/Stream";
 
 import { forkParked } from "../serverActivation.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import { idleCompactionWindow, threadIdleCompaction } from "./IdleCompaction.ts";
+import { idleCompactionWindow } from "./IdleCompaction.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProjectStore from "./ProjectStore.ts";
@@ -42,11 +43,8 @@ export const make = Effect.gen(function* () {
         const projectIdleCompaction = Option.getOrUndefined(
           yield* projects.get(thread.projectId),
         )?.idleCompaction;
-        const claudeInstance = Object.hasOwn(current.providerInstances, thread.providerInstanceId)
-          ? current.providerInstances[thread.providerInstanceId]?.driver === "claudeAgent"
-          : thread.providerInstanceId === "claudeAgent";
         if (
-          !claudeInstance ||
+          !isClaudeInstance(current, thread.providerInstanceId) ||
           threadIdleCompaction(current, thread, projectIdleCompaction) !== "beforeCacheExpires" ||
           !resolveProjectProviderInstanceEnabled(
             current,

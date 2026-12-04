@@ -84,7 +84,7 @@ import {
   type Citation,
   type ResponseContextRecord,
   type ChatFileAttachment,
-  isPrimaryCoordinator,
+  isPinnedAgentThread,
   type EnvironmentId,
   type MessageId,
   type ModelSelection,
@@ -97,6 +97,9 @@ import {
   resolveIdleCompaction,
   RuntimeMode,
 } from "@t3tools/contracts";
+import { agentCacheColdPatch, resolveAgentContextPolicy } from "@t3tools/shared/agentContextPolicy";
+import { type ProjectGroupUpdate, useProjectGroupUpdate } from "../hooks/useProjectGroupUpdate";
+import type { AgentContextPolicyControl } from "./chat/AgentContextPolicySection";
 import {
   canResumeThread,
   deriveProviderSubagentStatus,
@@ -2756,15 +2759,56 @@ export default function ChatView(props: ChatViewProps) {
           ? gt("Compaction is unavailable for this provider")
           : gt("Compacting is unavailable right now")
     : null;
-  // Fork: FirstMate's main thread starts a fresh session from its context window.
-  const startsNewSession = activeThreadShell != null && isPrimaryCoordinator(activeThreadShell);
+  // Fork: a pinned agent starts a fresh session from its context window.
+  const startsNewSession = activeThreadShell != null && isPinnedAgentThread(activeThreadShell);
   const startNewSessionDisabledReason = !canOperateThread
     ? gt("This connection cannot change threads.")
     : isWorking || pendingApprovals.length > 0 || pendingUserInputs.length > 0
-      ? gt("FirstMate is busy. Start a new session once its turn ends.")
+      ? gt("This agent is busy. Start a new session once its turn ends.")
       : activeEnvironmentUnavailable || threadDetailLoading || isRevertingCheckpoint
         ? gt("Starting a new session is unavailable right now")
         : null;
+  // Fork: a pinned agent's context window shows and sets its project's context settings.
+  const { updateProjectGroup } = useProjectGroupUpdate();
+  const agentPolicy =
+    activeThreadShell == null || activeProject == null
+      ? null
+      : resolveAgentContextPolicy({
+          thread: activeThreadShell,
+          project: activeProject,
+          settings,
+          usage: activeThreadLiveTokenUsage,
+        });
+  const saveAgentPolicy = (input: ProjectGroupUpdate, failureTitle: string) => {
+    if (activeProject == null || Object.keys(input).length === 0) return;
+    void updateProjectGroup(
+      [{ environmentId, id: activeProject.id, environmentLabel: null }],
+      input,
+      failureTitle,
+    );
+  };
+  const agentContextPolicy: AgentContextPolicyControl | undefined =
+    agentPolicy === null || activeProject == null || activeThreadShell == null
+      ? undefined
+      : {
+          policy: agentPolicy,
+          projectTitle: activeProject.title,
+          disabledReason: !canOperateThread
+            ? gt("This connection cannot change threads.")
+            : activeEnvironmentUnavailable
+              ? gt("Changing this is unavailable right now")
+              : null,
+          onContextFullChange: (choice) =>
+            saveAgentPolicy(
+              { clearBeforeAutoCompact: choice === "newSession" },
+              gt("Failed to save what happens when context fills"),
+            ),
+          onCacheColdChange: (choice) =>
+            saveAgentPolicy(
+              agentCacheColdPatch(choice, settings, activeThreadShell, activeProject),
+              gt("Failed to save what happens when the cache goes cold"),
+            ),
+        };
   const freshSessionAvailable =
     activeMessageCount > 0 && serverConfig?.environment.capabilities.freshContext === true;
   const freshSessionArmed = useFreshSessionArmed(routeThreadKey);
@@ -4157,6 +4201,7 @@ export default function ChatView(props: ChatViewProps) {
                                   startsNewSession ? onStartNewSessionStable : undefined
                                 }
                                 startNewSessionDisabledReason={startNewSessionDisabledReason}
+                                agentContextPolicy={agentContextPolicy}
                                 onSend={onComposerSendStable}
                                 onSteerNextQueuedMessage={steerNextQueuedMessageStable}
                                 captureDetachedSend={captureDetachedSend}

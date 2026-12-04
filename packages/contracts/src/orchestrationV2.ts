@@ -401,6 +401,8 @@ export const OrchestrationV2ProviderTurnTokenUsage = Schema.Struct({
   reasoningOutputTokens: Schema.optional(NonNegativeInt),
   promptCacheTtlMs: Schema.optional(PositiveInt),
   autoCompactThreshold: Schema.optional(PositiveInt),
+  /** Fork: the provider will not compact on its own, so `autoCompactThreshold` is absent. */
+  autoCompactOff: Schema.optional(Schema.Boolean),
   promptCacheExpiresAt: Schema.optional(Schema.String),
   updatedAt: Schema.String,
 });
@@ -790,6 +792,27 @@ export function isPrimaryCoordinator(
   thread: Pick<OrchestrationV2AppThread, "coordinator" | "crewOf">,
 ): boolean {
   return thread.coordinator === true && thread.crewOf === undefined;
+}
+
+/**
+ * Fork: a pinned agent, such as FirstMate's main thread or Albert's: a listed, pinned top-level
+ * thread that is not crew. It can start a new session of its own (`thread.session.rotate`).
+ */
+export function isPinnedAgentThread(
+  thread: Pick<OrchestrationV2AppThread, "coordinator" | "crewOf" | "lineage"> & {
+    // Clients keep these as read from the wire.
+    readonly pinnedAt?: unknown;
+    readonly delegatedFrom?: OrchestrationV2AppThread["delegatedFrom"] | null;
+  },
+): boolean {
+  return (
+    (thread.pinnedAt != null || thread.coordinator === true) &&
+    thread.crewOf === undefined &&
+    // A delegated thread is another agent's (see `isDelegatedAppThread`).
+    thread.delegatedFrom == null &&
+    thread.lineage.relationshipToParent !== "subagent" &&
+    isListedThreadLineage(thread.lineage)
+  );
 }
 
 /** Provider-native children cannot receive messages; T3 delegate_task children can. */
@@ -4032,13 +4055,15 @@ export const OrchestrationV2Command = Schema.Union([
     ]),
   }),
   /**
-   * Fork: the user starts a fresh session on FirstMate's main thread, which T3 opens with a short
-   * system note. Refused while the thread is busy.
+   * Fork: a pinned agent starts a fresh session, which T3 opens with a short system note. Refused
+   * while the thread is busy.
    */
   Schema.Struct({
     type: Schema.Literal("thread.session.rotate"),
     commandId: CommandId,
     threadId: ThreadId,
+    /** Set by the agent's own settings: a run or queued message that landed since drops it. */
+    whenIdle: Schema.optional(Schema.Boolean),
   }),
   Schema.Struct({
     type: Schema.Literal("prepared-run.release"),

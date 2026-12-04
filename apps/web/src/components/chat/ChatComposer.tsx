@@ -237,6 +237,7 @@ import {
 } from "./ComposerAttachmentStrip";
 import { CollapsedComposerStopAction, ComposerPrimaryActions } from "./ComposerPrimaryActions";
 import { ComposerFooterPrimaryActions } from "./ComposerFooterControls";
+import type { AgentContextPolicyControl } from "./AgentContextPolicySection";
 import { useRestartPending } from "../../hooks/useRestartPending";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import { resolveComposerMenuActiveItemId } from "./composerMenuHighlight";
@@ -514,9 +515,10 @@ export interface ChatComposerProps {
   onMoveEditingQueuedMessageToStash?: (() => void) | undefined;
 
   onCompactContext: () => void;
-  /** Fork: FirstMate's main thread only; leads the context window's actions. */
+  /** Fork: pinned agents only; leads the context window's actions. */
   onStartNewSession?: (() => void) | undefined;
   startNewSessionDisabledReason: string | null;
+  agentContextPolicy?: AgentContextPolicyControl | undefined;
   onSend: (
     e?: { preventDefault: () => void },
     dispatchMode?: ComposerDispatchMode,
@@ -641,6 +643,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     onCompactContext,
     onStartNewSession,
     startNewSessionDisabledReason,
+    agentContextPolicy,
     onSend,
     onSteerNextQueuedMessage,
     captureDetachedSend,
@@ -4371,6 +4374,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       : {})}
                     onStartNewSession={onStartNewSession}
                     startNewSessionDisabledReason={startNewSessionDisabledReason}
+                    agentContextPolicy={agentContextPolicy}
                   >
                     {speechInput.available ? (
                       <>

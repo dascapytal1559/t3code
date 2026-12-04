@@ -8,8 +8,10 @@ import {
 import {
   AuthOrchestrationOperateScope,
   type EnvironmentId,
+  isPinnedAgentThread,
   type ThreadId,
 } from "@t3tools/contracts";
+import { isClaudeInstance } from "@t3tools/shared/agentContextPolicy";
 import { formatTokens } from "@t3tools/shared/usageFormat";
 import { T, useGT, useLocale } from "gt-react-native";
 import { View } from "react-native";
@@ -21,9 +23,11 @@ import { SheetHeader } from "../../components/ui/SheetHeader";
 import { AppText as Text } from "../../components/ui/AppText";
 import {
   deriveThreadContextWindow,
+  deriveThreadLatestTokenUsage,
   formatContextWindowPercentage,
   resolveThreadContextActions,
 } from "../../lib/threadContextWindow";
+import { AgentContextPolicySection } from "./AgentContextPolicySection";
 import { queueThreadCommand } from "../../state/queue-thread-command";
 import { useEnvironmentScope } from "../../state/session";
 import {
@@ -37,8 +41,9 @@ import { useRemoteEnvironmentRuntime } from "../../state/use-remote-environment-
 type ThreadContextTarget = { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
 
 /**
- * Fork: the phone's context window dialog, as the desktop's context ring opens it. FirstMate's main
- * thread leads with a fresh session and compaction steps back; other threads only compact.
+ * Fork: the phone's context window dialog, as the desktop's context ring opens it. A pinned agent
+ * leads with a fresh session, compaction steps back, and its context settings follow below the
+ * fold; other threads only compact.
  */
 export function ThreadContextSheet({ route }: StaticScreenProps<ThreadContextTarget>) {
   const navigation = useNavigation();
@@ -55,6 +60,12 @@ export function ThreadContextSheet({ route }: StaticScreenProps<ThreadContextTar
   const canOperateThread = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const rotateSession = useAtomCommand(threadEnvironment.rotateSession, { reportFailure: false });
   const usage = deriveThreadContextWindow(detail?.projection, visibleTurnItems);
+  const serverSettings = runtime?.serverConfig?.settings;
+  const showsAgentPolicy =
+    thread !== null &&
+    serverSettings !== undefined &&
+    isPinnedAgentThread(thread) &&
+    isClaudeInstance(serverSettings, thread.providerInstanceId);
 
   const actions = resolveThreadContextActions({
     thread,
@@ -69,7 +80,7 @@ export function ThreadContextSheet({ route }: StaticScreenProps<ThreadContextTar
     actions.startNewSession?.blocked === "permission"
       ? cannotChange
       : actions.startNewSession?.blocked === "busy"
-        ? gt("FirstMate is busy. Start a new session once its turn ends.")
+        ? gt("This agent is busy. Start a new session once its turn ends.")
         : actions.startNewSession?.blocked
           ? gt("Starting a new session is unavailable right now")
           : null;
@@ -152,7 +163,7 @@ export function ThreadContextSheet({ route }: StaticScreenProps<ThreadContextTar
               )}`}
             />
           )}
-          {usage.compactsAutomatically ? (
+          {showsAgentPolicy ? null : usage.compactsAutomatically ? (
             <Text className="text-xs text-foreground-muted">
               {typeof usage.autoCompactThreshold === "number" && usage.autoCompactThreshold > 0
                 ? gt("Compacts automatically at about {tokens} tokens.", {
@@ -200,6 +211,21 @@ export function ThreadContextSheet({ route }: StaticScreenProps<ThreadContextTar
           </>
         ) : null}
       </View>
+      {showsAgentPolicy && thread !== null ? (
+        <AgentContextPolicySection
+          environmentId={environmentId}
+          thread={thread}
+          usage={deriveThreadLatestTokenUsage(detail?.projection)}
+          settings={serverSettings}
+          cannotChangeReason={
+            !canOperateThread
+              ? cannotChange
+              : runtime?.connectionState === "connected"
+                ? null
+                : gt("Changing this is unavailable right now")
+          }
+        />
+      ) : null}
     </FitSheet>
   );
 }

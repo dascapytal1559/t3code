@@ -2554,11 +2554,13 @@ the life log, whose messages stand alone, or a search thread that needs no
 earlier context after a few minutes. Crew, secondmate and delegated threads stay
 out even then, since their context is another agent's work, and so do forks,
 side chats and subagents, which hold their parent's context only in the session
-a clear would drop. Every other thread keeps upstream's behaviour. FirstMate's
-main thread has no rule of its own: it starts a new session only when the user
-asks (below), and compacts before its cache expires instead (see
-[Project idle compaction](#project-idle-compaction)). For a Claude thread this
-relies on Compact idle threads being set to Never.
+a clear would drop. Every other thread keeps upstream's behaviour. A pinned
+agent (FirstMate's main thread, Albert) with this set also starts the new
+session itself once cold, without waiting for a message (see
+[Agent context choices](#agent-context-choices)). FirstMate's main thread has no
+rule of its own: it compacts before its cache expires unless its project says
+otherwise (see [Project idle compaction](#project-idle-compaction)). For a
+Claude thread this relies on Compact idle threads being set to Never.
 
 The check runs when a run is about to start, at the two places a run starts, so
 every client and route is covered, the stock phone app included. It starts the
@@ -2593,19 +2595,19 @@ clear. If Compact idle threads is turned on, its "When you return" compaction
 runs first, reloads the session and leaves it warm, so a cache clear does not
 happen.
 
-**Start a new session** in FirstMate's context window popover (and the phone's
-context sheet) sends `thread.session.rotate`. That command becomes a short
+**Start a new session** in a pinned agent's context window popover (and the
+phone's context sheet) sends `thread.session.rotate`. That command becomes a short
 system note, "T3 started a new session for this thread at the user's request…",
 whose run starts fresh as an armed `/clear` does however warm the cache. The new
 session ends the old process, and FirstMate's worker monitoring with it, so the
 note makes this turn FirstMate's real session start: if its startup summary
 shows anything waiting under WAKE QUEUE, it runs `bin/fm-wake-drain.sh`, handles
 what that shows and acknowledges it. It is refused while
-FirstMate is busy (a run, a queued message, a question, a fork or merge-back, or
-a pending restart). The note's run is a coordinator's supervision run, so its
-end makes no sound, notification, toast or badge in any notification mode, and
-the relay does not push it. **Compact context** steps back to a link below it
-there. Other threads keep their popover.
+the agent is busy (a run, a queued message, a question, a fork or merge-back, or
+a pending restart). The note's run counts as supervision on any pinned agent, so
+its end makes no sound, notification, toast or badge in any notification mode,
+and the relay does not push it. **Compact context** steps back to a link below
+it there. Other threads keep their popover.
 
 Code: `coldClearRule` and `startsFreshWhenCold` in
 `apps/server/src/orchestration-v2/ColdClear.ts`, called where
@@ -2637,9 +2639,8 @@ agents share, so neither upstream level can turn compaction on for it alone.
 
 FirstMate's main thread (`isPrimaryCoordinator`) compacts before its cache
 expires whatever the instance and environment say, unless its own project picks
-a mode. It never starts a new session on its own, so this is what makes the
-user's next message land on a warm, smaller context, unattended overnight
-included. The compaction keeps upstream's guards: it waits for the latest run
+a mode, so the user's next message lands on a warm, smaller context, unattended
+overnight included. The compaction keeps upstream's guards: it waits for the latest run
 to complete, never runs while a question, a merge-back or background work the
 turn started (a command, monitor or subagent) is pending, compacts at most once
 per idle spell, and the orchestrator drops it if a run or a delegated result
@@ -2662,12 +2663,57 @@ goes cold again after it: when the compacted session's cache expires, or that
 many quiet minutes after the compaction.
 
 Code: `resolveIdleCompaction` in `packages/contracts/src/settings.ts`,
-`threadIdleCompaction` in `apps/server/src/orchestration-v2/IdleCompaction.ts`,
+`threadIdleCompaction` in `packages/shared/src/agentContextPolicy.ts`,
 `ProjectIdleCompaction` in `packages/contracts/src/project.ts`, the
 `idle_compaction` column added by `apps/server/src/persistence/forkSchema.ts`,
 and `IdleCompactionService.ts`.
 
 Upstream: environment and per-instance modes only.
+
+## Agent context choices
+
+A pinned agent's context window popover (and the phone's context sheet) shows
+what happens when its context fills and when its cache goes cold, and sets it.
+A pinned agent is a listed, pinned top-level thread that is not crew, such as
+FirstMate's main thread or Albert's (`isPinnedAgentThread`). Other threads keep
+their popover. The box adds no store of its own: it reads and writes the
+agent's project settings, and says so under the choices.
+
+- **When context fills**: Compact (Claude's own auto-compact, at the point the
+  adapter reports) or New session (`clearBeforeAutoCompact`, **Settings →
+  Projects → New session before auto-compact**).
+- **When the cache goes cold**: Compact (Compact idle threads "Before the cache
+  expires"), New session (Fresh session after quiet) or Nothing. Leaving
+  Compact sets Compact idle threads to Never, so the "When you return" offer is
+  off too; a quiet time already set stays.
+
+A new session can only start between turns, so with New session the server
+starts one at the end of a turn that leaves the context past Claude's
+auto-compact point less a margin of 30k. Claude Code compacts 33k short of its
+window (or of `CLAUDE_CODE_AUTO_COMPACT_WINDOW` or the instance's Auto-compact
+after), so on a 400k window that is 367k and the new session starts past 337k.
+The margin is room for one more turn: on FirstMate's thread 95% of turns past
+150k grew the context by under 26k (5,692 turns, December 2026). A turn that
+still crosses the point is compacted by Claude as before. The adapter now
+reports the auto-compact point for every Claude session, and
+`autoCompactOff` when auto-compact is disabled, so the box can say so.
+
+Both new sessions send the same note as Start a new session, and start only
+when idle compaction could: the latest run completed on the current session, no
+question, approval, merge-back or background work it started is pending, no
+message is queued, and the orchestrator drops the request (`whenIdle`) if a run
+or delegated result landed first. One rotation's note never starts another. The
+cold-cache one fires when the cache expires, or after the quiet time, like the
+at-message cold clear; when Compact idle threads also applies, compaction comes
+first and the box shows Compact.
+
+Code: `packages/shared/src/agentContextPolicy.ts` (threshold, what each choice
+reads and writes), `SessionRotation.ts` and `SessionRotationService.ts` in
+`apps/server/src/orchestration-v2/`, `AgentContextPolicySection.tsx` on web and
+phone, and the `clear_before_auto_compact` column added by
+`apps/server/src/persistence/forkSchema.ts`.
+
+Upstream: none.
 
 ## Lean Claude startup
 

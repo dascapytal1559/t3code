@@ -29,6 +29,7 @@ export type ProjectGroupUpdate = Partial<{
   agentName: string | null;
   clearAfterQuiet: ProjectClearAfterQuiet | null;
   idleCompaction: ProjectIdleCompaction;
+  clearBeforeAutoCompact: boolean;
   leanClaudeStartup: boolean;
   leanT3Instructions: boolean;
   faviconPath: string | null;

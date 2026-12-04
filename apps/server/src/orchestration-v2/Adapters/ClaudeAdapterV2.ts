@@ -88,6 +88,7 @@ import {
   mcpAppToolResourceUri,
 } from "@t3tools/shared/mcpApp";
 import { AgentScope } from "@t3tools/shared/AgentScope";
+import { CLAUDE_AUTO_COMPACT_RESERVE_TOKENS } from "@t3tools/shared/agentContextPolicy";
 import * as LaunchedChild from "../../process/launchedChild.ts";
 import * as ProviderProcesses from "../../process/providerProcesses.ts";
 import * as SpawnWorker from "../../process/SpawnWorker.ts";
@@ -291,22 +292,31 @@ function claudePromptCacheTtlMs(
   return undefined;
 }
 
-// Claude caps the window at the model's context, so a setting at or above it never applies.
-// Below that, Claude compacts 33,000 tokens short of the window: Claude Code 2.1.305's
-// getContextUsage reports a 150,000 window as a 117,000 threshold, for every catalog model.
-const CLAUDE_AUTO_COMPACT_RESERVE_TOKENS = 33_000;
-
 // Claude Code's isEnvTruthy.
 function isClaudeEnvTruthy(value: string | undefined): boolean {
   return value !== undefined && ["1", "true", "yes", "on"].includes(value.trim().toLowerCase());
 }
 
-function claudeAutoCompactThreshold(autoCompactWindow: string, contextWindow: number | null) {
-  const windowTokens = Number(autoCompactWindow);
-  return windowTokens > 0 && (contextWindow === null || windowTokens < contextWindow)
+/**
+ * Where Claude auto-compacts: the reserve short of its window, which a set window below the
+ * model's context replaces. `autoCompactWindow` is `"off"` when auto-compact is disabled.
+ */
+function claudeAutoCompactThreshold(
+  autoCompactWindow: string,
+  contextWindow: number | null,
+): { readonly autoCompactThreshold?: number; readonly autoCompactOff?: boolean } {
+  if (autoCompactWindow === CLAUDE_AUTO_COMPACT_OFF) return { autoCompactOff: true };
+  const setWindow = Number(autoCompactWindow);
+  const windowTokens =
+    setWindow > 0 && (contextWindow === null || setWindow < contextWindow)
+      ? setWindow
+      : contextWindow;
+  return windowTokens !== null && windowTokens > CLAUDE_AUTO_COMPACT_RESERVE_TOKENS
     ? { autoCompactThreshold: windowTokens - CLAUDE_AUTO_COMPACT_RESERVE_TOKENS }
     : {};
 }
+
+const CLAUDE_AUTO_COMPACT_OFF = "off";
 
 /**
  * The usage's `maxTokens` stays the model window, which handoff and compaction read; the meter's
@@ -320,6 +330,7 @@ function claudeContextMeter(input: {
   readonly maxTokens: number | null;
   readonly meterTokens?: number;
   readonly autoCompactThreshold?: number;
+  readonly autoCompactOff?: boolean;
 } {
   const setting = Number(input.contextMeterTokens);
   const meterTokens = setting > 0 ? setting : CLAUDE_DEFAULT_CONTEXT_METER_TOKENS;
@@ -386,6 +397,7 @@ export function claudeProviderTurnTokenUsage(
     ...(meter.autoCompactThreshold === undefined
       ? {}
       : { autoCompactThreshold: meter.autoCompactThreshold }),
+    ...(meter.autoCompactOff === true ? { autoCompactOff: true } : {}),
     ...(promptCacheExpiresAt === undefined ? {} : { promptCacheExpiresAt }),
     updatedAt,
   };
@@ -6676,7 +6688,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
     // With auto-compaction off Claude never compacts, so there is no threshold to report.
     for (const name of ["DISABLE_COMPACT", "DISABLE_AUTO_COMPACT"]) {
       const value = yield* resolveClaudeEnv(cwd, launchArgSettings, name);
-      if (isClaudeEnvTruthy(value)) return "";
+      if (isClaudeEnvTruthy(value)) return CLAUDE_AUTO_COMPACT_OFF;
     }
     const launchEnabled = launchArgSettings?.autoCompactEnabled;
     let autoCompactEnabled = typeof launchEnabled === "boolean" ? launchEnabled : undefined;
@@ -6690,7 +6702,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
         autoCompactEnabled = settings.autoCompactEnabled;
       }
     }
-    if (autoCompactEnabled === false) return "";
+    if (autoCompactEnabled === false) return CLAUDE_AUTO_COMPACT_OFF;
     if (adapterOptions.settings.autoCompactWindow !== "")
       return adapterOptions.settings.autoCompactWindow;
     const validWindow = (value: unknown) => {

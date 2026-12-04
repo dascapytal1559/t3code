@@ -8,7 +8,25 @@ import {
   type EnvironmentThread,
   type EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
-import { isPrimaryCoordinator, type ServerProvider } from "@t3tools/contracts";
+import { isPinnedAgentThread, type ServerProvider } from "@t3tools/contracts";
+
+function activeProviderThread(projection: EnvironmentThread["projection"]) {
+  return projection.providerThreads.find(
+    (thread) => thread.id === projection.thread.activeProviderThreadId,
+  );
+}
+
+/** The current provider session's latest usage report, with its auto-compact point. */
+export function deriveThreadLatestTokenUsage(
+  projection: EnvironmentThread["projection"] | null | undefined,
+) {
+  if (!projection) return null;
+  return latestProviderTurnTokenUsage(
+    projection.providerTurns,
+    projection,
+    activeProviderThread(projection),
+  );
+}
 
 /** Fork: how full the thread's current provider session is, as the desktop's context ring reads it. */
 export function deriveThreadContextWindow(
@@ -16,13 +34,10 @@ export function deriveThreadContextWindow(
   visibleTurnItems: Parameters<typeof deriveLatestContextWindowSnapshot>[0],
 ): ContextWindowSnapshot | null {
   if (!projection) return null;
-  const providerThread = projection.providerThreads.find(
-    (thread) => thread.id === projection.thread.activeProviderThreadId,
-  );
   return deriveLatestContextWindowSnapshot(
     visibleTurnItems,
-    latestProviderTurnTokenUsage(projection.providerTurns, projection, providerThread),
-    providerThread,
+    deriveThreadLatestTokenUsage(projection),
+    activeProviderThread(projection),
   );
 }
 
@@ -37,8 +52,8 @@ export function formatContextWindowPercentage(value: number | null): string | nu
 export type ThreadContextActionBlock = "permission" | "busy" | "offline" | "empty";
 
 /**
- * The context window's actions, by the desktop's rules: only FirstMate's main thread starts a new
- * session, and only a provider with `/compact` compacts. Either is null when not offered.
+ * The context window's actions, by the desktop's rules: only a pinned agent starts a new session,
+ * and only a provider with `/compact` compacts. Either is null when not offered.
  */
 export function resolveThreadContextActions(input: {
   readonly thread: Pick<
@@ -49,6 +64,9 @@ export function resolveThreadContextActions(input: {
     | "modelSelection"
     | "coordinator"
     | "crewOf"
+    | "pinnedAt"
+    | "lineage"
+    | "delegatedFrom"
   > | null;
   readonly providers: ReadonlyArray<Pick<ServerProvider, "instanceId" | "slashCommands">>;
   readonly canOperateThread: boolean;
@@ -76,7 +94,7 @@ export function resolveThreadContextActions(input: {
       .find((provider) => provider.instanceId === thread.modelSelection.instanceId)
       ?.slashCommands.some((command) => command.name === "compact") === true;
   return {
-    startNewSession: isPrimaryCoordinator(thread) ? { blocked } : null,
+    startNewSession: isPinnedAgentThread(thread) ? { blocked } : null,
     compact: compacts ? { blocked: blocked ?? (input.usedTokens > 0 ? null : "empty") } : null,
   };
 }

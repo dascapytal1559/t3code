@@ -40,6 +40,12 @@ export const ensureForkSchema = Effect.fn("ensureForkSchema")(function* () {
       ALTER TABLE projection_projects ADD COLUMN idle_compaction TEXT NOT NULL DEFAULT 'default'
     `;
   }
+  if (!hasProjectColumn("clear_before_auto_compact")) {
+    yield* sql`
+      ALTER TABLE projection_projects
+      ADD COLUMN clear_before_auto_compact INTEGER NOT NULL DEFAULT 0
+    `;
+  }
   if (!hasProjectColumn("lean_claude_startup")) {
     yield* sql`
       ALTER TABLE projection_projects ADD COLUMN lean_claude_startup INTEGER NOT NULL DEFAULT 0

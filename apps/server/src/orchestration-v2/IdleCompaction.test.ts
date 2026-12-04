@@ -29,11 +29,9 @@ import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 
 import { coldClearRule, startsFreshWhenCold } from "./ColdClear.ts";
-import {
-  idleCompactionWindow,
-  threadIdleCompaction,
-  type IdleCompactionRecords,
-} from "./IdleCompaction.ts";
+import { idleCompactionWindow, type IdleCompactionRecords } from "./IdleCompaction.ts";
+import { sessionRotationDue } from "./SessionRotation.ts";
+import * as SessionRotationService from "./SessionRotationService.ts";
 
 const NOW_MS = Date.parse("2026-10-19T12:00:00.000Z");
 const MINUTE_MS = 60_000;
@@ -230,9 +228,228 @@ describe("idleCompactionWindow", () => {
   });
 });
 
+describe("sessionRotationDue", () => {
+  const contextFull = { contextFull: true, coldRule: undefined } as const;
+  // Claude's window is 400k, so it compacts at 367k and a new session starts past 337k.
+  const full = (usedTokens: number, autoCompactThreshold?: number) => {
+    const data = records({ usedTokens });
+    data.providerTurns = data.providerTurns.map((turn) => ({
+      ...turn,
+      tokenUsage: {
+        ...turn.tokenUsage!,
+        maxTokens: 400_000,
+        ...(autoCompactThreshold === undefined ? {} : { autoCompactThreshold }),
+      },
+    }));
+    return data;
+  };
+
+  it("starts a new session at a turn's end past the threshold, below Claude's auto-compact", () => {
+    expect(sessionRotationDue(full(336_999), NOW_MS, contextFull)).toBeNull();
+    expect(sessionRotationDue(full(337_000), NOW_MS, contextFull)).toEqual({
+      runId,
+      reason: "context_full",
+    });
+    // A set auto-compact window moves the threshold with it.
+    expect(sessionRotationDue(full(240_000, 267_000), NOW_MS, contextFull)?.reason).toBe(
+      "context_full",
+    );
+    expect(sessionRotationDue(full(400_000), NOW_MS, { ...contextFull, contextFull: false })).toBe(
+      null,
+    );
+  });
+
+  it("waits for the same idle state as idle compaction", () => {
+    const pendingQuestion = full(350_000);
+    pendingQuestion.runtimeRequests = [
+      { status: "pending" } as unknown as IdleCompactionRecords["runtimeRequests"][number],
+    ];
+    expect(sessionRotationDue(pendingQuestion, NOW_MS, contextFull)).toBeNull();
+    const mergeBack = full(350_000);
+    mergeBack.contextTransfers = [
+      {
+        type: "merge_back",
+        targetThreadId: threadId,
+        status: "pending",
+      } as unknown as IdleCompactionRecords["contextTransfers"][number],
+    ];
+    expect(sessionRotationDue(mergeBack, NOW_MS, contextFull)).toBeNull();
+    const running = full(350_000);
+    running.runs = running.runs.map((run) => ({ ...run, status: "running", completedAt: null }));
+    expect(sessionRotationDue(running, NOW_MS, contextFull)).toBeNull();
+    const background = full(350_000);
+    background.turnItems = [
+      {
+        id: TurnItemId.make("background-agent"),
+        threadId,
+        runId,
+        nodeId: NodeId.make("background-node"),
+        providerThreadId,
+        providerTurnId: null,
+        nativeItemRef: null,
+        parentItemId: null,
+        ordinal: 1,
+        status: "running",
+        title: "Research",
+        startedAt: at(-MINUTE_MS),
+        completedAt: null,
+        updatedAt: at(-MINUTE_MS),
+        type: "subagent",
+        subagentId: NodeId.make("background-node"),
+        origin: "provider_native",
+        driver: ProviderDriverKind.make("claudeAgent"),
+        providerInstanceId: instanceId,
+        childThreadId: null,
+        prompt: "Research",
+        result: null,
+      },
+    ];
+    expect(sessionRotationDue(background, NOW_MS, contextFull)).toBeNull();
+    const settled = full(350_000);
+    settled.thread = { ...settled.thread, settledAt: at() };
+    expect(sessionRotationDue(settled, NOW_MS, contextFull)).toBeNull();
+  });
+
+  it("never rotates its own new-session note, so one idle spell rotates once", () => {
+    const rotated = full(350_000);
+    const noteId = MessageId.make("message:session-rotation:server:session-rotation:x");
+    rotated.runs = rotated.runs.map((run) => ({ ...run, userMessageId: noteId }));
+    rotated.messages = rotated.messages.map((message) => ({ ...message, id: noteId }));
+    expect(sessionRotationDue(rotated, NOW_MS, contextFull)).toBeNull();
+  });
+
+  it("starts a new session once the cache expires or the thread has been quiet", () => {
+    const cold = records({ usedTokens: 50_000, cacheExpiresInMs: 30 * MINUTE_MS });
+    cold.providerThreads = cold.providerThreads.map((thread) => ({
+      ...thread,
+      nativeThreadRef: {
+        driver: ProviderDriverKind.make("claudeAgent"),
+        nativeId: "session-1",
+        strength: "strong" as const,
+      },
+    }));
+    expect(
+      sessionRotationDue(cold, NOW_MS, { contextFull: true, coldRule: { kind: "cache" } }),
+    ).toEqual({ runId, reason: "cold", atMs: NOW_MS + 30 * MINUTE_MS });
+    expect(
+      sessionRotationDue(cold, NOW_MS, {
+        contextFull: false,
+        coldRule: { kind: "quiet", minutes: 10 },
+      }),
+    ).toEqual({ runId, reason: "cold", atMs: NOW_MS + 10 * MINUTE_MS });
+  });
+});
+
+describe("SessionRotationService", () => {
+  it.effect.each([
+    {
+      name: "FirstMate past the threshold",
+      coordinator: true,
+      clear: true,
+      used: 340_000,
+      rotates: true,
+    },
+    { name: "Albert past the threshold", pinned: true, clear: true, used: 340_000, rotates: true },
+    { name: "below the threshold", coordinator: true, clear: true, used: 300_000, rotates: false },
+    {
+      name: "a project that compacts",
+      coordinator: true,
+      clear: false,
+      used: 340_000,
+      rotates: false,
+    },
+    { name: "an unpinned thread", clear: true, used: 340_000, rotates: false },
+  ] as const)("starts a pinned agent's new session at a turn's end: $name", (test) =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(NOW_MS);
+      const base = records({ usedTokens: test.used });
+      const data: OrchestrationV2ThreadProjection = {
+        ...base,
+        thread: {
+          ...base.thread,
+          ...("coordinator" in test ? { coordinator: true } : {}),
+          ...("pinned" in test ? { pinnedAt: at() } : {}),
+        },
+        providerTurns: base.providerTurns.map((turn) => ({
+          ...turn,
+          tokenUsage: { ...turn.tokenUsage!, maxTokens: 400_000, autoCompactThreshold: 367_000 },
+        })),
+        attempts: [],
+        nodes: [],
+        subagents: [],
+        providerSessions: [],
+        plans: [],
+        checkpointScopes: [],
+        checkpoints: [],
+        contextHandoffs: [],
+        visibleTurnItems: [],
+        updatedAt: at(),
+      };
+      const dispatched: Array<unknown> = [];
+      const done = yield* Deferred.make<void>();
+      const tracer = Tracer.make({
+        span(options) {
+          const span = new Tracer.NativeSpan(options);
+          const end = span.end.bind(span);
+          span.end = (...args) => {
+            end(...args);
+            if (span.name === "SessionRotationService.rotateWhenDue")
+              Deferred.doneUnsafe(done, Effect.void);
+          };
+          return span;
+        },
+      });
+      const dependencies = Layer.mergeAll(
+        Layer.mock(Orchestrator.OrchestratorV2)({
+          streamDomainEvents: Stream.make({
+            id: EventId.make("rotation-completed"),
+            type: "run.updated",
+            threadId,
+            runId,
+            occurredAt: at(),
+            payload: data.runs[0]!,
+          }),
+          dispatch: (command) =>
+            Effect.sync(() => {
+              dispatched.push(command);
+              return { sequence: 1, storedEvents: [] };
+            }),
+        }),
+        Layer.mock(ProjectionStore.ProjectionStoreV2)({
+          getThread: () => Effect.succeed(data.thread),
+          getThreadRecords: () => Effect.succeed(data),
+          getShellSnapshot: () => Effect.die("no shell in this test"),
+        }),
+        projectStore(undefined, false, { clearBeforeAutoCompact: test.clear }),
+        Layer.mock(ServerSettings.ServerSettingsService)({
+          getSettings: Effect.succeed({ ...DEFAULT_SERVER_SETTINGS, idleCompaction: "off" }),
+        }),
+      );
+      yield* Effect.gen(function* () {
+        const service = yield* SessionRotationService.make;
+        yield* service.start();
+        yield* Deferred.await(done);
+      }).pipe(Effect.provide(dependencies), Effect.withTracer(tracer));
+      expect(dispatched).toEqual(
+        test.rotates
+          ? [
+              {
+                type: "thread.session.rotate",
+                commandId: `server:session-rotation:${threadId}:${runId}`,
+                threadId,
+                whenIdle: true,
+              },
+            ]
+          : [],
+      );
+    }),
+  );
+});
+
 const projectStore = (
   idleCompaction: ProjectStore.ProjectRow["idleCompaction"],
   unreadable = false,
+  extra: Partial<ProjectStore.ProjectRow> = {},
 ) =>
   Layer.mock(ProjectStore.ProjectStoreV2)({
     get: () =>
@@ -257,6 +474,7 @@ const projectStore = (
             createdAt: DateTime.formatIso(at()),
             updatedAt: DateTime.formatIso(at()),
             deletedAt: null,
+            ...extra,
           }),
   });
 
@@ -569,23 +787,5 @@ describe("a project that compacts before the cache expires", () => {
     expect(startsFreshWhenCold(warm, providerThread, nextMessage, { nowMs: NOW_MS, rule })).toBe(
       false,
     );
-  });
-});
-
-describe("threadIdleCompaction", () => {
-  const off = { ...DEFAULT_SERVER_SETTINGS, idleCompaction: "off" as const };
-  const firstmate = { coordinator: true, providerInstanceId: instanceId };
-
-  it("compacts FirstMate's main thread before its cache expires unless its project picks a mode", () => {
-    expect(threadIdleCompaction(off, firstmate, undefined)).toBe("beforeCacheExpires");
-    expect(threadIdleCompaction(off, firstmate, "default")).toBe("beforeCacheExpires");
-    expect(threadIdleCompaction(off, firstmate, "off")).toBe("off");
-    expect(threadIdleCompaction(off, firstmate, "onReturn")).toBe("onReturn");
-  });
-
-  it("leaves a secondmate and any other thread to the settings", () => {
-    const secondmate = { ...firstmate, crewOf: ThreadId.make("firstmate") };
-    expect(threadIdleCompaction(off, secondmate, undefined)).toBe("off");
-    expect(threadIdleCompaction(off, { providerInstanceId: instanceId }, undefined)).toBe("off");
   });
 });

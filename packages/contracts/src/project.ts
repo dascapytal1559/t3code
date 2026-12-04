@@ -213,6 +213,9 @@ export const Project = Schema.Struct({
   clearAfterQuiet: Schema.optional(Schema.NullOr(ProjectClearAfterQuiet)),
   // Fork: absent means "default".
   idleCompaction: Schema.optional(ProjectIdleCompaction),
+  // Fork: the project's pinned agents start a new session at a turn's end once context nears
+  // Claude's auto-compact point, instead of letting Claude compact.
+  clearBeforeAutoCompact: Schema.optional(Schema.Boolean),
   // Fork: Claude starts with only T3's and the folder's MCP servers, and no skills list.
   leanClaudeStartup: Schema.optional(Schema.Boolean),
   // Fork: the project's pinned coordinator gets T3's instructions without the folder list,
@@ -265,6 +268,12 @@ export const ProjectUpdatePayload = Schema.Struct({
     ProjectIdleCompaction.annotate({
       description:
         'When idle Claude threads compact. "default" follows the instance, then the environment.',
+    }),
+  ),
+  clearBeforeAutoCompact: Schema.optional(
+    Schema.Boolean.annotate({
+      description:
+        "Pinned agent threads start a new session at a turn's end before Claude would auto-compact.",
     }),
   ),
   leanClaudeStartup: Schema.optional(

@@ -5494,7 +5494,8 @@ describe("orchestration v2 provider switching", () => {
           dispatchMode: { type: "queue_after_active" },
         }),
   });
-  const createColdCacheCoordinator = (key: string, cwd: string) =>
+  /** FirstMate's main thread, or with `pinnedOnly` a pinned agent that is not the coordinator. */
+  const createColdCacheCoordinator = (key: string, cwd: string, pinnedOnly = false) =>
     Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;
       yield* orchestrator.dispatch({
@@ -5511,12 +5512,20 @@ describe("orchestration v2 provider switching", () => {
         branch: null,
         worktreePath: cwd,
       });
-      yield* orchestrator.dispatch({
-        type: "thread.metadata.update",
-        commandId: CommandId.make(`command:${key}:pin`),
-        threadId: ThreadId.make(`thread:${key}`),
-        coordinator: true,
-      });
+      yield* orchestrator.dispatch(
+        pinnedOnly
+          ? {
+              type: "thread.pin",
+              commandId: CommandId.make(`command:${key}:pin`),
+              threadId: ThreadId.make(`thread:${key}`),
+            }
+          : {
+              type: "thread.metadata.update",
+              commandId: CommandId.make(`command:${key}:pin`),
+              threadId: ThreadId.make(`thread:${key}`),
+              coordinator: true,
+            },
+      );
     });
 
   it.live.each<
@@ -5608,24 +5617,26 @@ describe("orchestration v2 provider switching", () => {
       }),
   );
 
-  const rotateSession = (key: string, name: string): OrchestrationV2Command => ({
+  const rotateSession = (key: string, name: string, whenIdle?: true): OrchestrationV2Command => ({
     type: "thread.session.rotate",
     commandId: CommandId.make(`command:${key}:${name}`),
     threadId: ThreadId.make(`thread:${key}`),
+    ...(whenIdle ? { whenIdle } : {}),
   });
   const rotationRun = (projection: OrchestrationV2ThreadProjection, key: string, name: string) =>
     projection.runs.find(
       (run) => run.userMessageId === `message:session-rotation:command:${key}:${name}`,
     );
 
-  it.live.each<readonly [string, { readonly background?: true }]>([
-    ["on a warm cache", {}],
-    ["while the old session runs background work", { background: true }],
+  it.live.each<readonly [string, { readonly background?: true; readonly pinnedOnly?: true }]>([
+    ["on FirstMate's thread with a warm cache", {}],
+    ["on FirstMate's thread while the old session runs background work", { background: true }],
+    ["on another pinned agent's thread", { pinnedOnly: true }],
   ])(
-    "on FirstMate's idle thread, Start a new session starts fresh %s, with a quiet run",
-    ([, { background }]) =>
+    "on an idle agent, Start a new session starts fresh %s, with a quiet run",
+    ([, { background, pinnedOnly }]) =>
       Effect.gen(function* () {
-        const key = `rotate-requested${background ? "-background" : ""}`;
+        const key = `rotate-requested${background ? "-background" : ""}${pinnedOnly ? "-pinned" : ""}`;
         const cwd = yield* checkpointWorkspace(key);
         const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
         const closedSessions = yield* Ref.make<ReadonlyArray<string>>([]);
@@ -5640,7 +5651,7 @@ describe("orchestration v2 provider switching", () => {
         yield* Effect.gen(function* () {
           const orchestrator = yield* Orchestrator.OrchestratorV2;
           const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
-          yield* createColdCacheCoordinator(key, cwd);
+          yield* createColdCacheCoordinator(key, cwd, pinnedOnly === true);
           yield* orchestrator.dispatch(coldCacheMessage(key, "alpha", "web"));
           yield* worker.drain();
           yield* waitForIdle(threadId);
@@ -5679,6 +5690,39 @@ describe("orchestration v2 provider switching", () => {
       }),
   );
 
+  it.live("drops an agent's own new session when a turn landed after its settings asked", () =>
+    Effect.gen(function* () {
+      const key = "rotate-when-idle-busy";
+      const cwd = yield* checkpointWorkspace(key);
+      const started = yield* Deferred.make<void>();
+      const release = yield* Deferred.make<void>();
+      const harness = coldCacheHarness(key, cwd, {
+        cacheExpiresAt: COLD_CACHE_EXPIRY,
+        capturedTurns: yield* Ref.make<ReadonlyArray<CapturedTurn>>([]),
+        closedSessions: yield* Ref.make<ReadonlyArray<string>>([]),
+        nativeThreadGeneration: yield* Ref.make(0),
+        holdFirstTurn: started,
+        releaseFirstTurn: release,
+      });
+      const threadId = ThreadId.make(`thread:${key}`);
+      yield* Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+        yield* createColdCacheCoordinator(key, cwd);
+        yield* orchestrator.dispatch(coldCacheMessage(key, "alpha", "web"));
+        yield* Deferred.await(started);
+        yield* worker.drain();
+        // Accepted without a run, so the server's own request never fails or retries.
+        yield* orchestrator.dispatch(rotateSession(key, "rotate", true));
+        yield* Deferred.succeed(release, undefined);
+        yield* worker.drain();
+        const projection = yield* waitForIdle(threadId);
+        assert.isUndefined(rotationRun(projection, key, "rotate"));
+        assert.equal(projection.runs.length, 1);
+      }).pipe(Effect.provide(harness));
+    }),
+  );
+
   it.live("never queues a requested new session behind FirstMate's running turn", () =>
     Effect.gen(function* () {
       const key = "rotate-busy";
@@ -5704,7 +5748,7 @@ describe("orchestration v2 provider switching", () => {
         const refused = yield* orchestrator
           .dispatch(rotateSession(key, "rotate"))
           .pipe(Effect.flip);
-        assert.include(String(refused.cause), "FirstMate is busy");
+        assert.include(String(refused.cause), "The agent is busy");
         yield* Deferred.succeed(release, undefined);
         yield* worker.drain();
         const projection = yield* waitForIdle(threadId);
@@ -5714,7 +5758,7 @@ describe("orchestration v2 provider switching", () => {
     }),
   );
 
-  it.live("refuses a session rotation on a thread that isn't FirstMate's main thread", () =>
+  it.live("refuses a session rotation on a thread that isn't a pinned agent's", () =>
     Effect.gen(function* () {
       const key = "rotate-not-coordinator";
       const cwd = yield* checkpointWorkspace(key);
@@ -5743,7 +5787,7 @@ describe("orchestration v2 provider switching", () => {
         const refused = yield* orchestrator
           .dispatch(rotateSession(key, "rotate"))
           .pipe(Effect.flip);
-        assert.include(String(refused.cause), "Only FirstMate's main thread");
+        assert.include(String(refused.cause), "Only a pinned agent's thread");
       }).pipe(Effect.provide(harness));
     }),
   );

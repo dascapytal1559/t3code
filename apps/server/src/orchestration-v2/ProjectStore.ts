@@ -43,6 +43,7 @@ export const ProjectRow = Schema.Struct({
   autoPull: Schema.Boolean,
   clearAfterQuiet: Schema.optional(Schema.NullOr(ProjectClearAfterQuiet)),
   idleCompaction: Schema.optional(ProjectIdleCompaction),
+  clearBeforeAutoCompact: Schema.optional(Schema.Boolean),
   leanClaudeStartup: Schema.optional(Schema.Boolean),
   leanT3Instructions: Schema.optional(Schema.Boolean),
   faviconPath: Schema.NullOr(Schema.String),
@@ -63,6 +64,7 @@ const ProjectDbRow = Schema.Struct({
   hasCustomTitle: Schema.BooleanFromBit,
   autoPull: Schema.BooleanFromBit,
   clearAfterQuiet: Schema.optional(Schema.NullOr(Schema.fromJsonString(ProjectClearAfterQuiet))),
+  clearBeforeAutoCompact: Schema.optional(Schema.BooleanFromBit),
   leanClaudeStartup: Schema.optional(Schema.BooleanFromBit),
   leanT3Instructions: Schema.optional(Schema.BooleanFromBit),
   projectIcon: Schema.NullOr(Schema.fromJsonString(StoredProjectIcon)),
@@ -83,6 +85,7 @@ function toShell(row: ProjectRow): OrchestrationProjectShell {
     autoPull: row.autoPull,
     clearAfterQuiet: row.clearAfterQuiet ?? null,
     idleCompaction: row.idleCompaction ?? "default",
+    clearBeforeAutoCompact: row.clearBeforeAutoCompact ?? false,
     leanClaudeStartup: row.leanClaudeStartup ?? false,
     leanT3Instructions: row.leanT3Instructions ?? false,
     faviconPath: row.faviconPath,
@@ -147,6 +150,7 @@ export const make = Effect.gen(function* () {
         auto_pull AS "autoPull",
         clear_after_quiet_json AS "clearAfterQuiet",
         idle_compaction AS "idleCompaction",
+        clear_before_auto_compact AS "clearBeforeAutoCompact",
         lean_claude_startup AS "leanClaudeStartup",
         lean_t3_instructions AS "leanT3Instructions",
         favicon_path AS "faviconPath",
@@ -186,6 +190,7 @@ export const make = Effect.gen(function* () {
             auto_pull,
             clear_after_quiet_json,
             idle_compaction,
+            clear_before_auto_compact,
             lean_claude_startup,
             lean_t3_instructions,
             favicon_path,
@@ -209,6 +214,7 @@ export const make = Effect.gen(function* () {
             ${encoded.autoPull},
             ${encoded.clearAfterQuiet ?? null},
             ${encoded.idleCompaction ?? "default"},
+            ${encoded.clearBeforeAutoCompact ?? 0},
             ${encoded.leanClaudeStartup ?? 0},
             ${encoded.leanT3Instructions ?? 0},
             ${encoded.faviconPath},
@@ -236,6 +242,7 @@ export const make = Effect.gen(function* () {
             auto_pull = excluded.auto_pull,
             clear_after_quiet_json = excluded.clear_after_quiet_json,
             idle_compaction = excluded.idle_compaction,
+            clear_before_auto_compact = excluded.clear_before_auto_compact,
             lean_claude_startup = excluded.lean_claude_startup,
             lean_t3_instructions = excluded.lean_t3_instructions,
             favicon_path = excluded.favicon_path,
@@ -328,6 +335,9 @@ export const make = Effect.gen(function* () {
           ? {}
           : { clearAfterQuiet: payload.clearAfterQuiet }),
         ...(payload.idleCompaction === undefined ? {} : { idleCompaction: payload.idleCompaction }),
+        ...(payload.clearBeforeAutoCompact === undefined
+          ? {}
+          : { clearBeforeAutoCompact: payload.clearBeforeAutoCompact }),
         ...(payload.leanClaudeStartup === undefined
           ? {}
           : { leanClaudeStartup: payload.leanClaudeStartup }),

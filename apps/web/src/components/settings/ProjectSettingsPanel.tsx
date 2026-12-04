@@ -401,6 +401,7 @@ function ProjectDetail({
     );
   };
   const leanClaudeStartup = filePickerProject.leanClaudeStartup === true;
+  const clearBeforeAutoCompact = filePickerProject.clearBeforeAutoCompact === true;
   const leanT3Instructions = filePickerProject.leanT3Instructions === true;
 
   const [faviconPickerOpen, setFaviconPickerOpen] = useComposerMenuState(!canEditGroup);
@@ -705,7 +706,7 @@ function ProjectDetail({
           <SettingsRow
             title={gt("Fresh session after quiet")}
             description={gt(
-              "Once a thread here has been quiet this long, its next new message starts a fresh session. Only Claude reports cache expiry, so other providers clear only after a set time.",
+              "Once a thread here has been quiet this long, its next new message starts a fresh session; a pinned agent starts one there and then. Only Claude reports cache expiry, so other providers clear only after a set time.",
             )}
             resetAction={
               clearAfterQuiet !== null ? (
@@ -800,6 +801,25 @@ function ProjectDetail({
                   ))}
                 </SelectPopup>
               </Select>
+            }
+          />
+          <SettingsRow
+            title={gt("New session before auto-compact")}
+            description={gt(
+              "This project's pinned agents start a new session at the end of a turn that leaves their context near Claude's auto-compact point, instead of letting Claude compact.",
+            )}
+            control={
+              <Switch
+                checked={clearBeforeAutoCompact}
+                disabled={!canEditGroup}
+                onCheckedChange={(checked) =>
+                  void updateAllMembers(
+                    { clearBeforeAutoCompact: Boolean(checked) },
+                    gt("Failed to save new session before auto-compact"),
+                  )
+                }
+                aria-label={gt("New session before auto-compact")}
+              />
             }
           />
           <SettingsRow

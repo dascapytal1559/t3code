@@ -463,6 +463,10 @@
       "types": "./src/commandOutput.ts",
       "import": "./src/commandOutput.ts"
     },
+    "./agentContextPolicy": {
+      "types": "./src/agentContextPolicy.ts",
+      "import": "./src/agentContextPolicy.ts"
+    },
     "./claudeCompaction": {
       "types": "./src/claudeCompaction.ts",
       "import": "./src/claudeCompaction.ts"

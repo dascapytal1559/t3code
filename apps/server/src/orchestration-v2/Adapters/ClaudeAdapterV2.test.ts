@@ -12442,10 +12442,10 @@ describe("ClaudeAdapterV2 background wake turns", () => {
   );
 
   it.effect.each([
-    { autoCompactWindow: "", model: "claude-sonnet-4-6", threshold: undefined },
+    { autoCompactWindow: "", model: "claude-sonnet-4-6", threshold: 167_000 },
     { autoCompactWindow: "150000", model: "claude-sonnet-4-6", threshold: 117_000 },
-    { autoCompactWindow: "200000", model: "claude-sonnet-4-6", threshold: undefined },
-    { autoCompactWindow: "650000", model: "claude-sonnet-4-6", threshold: undefined },
+    { autoCompactWindow: "200000", model: "claude-sonnet-4-6", threshold: 167_000 },
+    { autoCompactWindow: "650000", model: "claude-sonnet-4-6", threshold: 167_000 },
     { autoCompactWindow: "650000", model: "uncatalogued-model", threshold: 617_000 },
     {
       autoCompactWindow: "",
@@ -12478,7 +12478,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       model: "claude-opus-5-5",
       userSettings: '{"autoCompactWindow":500000}',
       projectSettings: '{"modelSettings":{"claude-opus-5-5":{"autoCompactWindow":"auto"}}}',
-      threshold: undefined,
+      threshold: 967_000,
     },
     {
       autoCompactWindow: "",
@@ -12491,19 +12491,19 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       autoCompactWindow: "",
       model: "claude-opus-5-5",
       userSettings: '{"autoCompactWindow":"invalid"}',
-      threshold: undefined,
+      threshold: 967_000,
     },
     {
       autoCompactWindow: "",
       model: "claude-opus-5-5",
       userSettings: '{"autoCompactWindow":500000,}',
-      threshold: undefined,
+      threshold: 967_000,
     },
     {
       autoCompactWindow: "",
       model: "claude-opus-5-5",
       userSettings: '{/* invalid */ "autoCompactWindow":500000}',
-      threshold: undefined,
+      threshold: 967_000,
     },
     {
       autoCompactWindow: "",
@@ -12658,6 +12658,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       maxTokens: 1_000_000,
       meterTokens: 400_000,
       threshold: undefined,
+      off: true,
     },
     {
       name: "with a compaction window set",
@@ -12675,6 +12676,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       maxTokens: 1_000_000,
       meterTokens: 600_000,
       threshold: undefined,
+      off: true,
     },
     {
       name: "capped at a smaller model window",
@@ -12682,7 +12684,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       model: "claude-sonnet-4-6",
       maxTokens: 200_000,
       meterTokens: 200_000,
-      threshold: undefined,
+      threshold: 167_000,
     },
     {
       name: "at the default when the setting is empty",
@@ -12690,11 +12692,11 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       model: "claude-opus-5-5",
       maxTokens: 1_000_000,
       meterTokens: 400_000,
-      threshold: undefined,
+      threshold: 967_000,
     },
   ])(
     "reports the context meter's 100% $name",
-    ({ settings, environment, model, maxTokens, meterTokens, threshold }) =>
+    ({ settings, environment, model, maxTokens, meterTokens, threshold, off }) =>
       Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;
         const home = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-claude-meter-" });
@@ -12729,11 +12731,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
                     event.providerTurn.tokenUsage.maxTokens,
                     event.providerTurn.tokenUsage.meterTokens,
                     event.providerTurn.tokenUsage.autoCompactThreshold,
+                    event.providerTurn.tokenUsage.autoCompactOff,
                   ],
                 ]
               : [],
           ),
-          [[maxTokens, meterTokens, threshold]],
+          [[maxTokens, meterTokens, threshold, off]],
         );
         // The meter setting never reaches Claude.
         assert.notInclude(JSON.stringify(harness.getOpenedOptions() ?? null), String(meterTokens));

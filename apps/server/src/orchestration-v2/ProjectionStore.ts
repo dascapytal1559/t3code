@@ -107,6 +107,7 @@ import type * as Statement from "effect/sql/Statement";
 import { MCP_APP_OUTPUT_KEY } from "@t3tools/shared/mcpApp";
 import { normalizeProjectPathForComparison } from "@t3tools/shared/path";
 import { threadHtmlRenderAttachmentIds } from "../attachmentStore.ts";
+import { isSessionRotationMessage } from "./ColdClear.ts";
 import { DELEGATED_TASK_MESSAGE_CONDITION } from "./delegatedTaskMessage.ts";
 import {
   DEFERRED_COMMAND_MESSAGE_CONDITION,
@@ -2200,7 +2201,9 @@ function isSupervisionRunForShell(
   run: OrchestrationV2ThreadProjection["runs"][number],
   projection: Pick<OrchestrationV2ThreadProjection, "thread" | "messages" | "runs">,
 ): boolean {
-  if (projection.thread.coordinator !== true || projection.thread.alertRunId === run.id) {
+  if (projection.thread.alertRunId === run.id) return false;
+  // T3's own new-session note on any pinned agent is supervision too.
+  if (projection.thread.coordinator !== true && !isSessionRotationMessage(run.userMessageId)) {
     return false;
   }
   const chain = continuationChainForShell(run, projection.runs);

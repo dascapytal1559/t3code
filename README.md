@@ -35,8 +35,9 @@ Every difference from upstream, in the order [fork/README.md](fork/README.md) de
 - [Quiet workers, quiet wakes](fork/README.md#quiet-workers-quiet-wakes): only your own threads alert, and FirstMate's only when it needs you.
 - [Tidy instruction line](fork/README.md#tidy-instruction-line): FirstMate's instruction line shows as "FirstMate · New instruction".
 - [A fresh start really ends the old one](fork/README.md#a-fresh-start-really-ends-the-old-one): `/clear` on FirstMate stops the old session even when busy.
-- [Auto clearing (cold clear)](fork/README.md#auto-clearing-cold-clear): a project can opt its threads into a fresh session once they go cold; FirstMate starts one only when you ask.
+- [Auto clearing (cold clear)](fork/README.md#auto-clearing-cold-clear): a project can opt its threads into a fresh session once they go cold; a pinned agent starts it then and there.
 - [Project idle compaction](fork/README.md#project-idle-compaction): a project can set its own Compact idle threads mode, over its Claude instance's and the environment's; FirstMate compacts before its cache expires.
+- [Agent context choices](fork/README.md#agent-context-choices): a pinned agent's context window shows and sets what happens when its context fills (compact, or a new session just before Claude would compact) and when its cache goes cold.
 - [Lean Claude startup](fork/README.md#lean-claude-startup): a project can start Claude with only T3's and its folder's MCP servers, for a smaller first request.
 - [Lean T3 instructions](fork/README.md#lean-t3-instructions): a project's coordinator, such as FirstMate, gets T3's instructions without the folder, device, delegation and pull-request guidance.
 - [Folder MCP servers on Antigravity](fork/README.md#folder-mcp-servers-on-antigravity): an Antigravity thread gets its folder's `.mcp.json` servers, as Claude does.

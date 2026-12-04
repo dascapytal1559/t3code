@@ -36,8 +36,8 @@ export type ColdClearRule =
 
 /**
  * Fork: the cold-clear rule, or undefined where it is off: a project's own top-level threads
- * follow its `clearAfterQuiet`. FirstMate's main thread has no rule of its own; it compacts before
- * its cache expires instead (see `threadIdleCompaction`), and starts a new session only when asked.
+ * follow its `clearAfterQuiet`. A pinned agent also starts its new session itself once cold
+ * (see `SessionRotation.ts`), since its own wakes would otherwise reach the old one first.
  */
 export function coldClearRule(
   thread: Pick<OrchestrationV2AppThread, "crewOf" | "lineage" | "delegatedFrom">,
@@ -145,7 +145,7 @@ function coldClearWaits({
  * Fork: when `providerThread`'s session turns cold under `rule`, or undefined if it never does
  * on these records: no session yet, no usage, or a provider that reports no cache lifetime.
  */
-function coldAtMs(
+export function coldAtMs(
   { runs, providerTurns }: Pick<ColdClearRecords, "runs" | "providerTurns">,
   providerThread:
     | Pick<OrchestrationV2ProviderThread, "id" | "driver" | "nativeThreadRef">
@@ -181,7 +181,13 @@ const SESSION_ROTATION_MESSAGE_PREFIX = "message:session-rotation:";
 export const sessionRotationMessageId = (commandId: CommandId) =>
   MessageId.make(`${SESSION_ROTATION_MESSAGE_PREFIX}${commandId}`);
 
-/** Fork: the note T3 sends FirstMate's main thread to start the new session the user asked for. */
+export const isSessionRotationMessage = (messageId: MessageId) =>
+  messageId.startsWith(SESSION_ROTATION_MESSAGE_PREFIX);
+
+/**
+ * Fork: the note T3 sends a pinned agent to start a new session, from the user's button or the
+ * agent's own context and cold-cache settings.
+ */
 export const SESSION_ROTATION_NOTE = {
   summary: "T3 started a new session",
   text: [

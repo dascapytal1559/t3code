@@ -10,8 +10,11 @@ const idle = {
   hasPendingApprovals: false,
   hasPendingUserInput: false,
   modelSelection: { instanceId: ProviderInstanceId.make("claudeAgent"), model: "claude-opus" },
+  lineage: { parentThreadId: null, relationshipToParent: null },
+  pinnedAt: null,
 } as unknown as Thread;
 const firstMate = { ...idle, coordinator: true } as Thread;
+const albert = { ...idle, pinnedAt: "2026-12-01T16:50:57.455Z" } as Thread;
 const compacting = [
   {
     instanceId: ProviderInstanceId.make("claudeAgent"),
@@ -21,10 +24,13 @@ const compacting = [
 const ready = { canOperateThread: true, connected: true, usedTokens: 84_000 };
 
 describe("resolveThreadContextActions", () => {
-  it("offers a new session only on FirstMate's main thread, and compaction only with /compact", () => {
+  it("offers a new session only on a pinned agent's thread, and compaction only with /compact", () => {
     expect(
       resolveThreadContextActions({ ...ready, thread: firstMate, providers: compacting }),
     ).toEqual({ startNewSession: { blocked: null }, compact: { blocked: null } });
+    expect(
+      resolveThreadContextActions({ ...ready, thread: albert, providers: [] }).startNewSession,
+    ).toEqual({ blocked: null });
     expect(resolveThreadContextActions({ ...ready, thread: idle, providers: compacting })).toEqual({
       startNewSession: null,
       compact: { blocked: null },

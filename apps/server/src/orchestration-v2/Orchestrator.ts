@@ -38,6 +38,7 @@ import {
   isCompactionCommandMessage,
   isDeliveredProviderTurn,
   isOrchestrationV2WorkActive,
+  isPinnedAgentThread,
   isPrimaryCoordinator,
   isProviderNativeSubagentThread,
   MessageId,
@@ -1010,6 +1011,25 @@ function messageProvenance(command: {
 /** Waiting runs only drain post-terminal output; their agent turn is over and still needs a wake. */
 function isLiveRun(run: OrchestrationV2Run): boolean {
   return run.status === "preparing" || run.status === "starting" || run.status === "running";
+}
+
+/**
+ * A run, a queued message or an undelivered delegated result on a thread a server service found
+ * idle: its idle compaction or its agent's own new session no longer applies.
+ */
+function idleWorkLanded(
+  projection: Pick<OrchestrationV2ThreadProjection, "runs" | "messages">,
+): boolean {
+  return projection.runs.some(
+    (run) =>
+      run.status === "queued" ||
+      isActiveRun(run) ||
+      (run.delegatedCompletion?.disposition === "open" &&
+        run.delegatedCompletion.delivery !== null &&
+        !projection.messages.some(
+          (message) => message.id === run.delegatedCompletion?.delivery?.messageId,
+        )),
+  );
 }
 
 function hasLiveRun(projection: Pick<OrchestrationV2ThreadProjection, "runs">): boolean {
@@ -7882,20 +7902,33 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     return thread;
   });
 
-  /** Fork: FirstMate's main thread starts the new session the user asked for, from T3's quiet note. */
+  /** Fork: a pinned agent starts a new session from T3's quiet note (see `SessionRotation.ts`). */
   const dispatchSessionRotate = Effect.fn("Orchestrator.dispatchSessionRotate")(function* (
     command: Extract<OrchestrationV2Command, { readonly type: "thread.session.rotate" }>,
     events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
     effects: Ref.Ref<Array<PendingOrchestrationEffectV2>>,
   ) {
-    const thread = (yield* getProjectionWithPendingEvents(command.threadId, events)).thread;
-    // Its run ends quietly only as a coordinator's supervision run.
-    if (!isPrimaryCoordinator(thread)) {
+    const projection = yield* getProjectionWithPendingEvents(command.threadId, events);
+    const thread = projection.thread;
+    if (!isPinnedAgentThread(thread)) {
       return yield* new OrchestratorDispatchError({
         commandId: command.commandId,
         commandType: command.type,
-        cause: "Only FirstMate's main thread starts a new session this way.",
+        cause: "Only a pinned agent's thread starts a new session this way.",
       });
+    }
+    // The agent's settings asked while it was idle; work that landed since keeps the session.
+    if (command.whenIdle === true && idleWorkLanded(projection)) {
+      yield* emit(
+        events,
+        command,
+      )({
+        type: "thread.metadata-updated",
+        threadId: command.threadId,
+        occurredAt: yield* DateTime.now,
+        payload: thread,
+      });
+      return;
     }
     return yield* dispatchMessage(
       {
@@ -8114,19 +8147,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
 
     // The service checked idleness before this command; a run or a delegated result that landed
     // since makes the thread busy, and that turn refreshes the cache anyway.
-    if (
-      command.idleCompaction === "beforeCacheExpires" &&
-      projection.runs.some(
-        (run) =>
-          run.status === "queued" ||
-          isActiveRun(run) ||
-          (run.delegatedCompletion?.disposition === "open" &&
-            run.delegatedCompletion.delivery !== null &&
-            !projection.messages.some(
-              (message) => message.id === run.delegatedCompletion?.delivery?.messageId,
-            )),
-      )
-    ) {
+    if (command.idleCompaction === "beforeCacheExpires" && idleWorkLanded(projection)) {
       yield* emit(
         events,
         command,
@@ -8807,7 +8828,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       return yield* new OrchestratorDispatchError({
         commandId: command.commandId,
         commandType: command.type,
-        cause: "FirstMate is busy. Start a new session once its turn ends.",
+        cause: "The agent is busy. Start a new session once its turn ends.",
       });
     }
     // Fork experiment: a plain message joins its sender's queued one (see QueuedMessageFold).

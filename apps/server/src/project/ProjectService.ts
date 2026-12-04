@@ -227,6 +227,7 @@ export const make = Effect.gen(function* () {
     autoPull: row.autoPull,
     clearAfterQuiet: row.clearAfterQuiet ?? null,
     idleCompaction: row.idleCompaction ?? "default",
+    clearBeforeAutoCompact: row.clearBeforeAutoCompact ?? false,
     leanClaudeStartup: row.leanClaudeStartup ?? false,
     leanT3Instructions: row.leanT3Instructions ?? false,
     projectIcon: row.projectIcon,
@@ -660,6 +661,9 @@ export const make = Effect.gen(function* () {
         ...(input.autoPull === undefined ? {} : { autoPull: input.autoPull }),
         ...(input.clearAfterQuiet === undefined ? {} : { clearAfterQuiet: input.clearAfterQuiet }),
         ...(input.idleCompaction === undefined ? {} : { idleCompaction: input.idleCompaction }),
+        ...(input.clearBeforeAutoCompact === undefined
+          ? {}
+          : { clearBeforeAutoCompact: input.clearBeforeAutoCompact }),
         ...(input.leanClaudeStartup === undefined
           ? {}
           : { leanClaudeStartup: input.leanClaudeStartup }),

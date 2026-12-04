@@ -8,6 +8,7 @@ import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { Menu, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { ComposerControl, ComposerControlIcon } from "./ComposerControl";
+import type { AgentContextPolicyControl } from "./AgentContextPolicySection";
 import { focusRequestedPermission, useComposerMenuProps } from "./composerEventScope";
 import { ComposerPrimaryActions } from "./ComposerPrimaryActions";
 import { ContextWindowMeter, ContextWindowMeterPlaceholder } from "./ContextWindowMeter";
@@ -238,6 +239,7 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
   compactDisabledReason: string | null;
   onStartNewSession?: (() => void) | undefined;
   startNewSessionDisabledReason: string | null;
+  agentContextPolicy?: AgentContextPolicyControl | undefined;
   compactBeforeSendTokens: number | null;
   hideCompactToggle: boolean;
   keepFullHistory: boolean;
@@ -253,6 +255,7 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
           compactDisabledReason={props.compactDisabledReason}
           onStartNewSession={props.onStartNewSession}
           startNewSessionDisabledReason={props.startNewSessionDisabledReason}
+          agentContextPolicy={props.agentContextPolicy}
         />
       ) : props.reserveContextWindowMeter ? (
         <ContextWindowMeterPlaceholder />

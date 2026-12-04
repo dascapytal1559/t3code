@@ -7,6 +7,10 @@ import { formatContextWindowCost } from "./ContextWindowMeter.logic";
 import { EraserIcon, Minimize2Icon } from "lucide-react";
 import { T, useGT } from "gt-react";
 import { composerFloatingLayerProps } from "./composerEventScope";
+import {
+  AgentContextPolicySection,
+  type AgentContextPolicyControl,
+} from "./AgentContextPolicySection";
 
 function formatPercentage(value: number | null): string | null {
   if (value === null || !Number.isFinite(value)) {
@@ -26,6 +30,8 @@ export function ContextWindowMeter(props: {
   /** Fork: FirstMate's main thread leads with a fresh session, and compaction steps back. */
   onStartNewSession?: (() => void) | undefined;
   startNewSessionDisabledReason?: string | null | undefined;
+  /** Fork: a pinned agent shows and sets what happens when its context fills or cache goes cold. */
+  agentContextPolicy?: AgentContextPolicyControl | undefined;
 }) {
   const {
     usage,
@@ -34,9 +40,11 @@ export function ContextWindowMeter(props: {
     compactDisabledReason,
     onStartNewSession,
     startNewSessionDisabledReason,
+    agentContextPolicy,
   } = props;
   const gt = useGT();
-  const hasActions = onCompact !== undefined || onStartNewSession !== undefined;
+  const hasActions =
+    onCompact !== undefined || onStartNewSession !== undefined || agentContextPolicy !== undefined;
   const usedPercentage = formatPercentage(usage.usedPercentage);
   const normalizedPercentage = Math.max(0, Math.min(100, usage.usedPercentage ?? 0));
   const radius = 9.75;
@@ -105,7 +113,7 @@ export function ContextWindowMeter(props: {
         side="top"
         align="end"
         padding="none"
-        width="sm"
+        width={agentContextPolicy ? "md" : "sm"}
         className="text-left whitespace-normal"
       >
         <div className="flex flex-col gap-2 p-(--floating-content-inset)">
@@ -163,7 +171,9 @@ export function ContextWindowMeter(props: {
               </span>
             </div>
           ) : null}
-          {usage.compactsAutomatically ? (
+          {agentContextPolicy ? (
+            <AgentContextPolicySection control={agentContextPolicy} />
+          ) : usage.compactsAutomatically ? (
             <div className="mt-1 text-pretty text-secondary-label text-2xs font-medium">
               {formatContextWindowCompactionMessage(usage.autoCompactThreshold)}
             </div>
