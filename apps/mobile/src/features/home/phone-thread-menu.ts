@@ -1,12 +1,28 @@
 import type { AppBarMenuItem } from "../../components/ui/AppBar.types";
 
 /** Fork: which seat of the iPhone's bottom nav shows as the current page, if any. */
-export type BottomNavCurrent = "usage" | "settings" | { readonly threadKey: string } | null;
+export type BottomNavCurrent =
+  | "workers"
+  | "usage"
+  | "settings"
+  | { readonly threadKey: string }
+  | null;
+
+/** Fork: the agents with a seat of their own; the rest are in a thread's options menu. */
+export const BOTTOM_NAV_AGENT_SEATS = 2;
+
+/**
+ * Fork: an agent seat left empty holds Workers. Without it, a phone with no pinned agents could
+ * leave the Workers page for Usage or Settings and find no way back.
+ */
+export function bottomNavShowsWorkersSeat(agentCount: number): boolean {
+  return agentCount < BOTTOM_NAV_AGENT_SEATS;
+}
 
 export function bottomNavSelectedSeat(
   current: BottomNavCurrent,
   seatedThreadKeys: ReadonlyArray<string>,
-): "usage" | "settings" | { readonly threadKey: string } | null {
+): BottomNavCurrent {
   if (current === null || typeof current === "string") return current;
   return seatedThreadKeys.includes(current.threadKey) ? current : null;
 }

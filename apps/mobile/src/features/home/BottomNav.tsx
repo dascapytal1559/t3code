@@ -37,14 +37,13 @@ import { BOTTOM_NAV_HEIGHT } from "./bottom-nav-inset";
 import { bottomNavThreadState } from "./bottom-nav-navigation";
 import { launchPendingAtom, threadListSettledAtom } from "./launch-pending";
 import {
+  BOTTOM_NAV_AGENT_SEATS,
   bottomNavSelectedSeat,
+  bottomNavShowsWorkersSeat,
   phoneThreadMenuItems,
   type BottomNavCurrent,
 } from "./phone-thread-menu";
 import { useThreadListActions } from "./useThreadListActions";
-
-/** The agents with a seat of their own; the rest are in a thread's options menu. */
-const AGENT_SEATS = 2;
 
 // The colours of the statuses a thread row names, as a dot; a quiet status shows none.
 const STATUS_DOT_CLASS_NAMES: Partial<Record<AgentTabStatus, string>> = {
@@ -215,7 +214,7 @@ export function usePhoneThreadMenuItems(
       title: gt("Workers", { $context: "thread list section" }),
       onPress: () => selectTab("threads"),
     },
-    agents: agents.slice(AGENT_SEATS).map((agent) => ({
+    agents: agents.slice(BOTTOM_NAV_AGENT_SEATS).map((agent) => ({
       key: agent.key,
       title: agentHeading(agent).heading,
       selected: agent.key === threadKey,
@@ -247,12 +246,14 @@ export function BottomNav(props: {
   const voiceMode = useAtomValue(voiceModeAtom);
   const { pinningEnvironmentIds } = useAtomValue(threadListEnvironmentsAtom);
   const unpin = useUnpinAgent();
-  const seated = agents.slice(0, AGENT_SEATS);
+  const seated = agents.slice(0, BOTTOM_NAV_AGENT_SEATS);
   const selectedSeat = bottomNavSelectedSeat(
     props.current,
     seated.map((agent) => agent.key),
   );
   const threadKey = typeof selectedSeat === "object" ? (selectedSeat?.threadKey ?? null) : null;
+  const workersSelected = selectedSeat === "workers";
+  const workersLabel = gt("Workers", { $context: "thread list section" });
   const usageSelected = selectedSeat === "usage";
   const settingsSelected = selectedSeat === "settings";
   const unpinTitle = gt("Unpin", { $context: "verb, thread action" });
@@ -375,6 +376,21 @@ export function BottomNav(props: {
           </Menu>
         );
       })}
+      {bottomNavShowsWorkersSeat(seated.length) ? (
+        <Pressable
+          accessibilityRole="tab"
+          accessibilityLabel={workersLabel}
+          accessibilityState={{ selected: workersSelected }}
+          onPress={workersSelected ? undefined : () => selectTab("threads")}
+          style={({ pressed }) => [styles.slot, { opacity: pressed ? 0.5 : 1 }]}
+        >
+          <NavItem
+            label={workersLabel}
+            selected={workersSelected}
+            icon={<NavSymbol name="person.2" selected={workersSelected} />}
+          />
+        </Pressable>
+      ) : null}
       <Pressable
         accessibilityRole="tab"
         accessibilityLabel={gt("Usage", { $context: "navigation tab, provider usage limits" })}

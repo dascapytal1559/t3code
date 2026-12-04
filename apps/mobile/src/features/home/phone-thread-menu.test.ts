@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import type { AppBarMenuItem } from "../../components/ui/AppBar.types";
-import { bottomNavSelectedSeat, phoneThreadMenuItems } from "./phone-thread-menu";
+import {
+  bottomNavSelectedSeat,
+  bottomNavShowsWorkersSeat,
+  phoneThreadMenuItems,
+} from "./phone-thread-menu";
 
 const noop = () => undefined;
 
@@ -10,9 +14,10 @@ function ids(items: ReadonlyArray<AppBarMenuItem>): string[] {
 }
 
 describe("bottomNavSelectedSeat", () => {
-  it("selects Settings and Usage by their own seats", () => {
+  it("selects Settings, Usage and Workers by their own seats", () => {
     expect(bottomNavSelectedSeat("settings", ["a"])).toBe("settings");
     expect(bottomNavSelectedSeat("usage", ["a"])).toBe("usage");
+    expect(bottomNavSelectedSeat("workers", [])).toBe("workers");
   });
 
   it("selects a seated agent's thread and nothing for any other page", () => {
@@ -20,6 +25,18 @@ describe("bottomNavSelectedSeat", () => {
     // The nav has no More seat any longer, so a thread without a seat selects none.
     expect(bottomNavSelectedSeat({ threadKey: "c" }, ["a", "b"])).toBeNull();
     expect(bottomNavSelectedSeat(null, ["a"])).toBeNull();
+  });
+});
+
+describe("bottomNavShowsWorkersSeat", () => {
+  it("fills an empty agent seat with Workers, so Workers stays reachable without pinned agents", () => {
+    expect(bottomNavShowsWorkersSeat(0)).toBe(true);
+    expect(bottomNavShowsWorkersSeat(1)).toBe(true);
+  });
+
+  it("leaves Workers to the thread's options menu once both agent seats are taken", () => {
+    expect(bottomNavShowsWorkersSeat(2)).toBe(false);
+    expect(bottomNavShowsWorkersSeat(5)).toBe(false);
   });
 });
 

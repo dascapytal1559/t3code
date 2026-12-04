@@ -296,7 +296,15 @@ export function WorkspaceNativeTabs(props: {
       {noHome ? (
         props.hidden ? null : (
           <BottomNav
-            current={workspace.settingsOpen ? "settings" : selectedTab === "usage" ? "usage" : null}
+            current={
+              workspace.settingsOpen
+                ? "settings"
+                : selectedTab === "usage"
+                  ? "usage"
+                  : selectedTab === "threads"
+                    ? "workers"
+                    : null
+            }
           />
         )
       ) : (deviceType === "pad" ||
