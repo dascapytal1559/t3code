@@ -10,13 +10,19 @@ export const WORKERS_MINI_MAP_DOT_CLASS_NAMES: Readonly<Record<ThreadListV2CrewS
   waiting: "bg-foreground-muted",
 };
 
-/** Past this many workers the bar shows a count per colour instead of a dot each. */
-export const WORKERS_MINI_MAP_MAX_DOTS = 8;
+/**
+ * Dots one line holds: eight working dots fill the space beside the bar's name on a 375pt-wide
+ * iPhone, so every line keeps to that.
+ */
+export const WORKERS_MINI_MAP_LINE_DOTS = 8;
 
 const STATE_ORDER: ReadonlyArray<ThreadListV2CrewState> = ["working", "forYou", "waiting"];
 
 export type WorkersMiniMapForm =
-  | { readonly kind: "dots"; readonly dots: ReadonlyArray<ThreadListV2CrewState> }
+  | {
+      readonly kind: "dots";
+      readonly lines: ReadonlyArray<ReadonlyArray<ThreadListV2CrewState>>;
+    }
   | {
       readonly kind: "counts";
       readonly counts: ReadonlyArray<{
@@ -25,14 +31,23 @@ export type WorkersMiniMapForm =
       }>;
     };
 
-/** One dot per worker while they fit, working first; past that, each colour's count. */
+/**
+ * One line of dots while every worker fits, working first. Past that, working on the first line
+ * and the rest on the second; once either line overflows, each colour's count.
+ */
 export function workersMiniMapForm(
   states: ReadonlyArray<ThreadListV2CrewState>,
 ): WorkersMiniMapForm {
   const sorted = [...states].sort(
     (left, right) => STATE_ORDER.indexOf(left) - STATE_ORDER.indexOf(right),
   );
-  if (sorted.length <= WORKERS_MINI_MAP_MAX_DOTS) return { kind: "dots", dots: sorted };
+  if (sorted.length === 0) return { kind: "dots", lines: [] };
+  if (sorted.length <= WORKERS_MINI_MAP_LINE_DOTS) return { kind: "dots", lines: [sorted] };
+  const working = sorted.filter((state) => state === "working");
+  const rest = sorted.filter((state) => state !== "working");
+  if (working.length <= WORKERS_MINI_MAP_LINE_DOTS && rest.length <= WORKERS_MINI_MAP_LINE_DOTS) {
+    return { kind: "dots", lines: [working, rest] };
+  }
   const counts = countThreadListV2CrewStates(sorted);
   return {
     kind: "counts",

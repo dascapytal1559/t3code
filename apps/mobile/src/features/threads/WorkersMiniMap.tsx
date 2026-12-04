@@ -46,7 +46,8 @@ export function useCoordinatorCrew(environmentId: EnvironmentId, threadId: strin
 
 /**
  * Fork: a coordinator's workers in its thread's bar, a dot each (or a count per colour once they
- * no longer fit). Working dots lead and stand larger. Tapping drops the workers list down.
+ * no longer fit). Working dots lead and stand larger; when the dots need two lines, working holds
+ * the first. Tapping drops the workers list down.
  */
 export function WorkersMiniMap(props: {
   readonly environmentId: EnvironmentId;
@@ -95,7 +96,7 @@ export function WorkersMiniMap(props: {
             </Text>
           </View>
         ))
-      ) : form.dots.length === 0 ? (
+      ) : form.lines.length === 0 ? (
         <SymbolView
           name="person.2"
           size={17}
@@ -103,17 +104,24 @@ export function WorkersMiniMap(props: {
           tintColorClassName="accent-foreground-muted"
         />
       ) : (
-        form.dots.map((state, index) => (
-          <View
-            // oxlint-disable-next-line react/no-array-index-key -- dots of one colour are interchangeable
-            key={index}
-            className={cn(
-              "rounded-full",
-              state === "working" ? "size-2.5" : "size-[7px]",
-              WORKERS_MINI_MAP_DOT_CLASS_NAMES[state],
-            )}
-          />
-        ))
+        <View className="items-center gap-1">
+          {form.lines.map((line, lineIndex) => (
+            // oxlint-disable-next-line react/no-array-index-key -- a line is only its place
+            <View key={lineIndex} className="flex-row items-center gap-1">
+              {line.map((state, index) => (
+                <View
+                  // oxlint-disable-next-line react/no-array-index-key -- dots of one colour are interchangeable
+                  key={index}
+                  className={cn(
+                    "rounded-full",
+                    state === "working" ? "size-2.5" : "size-[7px]",
+                    WORKERS_MINI_MAP_DOT_CLASS_NAMES[state],
+                  )}
+                />
+              ))}
+            </View>
+          ))}
+        </View>
       )}
     </Pressable>
   );

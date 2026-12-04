@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   WORKERS_MINI_MAP_DOT_CLASS_NAMES,
-  WORKERS_MINI_MAP_MAX_DOTS,
+  WORKERS_MINI_MAP_LINE_DOTS,
   workersMiniMapForm,
 } from "./workers-mini-map";
 
@@ -15,30 +15,74 @@ describe("workers mini-map", () => {
     });
   });
 
-  it("draws a dot per worker, working first", () => {
+  it("draws a dot per worker on one line while they fit, working first", () => {
     expect(workersMiniMapForm(["waiting", "forYou", "working", "waiting", "working"])).toEqual({
       kind: "dots",
-      dots: ["working", "working", "forYou", "waiting", "waiting"],
+      lines: [["working", "working", "forYou", "waiting", "waiting"]],
+    });
+    const full = Array.from({ length: WORKERS_MINI_MAP_LINE_DOTS }, () => "waiting" as const);
+    expect(workersMiniMapForm(full)).toEqual({ kind: "dots", lines: [full] });
+  });
+
+  it("puts working on the first line and the rest on the second once one line overflows", () => {
+    expect(
+      workersMiniMapForm([
+        "waiting",
+        "working",
+        "forYou",
+        "waiting",
+        "working",
+        "waiting",
+        "forYou",
+        "working",
+        "waiting",
+      ]),
+    ).toEqual({
+      kind: "dots",
+      lines: [
+        ["working", "working", "working"],
+        ["forYou", "forYou", "waiting", "waiting", "waiting", "waiting"],
+      ],
+    });
+    const working = Array.from({ length: WORKERS_MINI_MAP_LINE_DOTS }, () => "working" as const);
+    const rest = Array.from({ length: WORKERS_MINI_MAP_LINE_DOTS }, () => "waiting" as const);
+    expect(workersMiniMapForm([...rest, ...working])).toEqual({
+      kind: "dots",
+      lines: [working, rest],
     });
   });
 
-  it("counts each colour once the dots no longer fit, leaving out empty ones", () => {
+  it("counts each colour once working overflows its line, leaving out empty ones", () => {
     const states = [
-      ...Array.from({ length: WORKERS_MINI_MAP_MAX_DOTS - 2 }, () => "waiting" as const),
-      "working" as const,
-      "working" as const,
-      "working" as const,
+      ...Array.from({ length: WORKERS_MINI_MAP_LINE_DOTS + 1 }, () => "working" as const),
+      "waiting" as const,
     ];
     expect(workersMiniMapForm(states)).toEqual({
       kind: "counts",
       counts: [
-        { state: "working", count: 3 },
-        { state: "waiting", count: WORKERS_MINI_MAP_MAX_DOTS - 2 },
+        { state: "working", count: WORKERS_MINI_MAP_LINE_DOTS + 1 },
+        { state: "waiting", count: 1 },
+      ],
+    });
+  });
+
+  it("counts each colour once the second line overflows", () => {
+    const states = [
+      "working" as const,
+      ...Array.from({ length: WORKERS_MINI_MAP_LINE_DOTS }, () => "waiting" as const),
+      "forYou" as const,
+    ];
+    expect(workersMiniMapForm(states)).toEqual({
+      kind: "counts",
+      counts: [
+        { state: "working", count: 1 },
+        { state: "forYou", count: 1 },
+        { state: "waiting", count: WORKERS_MINI_MAP_LINE_DOTS },
       ],
     });
   });
 
   it("has no dots when no worker is doing anything", () => {
-    expect(workersMiniMapForm([])).toEqual({ kind: "dots", dots: [] });
+    expect(workersMiniMapForm([])).toEqual({ kind: "dots", lines: [] });
   });
 });
