@@ -23,11 +23,10 @@ import { HomeScreen } from "../home/HomeScreen";
 import { useHomeListRowProps } from "../home/HomeRouteScreen";
 import { useOpenWorkspaceDetail } from "../layout/useOpenWorkspaceDetail";
 import { useCoordinatorCrew } from "./WorkersMiniMap";
+import { workersListHeight } from "./workers-drop-down";
 
 const OPEN_MS = 260;
 const CLOSE_MS = 200;
-// Roughly one card; the panel grows with the workers until it reaches its cap.
-const ROW_ESTIMATE = 76;
 // A drag up past this closes the panel; a shorter one springs it back.
 const CLOSE_DRAG = 64;
 
@@ -51,6 +50,7 @@ export function WorkersDropDown(props: {
   const scope = new Set(members.map((member) => scopedThreadKey(member.environmentId, member.id)));
   const progress = useSharedValue(0);
   const drag = useSharedValue(0);
+  const [contentHeight, setContentHeight] = useState<number | null>(null);
   const closing = useRef(false);
   const afterClose = useRef<(() => void) | null>(null);
   const finishClose = () => {
@@ -101,7 +101,8 @@ export function WorkersDropDown(props: {
             progress={progress}
             drag={drag}
             rows={members.length}
-            onClose={close}
+            contentHeight={members.length === 0 ? null : contentHeight}
+            onClose={() => close()}
             header={
               <View className="h-[52px] flex-row items-center gap-2 px-screen-edge">
                 <Text className="flex-1 text-lg font-t3-bold text-foreground" numberOfLines={1}>
@@ -144,6 +145,7 @@ export function WorkersDropDown(props: {
                 selectedEnvironmentId={null}
                 selectedProjectKey={null}
                 onSelectThread={selectThread}
+                onContentHeightChange={setContentHeight}
                 visible
               />
             )}
@@ -159,6 +161,8 @@ function WorkersPanel(props: {
   readonly progress: SharedValue<number>;
   readonly drag: SharedValue<number>;
   readonly rows: number;
+  /** The list's laid-out content height; null until it reports one. */
+  readonly contentHeight: number | null;
   readonly onClose: () => void;
   readonly header: ReactNode;
   readonly handle: ReactNode;
@@ -169,10 +173,11 @@ function WorkersPanel(props: {
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
   const { progress, drag } = props;
-  const listHeight = Math.min(
-    windowHeight * 0.62,
-    Math.max(ROW_ESTIMATE * 2, props.rows * ROW_ESTIMATE + 24),
-  );
+  const listHeight = workersListHeight({
+    rows: props.rows,
+    contentHeight: props.contentHeight,
+    windowHeight,
+  });
   const panelHeight = insets.top + 52 + listHeight + 28;
   const panelStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: (progress.get() - 1) * panelHeight + Math.min(0, drag.get()) }],

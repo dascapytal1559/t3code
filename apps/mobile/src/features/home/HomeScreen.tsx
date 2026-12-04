@@ -118,6 +118,8 @@ export interface HomeScreenProps {
   readonly presentation?: "page" | "sheet";
   /** Fork: the only threads to list, keyed like `scopedThreadKey`; the rest still inform it. */
   readonly scopeThreadKeys?: ReadonlySet<string>;
+  /** Fork: the list's laid-out content height, so a sheet can fit its rows. */
+  readonly onContentHeightChange?: (height: number) => void;
   readonly projects: ReadonlyArray<EnvironmentProject>;
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
   readonly pendingTasks: ReadonlyArray<PendingNewTask>;
@@ -800,6 +802,11 @@ export function HomeScreen(props: HomeScreenProps) {
                   if (!sheet) settleLaunchSplashHomeRows();
                   activateVisibleRows(threadListV2Items);
                 }}
+                onContentSizeChange={
+                  props.onContentHeightChange
+                    ? (_width, height) => props.onContentHeightChange?.(height)
+                    : undefined
+                }
                 onTouchStart={(event) => trackListTouches(event, true)}
                 onTouchEnd={(event) => trackListTouches(event, false)}
                 onTouchCancel={(event) => trackListTouches(event, false)}
