@@ -82,7 +82,9 @@ function on(
   const view: VoiceModeView = {
     status: voiceModeStatus(state),
     gestures: voiceModeGestures(state),
+    busy: state.busy,
     readingId: null,
+    audible: false,
     waiting: 0,
     recordings: 0,
     lastCommand: null,

@@ -5643,8 +5643,6 @@
   "f32cc703402ffbd6": "エージェントのスレッドを開きます",
   "649f07b33d3227bd": "音声モード · {status}",
   "1a21b07033e6ea9c": "終了",
-  "4013f41331331115": "Microphone open for voice mode on {agent}: {status}",
-  "c6619eb09bfeff94": "{status} · {agent}",
   "39ebe011ef9a363e": "再生",
   "2f3bc05e4fcd2d1d": "一時停止",
   "75069b5d19b2e591": "再生/一時停止",

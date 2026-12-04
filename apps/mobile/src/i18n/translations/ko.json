@@ -5647,8 +5647,6 @@
   "f32cc703402ffbd6": "에이전트의 스레드를 엽니다",
   "649f07b33d3227bd": "음성 모드 · {status}",
   "1a21b07033e6ea9c": "종료",
-  "4013f41331331115": "Microphone open for voice mode on {agent}: {status}",
-  "c6619eb09bfeff94": "{status} · {agent}",
   "39ebe011ef9a363e": "재생",
   "2f3bc05e4fcd2d1d": "일시 정지",
   "75069b5d19b2e591": "재생/일시 정지",

@@ -5,6 +5,7 @@ import {
   buttonBorderShape,
   buttonStyle,
   controlSize,
+  disabled,
   font,
   foregroundStyle,
   frame,
@@ -32,6 +33,8 @@ export interface VoiceModeActivityButtonProps {
   readonly systemImage: SymbolName;
   /** The one press of the headphones, as the panel's middle button. */
   readonly prominent: boolean;
+  /** Pressed and still under way: dimmed, and takes no second press. */
+  readonly busy: boolean;
 }
 
 /** Copy arrives translated: the widget extension runs without the app's catalogs. */
@@ -126,6 +129,7 @@ function VoiceModeActivity(
             buttonBorderShape("capsule"),
             controlSize("large"),
             tint(button.prominent ? prominentTint : phaseTint),
+            disabled(button.busy),
           ]}
         >
           {/* The frame goes on the label: on the button it widens the tap area, not the capsule. */}

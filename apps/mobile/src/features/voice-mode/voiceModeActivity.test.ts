@@ -2,9 +2,9 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { m } from "../../i18n/messages";
 import {
-  voiceModeActivityActions,
   voiceModeActivityCommand,
   voiceModeActivityProps,
+  voiceModeActivitySlots,
 } from "./voiceModeActivity";
 import {
   initialVoiceModeState,
@@ -23,7 +23,9 @@ function viewAfter(events: ReadonlyArray<VoiceModeEvent>, draftEmpty = true): Vo
   return {
     status: voiceModeStatus(state),
     gestures: voiceModeGestures(state),
+    busy: state.busy,
     readingId: null,
+    audible: false,
     waiting: state.queue.length,
     recordings: state.recordings,
     lastCommand: null,
@@ -39,6 +41,7 @@ const doublePress: VoiceModeEvent = { type: "doublePress" };
 const recordingStarted: VoiceModeEvent = { type: "recordingStarted" };
 const reading = viewAfter([{ type: "message", message: A }]);
 const recording = viewAfter([doublePress, recordingStarted]);
+const closing = viewAfter([doublePress, recordingStarted, press]);
 
 describe("the lock screen's buttons", () => {
   it.each([
@@ -63,10 +66,10 @@ describe("the lock screen's buttons", () => {
     {
       state: "sending",
       view: viewAfter([doublePress, recordingStarted, doublePress, { type: "transcribed" }]),
-      actions: [],
+      actions: ["send"],
     },
   ])("offers what $state allows, in the shelf's order", ({ view, actions }) => {
-    expect(voiceModeActivityActions(view)).toEqual(actions);
+    expect(voiceModeActivitySlots(view).map((slot) => slot.action)).toEqual(actions);
   });
 
   it("labels each button as the shelf does and marks the one press", () => {
@@ -78,6 +81,33 @@ describe("the lock screen's buttons", () => {
       { target: "discard", label: "Discard", prominent: false },
       { target: "keep", label: "Done", prominent: true },
       { target: "send", label: "Send", prominent: false },
+    ]);
+  });
+
+  it("shows a button still busy with what it was pressed for, as the shelf does", () => {
+    const props = voiceModeActivityProps({ title: "Albert", view: closing, deepLink: null }, m);
+    expect(
+      props.buttons.map(({ target, label, systemImage, prominent, busy }) => ({
+        target,
+        label,
+        systemImage,
+        prominent,
+        busy,
+      })),
+    ).toEqual([
+      { target: "discard", label: "Discard", systemImage: "trash", prominent: false, busy: false },
+      { target: "keep", label: "Done", systemImage: "hourglass", prominent: true, busy: true },
+      { target: "send", label: "Send", systemImage: "arrow.up", prominent: false, busy: false },
+    ]);
+
+    const sending = viewAfter([
+      doublePress,
+      recordingStarted,
+      doublePress,
+      { type: "transcribed" },
+    ]);
+    expect(voiceModeActivitySlots(sending)).toEqual([
+      { gesture: "doublePress", action: "send", busy: true },
     ]);
   });
 });
@@ -98,6 +128,13 @@ describe("a pressed button", () => {
     expect(voiceModeActivityCommand("pause", recording)).toBeNull();
     expect(voiceModeActivityCommand("keep", null)).toBeNull();
     expect(voiceModeActivityCommand("__expo_widgets_target_0", recording)).toBeNull();
+  });
+
+  it("does nothing on a gesture still busy with what it was last pressed for", () => {
+    const sendWhileRecording = viewAfter([doublePress, recordingStarted, doublePress]);
+    expect(voiceModeActivityCommand("send", sendWhileRecording)).toBeNull();
+    expect(voiceModeActivityCommand("keep", closing)).toBeNull();
+    expect(voiceModeActivityCommand("discard", closing)).toBe("triplePress");
   });
 
   it("ends voice mode from End in any state", () => {

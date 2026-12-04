@@ -10,6 +10,7 @@ import {
   voiceModeStatus,
   type VoiceModeCue,
   type VoiceModeEffect,
+  type VoiceModeBusy,
   type VoiceModeEvent,
   type VoiceModeGestures,
   type VoiceModeMessage,
@@ -121,8 +122,11 @@ export interface VoiceModeSessionDependencies {
 export interface VoiceModeView {
   readonly status: VoiceModeStatus;
   readonly gestures: VoiceModeGestures;
+  readonly busy: VoiceModeBusy | null;
   /** The message being read, or held while a reply is made. */
   readonly readingId: string | null;
+  /** The message being read can be heard; false while its first words are on their way. */
+  readonly audible: boolean;
   /** Messages waiting to be read. */
   readonly waiting: number;
   readonly recordings: number;
@@ -155,6 +159,9 @@ function sameView(left: VoiceModeView, right: VoiceModeView): boolean {
   return (
     left.status === right.status &&
     left.readingId === right.readingId &&
+    left.audible === right.audible &&
+    left.busy?.gesture === right.busy?.gesture &&
+    left.busy?.action === right.busy?.action &&
     left.waiting === right.waiting &&
     left.recordings === right.recordings &&
     left.lastCommand === right.lastCommand &&
@@ -499,7 +506,9 @@ export class VoiceModeSession {
     return {
       status: voiceModeStatus(this.state),
       gestures: voiceModeGestures(this.state),
+      busy: this.state.busy,
       readingId: reader.kind === "idle" ? null : reader.message.id,
+      audible: reader.kind === "speaking" && reader.begun,
       waiting: this.state.queue.length,
       recordings: this.state.recordings,
       lastCommand: this.lastCommand,

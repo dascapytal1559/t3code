@@ -436,6 +436,97 @@ describe("the press map", () => {
   });
 });
 
+describe("a pressed gesture stays busy until its result shows", () => {
+  const recording = [doublePress, recordingStarted];
+
+  it("holds Done through the writing down, while the headphones' press still adds more", () => {
+    const closing = play([...recording, press]);
+    expect(closing.status).toBe("transcribing");
+    expect(closing.state.busy).toEqual({ gesture: "press", action: "keep" });
+    expect(voiceModeGestures(closing.state).press).toBe("another");
+    expect(play([transcribed], closing.state).state.busy).toBeNull();
+  });
+
+  it("holds Send through the writing down and the sending, and lets go once it is sent", () => {
+    const busy = { gesture: "doublePress", action: "send" };
+    const closing = play([...recording, doublePress]);
+    expect(closing.state.busy).toEqual(busy);
+    const sending = play([transcribed], closing.state);
+    expect(sending.status).toBe("sending");
+    expect(sending.state.busy).toEqual(busy);
+    // The next message starting to load is not the send's to show.
+    const next = play([message(B), sent], sending.state);
+    expect(next.state.reader.kind).toBe("speaking");
+    expect(next.state.busy).toBeNull();
+  });
+
+  it("holds Reply and Add more until the microphone is open", () => {
+    const opening = play([doublePress]);
+    expect(opening.state.busy).toEqual({ gesture: "doublePress", action: "reply" });
+    expect(play([recordingStarted], opening.state).state.busy).toBeNull();
+
+    const more = play([...repliedOnce, press]);
+    expect(more.state.busy).toEqual({ gesture: "press", action: "another" });
+    expect(play([recordingStarted], more.state).state.busy).toBeNull();
+  });
+
+  it("follows a second gesture pressed while the first is under way", () => {
+    const another = play([...recording, press, press]);
+    expect(another.state.busy).toEqual({ gesture: "press", action: "another" });
+    const reopening = play([transcribed], another.state);
+    expect(reopening.status).toBe("opening");
+    expect(reopening.state.busy).toEqual({ gesture: "press", action: "another" });
+
+    const sendInstead = play([...recording, press, doublePress]);
+    expect(sendInstead.state.busy).toEqual({ gesture: "doublePress", action: "send" });
+  });
+
+  it("holds Send pressed with typed words and nothing being read", () => {
+    expect(play([draft(false), triplePress]).state.busy).toEqual({
+      gesture: "triplePress",
+      action: "send",
+    });
+  });
+
+  it("holds Read last, Play and Skip until the voice is heard", () => {
+    const replaying = play([press], initialVoiceModeState(true, B));
+    expect(replaying.state.busy).toEqual({ gesture: "press", action: "replay" });
+    const heard = play([progress("B#1", 0)], replaying.state);
+    expect(heard.state.busy).toBeNull();
+    expect(heard.state.reader).toMatchObject({ kind: "speaking", begun: true });
+
+    const resuming = play([message(A), progress("A#1", 0), press, press]);
+    expect(resuming.state.busy).toEqual({ gesture: "press", action: "resume" });
+    expect(play([finished("A#2")], resuming.state).state.busy).toBeNull();
+
+    const skipping = play([message(A), message(B), progress("A#1", 0), triplePress]);
+    expect(skipping.state.busy).toEqual({ gesture: "triplePress", action: "skip" });
+    expect(play([progress("B#2", 0)], skipping.state).state.busy).toBeNull();
+    expect(play([message(A), progress("A#1", 0), triplePress]).state.busy).toBeNull();
+  });
+
+  it("lets go when the action fails", () => {
+    const failed = play([...recording, press, { type: "recordingFailed" }]);
+    expect(failed.state.busy).toBeNull();
+    const refused = play([...repliedOnce, doublePress, { type: "sendFailed" }]);
+    expect(refused.status).toBe("ready");
+    expect(refused.state.busy).toBeNull();
+  });
+
+  it.each([
+    { name: "Pause", events: [message(A), press] },
+    { name: "Discard", events: [...recording, triplePress] },
+    { name: "Undo last", events: [...repliedOnce, triplePress] },
+  ])("never holds $name, which acts at once", ({ events }) => {
+    expect(play(events).state.busy).toBeNull();
+  });
+
+  it("holds nothing that no gesture asked for", () => {
+    expect(play([...recording, { type: "recordingEnded" }]).state.busy).toBeNull();
+    expect(play([message(A)]).state.busy).toBeNull();
+  });
+});
+
 describe("gestureFor", () => {
   it("finds the gesture that does an action right now, and none for an action no gesture does", () => {
     const recording = play([doublePress, recordingStarted]).state;

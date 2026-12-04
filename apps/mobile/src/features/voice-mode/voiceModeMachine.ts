@@ -39,6 +39,8 @@ export type VoiceModeReader =
       readonly from: number;
       /** How far into the message the voice has got. */
       readonly offset: number;
+      /** The first words are out: a voice made elsewhere can take a moment to arrive. */
+      readonly begun: boolean;
     }
   | { readonly kind: "held"; readonly message: VoiceModeMessage; readonly offset: number };
 
@@ -69,6 +71,16 @@ export interface VoiceModeState {
   /** Something else in the app, such as a voice preview, took the voice: reading waits until it is done. */
   readonly interrupted: boolean;
   readonly utterances: number;
+  readonly busy: VoiceModeBusy | null;
+}
+
+/**
+ * A gesture whose action is still under way, such as Done while the recording is written down:
+ * its button keeps showing that action, busy, until the result shows.
+ */
+export interface VoiceModeBusy {
+  readonly gesture: VoiceModeGesture;
+  readonly action: VoiceModeAction;
 }
 
 export type VoiceModeEvent =
@@ -137,6 +149,7 @@ export function initialVoiceModeState(
     suspended: false,
     interrupted: false,
     utterances: 0,
+    busy: null,
   };
 }
 
@@ -150,7 +163,7 @@ function speak(state: VoiceModeState, message: VoiceModeMessage, from: number): 
       ...state,
       interrupted: false,
       utterances: state.utterances + 1,
-      reader: { kind: "speaking", message, utteranceId, from, offset: from },
+      reader: { kind: "speaking", message, utteranceId, from, offset: from, begun: false },
     },
     effects: [{ type: "speak", utteranceId, text: message.text.slice(from) }],
   };
@@ -317,7 +330,50 @@ function perform(state: VoiceModeState, action: VoiceModeAction | null): VoiceMo
   }
 }
 
+/** Whether what `action` set going has yet to show its result in `state`. */
+function underWay(action: VoiceModeAction, state: VoiceModeState): boolean {
+  const { reply, reader } = state;
+  switch (action) {
+    case "reply":
+    case "another":
+      return (
+        reply.kind === "starting" || (reply.kind === "transcribing" && reply.next === "record")
+      );
+    case "keep":
+      return reply.kind === "transcribing" && reply.next === "keep";
+    case "send":
+      return reply.kind === "sending" || (reply.kind === "transcribing" && reply.next === "send");
+    case "replay":
+    case "resume":
+    case "skip":
+      return reply.kind === "none" && reader.kind === "speaking" && !reader.begun;
+    case "pause":
+    case "discard":
+    case "dropLast":
+      return false;
+  }
+}
+
+/** The gesture this event pressed now busy with its action, or the one already busy while it still is. */
+function nextBusy(
+  before: VoiceModeState,
+  event: VoiceModeEvent,
+  after: VoiceModeState,
+): VoiceModeBusy | null {
+  if (event.type === "press" || event.type === "doublePress" || event.type === "triplePress") {
+    const action = voiceModeGestures(before)[event.type];
+    if (action !== null && underWay(action, after)) return { gesture: event.type, action };
+  }
+  return before.busy !== null && underWay(before.busy.action, after) ? before.busy : null;
+}
+
 export function reduceVoiceMode(state: VoiceModeState, event: VoiceModeEvent): VoiceModeStep {
+  const step = reduce(state, event);
+  const busy = nextBusy(state, event, step.state);
+  return busy === step.state.busy ? step : { ...step, state: { ...step.state, busy } };
+}
+
+function reduce(state: VoiceModeState, event: VoiceModeEvent): VoiceModeStep {
   switch (event.type) {
     case "press":
     case "doublePress":
@@ -350,7 +406,7 @@ export function reduceVoiceMode(state: VoiceModeState, event: VoiceModeEvent): V
       }
       return unchanged({
         ...state,
-        reader: { ...state.reader, offset: state.reader.from + event.offset },
+        reader: { ...state.reader, offset: state.reader.from + event.offset, begun: true },
       });
 
     case "speechFinished":

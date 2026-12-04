@@ -8,6 +8,7 @@ import { use } from "react";
 import { Pressable, View } from "react-native";
 
 import { ComposerSurface, useComposerChrome } from "../../components/ComposerSurface";
+import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
@@ -17,7 +18,7 @@ import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/prefer
 import { useAtomCommand } from "../../state/use-atom-command";
 import { BottomNavContext } from "../home/bottom-nav-inset";
 import { useAgentVoiceName } from "./useAgentVoice";
-import type { VoiceModeAction, VoiceModeStatus } from "./voiceModeMachine";
+import type { VoiceModeAction, VoiceModeGesture, VoiceModeStatus } from "./voiceModeMachine";
 import { voiceModeAtom } from "./voiceModeAtom";
 import { VOICE_MODE_DIAGNOSTICS, voiceModeDiagnostics } from "./voiceModeDiagnostics";
 import { VOICE_MODE_ACTION_LABEL, VOICE_MODE_STATUS_LABEL } from "./voiceModeLabels";
@@ -27,7 +28,11 @@ import {
   stopVoiceMode,
   voiceModeControls,
   voiceModeHostsAtom,
+  voiceModeStartingAtom,
 } from "./voiceModeStore";
+
+/** The corners of the shelf's buttons, which the message box's top corners match under them. */
+export const VOICE_MODE_CONTROL_RADIUS = 12;
 
 const ACTION_ICON: Record<VoiceModeAction, AppSymbolName> = {
   reply: "mic",
@@ -64,33 +69,46 @@ const COMMAND_LABEL: Record<RemoteCommand, string> = {
 
 function GestureButton(props: {
   readonly action: VoiceModeAction | null;
+  /** Pressed and still under way: shown in place of `action`, and pressed only once. */
+  readonly busy: VoiceModeAction | null;
   /** How the headphones ask for the same thing. */
   readonly hint: string;
   readonly onPress: () => void;
 }) {
   const m = useMessages();
+  const busy = props.busy !== null;
+  const shown = props.busy ?? props.action;
   const action =
-    props.action === null
-      ? null
-      : { label: VOICE_MODE_ACTION_LABEL[props.action], icon: ACTION_ICON[props.action] };
+    shown === null ? null : { label: VOICE_MODE_ACTION_LABEL[shown], icon: ACTION_ICON[shown] };
+  const disabled = busy || action === null;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={action ? m(action.label) : props.hint}
       accessibilityHint={props.hint}
-      accessibilityState={{ disabled: action === null }}
-      disabled={action === null}
+      accessibilityState={{ disabled, busy }}
+      disabled={disabled}
       onPress={() => {
         void Haptics.selectionAsync();
         props.onPress();
       }}
       className={cn(
-        "min-h-[52px] flex-1 items-center justify-center gap-0.5 rounded-xl bg-foreground/7 px-2 py-1.5 active:opacity-70",
+        "min-h-[52px] flex-1 items-center justify-center gap-0.5 bg-foreground/7 px-2 py-1.5 active:opacity-70",
         action === null && "opacity-40",
       )}
+      style={{ borderRadius: VOICE_MODE_CONTROL_RADIUS }}
     >
       <View className="h-5 flex-row items-center gap-1.5">
-        {action ? (
+        {busy ? (
+          // iOS draws its spinner at 20 pt only; scaled to the 13 pt icon it stands in for.
+          <View className="size-[13px] items-center justify-center">
+            <AppActivityIndicator
+              size="small"
+              colorClassName="accent-foreground"
+              style={{ transform: [{ scale: 0.7 }] }}
+            />
+          </View>
+        ) : action ? (
           <SymbolView
             name={action.icon}
             size={13}
@@ -121,10 +139,13 @@ export function VoiceModeButton(props: {
   const gt = useGT();
   const hosts = useAtomValue(voiceModeHostsAtom);
   const on = useAtomValue(voiceModeAtom)?.threadKey === props.threadKey;
+  const starting = useAtomValue(voiceModeStartingAtom) === props.threadKey && !on;
   const inSlab = use(BottomNavContext) != null;
   const { usesLargeControls, paddingVertical } = useComposerChrome();
   if (!hosts.has(props.threadKey)) return null;
-  const icon = (
+  const icon = starting ? (
+    <AppActivityIndicator size="small" colorClassName="accent-primary" />
+  ) : (
     <SymbolView
       name="headphones"
       size={usesLargeControls ? 22 : inSlab ? 20 : 19}
@@ -134,6 +155,8 @@ export function VoiceModeButton(props: {
   const pressable = {
     accessibilityRole: "button",
     accessibilityLabel: on ? gt("End voice mode") : gt("Start voice mode"),
+    accessibilityState: { disabled: starting, busy: starting },
+    disabled: starting,
     onPress: () => {
       void Haptics.selectionAsync();
       if (on) void stopVoiceMode();
@@ -239,6 +262,8 @@ export function VoiceModeShelf(props: { readonly threadKey: string }) {
   const active = useAtomValue(voiceModeAtom);
   if (active?.threadKey !== props.threadKey) return null;
   const { view } = active;
+  const busyIn = (gesture: VoiceModeGesture) =>
+    view.busy?.gesture === gesture ? view.busy.action : null;
   const detail = [
     view.output === null ? null : view.output.name || gt("This phone"),
     view.waiting > 0
@@ -306,16 +331,19 @@ export function VoiceModeShelf(props: { readonly threadKey: string }) {
       <View className="flex-row gap-2">
         <GestureButton
           action={view.gestures.triplePress}
+          busy={busyIn("triplePress")}
           hint={gt("3 presses")}
           onPress={voiceModeControls.triplePress}
         />
         <GestureButton
           action={view.gestures.press}
+          busy={busyIn("press")}
           hint={gt("1 press")}
           onPress={voiceModeControls.press}
         />
         <GestureButton
           action={view.gestures.doublePress}
+          busy={busyIn("doublePress")}
           hint={gt("2 presses")}
           onPress={voiceModeControls.doublePress}
         />

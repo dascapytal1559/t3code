@@ -130,6 +130,7 @@ import {
 } from "../voice-input/ComposerDictationControl";
 import { useVoiceInputController } from "../voice-input/useVoiceInputController";
 import { resolveVoiceComposerPresentation } from "../voice-input/voiceInputPresentation";
+import { VOICE_MODE_CONTROL_RADIUS } from "../voice-mode/VoiceModeShelf";
 import type { ExistingThreadSettingsRouteParams } from "./ThreadSettingsSheet";
 import { perfProbe } from "../development/perf-probe-hooks";
 import {
@@ -909,6 +910,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
           <View className="min-w-0 flex-1">
             <ComposerSurface
               animateLayout={false}
+              // In the slab the shelf's buttons sit right on the box; elsewhere their own card does.
+              topRadius={props.voiceShelf && dock.inSlab ? VOICE_MODE_CONTROL_RADIUS : undefined}
               style={{
                 borderRadius: usesLargeControls ? 31 : 27,
                 borderCurve: "circular",

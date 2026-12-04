@@ -543,6 +543,16 @@ played on the phone.
   presses act (throwing it away), and while a reply goes out none do; any
   other press with nothing to act on plays the "nothing" note.
 
+  A button whose action takes a moment keeps its words, with a spinner for its
+  icon, until the result shows, and takes no second tap: Reply and Add more
+  until the microphone is open, Done until the recording is written down, Send
+  until the reply has gone, and Read last, Play and Skip until the voice is
+  heard. It shows on the shelf's button for that gesture however it was
+  pressed; on the lock screen the button is dimmed with an hourglass. The
+  headphones themselves are not held back. The headphones button spins while
+  voice mode starts, and a message's speaker button while voice mode fetches
+  its voice.
+
   - **The AirPods stem:** iOS counts the presses itself and hands the app one
     (play/pause), two (next track) or three (previous track).
   - **The iPhone's Action button:** a shortcut in the Shortcuts app runs T3

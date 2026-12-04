@@ -5652,8 +5652,6 @@
   "f32cc703402ffbd6": "打开智能体的线程",
   "649f07b33d3227bd": "语音模式 · {status}",
   "1a21b07033e6ea9c": "结束",
-  "4013f41331331115": "Microphone open for voice mode on {agent}: {status}",
-  "c6619eb09bfeff94": "{status} · {agent}",
   "39ebe011ef9a363e": "播放",
   "2f3bc05e4fcd2d1d": "暂停",
   "75069b5d19b2e591": "播放/暂停",

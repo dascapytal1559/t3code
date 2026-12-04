@@ -31,12 +31,29 @@ function isVoiceModeAction(value: string): value is VoiceModeAction {
   return Object.hasOwn(VOICE_MODE_ACTION_LABEL, value);
 }
 
-/** The buttons, in the shelf's order (three presses, one, two) so the hand finds the same place. */
-export function voiceModeActivityActions(view: VoiceModeView): ReadonlyArray<VoiceModeAction> {
+export interface VoiceModeActivitySlot {
+  readonly gesture: VoiceModeGesture;
+  readonly action: VoiceModeAction;
+  /** Pressed and still under way. */
+  readonly busy: boolean;
+}
+
+/**
+ * The buttons, in the shelf's order (three presses, one, two) so the hand finds the same place. A
+ * gesture still busy with what it was pressed for shows that, as the shelf does.
+ */
+export function voiceModeActivitySlots(view: VoiceModeView): ReadonlyArray<VoiceModeActivitySlot> {
   const { press, doublePress, triplePress } = view.gestures;
-  return [triplePress === doublePress ? null : triplePress, press, doublePress].filter(
-    (action): action is VoiceModeAction => action !== null,
-  );
+  const slots = [
+    { gesture: "triplePress", action: triplePress === doublePress ? null : triplePress },
+    { gesture: "press", action: press },
+    { gesture: "doublePress", action: doublePress },
+  ] as const;
+  return slots.flatMap(({ gesture, action }) => {
+    const busy = view.busy?.gesture === gesture ? view.busy.action : null;
+    const shown = busy ?? action;
+    return shown === null ? [] : [{ gesture, action: shown, busy: busy !== null }];
+  });
 }
 
 export function voiceModeActivityProps(
@@ -52,11 +69,13 @@ export function voiceModeActivityProps(
     title: input.title,
     status: resolve(VOICE_MODE_STATUS_LABEL[view.status]),
     phase: view.status,
-    buttons: voiceModeActivityActions(view).map((action) => ({
+    buttons: voiceModeActivitySlots(view).map(({ gesture, action, busy }) => ({
       target: action,
       label: resolve(VOICE_MODE_ACTION_LABEL[action]),
-      systemImage: SYMBOL[action],
-      prominent: action === view.gestures.press,
+      // A Live Activity cannot animate a spinner.
+      systemImage: busy ? "hourglass" : SYMBOL[action],
+      prominent: gesture === "press",
+      busy,
     })),
     endLabel: resolve(END_LABEL),
     deepLink: input.deepLink,
@@ -67,7 +86,8 @@ export type VoiceModeActivityCommand = VoiceModeGesture | "end";
 
 /**
  * What a pressed button asks of voice mode now. The lock screen can lag behind, so a button whose
- * action no gesture does any more does nothing rather than whatever that gesture does now.
+ * action no gesture does any more does nothing rather than whatever that gesture does now, and
+ * neither does one whose gesture is still busy with what it was last pressed for.
  */
 export function voiceModeActivityCommand(
   target: string,
@@ -75,5 +95,7 @@ export function voiceModeActivityCommand(
 ): VoiceModeActivityCommand | null {
   if (view === null) return null;
   if (target === VOICE_MODE_ACTIVITY_END) return "end";
-  return isVoiceModeAction(target) ? gestureFor(view.gestures, target) : null;
+  if (!isVoiceModeAction(target)) return null;
+  const gesture = gestureFor(view.gestures, target);
+  return gesture === view.busy?.gesture ? null : gesture;
 }

@@ -180,24 +180,31 @@ export function ComposerSurface(props: {
   readonly style: ViewStyle;
   readonly animateLayout?: boolean;
   readonly tone?: "warning";
+  /** The top corners' radius, where something sits on the surface's top edge; else `style`'s. */
+  readonly topRadius?: number;
 }) {
   const colors = useUniwindTheme();
   // Fork: in the bottom slab the slab is the glass, and the field a plain fill set into it.
   const inSlab = use(BottomNavContext) != null;
   const targetBorderRadius =
     typeof props.style.borderRadius === "number" ? props.style.borderRadius : 0;
+  const targetTopRadius = props.topRadius ?? targetBorderRadius;
   const shouldAnimate = props.animateLayout !== false && Platform.OS !== "android";
+  const timing = {
+    duration: COMPOSER_TRANSITION_DURATION_MS,
+    reduceMotion: ReduceMotion.System,
+  };
   const animatedBorderRadius = useDerivedValue(() =>
-    shouldAnimate
-      ? withTiming(targetBorderRadius, {
-          duration: COMPOSER_TRANSITION_DURATION_MS,
-          reduceMotion: ReduceMotion.System,
-        })
-      : targetBorderRadius,
+    shouldAnimate ? withTiming(targetBorderRadius, timing) : targetBorderRadius,
+  );
+  const animatedTopRadius = useDerivedValue(() =>
+    shouldAnimate ? withTiming(targetTopRadius, timing) : targetTopRadius,
   );
   const borderCurve = props.style.borderCurve;
   const animatedShapeStyle = useAnimatedStyle(() => ({
     borderRadius: animatedBorderRadius.value,
+    borderTopLeftRadius: animatedTopRadius.value,
+    borderTopRightRadius: animatedTopRadius.value,
     ...(borderCurve ? { borderCurve } : {}),
   }));
   const layoutTransition = shouldAnimate ? COMPOSER_LAYOUT_TRANSITION : undefined;

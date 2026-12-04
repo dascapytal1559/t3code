@@ -490,9 +490,12 @@ describe("VoiceModeSession", () => {
     ]);
   });
 
-  it("publishes nothing for speech progress", async () => {
+  it("publishes once the voice is heard, and nothing for its later progress", async () => {
     const h = await harness();
     await h.run(() => h.session.receive("A", A));
+    expect(h.views.at(-1)?.audible).toBe(false);
+    await h.run(() => h.speech({ type: "progress", id: "A#1", offset: 0 }));
+    expect(h.views.at(-1)?.audible).toBe(true);
     const published = h.views.length;
     await h.run(() => h.speech({ type: "progress", id: "A#1", offset: 12 }));
     expect(h.views).toHaveLength(published);

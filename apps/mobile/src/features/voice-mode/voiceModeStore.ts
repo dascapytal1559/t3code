@@ -57,6 +57,12 @@ export const voiceModeHostsAtom = Atom.make<ReadonlySet<string>>(new Set<string>
   Atom.withLabel("mobile:voice-mode:hosts"),
 );
 
+/** The agent's thread voice mode is starting on, or moving to, until it runs there. */
+export const voiceModeStartingAtom = Atom.make<string | null>(null).pipe(
+  Atom.keepAlive,
+  Atom.withLabel("mobile:voice-mode:starting"),
+);
+
 export type ReadAloudPhase = "preparing" | "speaking";
 
 const readAloudAtom = Atom.make<{
@@ -222,7 +228,7 @@ function publish(threadKey: string, view: VoiceModeView): void {
   appAtomRegistry.set(
     readAloudAtom,
     view.readingId !== null && view.status === "reading"
-      ? { id: view.readingId, phase: "speaking" }
+      ? { id: view.readingId, phase: view.audible ? "speaking" : "preparing" }
       : requested !== null
         ? { id: requested, phase: "preparing" }
         : null,
@@ -344,6 +350,7 @@ async function startVoiceMode(threadRef: ScopedThreadRef): Promise<void> {
     return;
   }
   starting = true;
+  appAtomRegistry.set(voiceModeStartingAtom, threadKey);
   const started = ends;
   try {
     const handOver = active !== null;
@@ -443,6 +450,7 @@ async function startVoiceMode(threadRef: ScopedThreadRef): Promise<void> {
     void requestRecordingPermissionsAsync().catch(() => {});
   } finally {
     starting = false;
+    appAtomRegistry.set(voiceModeStartingAtom, null);
     const next = wanted;
     wanted = null;
     if (next) requestVoiceMode(next);

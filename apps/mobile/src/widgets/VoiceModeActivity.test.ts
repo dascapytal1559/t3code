@@ -17,6 +17,7 @@ vi.mock("@expo/ui/swift-ui/modifiers", () => {
     buttonBorderShape: modifier,
     buttonStyle: modifier,
     controlSize: modifier,
+    disabled: (value: boolean) => ({ disabled: value }),
     font: modifier,
     foregroundStyle: modifier,
     frame: modifier,
@@ -55,9 +56,9 @@ function props(overrides: Partial<VoiceModeActivityProps>): VoiceModeActivityPro
     status: "Listening",
     phase: "listening",
     buttons: [
-      { target: "discard", label: "Discard", systemImage: "trash", prominent: false },
-      { target: "keep", label: "Done", systemImage: "checkmark", prominent: true },
-      { target: "send", label: "Send", systemImage: "arrow.up", prominent: false },
+      { target: "discard", label: "Discard", systemImage: "trash", prominent: false, busy: false },
+      { target: "keep", label: "Done", systemImage: "checkmark", prominent: true, busy: false },
+      { target: "send", label: "Send", systemImage: "arrow.up", prominent: false, busy: false },
     ],
     endLabel: "End voice mode",
     deepLink: "t3code-fork:///threads/env-1/thread-1",
@@ -89,6 +90,19 @@ describe("VoiceModeActivity", () => {
     expect(targets(layout.banner)).toEqual([VOICE_MODE_ACTIVITY_END, "discard", "keep", "send"]);
     expect(targets(layout.expandedTrailing)).toEqual([VOICE_MODE_ACTIVITY_END]);
     expect(targets(layout.expandedBottom)).toEqual(["discard", "keep", "send"]);
+  });
+
+  it("disables a button still busy with what it was pressed for", () => {
+    const layout = render(
+      props({
+        phase: "transcribing",
+        buttons: [
+          { target: "keep", label: "Done", systemImage: "hourglass", prominent: true, busy: true },
+        ],
+      }),
+      environment,
+    );
+    expect(JSON.stringify(layout.banner)).toContain('{"disabled":true}');
   });
 
   it("shows only End while nothing else can be done", () => {
