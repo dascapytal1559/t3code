@@ -67,6 +67,15 @@ describe("agentCacheCold", () => {
     });
     expect(agentCacheCold(off, albert, undefined)).toEqual({ choice: "nothing" });
   });
+
+  it("starts a new session on an agent not on Claude, which never compacts", () => {
+    const codexFirstmate = { ...firstmate, providerInstanceId: ProviderInstanceId.make("codex") };
+    expect(agentCacheCold(off, codexFirstmate, { clearAfterQuiet: "cache" })).toEqual({
+      choice: "newSession",
+      after: "cache",
+    });
+    expect(agentCacheCold(off, codexFirstmate, undefined)).toEqual({ choice: "nothing" });
+  });
 });
 
 describe("agentCacheColdPatch", () => {

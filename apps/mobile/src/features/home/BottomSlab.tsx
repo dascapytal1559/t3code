@@ -7,7 +7,7 @@ import { COMPOSER_BOTTOM_GUTTER } from "../../components/ComposerSurface";
 import { GlassSurface } from "../../components/ui/GlassSurface";
 import { useControlTheme } from "../../components/ui/useControlTheme";
 import {
-  SEAT_LENS_MARGIN,
+  SEAT_SLAB_TOP,
   SLAB_BOTTOM_RADIUS,
   SLAB_INSET,
   SLAB_PADDING,
@@ -78,7 +78,7 @@ export function BottomSlab(props: { readonly glass: boolean; readonly children: 
         left: 0,
         right: 0,
         bottom: 0,
-        paddingTop: props.glass ? SLAB_PADDING - SEAT_LENS_MARGIN : 0,
+        paddingTop: props.glass ? SEAT_SLAB_TOP : 0,
       }}
     >
       {props.glass ? <SlabGlass style={{ top: 0, bottom: SLAB_INSET }} /> : null}

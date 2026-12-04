@@ -138,7 +138,7 @@ function NoHomeThreadHeader(props: ThreadHeaderProps) {
         }
         onBackToList={agentTab ? undefined : goBack}
         noBack={agentTab !== undefined}
-        menus={[{ title: gt("More actions"), icon: "ellipsis", items }]}
+        menus={items.length ? [{ title: gt("More actions"), icon: "ellipsis", items }] : []}
         hideBottomBorder
       />
       {workersOpen && threadRef ? (

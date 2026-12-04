@@ -213,7 +213,12 @@ export function toggleReadAloud(input: ReadAloudRequest): void {
     if (status !== "waiting" && status !== "reading" && status !== "paused") return;
     requested = input.id;
     appAtomRegistry.set(readAloudAtom, { id: input.id, phase: "preparing" });
-    return session.readNow(input.id, input.markdown);
+    void session.readNow(input.id, input.markdown).then((taken) => {
+      if (taken || requested !== input.id || active?.session !== session) return;
+      requested = null;
+      publish(active.threadKey, session.currentView);
+    });
+    return;
   }
   if (reading?.id === input.id) return stopSingle();
   void readSingle(input);

@@ -232,6 +232,19 @@ describe("VoiceModeSession", () => {
     expect(h.draft()).toBe("Typed. More typing.");
   });
 
+  it("tells a Read aloud tap whether the reader took its message, so its spinner can end", async () => {
+    const h = await harness();
+    await expect(h.session.readNow("A", A)).resolves.toBe(true);
+    await expect(h.session.readNow("E", "   ")).resolves.toBe(false);
+    await h.run(
+      () => h.remote("next"),
+      () => h.recorder({ type: "started" }),
+    );
+    // A reply in progress keeps the floor.
+    await expect(h.session.readNow("B", "Message B.")).resolves.toBe(false);
+    expect(h.views.at(-1)?.readingId).not.toBe("B");
+  });
+
   describe("a reply sent while the agent's new turn has no output yet", () => {
     /** A read and answered by voice: A is cut off mid-read, a reply is recorded and ready. */
     async function replyReady(options: { readonly interrupted: boolean }) {

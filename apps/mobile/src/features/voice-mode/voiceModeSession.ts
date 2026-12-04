@@ -286,9 +286,12 @@ export class VoiceModeSession {
     this.prepared(markdown, (text) => this.dispatch({ type: "message", message: { id, text } }));
   }
 
-  /** Read this one message now. */
-  readNow(id: string, markdown: string): void {
-    this.prepared(markdown, (text) => this.dispatch({ type: "readNow", message: { id, text } }));
+  /** Read this one message now. Resolves whether the reader took it up. */
+  readNow(id: string, markdown: string): Promise<boolean> {
+    return this.prepared(markdown, (text) => {
+      this.dispatch({ type: "readNow", message: { id, text } });
+      return this.state.reader.kind !== "idle" && this.state.reader.message.id === id;
+    });
   }
 
   /** Resolves once everything asked for so far has been carried out. */
@@ -300,13 +303,15 @@ export class VoiceModeSession {
     }
   }
 
-  private prepared(markdown: string, then: (text: string) => void): void {
+  private prepared(markdown: string, then: (text: string) => boolean | void): Promise<boolean> {
     const text = this.dependencies.prepare(markdown);
     // Chained, so a slow rewrite of one message cannot let the next one overtake it.
-    this.intake = this.intake.then(async () => {
+    const taken = this.intake.then(async () => {
       const spoken = await text;
-      if (!this.stopped && spoken.trim().length > 0) then(spoken);
+      return !this.stopped && spoken.trim().length > 0 && then(spoken) === true;
     });
+    this.intake = taken.then(() => {});
+    return taken;
   }
 
   /** A run ends at once on reaching the most presses that mean anything, else when its window closes. */

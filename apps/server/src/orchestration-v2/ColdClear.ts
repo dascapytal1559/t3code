@@ -176,7 +176,7 @@ export function coldAtMs(
   return Number.isFinite(expiresMs) ? expiresMs : undefined;
 }
 
-const SESSION_ROTATION_MESSAGE_PREFIX = "message:session-rotation:";
+export const SESSION_ROTATION_MESSAGE_PREFIX = "message:session-rotation:";
 
 export const sessionRotationMessageId = (commandId: CommandId) =>
   MessageId.make(`${SESSION_ROTATION_MESSAGE_PREFIX}${commandId}`);
@@ -191,7 +191,7 @@ export const isSessionRotationMessage = (messageId: MessageId) =>
 export const SESSION_ROTATION_NOTE = {
   summary: "T3 started a new session",
   text: [
-    "T3 started a new session for this thread at the user's request.",
+    "T3 started a new session for this thread.",
     "This turn is your session start: if your startup summary shows anything waiting under WAKE QUEUE, run `bin/fm-wake-drain.sh` now, handle what it shows, and run the acknowledgement it prints.",
   ].join(" "),
 } as const;

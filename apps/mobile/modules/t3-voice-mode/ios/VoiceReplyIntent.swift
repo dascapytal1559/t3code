@@ -13,7 +13,7 @@ enum VoiceModeActionButton {
 struct VoiceReplyIntent: AppIntent, LiveActivityIntent {
   static let title: LocalizedStringResource = "Voice Reply"
   static let description = IntentDescription(
-    "With voice mode on and the app on screen: one, two and three presses do the same as on the AirPods stem, as the voice mode panel's buttons show. Says whether voice mode took the press, so a shortcut can do something else when it is off."
+    "With voice mode on and the app on screen: one, two and three presses do the same as on the AirPods stem, as voice mode's buttons above the message box show. Says whether voice mode took the press, so a shortcut can do something else when it is off."
   )
 
   @MainActor

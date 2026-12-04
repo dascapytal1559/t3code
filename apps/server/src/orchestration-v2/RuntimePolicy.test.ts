@@ -38,6 +38,7 @@ function makeThread(input: {
   readonly worktreePath: string | null;
   readonly runtimeMode?: RuntimeMode;
   readonly coordinator?: boolean | undefined;
+  readonly crewOf?: ThreadId;
 }): OrchestrationV2AppThread {
   const threadId = ThreadId.make("thread:runtime-policy");
   return {
@@ -53,6 +54,7 @@ function makeThread(input: {
     branch: null,
     worktreePath: input.worktreePath,
     ...(input.coordinator === undefined ? {} : { coordinator: input.coordinator }),
+    ...(input.crewOf === undefined ? {} : { crewOf: input.crewOf }),
     activeProviderThreadId: null,
     lineage: {
       parentThreadId: null,
@@ -230,14 +232,23 @@ it.layer(layerTest)("RuntimePolicyV2", (it) => {
     Effect.gen(function* () {
       const policy = yield* RuntimePolicy.RuntimePolicyV2;
       const now = yield* DateTime.now;
-      const resolve = (coordinator: boolean | undefined) =>
+      const resolve = (coordinator: boolean | undefined, crewOf?: ThreadId) =>
         policy.resolve({
-          thread: makeThread({ now, worktreePath: null, coordinator }),
+          thread: makeThread({
+            now,
+            worktreePath: null,
+            coordinator,
+            ...(crewOf ? { crewOf } : {}),
+          }),
           modelSelection: { instanceId: providerInstanceId, model: "test-model" },
         });
       assert.isTrue((yield* resolve(true)).leanT3Instructions);
       assert.isUndefined((yield* resolve(false)).leanT3Instructions);
       assert.isUndefined((yield* resolve(undefined)).leanT3Instructions);
+      // A crew coordinator delegates, so it keeps the full guidance.
+      assert.isUndefined(
+        (yield* resolve(true, ThreadId.make("thread:firstmate"))).leanT3Instructions,
+      );
     }),
   );
 

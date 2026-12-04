@@ -24,6 +24,19 @@ export function bottomNavHeight(bottomSafeArea: number): number {
   return SEAT_ROW_HEIGHT + seatRowBottom(bottomSafeArea);
 }
 
+/** Fork: the room above the seats in a slab of their own. */
+export const SEAT_SLAB_TOP = SLAB_PADDING - SEAT_LENS_MARGIN;
+/** The gap a page keeps above a slab of seats, as it kept above the dock; the undo notice sits in it. */
+const SEAT_SLAB_CONTENT_GAP = 26;
+
+/** Fork: the room a page keeps under its content for a slab of seats alone, or the keyboard. */
+export function seatSlabClearance(bottomSafeArea: number, keyboardHeight: number): number {
+  return (
+    Math.max(SEAT_SLAB_TOP + bottomNavHeight(bottomSafeArea), keyboardHeight) +
+    SEAT_SLAB_CONTENT_GAP
+  );
+}
+
 /** Fork: the room under the seat row. */
 export function seatRowBottom(bottomSafeArea: number): number {
   return Math.max(bottomSafeArea, SEAT_ROW_MIN_BOTTOM);

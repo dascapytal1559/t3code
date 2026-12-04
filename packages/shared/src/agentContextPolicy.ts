@@ -81,7 +81,7 @@ export function agentContextFullChoice(
 
 /**
  * Fork: what a pinned agent does when its cache goes cold. Compaction before the cache expires
- * comes first, so it wins over a new session when both are set.
+ * comes first, so it wins over a new session when both are set; only Claude compacts.
  */
 export function agentCacheCold(
   settings: Parameters<typeof resolveIdleCompaction>[0],
@@ -91,7 +91,10 @@ export function agentCacheCold(
   | { readonly choice: "compact" }
   | { readonly choice: "newSession"; readonly after: ProjectClearAfterQuiet }
   | { readonly choice: "nothing" } {
-  if (threadIdleCompaction(settings, thread, project?.idleCompaction) === "beforeCacheExpires") {
+  if (
+    isClaudeInstance(settings, thread.providerInstanceId) &&
+    threadIdleCompaction(settings, thread, project?.idleCompaction) === "beforeCacheExpires"
+  ) {
     return { choice: "compact" };
   }
   const after = project?.clearAfterQuiet ?? null;

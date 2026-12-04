@@ -12,19 +12,24 @@ describe("fitCompactAttachmentStrip", () => {
   it("shows the preview and a count tile when the buttons leave room", () => {
     expect(
       fitCompactAttachmentStrip({ ...iphone17, controlsWidth: 152, attachmentCount: 3 }),
-    ).toEqual({ thumbnails: 1, hiddenCount: 2 });
+    ).toEqual({ thumbnails: 1, hiddenCount: 2, editorMinWidth: 24 });
     expect(
       fitCompactAttachmentStrip({ ...iphone17, controlsWidth: 152, attachmentCount: 1 }),
-    ).toEqual({ thumbnails: 1, hiddenCount: 0 });
+    ).toEqual({ thumbnails: 1, hiddenCount: 0, editorMinWidth: 24 });
   });
 
   it("drops whole previews, never the buttons, when the compact control crowds the row", () => {
     expect(
       fitCompactAttachmentStrip({ ...iphone17, controlsWidth: 219, attachmentCount: 3 }),
-    ).toEqual({ thumbnails: 0, hiddenCount: 3 });
-    expect(
-      fitCompactAttachmentStrip({ ...narrowest, controlsWidth: 219, attachmentCount: 3 }),
-    ).toEqual({ thumbnails: 0, hiddenCount: 0 });
+    ).toEqual({ thumbnails: 0, hiddenCount: 3, editorMinWidth: 24 });
+  });
+
+  it("still counts the attachments when no tile fits beside the draft, giving the count its room", () => {
+    for (const attachmentCount of [1, 3]) {
+      expect(
+        fitCompactAttachmentStrip({ ...narrowest, controlsWidth: 219, attachmentCount }),
+      ).toEqual({ thumbnails: 0, hiddenCount: attachmentCount, editorMinWidth: 0 });
+    }
   });
 
   it("never lets the previews take the draft's tap target", () => {
@@ -36,7 +41,7 @@ describe("fitCompactAttachmentStrip", () => {
   it("shows nothing until the buttons are measured", () => {
     expect(
       fitCompactAttachmentStrip({ ...iphone17, controlsWidth: 0, attachmentCount: 2 }),
-    ).toEqual({ thumbnails: 0, hiddenCount: 0 });
+    ).toEqual({ thumbnails: 0, hiddenCount: 0, editorMinWidth: 24 });
   });
 
   it("keeps the wide-row limit of three previews", () => {
@@ -48,6 +53,6 @@ describe("fitCompactAttachmentStrip", () => {
         thumbnailLimit: 3,
         attachmentCount: 5,
       }),
-    ).toEqual({ thumbnails: 3, hiddenCount: 2 });
+    ).toEqual({ thumbnails: 3, hiddenCount: 2, editorMinWidth: 24 });
   });
 });

@@ -1118,6 +1118,7 @@ describe("CursorAdapterV2", () => {
           readonly model?: string;
           readonly status?: "finished" | "error";
           readonly summaryCompleted?: { readonly failed?: boolean };
+          readonly leanT3Instructions?: boolean;
         },
       ) {
         runOrdinal += 1;
@@ -1129,7 +1130,9 @@ describe("CursorAdapterV2", () => {
           threadId,
           providerThread,
           modelSelection: turnModelSelection,
-          runtimePolicy,
+          runtimePolicy: options?.leanT3Instructions
+            ? { ...runtimePolicy, leanT3Instructions: true }
+            : runtimePolicy,
           ...(nativeThreadHasTurns === undefined ? {} : { nativeThreadHasTurns }),
           runId: RunId.make(`cursor-device-run-${runOrdinal}`),
           runOrdinal,
@@ -1241,6 +1244,21 @@ describe("CursorAdapterV2", () => {
       assert.deepEqual(
         yield* send(false, undefined, { model: "gemini-4-neon" }),
         told(false, false, false),
+      );
+      const lean = yield* send(false, undefined, {
+        model: "gemini-4-neon",
+        leanT3Instructions: true,
+      });
+      assert.isTrue(lean.orchestration, "turning lean T3 instructions on tells the conversation");
+      assert.isFalse(lean.devices);
+      const full = yield* send(false, undefined, { model: "gemini-4-neon" });
+      assert.isTrue(
+        full.orchestration && full.devices,
+        "turning lean T3 instructions off resends the full guidance",
+      );
+      assert.deepEqual(
+        (yield* send(false, undefined, { model: "gemini-4-neon" })).orchestration,
+        false,
       );
 
       const keptTurn = lastProviderTurn!;

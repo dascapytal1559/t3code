@@ -465,6 +465,29 @@ describe("composer file attachments", () => {
           takeComposerPhoto({ existingCount: 0, acceptSelection: () => false }),
         ).resolves.toEqual({ attachments: [], error: null });
         expect(mocks.copy).not.toHaveBeenCalled();
+        expect(mocks.delete).toHaveBeenCalledWith(shot.uri);
+      });
+
+      it("keeps no copy of the shot but the attachment's own", async () => {
+        mocks.takePhoto.mockResolvedValue({ canceled: false, assets: [shot] });
+        sizeOtherFilesAs(PROVIDER_SEND_TURN_MAX_IMAGE_BYTES + 1);
+
+        const result = await takeComposerPhoto({ existingCount: 0 });
+
+        expect(result.attachments).toHaveLength(1);
+        expect(mocks.delete.mock.calls.map(([uri]) => uri).toSorted()).toEqual(
+          [rendered.uri, shot.uri].toSorted(),
+        );
+      });
+
+      it("removes the shot when it cannot be attached", async () => {
+        mocks.takePhoto.mockResolvedValue({ canceled: false, assets: [shot] });
+        mocks.readBase64.mockRejectedValue(new Error("unreadable"));
+
+        const result = await takeComposerPhoto({ existingCount: 0 });
+
+        expect(result.attachments).toEqual([]);
+        expect(mocks.delete).toHaveBeenCalledWith(shot.uri);
       });
     });
   });

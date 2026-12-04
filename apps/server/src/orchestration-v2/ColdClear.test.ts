@@ -333,10 +333,10 @@ describe("startsFreshWhenCold", () => {
 });
 
 describe("SESSION_ROTATION_NOTE", () => {
-  it("makes the requested new session FirstMate's session start", () => {
+  it("makes a new session, whoever started it, FirstMate's session start", () => {
     expect(SESSION_ROTATION_NOTE.summary).toBe("T3 started a new session");
     expect(SESSION_ROTATION_NOTE.text).toBe(
-      "T3 started a new session for this thread at the user's request. This turn is your session start: if your startup summary shows anything waiting under WAKE QUEUE, run `bin/fm-wake-drain.sh` now, handle what it shows, and run the acknowledgement it prints.",
+      "T3 started a new session for this thread. This turn is your session start: if your startup summary shows anything waiting under WAKE QUEUE, run `bin/fm-wake-drain.sh` now, handle what it shows, and run the acknowledgement it prints.",
     );
     expect(SESSION_ROTATION_NOTE.text).not.toContain("reply briefly");
   });

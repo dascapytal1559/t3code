@@ -1151,6 +1151,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
           readonly threadInstructions: boolean;
           readonly backgroundWait: boolean;
           readonly runtime: string | undefined;
+          readonly leanT3Instructions: boolean;
         } | null>(null);
         // Servers the team MCP policy rejected, left out of later turns so they skip the failed start.
         const blockedMcpServers = yield* Ref.make<ReadonlySet<string>>(new Set());
@@ -2582,6 +2583,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                   threadInstructions: false,
                   backgroundWait: false,
                   runtime: undefined,
+                  leanT3Instructions: false,
                 });
                 yield* Ref.update(interruptedPrompt, (current) =>
                   current?.agent === context.run.agentId
@@ -3095,10 +3097,14 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
             });
             const mcpSession = yield* mcpSessions.read(turnInput.threadId);
             const known = yield* Ref.get(told);
-            // A conversation this process has not sent to was told on its first run.
+            const leanT3Instructions = turnInput.runtimePolicy.leanT3Instructions === true;
+            // A conversation this process has not sent to was told on its first run; one told
+            // the other lean setting is told again.
             const delivered =
               known?.agent === agent.nativeThreadId
-                ? known
+                ? known.leanT3Instructions === leanT3Instructions
+                  ? known
+                  : { ...known, orchestration: false, device: false }
                 : {
                     orchestration: turnInput.nativeThreadHasTurns ?? turnInput.runOrdinal > 1,
                     device: false,
@@ -3264,6 +3270,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                 backgroundWait:
                   !compacted && (delivered.backgroundWait || mcpServers !== undefined),
                 runtime: compacted ? undefined : delivered.runtime,
+                leanT3Instructions,
               });
             }
             if (!compacted && resume !== "native") {
@@ -3819,6 +3826,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                     threadInstructions: false,
                     backgroundWait: false,
                     runtime: undefined,
+                    leanT3Instructions: false,
                   }),
                   Ref.set(interruptedPrompt, null),
                   Ref.set(resumedAgent, null),

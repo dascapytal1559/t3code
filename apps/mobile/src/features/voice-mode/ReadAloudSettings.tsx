@@ -282,7 +282,7 @@ export function ReadAloudSettings() {
         <SettingsSwitchRow
           label={gt("Action sounds")}
           subtitle={gt(
-            "Short sounds as voice mode starts, records, sends or skips, for when the phone is out of sight. The speaker button in voice mode turns them on and off too.",
+            "Short sounds as voice mode starts, records, sends or skips, for when the phone is out of sight. Voice mode's menu above the message box turns them on and off too.",
           )}
           value={!voiceModeCuesMuted}
           onValueChange={(value) => void savePreferences({ voiceModeCuesMuted: !value })}
@@ -291,7 +291,7 @@ export function ReadAloudSettings() {
       <SettingsSection
         title={gt("Action button")}
         footer={gt(
-          "To use it, make a shortcut in the Shortcuts app that runs Voice Reply, and choose it under Action Button in the Settings app. With voice mode on and this app on screen, one, two and three presses do the same as on the AirPods stem, as the voice mode panel's buttons show. Presses further apart than this count on their own.",
+          "To use it, make a shortcut in the Shortcuts app that runs Voice Reply, and choose it under Action Button in the Settings app. With voice mode on and this app on screen, one, two and three presses do the same as on the AirPods stem, as voice mode's buttons above the message box show. Presses further apart than this count on their own.",
         )}
       >
         <SliderRow

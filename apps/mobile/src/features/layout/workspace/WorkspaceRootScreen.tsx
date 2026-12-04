@@ -26,6 +26,7 @@ import {
   useNativeColumnLayoutMetrics,
   useNativeLayoutMetrics,
 } from "../../../native/native-layout-metrics";
+import { seatSlabClearance } from "../../home/bottom-nav-inset";
 import { HomeRouteScreen } from "../../home/HomeRouteScreen";
 import { useLaunchPending } from "../../home/launch-pending";
 import { useNoHome } from "../../home/use-phone-home";
@@ -133,8 +134,9 @@ function WorkspaceRootContent() {
     />
   );
   const tab = state.tabs[settingsOpen ? "settings" : state.selectedTab];
-  const bottomClearance =
-    layout.variant === "medium" && !workspaceUsesColumns(state.selectedTab)
+  const bottomClearance = noHome
+    ? seatSlabClearance(insets.bottom, keyboardHeight)
+    : layout.variant === "medium" && !workspaceUsesColumns(state.selectedTab)
       ? workspaceDockBottomClearance({ bottomInset: insets.bottom, keyboardHeight })
       : isDuoDevice(deviceType)
         ? // The column's safe area holds the Duo's search toolbar, but not the sidebar's own tab bar.

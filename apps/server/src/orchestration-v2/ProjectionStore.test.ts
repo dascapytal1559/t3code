@@ -50,6 +50,7 @@ import { MCP_APP_OUTPUT_KEY } from "@t3tools/shared/mcpApp";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import { sessionRotationMessageId } from "./ColdClear.ts";
 import * as ContextHandoffService from "./ContextHandoffService.ts";
 import {
   buildBoundedThreadProjection,
@@ -1671,8 +1672,13 @@ it.effect(
         ["restart-then-usage-limit-resume", "agent", null, false, false],
         ["alerted", { kind: "command" }, "completed", false, false],
         ["unpinned", { kind: "command" }, "completed", false, false],
+        // T3's new-session note stays quiet on a pinned agent that is not the coordinator.
+        ["session-rotation", "agent", null, false, true],
       ] as const) {
-        const messageId = MessageId.make(`message:background-wake:${id}`);
+        const messageId =
+          id === "session-rotation"
+            ? sessionRotationMessageId(CommandId.make("command:background-wake:session-rotation"))
+            : MessageId.make(`message:background-wake:${id}`);
         yield* store.apply({
           id: EventId.make(`event:background-wake:${id}:message`),
           type: "message.updated",

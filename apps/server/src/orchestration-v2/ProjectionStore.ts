@@ -107,7 +107,7 @@ import type * as Statement from "effect/sql/Statement";
 import { MCP_APP_OUTPUT_KEY } from "@t3tools/shared/mcpApp";
 import { normalizeProjectPathForComparison } from "@t3tools/shared/path";
 import { threadHtmlRenderAttachmentIds } from "../attachmentStore.ts";
-import { isSessionRotationMessage } from "./ColdClear.ts";
+import { isSessionRotationMessage, SESSION_ROTATION_MESSAGE_PREFIX } from "./ColdClear.ts";
 import { DELEGATED_TASK_MESSAGE_CONDITION } from "./delegatedTaskMessage.ts";
 import {
   DEFERRED_COMMAND_MESSAGE_CONDITION,
@@ -8873,7 +8873,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         )`;
       };
       return sql`(
-        json_extract(t.payload_json, '$.coordinator') IS 1
+        (
+          json_extract(t.payload_json, '$.coordinator') IS 1
+          OR json_extract(${run}.payload_json, '$.userMessageId')
+            LIKE ${`${SESSION_ROTATION_MESSAGE_PREFIX}%`}
+        )
         AND json_extract(t.payload_json, '$.alertRunId') IS NOT ${run}.run_id
         AND NOT EXISTS (
           WITH RECURSIVE chain(run_id, user_message_id, continued, depth) AS (

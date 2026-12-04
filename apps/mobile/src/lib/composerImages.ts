@@ -656,25 +656,41 @@ async function composerImageFromPickerAsset(
     throw new Error(m(msg("Failed to read ''{name}''.", { name })));
   }
 
-  const sizeBytes = estimateBase64ByteSize(image.base64);
-  if (sizeBytes <= 0 || sizeBytes > PROVIDER_SEND_TURN_MAX_IMAGE_BYTES) {
-    throw new Error(m(msg("''{name}'' exceeds the 10 MB attachment limit.", { name })));
-  }
+  try {
+    const sizeBytes = estimateBase64ByteSize(image.base64);
+    if (sizeBytes <= 0 || sizeBytes > PROVIDER_SEND_TURN_MAX_IMAGE_BYTES) {
+      throw new Error(m(msg("''{name}'' exceeds the 10 MB attachment limit.", { name })));
+    }
 
-  const fileUri = await persistComposerAttachmentFile(
-    image.uri,
-    image.name,
-    PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
-  );
-  const original = image.changed
-    ? await keepComposerImageOriginal({ sourceUri: asset.uri, fileUri, name, mimeType })
-    : undefined;
-  return ownedComposerImageAttachment({
-    fileUri,
-    name: image.name,
-    mimeType: image.mimeType,
-    ...(original ? { original } : {}),
-  });
+    const fileUri = await persistComposerAttachmentFile(
+      image.uri,
+      image.name,
+      PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
+    );
+    const original = image.changed
+      ? await keepComposerImageOriginal({ sourceUri: asset.uri, fileUri, name, mimeType })
+      : undefined;
+    return await ownedComposerImageAttachment({
+      fileUri,
+      name: image.name,
+      mimeType: image.mimeType,
+      ...(original ? { original } : {}),
+    });
+  } finally {
+    if (image.uri !== asset.uri) await deleteTemporaryFiles([image.uri]);
+  }
+}
+
+async function deleteTemporaryFiles(uris: ReadonlyArray<string>): Promise<void> {
+  const { File } = await import("expo-file-system");
+  for (const uri of uris) {
+    try {
+      const file = new File(uri);
+      if (file.exists) file.delete();
+    } catch (error) {
+      console.warn("[composer-images] could not remove a temporary image", uri, error);
+    }
+  }
 }
 
 export async function takeComposerPhoto(input: {
@@ -713,18 +729,21 @@ export async function takeComposerPhoto(input: {
     endHandoff();
   }
   const asset = result.canceled ? undefined : result.assets[0];
-  if (asset === undefined || input.acceptSelection?.() === false) {
-    return { attachments: [], error: null };
-  }
-  // The camera gives no file name; the time it was taken tells one shot from the next.
-  const name = asset.fileName?.trim() || cameraPhotoName(new Date());
+  if (asset === undefined) return { attachments: [], error: null };
   try {
-    return { attachments: [await composerImageFromPickerAsset(asset, name)], error: null };
-  } catch (cause) {
-    return {
-      attachments: [],
-      error: errorDisplayMessage(cause, m) ?? m(msg("Failed to read ''{name}''.", { name })),
-    };
+    if (input.acceptSelection?.() === false) return { attachments: [], error: null };
+    // The camera gives no file name; the time it was taken tells one shot from the next.
+    const name = asset.fileName?.trim() || cameraPhotoName(new Date());
+    try {
+      return { attachments: [await composerImageFromPickerAsset(asset, name)], error: null };
+    } catch (cause) {
+      return {
+        attachments: [],
+        error: errorDisplayMessage(cause, m) ?? m(msg("Failed to read ''{name}''.", { name })),
+      };
+    }
+  } finally {
+    await deleteTemporaryFiles([asset.uri]);
   }
 }
 
@@ -836,16 +855,7 @@ export async function convertPastedImagesToAttachments(input: {
       console.warn("Failed to read pasted image", uri, cause);
       error = m(msg("Could not read a pasted image."));
     } finally {
-      for (const temporaryUri of temporaryUris) {
-        try {
-          const file = new File(temporaryUri);
-          if (file.exists) {
-            file.delete();
-          }
-        } catch (error) {
-          console.warn("Failed to remove temporary pasted image", temporaryUri, error);
-        }
-      }
+      await deleteTemporaryFiles(temporaryUris);
     }
   }
 
