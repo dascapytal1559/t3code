@@ -29,12 +29,21 @@ import { m } from "../../i18n/messages";
 import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
 import { attachBoardImage, type BoardAttachTarget } from "./boardAttach";
-import { createBoardSaver, loadBoard, saveBoard } from "./boardStorage";
+import {
+  type BoardSnapshot,
+  createBoardSaver,
+  loadBoard,
+  restoreClearedElements,
+  restoreSavedBoard,
+  saveBoard,
+  toBoardSnapshot,
+} from "./boardStorage";
 import { configureExcalidrawAssets } from "./excalidrawAssets";
 
 configureExcalidrawAssets();
 
 const SAVE_DELAY_MS = 400;
+const UNDO_CLEAR_MS = 8_000;
 const EXPORT_MAX_EDGE = 4096;
 
 const DEFAULT_APP_STATE = {
@@ -172,6 +181,40 @@ function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : m(msg("Try again."));
 }
 
+/** The board on screen, so a clear's Undo still lands after its panel closes or reopens. */
+let shownBoard: ExcalidrawImperativeAPI | null = null;
+
+async function restoreClearedBoard(cleared: BoardSnapshot) {
+  const api = shownBoard;
+  if (!api) return restoreSavedBoard(cleared);
+  api.addFiles(Object.values(cleared.files));
+  api.updateScene({
+    elements: restoreClearedElements(api.getSceneElementsIncludingDeleted(), cleared.elements),
+    captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+  });
+}
+
+function offerUndoClear(cleared: BoardSnapshot) {
+  const id = toastManager.add({
+    type: "info",
+    title: m(msg("Cleared the board")),
+    timeout: UNDO_CLEAR_MS,
+    actionProps: {
+      children: m(msg("Undo")),
+      onClick: () => {
+        toastManager.close(id);
+        void restoreClearedBoard(cleared).catch((error: unknown) =>
+          toastManager.add({
+            type: "error",
+            title: m(msg("Could not restore the board")),
+            description: errorMessage(error),
+          }),
+        );
+      },
+    },
+  });
+}
+
 /** The paste reaches the board only while focus is in the panel showing it, never the chat beside it. */
 function isPasteForBoard(board: HTMLElement, event: ClipboardEvent) {
   if (isWritableTarget(event.target)) return false;
@@ -221,6 +264,15 @@ export function BoardPanel(props: { readonly composerDraftTarget: BoardAttachTar
       saver.flush();
     };
   }, [saver]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tracks the mounted editor for clear's Undo, which outlives the panel
+  useEffect(() => {
+    if (!api) return;
+    shownBoard = api;
+    return () => {
+      if (shownBoard === api) shownBoard = null;
+    };
+  }, [api]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- intercepts window paste so screenshots land on the board wherever the pointer is in its panel
   useEffect(() => {
@@ -289,8 +341,11 @@ export function BoardPanel(props: { readonly composerDraftTarget: BoardAttachTar
   };
 
   const clear = () => {
-    api?.updateScene({ elements: [], captureUpdate: CaptureUpdateAction.IMMEDIATELY });
+    if (!api) return;
+    const cleared = toBoardSnapshot(api.getSceneElements(), api.getAppState(), api.getFiles());
+    api.updateScene({ elements: [], captureUpdate: CaptureUpdateAction.IMMEDIATELY });
     boardRef.current?.querySelector<HTMLElement>(".excalidraw-container")?.focus();
+    if (cleared.elements.length > 0) offerUndoClear(cleared);
   };
 
   return (

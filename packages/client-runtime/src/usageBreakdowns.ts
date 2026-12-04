@@ -267,9 +267,15 @@ export function foldMembers<M extends { readonly hidden?: boolean | undefined } 
   };
 }
 
+const HIDDEN_MEMBERS_LABEL = msg("Hidden", {
+  $context: "usage of a kind of work's members hidden in its settings",
+});
+
+const remainderKey = (groupKey: string) => `remainder:${groupKey}`;
+
 /**
- * The share bar's segments for an opened parent: its children, then what its hidden members add up
- * to as an unlabelled grey remainder, so the bar still adds up to the parent.
+ * An opened parent's bands, in the share bar and the chart alike: its children, then what its
+ * hidden members add up to as a grey Hidden band, so both still add up to the parent.
  */
 export function openedBarBands(group: BoxGroup, paint: PaintUsageSplit): readonly BoxBand[] {
   return group.remainder === undefined
@@ -277,9 +283,9 @@ export function openedBarBands(group: BoxGroup, paint: PaintUsageSplit): readonl
     : [
         ...group.children,
         {
-          key: `remainder:${group.key}`,
-          label: "",
-          named: true,
+          key: remainderKey(group.key),
+          label: HIDDEN_MEMBERS_LABEL,
+          named: false,
           color: paint(OTHER_WORK_COLOR),
           ...group.remainder,
         },
@@ -372,12 +378,23 @@ export function workBox(
 ): BoxModel {
   const split = usageSplitBands(usage, "work", metric, hourly);
   const memberSplits = new Map<string, ReturnType<typeof usageMemberBands>>();
+  // Each opened group's Hidden band, read as the sum of the members it stands for.
+  const remainders = new Map<
+    string,
+    { readonly split: ReturnType<typeof usageMemberBands>; readonly keys: readonly string[] }
+  >();
   const groups = split.bands.map((band): BoxGroup => {
     const palette = band.groupIndex === null ? null : workGroupColors(band.groupIndex, band.color);
     const members =
       band.key === OTHER_WORK ? null : usageMemberBands(usage, band.key, metric, hourly);
     if (members !== null) memberSplits.set(band.key, members);
     const folded = foldMembers(members?.members ?? []);
+    if (members !== null && folded.remainder !== null) {
+      remainders.set(remainderKey(band.key), {
+        split: members,
+        keys: members.members.filter((member) => member.hidden === true).map(({ key }) => key),
+      });
+    }
     return {
       key: band.key,
       label: band.key === OTHER_WORK ? OTHER_WORK_LABEL : band.key,
@@ -408,6 +425,13 @@ export function workBox(
     groups: largestFirst(groups, metric),
     valueAt: (period, key, by) => {
       if (split.bands.some((band) => band.key === key)) return split.valueAt(period, key, by);
+      const remainder = remainders.get(key);
+      if (remainder !== undefined) {
+        return remainder.keys.reduce(
+          (sum, member) => sum + remainder.split.valueAt(period, member, by),
+          0,
+        );
+      }
       for (const members of memberSplits.values()) {
         if (members.members.some((member) => member.key === key)) {
           return members.valueAt(period, key, by);
@@ -508,11 +532,15 @@ export const opensIntoChildren = (group: BoxGroup) => group.children.length > 0;
 
 /**
  * What the chart draws for a box, top band first as the card lists them: every row, with each
- * opened parent replaced by its children.
+ * opened parent replaced by its bands, so the chart totals what the rows and headline do.
  */
-export function chartBands(box: BoxModel, open: ReadonlySet<string>): readonly BoxBand[] {
+export function chartBands(
+  box: BoxModel,
+  open: ReadonlySet<string>,
+  paint: PaintUsageSplit,
+): readonly BoxBand[] {
   return box.groups.flatMap((group) =>
-    open.has(group.key) && opensIntoChildren(group) ? group.children : [group],
+    open.has(group.key) && opensIntoChildren(group) ? openedBarBands(group, paint) : [group],
   );
 }
 
@@ -539,5 +567,11 @@ export function lowerBandKeys(model: BoxModel): ReadonlySet<string> | null {
   const below = lowerGroups(model);
   return below === null
     ? null
-    : new Set(below.flatMap((group) => [group.key, ...group.children.map((child) => child.key)]));
+    : new Set(
+        below.flatMap((group) => [
+          group.key,
+          ...group.children.map((child) => child.key),
+          ...(group.remainder === undefined ? [] : [remainderKey(group.key)]),
+        ]),
+      );
 }

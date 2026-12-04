@@ -11,7 +11,9 @@ const harness = vi.hoisted(() => ({
   cancel: vi.fn(async () => ({ _tag: "Success" })),
 }));
 
-vi.mock("@effect/atom-react", () => ({ useAtomValue: () => harness.permitted }));
+vi.mock("@effect/atom-react", () => ({
+  useAtomValue: (atom: string) => (atom === "permission" ? harness.permitted : null),
+}));
 vi.mock("react-native", () => ({
   View: ({ children }: Children) => <div>{children}</div>,
 }));
@@ -31,6 +33,9 @@ vi.mock("../../state/restart-request", () => ({ useRestartRequest: () => harness
 vi.mock("../../state/server", () => ({
   serverEnvironment: { cancelRestartRequest: { permissionAtom: () => "permission" } },
 }));
+vi.mock("../../state/threads", () => ({
+  environmentThreadDetails: { queueWorkflowAtom: () => "queue" },
+}));
 vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => harness.cancel }));
 
 import { RestartPendingNotice } from "./RestartPendingNotice";
@@ -39,7 +44,11 @@ function renderNotice() {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const container = document.createElement("div");
   const root = createRoot(container);
-  act(() => root.render(<RestartPendingNotice environmentId={"env-1" as never} />));
+  act(() =>
+    root.render(
+      <RestartPendingNotice environmentId={"env-1" as never} threadId={"thread-1" as never} />,
+    ),
+  );
   return {
     text: () => container.textContent ?? "",
     cancelButton: () =>

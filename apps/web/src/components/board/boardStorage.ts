@@ -74,6 +74,20 @@ export function createBoardSaver(save: (snapshot: BoardSnapshot) => void, delayM
   return { change, flush };
 }
 
+/**
+ * Puts cleared elements back beneath whatever was drawn since. Elements already back (Cmd+Z)
+ * keep their current state, and a deleted copy of a returning element gives way to it.
+ */
+export function restoreClearedElements(
+  current: ReadonlyArray<ExcalidrawElement>,
+  cleared: ReadonlyArray<ExcalidrawElement>,
+): ExcalidrawElement[] {
+  const live = new Set(current.filter((element) => !element.isDeleted).map(({ id }) => id));
+  const returning = cleared.filter(({ id }) => !live.has(id));
+  const returningIds = new Set(returning.map(({ id }) => id));
+  return [...returning, ...current.filter(({ id }) => !returningIds.has(id))];
+}
+
 let database: Promise<IDBDatabase> | undefined;
 
 function openDatabase() {
@@ -115,6 +129,16 @@ export async function loadBoard(): Promise<BoardSnapshot | null> {
 
 export async function saveBoard(snapshot: BoardSnapshot): Promise<void> {
   await withStore("readwrite", (store) => store.put(snapshot, BOARD_KEY));
+}
+
+/** Restores a cleared board into storage, for when no open panel is showing the board. */
+export async function restoreSavedBoard(cleared: BoardSnapshot): Promise<void> {
+  const saved = await loadBoard();
+  await saveBoard({
+    elements: restoreClearedElements(saved?.elements ?? [], cleared.elements),
+    files: { ...cleared.files, ...saved?.files },
+    viewport: saved?.viewport ?? cleared.viewport,
+  });
 }
 
 export async function clearBoard(): Promise<void> {

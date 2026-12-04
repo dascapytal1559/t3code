@@ -152,7 +152,7 @@ export function UsageOverview({
   const split = kinds.includes(breakdown) ? breakdown : "provider";
   const openSetOf = (kind: UsageBreakdown) => openParents[kind] ?? NO_PARENTS;
   const lower = lowerBandKeys(models[split]);
-  const series: readonly UsageChartSeries[] = chartBands(models[split], openSetOf(split))
+  const series: readonly UsageChartSeries[] = chartBands(models[split], openSetOf(split), ink.paint)
     .filter((band) => split !== "provider" || !hiddenProviders.has(band.key as UsageProviderKind))
     .map((band) => ({
       key: band.key,

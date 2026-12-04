@@ -1,4 +1,5 @@
 import type { MergedUsage, SplitAmount } from "@t3tools/shared/usageMerge";
+import { mFallback } from "gt-i18n";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -97,8 +98,11 @@ describe("breakdown boxes", () => {
     ]);
     // A parent's value in a day is its children's.
     expect(box.valueAt(day, "computer", "cost")).toBe(25);
-    expect(chartBands(box, new Set()).map((band) => band.key)).toEqual(["computer", "phone"]);
-    expect(chartBands(box, new Set(["computer"])).map((band) => band.key)).toEqual([
+    expect(chartBands(box, new Set(), paint).map((band) => band.key)).toEqual([
+      "computer",
+      "phone",
+    ]);
+    expect(chartBands(box, new Set(["computer"]), paint).map((band) => band.key)).toEqual([
       "computerOrchestrated",
       "computerDirect",
       "phone",
@@ -184,7 +188,7 @@ describe("breakdown boxes", () => {
     expect(foldMembers([member("pilot", 2, true)])).toEqual({ shown: [], remainder: null });
   });
 
-  it("ends an opened parent's bar with its hidden members as an unlabelled grey segment", () => {
+  it("ends an opened parent's bar with its hidden members as a grey Hidden segment", () => {
     const child = {
       key: "t3",
       label: "t3",
@@ -202,10 +206,50 @@ describe("breakdown boxes", () => {
     };
     expect(openedBarBands(bones, paint)).toEqual([child]);
     const withRemainder = openedBarBands({ ...bones, remainder: amount(3, 6) }, paint);
-    expect(withRemainder.map((band) => [band.key, band.label, band.totalTokens])).toEqual([
-      ["t3", "t3", 5],
-      ["remainder:Bones", "", 3],
+    expect(
+      withRemainder.map((band) => [
+        band.key,
+        band.named ? band.label : mFallback(band.label),
+        band.color,
+        band.totalTokens,
+      ]),
+    ).toEqual([
+      ["t3", "t3", "red", 5],
+      ["remainder:Bones", "Hidden", "ink 36", 3],
     ]);
+  });
+
+  it("charts an opened kind of work with its hidden members, so the chart totals the row", () => {
+    // Tooling: App ($10) is shown and Tmp ($5) hidden; the row and headline say $15.
+    const work = new Map([["Tooling", amount(150, 15)]]);
+    const members = new Map([
+      ["Tooling\u0000app", amount(100, 10)],
+      ["Tooling\u0000tmp", amount(50, 5)],
+    ]);
+    const box = workBox(
+      {
+        work: { totals: work, daily: new Map([[day, work]]), hourly: new Map() },
+        workGroups: ["Tooling"],
+        workGroupColors: new Map(),
+        sharedWork: [],
+        workMembers: { totals: members, daily: new Map([[day, members]]), hourly: new Map() },
+        workMemberInfo: [
+          { key: "app", group: "Tooling", name: "App" },
+          { key: "tmp", group: "Tooling", name: "Tmp", hidden: true },
+        ],
+      } as unknown as MergedUsage,
+      "cost",
+      false,
+      paint,
+    );
+    const opened = chartBands(box, new Set(["Tooling"]), paint);
+    expect(opened.map((band) => [band.key, band.costUsd])).toEqual([
+      ["app", 10],
+      ["remainder:Tooling", 5],
+    ]);
+    const chartTotal = opened.reduce((sum, band) => sum + box.valueAt(day, band.key, "cost"), 0);
+    expect(chartTotal).toBe(box.valueAt(day, "Tooling", "cost"));
+    expect(box.valueAt(day, "remainder:Tooling", "cost")).toBe(5);
   });
 
   it("names the bands a mirror chart draws below its centre line, or none when one side is empty", () => {

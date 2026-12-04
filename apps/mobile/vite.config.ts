@@ -59,6 +59,8 @@ const reactTests = [
   "src/features/threads/citeDraft.test.tsx",
   "src/features/threads/ThreadQueueControl.test.tsx",
   "src/features/threads/RestartPendingNotice.test.tsx",
+  "src/features/threads/RestartPendingNotice.wiring.test.tsx",
+  "src/features/voice-mode/VoiceModeListeningBanner.test.tsx",
   "src/features/threads/PendingUserInputCard.test.tsx",
   "src/features/threads/HtmlRenderWebView.test.tsx",
   "src/features/threads/NewTaskDraftRouteScreen.test.tsx",

@@ -3456,6 +3456,32 @@ describe("UsageService", () => {
           );
           assert.isFalse(allowed.accessRequests.some((request) => request.provider === "grok"));
 
+          // A deny on the registry agent outranks the retired driver's older grant to the folder,
+          // and allowing it again counts the folder again.
+          const retiredGrant = {
+            driver: ProviderDriverKind.make("grok"),
+            enabled: true,
+            usageAccess: "allowed",
+          } as const;
+          yield* setInstances({
+            [registryId]: { ...registry, usageAccess: "denied" },
+            [ProviderInstanceId.make("grok")]: retiredGrant,
+          });
+          const denied = yield* service.readSummary(WINDOW);
+          assert.strictEqual(totalOutputTokens(denied), 0);
+          assert.isFalse(denied.accessRequests.some((request) => request.provider === "grok"));
+          // Disabling the denied agent leaves its answer standing.
+          yield* setInstances({
+            [registryId]: { ...registry, enabled: false, usageAccess: "denied" },
+            [ProviderInstanceId.make("grok")]: retiredGrant,
+          });
+          assert.strictEqual(totalOutputTokens(yield* service.readSummary(WINDOW)), 0);
+          yield* setInstances({
+            [registryId]: { ...registry, usageAccess: "allowed" },
+            [ProviderInstanceId.make("grok")]: retiredGrant,
+          });
+          assert.strictEqual(totalOutputTokens(yield* service.readSummary(WINDOW)), 13);
+
           // A local agent that happens to share the id is not xAI's Grok CLI.
           yield* setInstances({
             [registryId]: {

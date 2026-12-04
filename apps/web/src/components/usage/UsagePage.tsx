@@ -815,7 +815,7 @@ function UsageOverview({
   const seriesOf = (kind: UsageBreakdown): readonly ChartSeries[] => {
     const model = models[kind];
     const lower = lowerBandKeys(model);
-    return chartBands(model, openSetOf(kind))
+    return chartBands(model, openSetOf(kind), usageSplitCss)
       .filter(
         (band) => kind !== "provider" || !excludedProviders.has(band.key as UsageProviderKind),
       )

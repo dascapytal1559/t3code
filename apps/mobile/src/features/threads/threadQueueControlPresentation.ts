@@ -1,3 +1,4 @@
+import type { QueuedThreadRun } from "@t3tools/client-runtime/state/thread-workflows";
 import type { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts";
 import { msg } from "gt-react-native";
 import { assistantCitationsToPlainText } from "@t3tools/shared/assistantCitations";
@@ -41,15 +42,30 @@ export function resolveThreadQueueRowControls(input: {
     canSend: mutationEnabled && (input.canPromoteToSteer || input.canSendNow) && !isEditing,
     dismissAccessibilityLabel: REMOVE_QUEUED_MESSAGE_ACCESSIBILITY_LABEL,
     // Editing and sending keep the original text so quoted citations stay linked.
-    displayText: isAttachmentOnlyBootstrapPrompt(input.text)
-      ? ""
-      : assistantCitationsToPlainText(
-          composerFileLinksToPlainText(
-            replaceComposerContextReferences(input.text, (reference) => reference.label),
-          ),
-        ).trim(),
+    displayText: queuedMessageDisplayText(input.text),
     isEditing,
   };
+}
+
+/** A queued message's words as a row shows them; empty for an attachment-only message. */
+export function queuedMessageDisplayText(text: string): string {
+  return isAttachmentOnlyBootstrapPrompt(text)
+    ? ""
+    : assistantCitationsToPlainText(
+        composerFileLinksToPlainText(
+          replaceComposerContextReferences(text, (reference) => reference.label),
+        ),
+      ).trim();
+}
+
+/**
+ * The queued messages that send once a pending restart happens: those it already holds and those
+ * it will hold when they come up. A Stop's or a failure's hold outlasts the restart, so those stay out.
+ */
+export function messagesWaitingForRestart(
+  queuedRuns: ReadonlyArray<QueuedThreadRun>,
+): ReadonlyArray<QueuedThreadRun> {
+  return queuedRuns.filter(({ run }) => run.restartHold === true || run.queueHeld !== true);
 }
 
 export function buildCancelQueuedRunCommand(input: {

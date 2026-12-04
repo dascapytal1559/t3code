@@ -82,6 +82,7 @@ import { SubscriptionUsageCoordinator } from "./widgets/SubscriptionUsageCoordin
 import { ConnectDeviceApprovalCoordinator } from "./features/connection/ConnectDeviceApprovalCoordinator";
 import { installSubscriptionUsageRefresh } from "./widgets/useSubscriptionUsage";
 import { GlobalVoiceInputControl } from "./features/voice-input/GlobalVoiceInputControl";
+import { VoiceModeListeningBanner } from "./features/voice-mode/VoiceModeListeningBanner";
 import { installVoiceModeLiveActivity } from "./features/voice-mode/voiceModeLiveActivity";
 import {
   launchSplashHomeRowsPending,
@@ -332,6 +333,7 @@ function AppContent() {
                 <ProjectChipIconRasterizer />
               </NativeLayoutMetricsProvider>
             </GlobalVoiceInputControl>
+            <VoiceModeListeningBanner />
             <OverlayPortalHost />
           </SafeAreaProvider>
         </KeyboardProvider>

@@ -3,6 +3,7 @@ import {
   defaultInstanceIdForDriver,
   GROK_USAGE_DRIVER,
   providerInstanceConfigEnabledFlag,
+  type ProviderInstanceConfig,
   ProviderInstanceId,
   providerInstanceUsageDriver,
   resolveProviderInstanceEnabled,
@@ -457,15 +458,32 @@ export const make = Effect.gen(function* () {
 
   /**
    * Grok's session folders, one per Grok home: the registry's Grok agent and the retired driver run
-   * the same CLI. The retired driver is never asked again, but an earlier grant still counts.
+   * the same CLI. The retired driver is never asked again, but an earlier grant still counts unless
+   * a registry Grok agent was denied the same folder: that answer is the newer one.
    */
   const grokSessionDirectories = Effect.fn("UsageService.grokSessionDirectories")(function* (
     settings: ServerSettingsValue,
     access: "allowed" | "unasked",
   ) {
-    const directories: Array<Omit<UsageAccessRequest, "provider" | "paths"> & { dir: string }> = [];
+    const instances: Array<{ id: string; instance: ProviderInstanceConfig; dir: string }> = [];
     for (const [id, instance] of Object.entries(settings.providerInstances)) {
       if (providerInstanceUsageDriver(instance) !== GROK_USAGE_DRIVER) continue;
+      const environment = yield* mergeProviderInstanceEnvironment(
+        instance.environment?.filter(({ name }) => name.toUpperCase() === "GROK_HOME"),
+        hostEnvironment,
+      );
+      instances.push({ id, instance, dir: path.join(yield* grokHome(environment), "sessions") });
+    }
+    const deniedToRegistryAgent = new Set(
+      instances
+        .filter(
+          ({ instance }) =>
+            instance.driver !== GROK_USAGE_DRIVER && instance.usageAccess === "denied",
+        )
+        .map(({ dir }) => dir),
+    );
+    const directories: Array<Omit<UsageAccessRequest, "provider" | "paths"> & { dir: string }> = [];
+    for (const { id, instance, dir } of instances) {
       const answered =
         access === "allowed"
           ? instance.usageAccess === "allowed"
@@ -477,18 +495,11 @@ export const make = Effect.gen(function* () {
           ? access === "allowed" &&
             instance.enabled !== false &&
             configEnabled !== false &&
-            (instance.enabled === true || configEnabled === true)
+            (instance.enabled === true || configEnabled === true) &&
+            !deniedToRegistryAgent.has(dir)
           : resolveProviderInstanceEnabled(instance);
       if (!answered || !enabled) continue;
-      const environment = yield* mergeProviderInstanceEnvironment(
-        instance.environment?.filter(({ name }) => name.toUpperCase() === "GROK_HOME"),
-        hostEnvironment,
-      );
-      directories.push({
-        instanceId: ProviderInstanceId.make(id),
-        driver: instance.driver,
-        dir: path.join(yield* grokHome(environment), "sessions"),
-      });
+      directories.push({ instanceId: ProviderInstanceId.make(id), driver: instance.driver, dir });
     }
     return directories;
   });
