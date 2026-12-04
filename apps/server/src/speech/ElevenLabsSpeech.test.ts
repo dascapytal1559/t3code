@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
 import * as Path from "effect/Path";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as TestClock from "effect/testing/TestClock";
@@ -131,12 +132,91 @@ it.effect("fails a refusal, such as running out of credits, without counting it"
         .speak(WARM_LONDON, "Hello.")
         .pipe(Effect.provideService(FetchHttpClient.Fetch, upstream), Effect.flip),
     ).toMatchObject({ _tag: "ElevenLabsSpeechError", reason: "refused", status: 401 });
+    expect(upstream).toHaveBeenCalledTimes(1);
     upstream.mockRejectedValueOnce(new TypeError("offline"));
     expect(
       yield* speech
         .speak(WARM_LONDON, "Hello.")
         .pipe(Effect.provideService(FetchHttpClient.Fetch, upstream), Effect.flip),
     ).toMatchObject({ _tag: "ElevenLabsSpeechError", reason: "unavailable" });
+  }).pipe(Effect.provide(environment)),
+);
+
+const BUSY = JSON.stringify({
+  detail: {
+    status: "system_busy",
+    message:
+      "The system is experiencing heavy traffic, please try again. Higher subscriptions have higher priority.",
+  },
+});
+
+/** Speaks in a fiber and resolves `refused` as the first refusal is logged, just before the retry waits. */
+const speakUntilRefused = (upstream: typeof fetch, text: string) =>
+  Effect.gen(function* () {
+    let refusalLogged!: () => void;
+    const refused = new Promise<void>((resolve) => (refusalLogged = resolve));
+    const logger = Logger.make(({ message }) => {
+      if ([message].flat().includes("ElevenLabs refused to read aloud")) refusalLogged();
+    });
+    const speech = yield* service("sk_fixture");
+    const speaking = yield* speech
+      .speak(WARM_LONDON, text)
+      .pipe(
+        Effect.provideService(FetchHttpClient.Fetch, upstream),
+        Effect.provide(Logger.layer([logger], { mergeWithExisting: false })),
+        Effect.result,
+        Effect.forkChild,
+      );
+    yield* Effect.promise(() => refused);
+    return speaking;
+  });
+
+it.effect("asks again once when ElevenLabs is too busy, and counts only the answer", () =>
+  Effect.gen(function* () {
+    const upstream = vi
+      .fn<typeof fetch>(async () => new Response(new Uint8Array([0xff, 0xfb])))
+      .mockResolvedValueOnce(new Response(BUSY, { status: 429 }));
+    const speaking = yield* speakUntilRefused(upstream, "Busy.");
+    expect(upstream).toHaveBeenCalledTimes(1);
+    yield* TestClock.adjust("1 second");
+    const audio = yield* Effect.fromResult(yield* Fiber.join(speaking));
+    expect([...audio]).toEqual([0xff, 0xfb]);
+    expect(upstream).toHaveBeenCalledTimes(2);
+    const fs = yield* FileSystem.FileSystem;
+    const usage = JSON.parse(yield* fs.readFileString(yield* usageFile));
+    expect(Object.values(usage)).toEqual([{ characters: 5, requests: 1 }]);
+  }).pipe(Effect.provide(environment)),
+);
+
+it.effect("gives up after one retry when ElevenLabs stays busy", () =>
+  Effect.gen(function* () {
+    const upstream = vi.fn<typeof fetch>(async () => new Response(BUSY, { status: 429 }));
+    const speaking = yield* speakUntilRefused(upstream, "Busy.");
+    yield* TestClock.adjust("1 second");
+    const result = yield* Fiber.join(speaking);
+    expect(result).toMatchObject({
+      _tag: "Failure",
+      failure: { _tag: "ElevenLabsSpeechError", reason: "refused", status: 429 },
+    });
+    expect(upstream).toHaveBeenCalledTimes(2);
+    const fs = yield* FileSystem.FileSystem;
+    expect(yield* fs.exists(yield* usageFile)).toBe(false);
+  }).pipe(Effect.provide(environment)),
+);
+
+it.effect("does not retry any other refusal, a rate limit included", () =>
+  Effect.gen(function* () {
+    const upstream = vi.fn<typeof fetch>(
+      async () =>
+        new Response('{"detail":{"status":"too_many_concurrent_requests"}}', { status: 429 }),
+    );
+    const speech = yield* service("sk_fixture");
+    expect(
+      yield* speech
+        .speak(WARM_LONDON, "Hello.")
+        .pipe(Effect.provideService(FetchHttpClient.Fetch, upstream), Effect.flip),
+    ).toMatchObject({ reason: "refused", status: 429 });
+    expect(upstream).toHaveBeenCalledTimes(1);
   }).pipe(Effect.provide(environment)),
 );
 

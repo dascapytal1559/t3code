@@ -227,6 +227,10 @@ function endsSentence(after: string): boolean {
 type Rule = readonly [pattern: RegExp, replace: (...match: string[]) => string];
 
 const month = MONTHS.map((name) => `${name}|${name.slice(0, 3)}`).join("|");
+// Only an abbreviation ("Dec.") owns a dot; after a full name it is the sentence's full stop.
+const monthDot = String.raw`(?<=\b(?:${MONTHS.filter((name) => name.length > 3)
+  .map((name) => name.slice(0, 3))
+  .join("|")}))\.`;
 const monthName = (written: string) =>
   MONTHS.find((name) => name.toLowerCase().startsWith(written.slice(0, 3).toLowerCase()))!;
 
@@ -288,20 +292,26 @@ const RULES: ReadonlyArray<Rule> = [
     },
   ],
   [
-    new RegExp(String.raw`\b(\d{1,2})(?:st|nd|rd|th)?\s+(${month})\b\.?(?:,?\s+(\d{4})\b)?`, "g"),
-    (_, day, name, year) =>
-      `the ${ordinal(day!)} of ${monthName(name!)}${year === undefined ? "" : ` ${spokenYear(Number(year))}`}`,
+    new RegExp(
+      String.raw`\b(\d{1,2})(?:st|nd|rd|th)?\s+(${month})\b(${monthDot})?(?:,?\s+(\d{4})\b)?`,
+      "g",
+    ),
+    (written, day, name, dot, year, offset, whole) => {
+      const after = String(whole).slice(Number(offset) + written!.length);
+      const stop = dot !== undefined && year === undefined && endsSentence(after) ? "." : "";
+      return `the ${ordinal(day!)} of ${monthName(name!)}${year === undefined ? "" : ` ${spokenYear(Number(year))}`}${stop}`;
+    },
   ],
   [
     new RegExp(
-      String.raw`\b(${month})\b\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b(?![:.]\d)(?:,?\s+(\d{4})\b)?`,
+      String.raw`\b(${month})\b(?:${monthDot})?\s+(\d{1,2})(?:st|nd|rd|th)?\b(?![:.]\d)(?:,?\s+(\d{4})\b)?`,
       "g",
     ),
     (_, name, day, year) =>
       `${monthName(name!)} the ${ordinal(day!)}${year === undefined ? "" : ` ${spokenYear(Number(year))}`}`,
   ],
   [
-    new RegExp(String.raw`\b(${month})\b\.?\s+((?:19|20)\d{2})\b`, "g"),
+    new RegExp(String.raw`\b(${month})\b(?:${monthDot})?\s+((?:19|20)\d{2})\b`, "g"),
     (_, name, year) => `${monthName(name!)} ${spokenYear(Number(year))}`,
   ],
   [

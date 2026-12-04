@@ -28,6 +28,8 @@ export type ElevenLabsVoice = (typeof catalog.elevenlabs.voices)[number];
 
 /** The phone gives a piece ten seconds before its own voice reads on; this leaves it room. */
 const SPEAK_TIMEOUT = "9 seconds";
+/** ElevenLabs' `system_busy` refusal is retried once after this, inside `SPEAK_TIMEOUT`. */
+const BUSY_RETRY_DELAY = "1 second";
 const isApiKey = Schema.is(CloudSpeechApiKey);
 
 /** A voice of the ElevenLabs account this server holds a key for, by its ElevenLabs id. */
@@ -186,7 +188,7 @@ export const layer = Layer.effect(
         );
         if (!isApiKey(key)) return yield* unreadable();
         const unavailable = () => new ElevenLabsSpeechError({ reason: "unavailable" });
-        const response = yield* http
+        const request = http
           .execute(
             HttpClientRequest.post(
               `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voice.id)}/stream`,
@@ -201,13 +203,22 @@ export const layer = Layer.effect(
             Effect.provideService(HttpClient.TracerPropagationEnabled, false),
             Effect.mapError(unavailable),
           );
-        if (response.status < 200 || response.status >= 300) {
+        let response = yield* request;
+        for (let attempt = 1; ; attempt++) {
+          if (response.status >= 200 && response.status < 300) break;
           const detail = yield* response.text.pipe(Effect.orElseSucceed(() => ""));
+          const busy = response.status === 429 && detail.includes("system_busy");
           yield* Effect.logWarning("ElevenLabs refused to read aloud", {
             status: response.status,
             detail: detail.slice(0, 300),
+            attempt,
           });
-          return yield* new ElevenLabsSpeechError({ reason: "refused", status: response.status });
+          // ElevenLabs turns lower plans away when busy and asks to try again; one retry fits the deadline.
+          if (!busy || attempt > 1) {
+            return yield* new ElevenLabsSpeechError({ reason: "refused", status: response.status });
+          }
+          yield* Effect.sleep(BUSY_RETRY_DELAY);
+          response = yield* request;
         }
         // ElevenLabs bills once it answers, so neither the deadline nor a gone client skips this.
         yield* Effect.uninterruptible(record(text.length));
