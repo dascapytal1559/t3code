@@ -43,6 +43,7 @@ import {
   type VoiceModeAudio,
   type VoiceModeSignal,
   type VoiceModeView,
+  withMutableCues,
 } from "./voiceModeSession";
 
 /** False on Android and on iOS builds made before voice mode: nothing here can speak. */
@@ -341,7 +342,10 @@ async function startVoiceMode(threadRef: ScopedThreadRef): Promise<void> {
     await endSession({ handOver: true });
     if (started !== ends) return;
     stopSingle();
-    const shared = audio ?? createAudio();
+    // Each cue reads the saved mute as it plays, so the panel's switch takes effect at once.
+    const shared =
+      audio ??
+      withMutableCues(createAudio(), () => readAloudPreferences().voiceModeCuesMuted === true);
     audio = shared;
     // The screen's reply box when the thread was open as voice mode came to it, else the thread's.
     const draftKey = hosts.get(threadKey)?.draftKey ?? threadKey;

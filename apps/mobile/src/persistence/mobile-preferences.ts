@@ -206,6 +206,8 @@ export interface Preferences {
   readonly readAloudWakeUps?: boolean;
   /** Fork: which microphone voice mode records replies from. Unset is the headphones'. */
   readonly voiceModeMicrophone?: VoiceModeMicrophone;
+  /** Fork: voice mode plays none of its sounds for actions, such as on, captured or skipped. */
+  readonly voiceModeCuesMuted?: boolean;
   readonly projectGroupingEnabled?: boolean;
   readonly projectGroupingMode?: SidebarProjectGroupingMode;
   readonly toolCallVisibility?: ToolCallVisibility;
@@ -317,6 +319,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     readAloudRewrite?: boolean;
     readAloudWakeUps?: boolean;
     voiceModeMicrophone?: VoiceModeMicrophone;
+    voiceModeCuesMuted?: boolean;
     projectGroupingEnabled?: boolean;
     projectGroupingMode?: SidebarProjectGroupingMode;
     toolCallVisibility?: ToolCallVisibility;
@@ -513,6 +516,9 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     (microphone) => microphone === parsed.voiceModeMicrophone,
   );
   if (voiceModeMicrophone) preferences.voiceModeMicrophone = voiceModeMicrophone;
+  if (typeof parsed.voiceModeCuesMuted === "boolean") {
+    preferences.voiceModeCuesMuted = parsed.voiceModeCuesMuted;
+  }
   if (typeof parsed.workingShelfEnabled === "boolean") {
     preferences.workingShelfEnabled = parsed.workingShelfEnabled;
   }

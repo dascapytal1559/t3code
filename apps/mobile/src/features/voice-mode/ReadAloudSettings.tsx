@@ -133,6 +133,7 @@ export function ReadAloudSettings() {
     readAloudSpeed = "normal",
     readAloudRewrite = false,
     readAloudWakeUps = false,
+    voiceModeCuesMuted = false,
   } = preferences.value;
   const microphone = voiceModeMicrophone(preferences.value);
   const chosen = voices.find((voice) => voice.id === readAloudVoice) ?? null;
@@ -274,6 +275,14 @@ export function ReadAloudSettings() {
           )}
           value={readAloudWakeUps}
           onValueChange={(value) => void savePreferences({ readAloudWakeUps: value })}
+        />
+        <SettingsSwitchRow
+          label={gt("Action sounds")}
+          subtitle={gt(
+            "Short sounds as voice mode starts, records, sends or skips, for when the phone is out of sight. The speaker button in voice mode turns them on and off too.",
+          )}
+          value={!voiceModeCuesMuted}
+          onValueChange={(value) => void savePreferences({ voiceModeCuesMuted: !value })}
         />
       </SettingsSection>
       <SettingsSection title={gt("Before reading")}>

@@ -4,6 +4,7 @@ import type { SpeechEvent } from "./speechEngine";
 import {
   headphonePressesBlocked,
   VoiceModeSession,
+  withMutableCues,
   type ReplyRecorderEvent,
   type VoiceModeSignal,
   type VoiceModeView,
@@ -25,7 +26,13 @@ function emitter<T>() {
 }
 
 async function harness(
-  options: { readonly draft?: string; readonly sends?: boolean; readonly announce?: boolean } = {},
+  options: {
+    readonly draft?: string;
+    readonly sends?: boolean;
+    readonly announce?: boolean;
+    /** Starts with the cues muted, and makes any cue that does play last until released. */
+    readonly muted?: boolean;
+  } = {},
 ) {
   const log: string[] = [];
   const views: VoiceModeView[] = [];
@@ -38,27 +45,32 @@ async function harness(
   let cue: { readonly started: PromiseWithResolvers<void>; readonly ended: Promise<void> } | null =
     null;
   let claim: Promise<void> | null = null;
+  let muted = options.muted ?? false;
+  if (muted) cue = { started: Promise.withResolvers<void>(), ended: new Promise<void>(() => {}) };
   const session = new VoiceModeSession({
     speech: {
       speak: async ({ id, text }) => void log.push(`speak ${id}: ${text}`),
       stop: async () => void log.push("stop speech"),
       subscribe: speech.subscribe,
     },
-    audio: {
-      start: async () => {
-        log.push("claim audio");
-        await claim;
+    audio: withMutableCues(
+      {
+        start: async () => {
+          log.push("claim audio");
+          await claim;
+        },
+        stop: async () => void log.push("release audio"),
+        playCue: (name) => {
+          log.push(`cue ${name}`);
+          cue?.started.resolve();
+          return cue?.ended ?? Promise.resolve();
+        },
+        setNowPlaying: () => {},
+        output: async () => ({ name: "Test Pods", headphones: true }),
+        subscribe: signals.subscribe,
       },
-      stop: async () => void log.push("release audio"),
-      playCue: (name) => {
-        log.push(`cue ${name}`);
-        cue?.started.resolve();
-        return cue?.ended ?? Promise.resolve();
-      },
-      setNowPlaying: () => {},
-      output: async () => ({ name: "Test Pods", headphones: true }),
-      subscribe: signals.subscribe,
-    },
+      () => muted,
+    ),
     recorder: {
       start: () => void log.push("open microphone"),
       finish: () => void log.push("close microphone"),
@@ -117,6 +129,12 @@ async function harness(
         claim = null;
         held.resolve();
       };
+    },
+    setMuted: (value: boolean) => {
+      muted = value;
+    },
+    releaseCues: () => {
+      cue = null;
     },
     holdPreparing: (markdown: string) => {
       const held = Promise.withResolvers<string>();
@@ -250,6 +268,53 @@ describe("VoiceModeSession", () => {
         () => h.remote("previous"),
       );
       expect(h.log).toEqual([`speak A#2: ${A}`]);
+    });
+  });
+
+  describe("with the action sounds muted", () => {
+    /** A message read, answered by voice and sent, the next skipped, a reply dropped, then End. */
+    async function answerAndEnd(muted: boolean) {
+      const h = await harness({ muted });
+      await h.run(
+        () => h.session.receive("A", A),
+        () => h.speech({ type: "progress", id: "A#1", offset: 30 }),
+        () => h.remote("pause"),
+        () => h.recorder({ type: "started" }),
+        () => h.remote("play"),
+        () => h.recorder({ type: "transcribed", text: "Ship it." }),
+        () => h.session.receive("B", "Message B."),
+        () => h.remote("next"),
+        () => h.remote("next"),
+        () => h.remote("previous"),
+      );
+      await h.session.stop();
+      return [...h.started, ...h.log];
+    }
+
+    it("does everything it does with them on, less the cues, and nothing waits on one", async () => {
+      // A cue that did play while muted would never finish, and every later step would wait on it.
+      const muted = await answerAndEnd(true);
+      const sounding = await answerAndEnd(false);
+      expect(sounding.filter((line) => line.startsWith("cue"))).toEqual([
+        "cue on",
+        "cue listen",
+        "cue captured",
+        "cue sent",
+        "cue skipped",
+        "cue off",
+      ]);
+      expect(muted).toEqual(sounding.filter((line) => !line.startsWith("cue")));
+    });
+
+    it("sounds again from the next cue once unmuted", async () => {
+      const h = await harness({ muted: true });
+      await h.run(() => h.remote("next"));
+      expect(h.log).toEqual([]);
+
+      h.setMuted(false);
+      h.releaseCues();
+      await h.run(() => h.remote("next"));
+      expect(h.log).toEqual(["cue nothing"]);
     });
   });
 

@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { useNavigation } from "@react-navigation/native";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import * as Haptics from "expo-haptics";
+import { AsyncResult } from "effect/reactivity";
 import { msg, useGT, useMessages } from "gt-react-native";
 import { Pressable, ScrollView, View } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
@@ -11,6 +12,8 @@ import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { cn } from "../../lib/cn";
+import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { useComposerDraft } from "../../state/use-composer-drafts";
 import { useAgentVoiceName } from "./useAgentVoice";
 import type { VoiceModeAction } from "./voiceModeMachine";
@@ -186,6 +189,40 @@ function AgentVoiceButton(props: { readonly threadRef: ScopedThreadRef }) {
   );
 }
 
+/** Turns voice mode's sounds for actions on and off, for when the phone is in hand and they add nothing. */
+function CueSoundsButton() {
+  const gt = useGT();
+  const preferences = useAtomValue(mobilePreferencesAtom);
+  const savePreferences = useAtomCommand(saveMobilePreferences);
+  const on = !(AsyncResult.isSuccess(preferences) && preferences.value.voiceModeCuesMuted === true);
+  return (
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityLabel={gt("Action sounds")}
+      accessibilityHint={gt(
+        "The short sounds voice mode plays when it starts, records, sends or skips",
+      )}
+      accessibilityState={{ checked: on }}
+      hitSlop={8}
+      onPress={() => {
+        void Haptics.selectionAsync();
+        void savePreferences({ voiceModeCuesMuted: on });
+      }}
+      className={cn(
+        "size-8 items-center justify-center rounded-full active:opacity-70",
+        on ? "bg-subtle-strong" : "bg-subtle",
+      )}
+    >
+      <SymbolView
+        name={on ? "speaker.wave.2" : "speaker.slash"}
+        size={15}
+        tintColorClassName={on ? "accent-foreground" : "accent-icon-muted"}
+        type="monochrome"
+      />
+    </Pressable>
+  );
+}
+
 /**
  * Voice mode on an agent's thread, in the message box's place: what it is doing, the voice, the
  * reply being made, and the three headphone gestures as buttons, each labelled with what that
@@ -245,6 +282,7 @@ export function VoiceModePanel(props: {
             >
               {m(VOICE_MODE_STATUS_LABEL[view.status])}
             </Text>
+            <CueSoundsButton />
             <Button
               label={gt("End", { $context: "ends voice mode" })}
               tone="text"

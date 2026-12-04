@@ -69,6 +69,11 @@ export interface VoiceModeAudio {
   subscribe(listener: (signal: VoiceModeSignal) => void): () => void;
 }
 
+/** The same sound with every cue silenced while `muted` says so; a silenced cue has finished at once. */
+export function withMutableCues(audio: VoiceModeAudio, muted: () => boolean): VoiceModeAudio {
+  return { ...audio, playCue: (cue) => (muted() ? Promise.resolve() : audio.playCue(cue)) };
+}
+
 export type ReplyRecorderEvent =
   /** The microphone is live. */
   | { readonly type: "started" }
