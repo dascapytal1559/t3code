@@ -1,5 +1,7 @@
 import type { EnvironmentThread } from "@t3tools/client-runtime/state/shell";
 
+import { isNoOpReply } from "./noOpReply";
+
 export interface AgentMessage {
   readonly id: string;
   readonly markdown: string;
@@ -26,7 +28,10 @@ function answersTheUser(rows: ReadonlyArray<VisibleItem>, index: number): boolea
   return true;
 }
 
-/** A reply of this thread's own agent that has finished arriving: not a subagent's, not history carried in from a fork. */
+/**
+ * A reply of this thread's own agent that has finished arriving: not a subagent's, not history
+ * carried in from a fork, and not a no-op reply, which is not a message to voice mode at all.
+ */
 function finishedAgentMessage(
   rows: ReadonlyArray<VisibleItem>,
   index: number,
@@ -38,7 +43,8 @@ function finishedAgentMessage(
     item.type !== "assistant_message" ||
     item.parentItemId !== null ||
     item.streaming ||
-    item.text.trim().length === 0
+    item.text.trim().length === 0 ||
+    isNoOpReply(item.text)
   ) {
     return null;
   }

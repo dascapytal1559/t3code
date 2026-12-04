@@ -15,6 +15,40 @@ const dependencies = (overrides: Partial<SpokenTextDependencies>): SpokenTextDep
 });
 
 describe("prepareSpokenText", () => {
+  it.each(["Captain, shipshape.", " captain, Shipshape\n"])(
+    "says nothing for the no-op reply %j, not even asking which voice or what rewording",
+    async (reply) => {
+      const asked = vi.fn();
+      const spoken = await prepareSpokenText(
+        reply,
+        dependencies({
+          performer: async () => {
+            asked();
+            return "voice";
+          },
+          rewriteConnection: () => {
+            asked();
+            return connection;
+          },
+          rewrite: async () => {
+            asked();
+            return "Shipshape.";
+          },
+        }),
+      );
+      expect(spoken).toBe("");
+      expect(asked).not.toHaveBeenCalled();
+    },
+  );
+
+  it("still reads a longer reply that contains the no-op phrase", async () => {
+    const spoken = await prepareSpokenText(
+      "Captain, shipshape. The build is green, too.",
+      dependencies({ rewriteEnabled: () => false }),
+    );
+    expect(spoken).toBe("Captain, shipshape. The build is green, too.");
+  });
+
   it("cleans a message up on the phone when rewording is off", async () => {
     const spoken = await prepareSpokenText(LIST, dependencies({ rewriteEnabled: () => false }));
     expect(spoken).toBe("Results:\nlint passed.\ntests passed.");

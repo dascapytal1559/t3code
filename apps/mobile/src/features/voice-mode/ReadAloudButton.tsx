@@ -7,6 +7,7 @@ import { Pressable, type ColorValue } from "react-native";
 
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { SymbolView } from "../../components/ui/AppSymbol";
+import { isNoOpReply } from "./noOpReply";
 import { readAloudPhaseAtom, readAloudSupported, toggleReadAloud } from "./voiceModeStore";
 
 /** Reads one message aloud; a second tap stops it. */
@@ -22,7 +23,9 @@ export const ReadAloudButton = memo(function ReadAloudButton(props: {
 }) {
   const gt = useGT();
   const phase = useAtomValue(readAloudPhaseAtom(props.messageId));
-  if (!readAloudSupported || props.text.trim().length === 0) return null;
+  if (!readAloudSupported || props.text.trim().length === 0 || isNoOpReply(props.text)) {
+    return null;
+  }
 
   return (
     <Pressable

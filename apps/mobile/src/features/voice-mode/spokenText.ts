@@ -1,5 +1,6 @@
 import type { PreparedConnection } from "@t3tools/client-runtime/connection";
 
+import { isNoOpReply } from "./noOpReply";
 import { toSpeakableText } from "./speakableText";
 import { untilAborted } from "./untilAborted";
 
@@ -39,12 +40,13 @@ export interface SpokenTextDependencies {
  * A message's markdown as words to say. The phone always strips what a voice cannot read; with
  * rewording on, or for a voice that performs cues, the agent's environment first rewrites the
  * message for the ear. Never rejects: a failed or slow rewrite falls back to the phone's own
- * version.
+ * version. A no-op reply is nothing to say: it comes back empty, with no rewrite asked for.
  */
 export async function prepareSpokenText(
   markdown: string,
   dependencies: SpokenTextDependencies,
 ): Promise<string> {
+  if (isNoOpReply(markdown)) return "";
   const plain = toSpeakableText(markdown);
   const performance = new AbortController();
   const rewording = new AbortController();

@@ -123,4 +123,25 @@ describe("createAgentMessageTracker", () => {
     tracker.next(thread([{ id: "a" }, { id: "b", streaming: true }]));
     expect(tracker.next(thread([{ id: "a" }, { id: "b" }])).fresh.map((m) => m.id)).toEqual(["b"]);
   });
+
+  it.each(["Captain, shipshape.", "  captain, SHIPSHAPE \n", "Captain, shipshape"])(
+    "never reports the no-op reply %j, nor offers it as the latest message",
+    (text) => {
+      const tracker = createAgentMessageTracker();
+      expect(tracker.next(thread([{ id: "a" }, { id: "quiet", text }])).latest?.id).toBe("a");
+      expect(
+        tracker.next(thread([{ id: "a" }, { id: "quiet", text }, { id: "b" }, { id: "c", text }]))
+          .fresh,
+      ).toEqual([{ id: "b", markdown: "Text of b.", asked: true }]);
+    },
+  );
+
+  it("still reports a reply that only contains the no-op phrase", () => {
+    const tracker = createAgentMessageTracker();
+    tracker.next(thread([{ id: "a" }]));
+    const text = "Captain, shipshape. The build is green, too.";
+    expect(tracker.next(thread([{ id: "a" }, { id: "b", text }])).fresh).toEqual([
+      { id: "b", markdown: text, asked: true },
+    ]);
+  });
 });
