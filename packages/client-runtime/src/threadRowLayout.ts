@@ -106,11 +106,14 @@ function parseToken(stored: string): Omit<SidebarRowToken, "key"> | null {
   };
 }
 
-/** Mobile's thread list keeps its two-line look until someone edits the layout. */
+/**
+ * Fork: mobile's two-line card, title alone on top. The status takes the bottom right by itself,
+ * the captain's pick of three mock-ups.
+ */
 export const MOBILE_DEFAULT_STORED_LAYOUT: DefaultStoredLayout = {
-  top: ["projectIcon", "title:wrap", "time"],
+  top: ["title:wrap"],
   middle: [],
-  bottom: ["environment:wide", "spacer", "pullRequest", "agents"],
+  bottom: ["projectIcon", "agents", "environment:wide", "spacer", "pullRequest", "time"],
   hidden: ["projectName", "branch:wide", "terminals", "subagents", "issues"],
   keep: ["middle", "bottom"],
 };
