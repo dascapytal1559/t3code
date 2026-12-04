@@ -116,10 +116,7 @@ export function nextBackgroundThreadAnnouncement(
     ) {
       announcements.push(
         resolve(
-          msg("{status}: {title}", {
-            status: resolve(THREAD_STATUS_TEXT[thread.request]),
-            title: thread.title,
-          }),
+          msg`${{ status: resolve(THREAD_STATUS_TEXT[thread.request]) }}: ${{ title: thread.title }}`,
         ),
       );
     }
@@ -133,9 +130,7 @@ export function nextBackgroundThreadAnnouncement(
       thread.runId !== before.settledRunId &&
       !anotherRunWorking
     ) {
-      announcements.push(
-        resolve(msg("{status}: {title}", { status: outcome, title: thread.title })),
-      );
+      announcements.push(resolve(msg`${{ status: outcome }}: ${{ title: thread.title }}`));
     }
   }
   return {

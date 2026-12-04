@@ -70,9 +70,7 @@ export class CheckboxWidget extends WidgetType {
     box.disabled = view.state.readOnly;
     box.setAttribute(
       "aria-label",
-      this.checked
-        ? m(msg("Completed task"))
-        : m(msg("Open task", { $context: "an unchecked task" })),
+      this.checked ? m(msg("Completed task")) : m(msg({ context: "an unchecked task" })`Open task`),
     );
     // Keeps the caret where it is; the box is no place to type.
     box.addEventListener("mousedown", (event) => event.preventDefault());

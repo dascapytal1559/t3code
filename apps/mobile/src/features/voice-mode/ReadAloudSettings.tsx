@@ -3,7 +3,7 @@ import { useNavigation } from "@react-navigation/native";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { speechModelDownloadPercent } from "@t3tools/shared/speech";
 import { AsyncResult } from "effect/reactivity";
-import { msg, useGT, useMessages } from "gt-react-native";
+import { msg, useGT, useMessages, type Msg } from "gt-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 
@@ -26,11 +26,11 @@ import { voiceModeMicrophone } from "./replyRecorder";
 import { deviceLanguage, offeredVoices, pickDefaultVoice } from "./speechEngine";
 import { PhoneVoiceRows } from "./VoiceChoices";
 
-const SPEED_LABEL: Record<ReadAloudSpeed, string> = {
-  slow: msg("Slow", { $context: "reading speed" }),
-  normal: msg("Normal", { $context: "reading speed" }),
-  fast: msg("Fast", { $context: "reading speed" }),
-  faster: msg("Faster", { $context: "reading speed" }),
+const SPEED_LABEL: Record<ReadAloudSpeed, string | Msg> = {
+  slow: msg({ context: "reading speed" })`Slow`,
+  normal: msg({ context: "reading speed" })`Normal`,
+  fast: msg({ context: "reading speed" })`Fast`,
+  faster: msg({ context: "reading speed" })`Faster`,
 };
 
 /** One environment's own voice: its model's download, and which of its voices reads. */
@@ -43,18 +43,18 @@ function EnvironmentVoiceSection(props: {
   const navigation = useNavigation();
   const voice = useEnvironmentVoice(props.environmentId, props.label);
   const { status } = voice;
-  const title = gt("Voice on {environment}", { environment: props.label });
+  const title = gt`Voice on ${{ environment: props.label }}`;
   if (!voice.connection || !status) {
     return (
       <SettingsSection title={title}>
         <ListActionRow
-          label={gt("Voice model")}
+          label={gt`Voice model`}
           description={
             !voice.connection
-              ? gt("Not connected. This phone's voice reads aloud until it is.")
+              ? gt`Not connected. This phone's voice reads aloud until it is.`
               : voice.loading
-                ? gt("Checking…")
-                : gt("Could not be checked")
+                ? gt`Checking…`
+                : gt`Could not be checked`
           }
           disabled
           onPress={() => {}}
@@ -66,21 +66,15 @@ function EnvironmentVoiceSection(props: {
     return (
       <SettingsSection title={title}>
         <ListActionRow
-          label={
-            voice.transferring ? status.model : gt("Download {model}", { model: status.model })
-          }
+          label={voice.transferring ? status.model : gt`Download ${{ model: status.model }}`}
           description={
             status.state === "verifying"
-              ? gt("Checking the download…")
+              ? gt`Checking the download…`
               : voice.transferring
-                ? gt("Downloading · {percent}%", {
-                    percent: speechModelDownloadPercent(status.downloaded ?? 0, status.size),
-                  })
+                ? gt`Downloading · ${{ percent: speechModelDownloadPercent(status.downloaded ?? 0, status.size) }}%`
                 : voice.canManage
-                  ? gt("{size}. This phone's voice reads aloud until it is downloaded.", {
-                      size: formatBytes(status.size),
-                    })
-                  : gt("Not downloaded, and this connection can't change settings there.")
+                  ? gt`${{ size: formatBytes(status.size) }}. This phone's voice reads aloud until it is downloaded.`
+                  : gt`Not downloaded, and this connection can't change settings there.`
           }
           loading={voice.transferring}
           disabled={!voice.canManage}
@@ -95,7 +89,7 @@ function EnvironmentVoiceSection(props: {
   return (
     <SettingsSection title={title}>
       <ListRow
-        label={gt("Voice", { $context: "the voice that reads aloud" })}
+        label={gt({ context: "the voice that reads aloud" })`Voice`}
         detail={chosen?.name}
         onPress={() =>
           navigation.navigate("SettingsReadAloudVoice", { environmentId: props.environmentId })
@@ -105,7 +99,7 @@ function EnvironmentVoiceSection(props: {
         <View className="border-t border-border-subtle">
           <ListActionRow
             tone="danger"
-            label={gt("Remove {model}", { model: status.model })}
+            label={gt`Remove ${{ model: status.model }}`}
             description={formatBytes(status.size)}
             loading={voice.busy === "remove"}
             onPress={voice.remove}
@@ -156,7 +150,7 @@ export function ReadAloudSettings() {
           id: "preview",
           text:
             environmentId === null
-              ? gt("This is how your messages will sound.")
+              ? gt`This is how your messages will sound.`
               : ENVIRONMENT_VOICE_SAMPLE,
           environmentId,
           agent: null,
@@ -168,19 +162,15 @@ export function ReadAloudSettings() {
   return (
     <>
       <SettingsSection
-        title={gt("Read aloud voice")}
-        footer={gt(
-          "These voices read every agent that has none of its own. To give an agent its own voice, press and hold it on the home screen and choose Voice.",
-        )}
+        title={gt`Read aloud voice`}
+        footer={gt`These voices read every agent that has none of its own. To give an agent its own voice, press and hold it on the home screen and choose Voice.`}
       >
         <ListChoiceRow
-          label={gt("An environment's voice")}
+          label={gt`An environment's voice`}
           description={
             voiced.length > 0
-              ? gt(
-                  "A natural voice, made on the computer a thread runs on and played here. This phone's voice takes over whenever that computer can't be reached.",
-                )
-              : gt("Needs an environment running a version of T3 Code that can read aloud.")
+              ? gt`A natural voice, made on the computer a thread runs on and played here. This phone's voice takes over whenever that computer can't be reached.`
+              : gt`Needs an environment running a version of T3 Code that can read aloud.`
           }
           selected={source === "environment"}
           disabled={voiced.length === 0}
@@ -192,8 +182,8 @@ export function ReadAloudSettings() {
           }
         />
         <ListChoiceRow
-          label={gt("This phone's voice")}
-          description={gt("Works with no connection.")}
+          label={gt`This phone's voice`}
+          description={gt`Works with no connection.`}
           separated
           selected={source === "phone"}
           onPress={() => preview(savePreferences({ readAloudSource: "phone" }), null)}
@@ -209,13 +199,13 @@ export function ReadAloudSettings() {
             />
           ))
         : null}
-      <SettingsSection title={gt("This phone's voice")}>
+      <SettingsSection title={gt`This phone's voice`}>
         <ListChoiceRow
-          label={gt("Automatic", { $context: "voice choice" })}
+          label={gt({ context: "voice choice" })`Automatic`}
           description={
             automatic
-              ? gt("The best voice on this phone: {name}", { name: automatic.name })
-              : gt("The phone's standard voice")
+              ? gt`The best voice on this phone: ${{ name: automatic.name }}`
+              : gt`The phone's standard voice`
           }
           selected={chosen === null}
           onPress={() =>
@@ -229,11 +219,9 @@ export function ReadAloudSettings() {
         />
       </SettingsSection>
       <Text className="px-4 text-sm text-foreground-muted">
-        {gt(
-          "For a more natural voice, download an Enhanced or Premium one in the Settings app under Accessibility, Spoken Content (Read & Speak on some iOS versions), Voices. It appears here once downloaded.",
-        )}
+        {gt`For a more natural voice, download an Enhanced or Premium one in the Settings app under Accessibility, Spoken Content (Read & Speak on some iOS versions), Voices. It appears here once downloaded.`}
       </Text>
-      <SettingsSection title={gt("Reading speed")}>
+      <SettingsSection title={gt`Reading speed`}>
         {READ_ALOUD_SPEEDS.map((speed, index) => (
           <ListChoiceRow
             key={speed}
@@ -245,59 +233,47 @@ export function ReadAloudSettings() {
         ))}
       </SettingsSection>
       <SettingsSection
-        title={gt("Voice mode microphone")}
-        footer={gt(
-          "With no Bluetooth headset connected, the phone's microphone records either way.",
-        )}
+        title={gt`Voice mode microphone`}
+        footer={gt`With no Bluetooth headset connected, the phone's microphone records either way.`}
       >
         <ListChoiceRow
-          label={gt("AirPods microphone")}
-          description={gt(
-            "You listen and speak through your AirPods or other headset. Their presses don't work while you record, so use the buttons on screen or on the lock screen. Sound may drop to call quality while you record.",
-          )}
+          label={gt`AirPods microphone`}
+          description={gt`You listen and speak through your AirPods or other headset. Their presses don't work while you record, so use the buttons on screen or on the lock screen. Sound may drop to call quality while you record.`}
           selected={microphone === "headphones"}
           onPress={() =>
             void savePreferences({ transform: () => ({ voiceModeMicrophone: undefined }) })
           }
         />
         <ListChoiceRow
-          label={gt("Phone microphone")}
-          description={gt(
-            "You listen through your headset and speak to the phone, so the headset's presses work while you record. Keep the phone where it can hear you.",
-          )}
+          label={gt`Phone microphone`}
+          description={gt`You listen through your headset and speak to the phone, so the headset's presses work while you record. Keep the phone where it can hear you.`}
           separated
           selected={microphone === "phone"}
           onPress={() => void savePreferences({ voiceModeMicrophone: "phone" })}
         />
       </SettingsSection>
-      <SettingsSection title={gt("In voice mode")}>
+      <SettingsSection title={gt`In voice mode`}>
         <SettingsSwitchRow
-          label={gt("Read replies to automatic wake-ups")}
-          subtitle={gt(
-            "Off, voice mode reads only what the agent says in answer to you. On, it also reads what the agent says after a scheduled task, another agent's message or a finished background job woke it.",
-          )}
+          label={gt`Read replies to automatic wake-ups`}
+          subtitle={gt`Off, voice mode reads only what the agent says in answer to you. On, it also reads what the agent says after a scheduled task, another agent's message or a finished background job woke it.`}
           value={readAloudWakeUps}
           onValueChange={(value) => void savePreferences({ readAloudWakeUps: value })}
         />
         <SettingsSwitchRow
-          label={gt("Action sounds")}
-          subtitle={gt(
-            "Short sounds as voice mode starts, records, sends or skips, for when the phone is out of sight. Voice mode's menu above the message box turns them on and off too.",
-          )}
+          label={gt`Action sounds`}
+          subtitle={gt`Short sounds as voice mode starts, records, sends or skips, for when the phone is out of sight. Voice mode's menu above the message box turns them on and off too.`}
           value={!voiceModeCuesMuted}
           onValueChange={(value) => void savePreferences({ voiceModeCuesMuted: !value })}
         />
       </SettingsSection>
       <SettingsSection
-        title={gt("Action button")}
-        footer={gt(
-          "To use it, make a shortcut in the Shortcuts app that runs Voice Reply, and choose it under Action Button in the Settings app. With voice mode on and this app on screen, one, two and three presses do the same as on the AirPods stem, as voice mode's buttons above the message box show. Presses further apart than this count on their own.",
-        )}
+        title={gt`Action button`}
+        footer={gt`To use it, make a shortcut in the Shortcuts app that runs Voice Reply, and choose it under Action Button in the Settings app. With voice mode on and this app on screen, one, two and three presses do the same as on the AirPods stem, as voice mode's buttons above the message box show. Presses further apart than this count on their own.`}
       >
         <SliderRow
           icon="timer"
-          label={gt("Time between presses")}
-          valueLabel={gt("{seconds} s", { seconds: actionButtonWindow / 1000 })}
+          label={gt`Time between presses`}
+          valueLabel={gt`${{ seconds: actionButtonWindow / 1000 }} s`}
           min={ACTION_BUTTON_WINDOW.min}
           max={ACTION_BUTTON_WINDOW.max}
           step={ACTION_BUTTON_WINDOW.step}
@@ -312,15 +288,13 @@ export function ReadAloudSettings() {
           }
         />
       </SettingsSection>
-      <SettingsSection title={gt("Before reading")}>
+      <SettingsSection title={gt`Before reading`}>
         <SettingsSwitchRow
-          label={gt("Rewrite for listening")}
+          label={gt`Rewrite for listening`}
           subtitle={
             canRewrite
-              ? gt(
-                  "Rewords long messages, and ones with lists, code or tables, for the ear before reading. Runs on the thread's environment with the model that cleans up dictation, and adds a few seconds.",
-                )
-              : gt("Needs an environment running a version of T3 Code that can reword messages.")
+              ? gt`Rewords long messages, and ones with lists, code or tables, for the ear before reading. Runs on the thread's environment with the model that cleans up dictation, and adds a few seconds.`
+              : gt`Needs an environment running a version of T3 Code that can reword messages.`
           }
           value={canRewrite && readAloudRewrite}
           disabled={!canRewrite}

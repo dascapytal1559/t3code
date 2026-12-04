@@ -37,7 +37,7 @@ export function useRestartPendingBanner(
       const error = squashAtomCommandFailure(result);
       toastManager.add({
         type: "error",
-        title: gt("Could not cancel the restart"),
+        title: gt`Could not cancel the restart`,
         description: error instanceof Error ? error.message : undefined,
       });
     }
@@ -48,10 +48,8 @@ export function useRestartPendingBanner(
     variant: "info",
     group: "environment",
     icon: <RotateCwIcon />,
-    title: gt("T3 will restart when running turns finish"),
-    description: gt("{reason}. New messages queue and send after the restart.", {
-      reason: request.reason,
-    }),
+    title: gt`T3 will restart when running turns finish`,
+    description: gt`${{ reason: request.reason }}. New messages queue and send after the restart.`,
     actions: (
       <Button
         size="xs"

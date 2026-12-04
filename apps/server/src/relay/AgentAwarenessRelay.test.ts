@@ -246,6 +246,8 @@ const makeTestRelay = Effect.fnUntraced(function* (
     restartedFor: Effect.die("unused restart request read"),
     restartContinuationPending: unused,
     noteUnresumedRestartCut: unused,
+    getWorkspaceMoveBlocker: unused,
+    hasUnsettledCheckpointCapture: unused,
     getThreadProjection: unused,
     getCheckpointContext: unused,
     getThreadSnapshot: unused,

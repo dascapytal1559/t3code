@@ -17,7 +17,7 @@ import { filePreviewKind } from "@t3tools/shared/filePreview";
 import { imageMimeType } from "@t3tools/shared/image";
 import { videoMimeType } from "@t3tools/shared/video";
 import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import type { M } from "gt-i18n";
 
 /** The working row while T3 Code's own compaction runs. */
 export const IDLE_COMPACTING_LABELS = {
@@ -44,7 +44,7 @@ const FIRSTMATE_DOORBELL =
  */
 export function resolveAgentMessageFold(
   text: string,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ): { readonly label: string; readonly summary: string } | null {
   return FIRSTMATE_DOORBELL.test(text.trim())
     ? { label: "FirstMate", summary: resolve(msg("New instruction")) }

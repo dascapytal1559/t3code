@@ -143,7 +143,7 @@ export function CiteComposer(props: {
               hidden={dictating}
             >
               <Pressable
-                accessibilityLabel={gt("Delete quote")}
+                accessibilityLabel={gt`Delete quote`}
                 accessibilityRole="button"
                 className="size-[44px] shrink-0 items-center justify-center rounded-full active:opacity-70"
                 onPress={props.onDelete}
@@ -185,7 +185,7 @@ export function CiteComposer(props: {
                     if (!locked) changeComment(text);
                   }}
                   onSelectionChange={setSelection}
-                  placeholder={gt("Add an optional comment…")}
+                  placeholder={gt`Add an optional comment…`}
                   onFocus={() => {
                     setFocused(true);
                     props.onEditorFocusChange(true);
@@ -195,7 +195,7 @@ export function CiteComposer(props: {
                     props.onEditorFocusChange(false);
                   }}
                   onSubmit={() => void finalize()}
-                  submitTitle={gt("Add quote to draft")}
+                  submitTitle={gt`Add quote to draft`}
                   {...compactEditor.editorProps}
                   textStyle={textStyle}
                 />
@@ -216,7 +216,7 @@ export function CiteComposer(props: {
                 />
                 <ComposerActionButton
                   size={chrome.controlSize}
-                  accessibilityLabel={gt("Add quote to draft")}
+                  accessibilityLabel={gt`Add quote to draft`}
                   icon="checkmark"
                   variant="primary"
                   disabled={locked}

@@ -1,5 +1,5 @@
-import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import { mFallback, msg, plural, part } from "gt-i18n";
+import type { M } from "gt-i18n";
 
 /** The periods the Usage page offers, in days; the past 24 hours draws hours, the rest days. */
 export const USAGE_PERIODS = [
@@ -17,7 +17,7 @@ export function usageChartTitle(
   metric: "cost" | "tokens",
   hourly: boolean,
   dayCount: number,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ): string {
   if (hourly) {
     return metric === "tokens"
@@ -27,8 +27,10 @@ export function usageChartTitle(
   const option = USAGE_PERIODS.find((candidate) => candidate.days === dayCount);
   const period = option
     ? resolve(option.label)
-    : resolve(msg("{count, plural, one {{count} day} other {{count} days}}", { count: dayCount }));
+    : resolve(
+        msg`${plural({ count: dayCount }, { one: part`${{ count: dayCount }} day`, other: part`${{ count: dayCount }} days` })}`,
+      );
   return metric === "tokens"
-    ? resolve(msg("Daily processed tokens over {period}", { period }))
-    : resolve(msg("Daily cost over {period}", { period }));
+    ? resolve(msg`Daily processed tokens over ${{ period }}`)
+    : resolve(msg`Daily cost over ${{ period }}`);
 }

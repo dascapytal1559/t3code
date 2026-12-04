@@ -35,8 +35,8 @@ export function BridgeSection(props: {
   const expanded = pinned || !collapsed;
   const label = props.count === undefined ? props.title : `${props.title} · ${props.count}`;
   const pinLabel = pinned
-    ? gt("Unpin {section}", { section: props.title })
-    : gt("Pin {section} open", { section: props.title });
+    ? gt`Unpin ${{ section: props.title }}`
+    : gt`Pin ${{ section: props.title }} open`;
 
   return (
     <section aria-label={props.title} className="mb-4">

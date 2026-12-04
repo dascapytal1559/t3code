@@ -133,8 +133,7 @@ export function UsageChart({
     const parts = series.map(
       (entry, slot) => `${entry.label} ${format(column?.bands[slot]?.value ?? 0)}`,
     );
-    const total =
-      series.length > 1 ? [gt("Total {value}", { value: format(column?.total ?? 0) })] : [];
+    const total = series.length > 1 ? [gt`Total ${{ value: format(column?.total ?? 0) }}`] : [];
     return `${readoutLabel(periods[index] ?? "")}: ${[...parts, ...total].join(", ")}`;
   };
 
@@ -202,7 +201,7 @@ export function UsageChart({
           // 44 pt to touch, in a row no taller than its title: the margins take the rest back.
           <Pressable
             accessibilityRole="switch"
-            accessibilityLabel={gt("Chart annotations")}
+            accessibilityLabel={gt`Chart annotations`}
             accessibilityState={{ checked: annotationToggle.shown }}
             onPress={() => annotationToggle.onChange(!annotationToggle.shown)}
             className="-my-[12.5px] size-[44px] items-end justify-center active:opacity-60"

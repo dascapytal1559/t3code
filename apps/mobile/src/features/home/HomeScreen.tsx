@@ -111,6 +111,8 @@ import { deriveHomeEmptyState } from "./home-empty-state";
 export interface HomeScreenProps {
   /** Whether this list is the one on screen; see `useHomeRouteVisible`. */
   readonly visible: boolean;
+  /** How far above the bottom the list must end to stay clear of the notice pill. */
+  readonly noticeClearance: number;
   /**
    * Fork: a sheet's list, such as a coordinator's workers dropping from its thread's bar. It
    * starts at the top under the sheet's own header and leaves the Workers page's scroll alone.
@@ -706,12 +708,12 @@ export function HomeScreen(props: HomeScreenProps) {
               <EmptyState
                 title={emptyState.title}
                 detail={emptyState.detail}
-                actionLabel={emptyState.showsAddEnvironment ? gt("Add environment") : undefined}
+                actionLabel={emptyState.showsAddEnvironment ? gt`Add environment` : undefined}
                 onAction={emptyState.showsAddEnvironment ? props.onAddConnection : undefined}
                 action={
                   Platform.OS === "android" && emptyState.showsAddEnvironment ? (
                     <FloatingActionButton
-                      label={gt("Add environment")}
+                      label={gt`Add environment`}
                       icon="plus"
                       variant="extended"
                       tone="primary"
@@ -738,40 +740,38 @@ export function HomeScreen(props: HomeScreenProps) {
   const v2ListEmpty =
     hasSearchQuery && threadSearch.isPending ? (
       <EmptyState
-        title={gt("Searching thread messages…")}
-        detail={gt('Looking for "{query}" in messages.', { query: props.searchQuery })}
+        title={gt`Searching thread messages…`}
+        detail={gt`Looking for "${{ query: props.searchQuery }}" in messages.`}
         variant={Platform.OS === "android" ? "plain" : undefined}
       />
     ) : hasSearchQuery && threadSearch.failed ? (
       <EmptyState
-        title={gt("Search failed")}
-        detail={gt('Couldn\'t search messages for "{query}". Change the search to try again.', {
-          query: props.searchQuery,
-        })}
+        title={gt`Search failed`}
+        detail={gt`Couldn't search messages for "${{ query: props.searchQuery }}". Change the search to try again.`}
         variant={Platform.OS === "android" ? "plain" : undefined}
       />
     ) : hasSearchQuery ? (
       <EmptyState
-        title={gt("No results")}
-        detail={gt('No threads matching "{query}".', { query: props.searchQuery })}
+        title={gt`No results`}
+        detail={gt`No threads matching "${{ query: props.searchQuery }}".`}
         variant={Platform.OS === "android" ? "plain" : undefined}
       />
     ) : v2ScopedProjectGroup !== null ? (
       <EmptyState
-        title={gt("No threads in {name}", { name: v2ScopedProjectGroup.title })}
-        detail={gt("Choose another project or create a new task.")}
+        title={gt`No threads in ${{ name: v2ScopedProjectGroup.title }}`}
+        detail={gt`Choose another project or create a new task.`}
         variant={Platform.OS === "android" ? "plain" : undefined}
       />
     ) : selectedEnvironmentLabel ? (
       <EmptyState
-        title={gt("No threads in {name}", { name: selectedEnvironmentLabel })}
-        detail={gt("Choose another environment or create a new task.")}
+        title={gt`No threads in ${{ name: selectedEnvironmentLabel }}`}
+        detail={gt`Choose another environment or create a new task.`}
         variant={Platform.OS === "android" ? "plain" : undefined}
       />
     ) : (
       <EmptyState
-        title={gt("No threads yet")}
-        detail={gt("Create a task to start a new coding session.")}
+        title={gt`No threads yet`}
+        detail={gt`Create a task to start a new coding session.`}
         variant={Platform.OS === "android" ? "plain" : undefined}
       />
     );
@@ -839,12 +839,14 @@ export function HomeScreen(props: HomeScreenProps) {
                     (contentSideInsets?.left ?? 0) + (sidebarSurface ? 8 : 0) + androidListGutter,
                   paddingRight:
                     (contentSideInsets?.right ?? 0) + (sidebarSurface ? 8 : 0) + androidListGutter,
-                  paddingBottom:
+                  paddingBottom: Math.max(
+                    props.noticeClearance,
                     Platform.OS === "ios"
                       ? iosBottomClearance
                       : (workspace?.bottomClearance ??
-                        Math.max(insets.bottom, 16) +
-                          (Platform.OS === "android" ? fabClearance : 88)),
+                          Math.max(insets.bottom, 16) +
+                            (Platform.OS === "android" ? fabClearance : 88)),
+                  ),
                 }}
               />
             </GestureDetector>

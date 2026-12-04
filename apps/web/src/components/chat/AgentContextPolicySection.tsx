@@ -31,28 +31,21 @@ export function AgentContextPolicySection({ control }: { control: AgentContextPo
   const contextFullDetail =
     contextFull.choice === "newSession"
       ? contextFull.newSessionAtTokens === null
-        ? gt("A new session starts after a turn that ends near Claude's limit.")
-        : gt("A new session starts after a turn that ends past ~{tokens}.", {
-            tokens: formatContextWindowTokens(contextFull.newSessionAtTokens),
-          })
+        ? gt`A new session starts after a turn that ends near Claude's limit.`
+        : gt`A new session starts after a turn that ends past ~${{ tokens: formatContextWindowTokens(contextFull.newSessionAtTokens) }}.`
       : contextFull.autoCompactOff
-        ? gt("Claude's auto-compact is off for this agent, so nothing happens.")
+        ? gt`Claude's auto-compact is off for this agent, so nothing happens.`
         : contextFull.compactAtTokens === null
-          ? gt("Claude compacts when it nears its limit.")
-          : gt("Claude compacts at ~{tokens}.", {
-              tokens: formatContextWindowTokens(contextFull.compactAtTokens),
-            });
+          ? gt`Claude compacts when it nears its limit.`
+          : gt`Claude compacts at ~${{ tokens: formatContextWindowTokens(contextFull.compactAtTokens) }}.`;
   const cacheColdDetail =
     cacheCold.choice === "compact"
-      ? gt("Compacts {minutes} min before the cache expires, once past {tokens}.", {
-          minutes: cacheCold.compactLeadMinutes,
-          tokens: formatContextWindowTokens(cacheCold.compactMinTokens),
-        })
+      ? gt`Compacts ${{ minutes: cacheCold.compactLeadMinutes }} min before the cache expires, once past ${{ tokens: formatContextWindowTokens(cacheCold.compactMinTokens) }}.`
       : cacheCold.choice === "newSession"
         ? cacheCold.after === "cache" || cacheCold.after === null
-          ? gt("A new session starts when the cache expires.")
-          : gt("A new session starts after {minutes} min quiet.", { minutes: cacheCold.after })
-        : gt("Nothing happens; the next turn re-reads the context uncached.");
+          ? gt`A new session starts when the cache expires.`
+          : gt`A new session starts after ${{ minutes: cacheCold.after }} min quiet.`
+        : gt`Nothing happens; the next turn re-reads the context uncached.`;
 
   return (
     <div className="mt-1 flex flex-col gap-2" data-testid="agent-context-policy">
@@ -61,7 +54,7 @@ export function AgentContextPolicySection({ control }: { control: AgentContextPo
           <T>When context fills</T>
         </div>
         <ToggleGroup
-          aria-label={gt("When context fills")}
+          aria-label={gt`When context fills`}
           className="w-full *:flex-1"
           disabled={disabled}
           value={[contextFull.choice]}
@@ -85,7 +78,7 @@ export function AgentContextPolicySection({ control }: { control: AgentContextPo
           <T>When the cache goes cold</T>
         </div>
         <ToggleGroup
-          aria-label={gt("When the cache goes cold")}
+          aria-label={gt`When the cache goes cold`}
           className="w-full *:flex-1"
           disabled={disabled}
           value={[cacheCold.choice]}
@@ -109,7 +102,7 @@ export function AgentContextPolicySection({ control }: { control: AgentContextPo
       </div>
       <div className="text-pretty text-secondary-label text-2xs">
         {control.disabledReason ??
-          gt("Saved in the {project} project's settings.", { project: control.projectTitle })}
+          gt`Saved in the ${{ project: control.projectTitle }} project's settings.`}
       </div>
     </div>
   );

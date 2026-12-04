@@ -227,7 +227,7 @@ function ModalHeightHandle({
     <div
       role="separator"
       aria-orientation="horizontal"
-      aria-label={gt("Resize height")}
+      aria-label={gt`Resize height`}
       tabIndex={0}
       className="absolute inset-x-0 bottom-0 z-10 hidden h-2 cursor-ns-resize touch-none outline-none focus-visible:bg-ring/40 sm:block"
       onPointerDown={(event) => {
@@ -272,7 +272,7 @@ export function AppRouteModalClose() {
     <SharedTooltipTrigger
       render={
         <DialogPrimitive.Close
-          aria-label={gt("Close")}
+          aria-label={gt`Close`}
           render={<Button size="icon-sm" variant="ghost" />}
         />
       }

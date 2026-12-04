@@ -1,5 +1,5 @@
 import type { PhrasingContent, RootContent } from "mdast";
-import { msg } from "gt-react-native";
+import { msg, plural, part } from "gt-react-native";
 import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
@@ -57,14 +57,14 @@ function speakInline(nodes: ReadonlyArray<PhrasingContent>, resolve: MessageReso
         }
         const host = hostOf(node.url);
         out += host
-          ? resolve(msg("a link to {host}", { host }))
-          : resolve(msg("a link", { $context: "spoken in place of a web address" }));
+          ? resolve(msg`a link to ${{ host }}`)
+          : resolve(msg({ context: "spoken in place of a web address" })`a link`);
         break;
       }
       case "image":
         out += node.alt?.trim()
-          ? resolve(msg("an image of {description}", { description: node.alt.trim() }))
-          : resolve(msg("an image", { $context: "spoken in place of a picture" }));
+          ? resolve(msg`an image of ${{ description: node.alt.trim() }}`)
+          : resolve(msg({ context: "spoken in place of a picture" })`an image`);
         break;
       case "break":
         out += " ";
@@ -103,10 +103,7 @@ function speakBlock(node: RootContent, resolve: MessageResolver): ReadonlyArray<
       const rows = Math.max(0, node.children.length - 1);
       return [
         resolve(
-          msg(
-            "{rows, plural, =0 {A table is on screen.} one {A table with {rows} row is on screen.} other {A table with {rows} rows is on screen.}}",
-            { rows },
-          ),
+          msg`${plural({ rows }, { "=0": "A table is on screen.", one: part`A table with ${{ rows }} row is on screen.`, other: part`A table with ${{ rows }} rows is on screen.` })}`,
         ),
       ];
     }

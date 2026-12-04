@@ -192,19 +192,19 @@ export function FileSelectionCite({
           id: "cite",
           label: tooLong
             ? m(msg("Shorten selection to cite"))
-            : m(msg("Cite", { $context: "verb, quote the selection in the composer" })),
+            : m(msg({ context: "verb, quote the selection in the composer" })`Cite`),
           disabled: tooLong,
         },
         ...(editable
           ? [
               {
                 id: "cut" as const,
-                label: m(msg("Cut", { $context: "verb" })),
+                label: m(msg({ context: "verb" })`Cut`),
                 separatorBefore: true,
               },
             ]
           : []),
-        { id: "copy", label: m(msg("Copy", { $context: "verb" })), separatorBefore: !editable },
+        { id: "copy", label: m(msg({ context: "verb" })`Copy`), separatorBefore: !editable },
       ];
       const position =
         source === "mouse"

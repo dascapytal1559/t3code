@@ -22,7 +22,7 @@ import {
 import { Navigate, useLocation, useNavigate } from "@tanstack/react-router";
 import { InfoIcon, Trash2Icon } from "lucide-react";
 import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
-import { T, useGT, useMessages } from "gt-react";
+import { T, useGT, useMessages, plural, part } from "gt-react";
 
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { releaseProjectDraftUploads } from "../../lib/composerDraftUploads";
@@ -121,11 +121,11 @@ function CheckoutGroupingSelect({ member }: { member: SidebarProjectGroupMember 
           toastManager.add(
             stackedThreadToast({
               type: "error",
-              title: gt("Could not save grouping rule"),
+              title: gt`Could not save grouping rule`,
               description:
                 error instanceof Error
                   ? (thrownErrorMessage(error, resolveMessage) ?? error.message)
-                  : gt("An error occurred."),
+                  : gt`An error occurred.`,
             }),
           );
         });
@@ -133,16 +133,15 @@ function CheckoutGroupingSelect({ member }: { member: SidebarProjectGroupMember 
     >
       <SelectTrigger
         size="sm"
-        aria-label={gt("Grouping rule for {path} on {environment}", {
-          path: member.workspaceRoot,
+        aria-label={gt`Grouping rule for ${{ path: member.workspaceRoot }} on ${{
           environment: member.environmentLabel
             ? `${member.environmentLabel} (${member.environmentId})`
             : member.environmentId,
-        })}
+        }}`}
       >
         <SelectValue>
           {selection === "inherit"
-            ? gt("Default ({mode})", { mode: m(PROJECT_GROUPING_MODE_LABELS[globalMode]) })
+            ? gt`Default (${{ mode: m(PROJECT_GROUPING_MODE_LABELS[globalMode]) }})`
             : m(PROJECT_GROUPING_MODE_LABELS[selection])}
         </SelectValue>
       </SelectTrigger>
@@ -251,8 +250,8 @@ export function ProjectSettingsPanel({
     return (
       <div className="flex flex-1 items-center justify-center p-8 text-sm text-muted-foreground">
         {groups.length === 0
-          ? gt("Add a project from the sidebar to configure it here.")
-          : gt("This project is no longer available.")}
+          ? gt`Add a project from the sidebar to configure it here.`
+          : gt`This project is no longer available.`}
       </div>
     );
   }
@@ -336,18 +335,18 @@ function ProjectDetail({
     const title = input.value.trim();
     if (!title) {
       input.value = group.displayName;
-      toastManager.add({ type: "warning", title: gt("Project title cannot be empty") });
+      toastManager.add({ type: "warning", title: gt`Project title cannot be empty` });
       return;
     }
     if (!projectGroupTitleNeedsUpdate(group.memberProjects, title, wasEdited)) return;
-    await updateAllMembers({ title }, gt("Failed to rename project"));
+    await updateAllMembers({ title }, gt`Failed to rename project`);
   };
 
   const agentName = filePickerProject.agentName ?? null;
   const saveAgentName = (value: string) => {
     const next = value.trim() || null;
     if (next === agentName) return;
-    void updateAllMembers({ agentName: next }, gt("Failed to save agent name"));
+    void updateAllMembers({ agentName: next }, gt`Failed to save agent name`);
   };
 
   const clearAfterQuiet = filePickerProject.clearAfterQuiet ?? null;
@@ -370,7 +369,7 @@ function ProjectDetail({
     if (next === clearAfterQuiet) return;
     void updateAllMembers(
       { clearAfterQuiet: next },
-      gt("Failed to save the fresh-session-after-quiet setting"),
+      gt`Failed to save the fresh-session-after-quiet setting`,
     );
   };
   const chooseQuietMode = (mode: QuietClearMode) => {
@@ -397,7 +396,7 @@ function ProjectDetail({
     if (next === idleCompaction) return;
     void updateAllMembers(
       { idleCompaction: next },
-      gt("Failed to save the compact idle threads setting"),
+      gt`Failed to save the compact idle threads setting`,
     );
   };
   const leanClaudeStartup = filePickerProject.leanClaudeStartup === true;
@@ -412,7 +411,7 @@ function ProjectDetail({
     if (savingFaviconRef.current) return;
     savingFaviconRef.current = true;
     setIsSavingFavicon(true);
-    await updateAllMembers(input, gt("Failed to update project icon"));
+    await updateAllMembers(input, gt`Failed to update project icon`);
     for (const member of group.memberProjects) {
       const update = typeof input === "function" ? input(member) : input;
       if (update.faviconPath === undefined || update.projectIcon) continue;
@@ -432,7 +431,7 @@ function ProjectDetail({
     group.memberProjects.some((member) => member.title !== SCRATCH_PROJECT_TITLE);
 
   const removeMembers = async (members: ReadonlyArray<SidebarProjectGroupMember>) => {
-    if (checkProjectAccess(members, gt("Failed to remove project"))) return;
+    if (checkProjectAccess(members, gt`Failed to remove project`)) return;
     const api = readLocalApi();
     if (!api) return;
 
@@ -451,7 +450,7 @@ function ProjectDetail({
       api.dialogs.confirm(confirmationMessage, { variant: "destructive" }),
     );
     if (confirmed._tag === "Failure" || !confirmed.value) return;
-    if (checkProjectAccess(members, gt("Failed to remove project"))) return;
+    if (checkProjectAccess(members, gt`Failed to remove project`)) return;
 
     const draftStore = useComposerDraftStore.getState();
     const remainingMember = allMembers.find(
@@ -462,7 +461,7 @@ function ProjectDetail({
         ),
     );
     for (const member of members) {
-      if (checkProjectAccess([member], gt("Failed to remove project"))) return;
+      if (checkProjectAccess([member], gt`Failed to remove project`)) return;
       const memberThreads = projectThreads.filter(
         (thread) => thread.environmentId === member.environmentId && thread.projectId === member.id,
       );
@@ -477,7 +476,7 @@ function ProjectDetail({
         () => undefined,
       );
       if (result._tag === "Failure") {
-        reportProjectFailure(gt('Failed to remove "{title}"', { title: member.title }), result);
+        reportProjectFailure(gt`Failed to remove "${{ title: member.title }}"`, result);
         return;
       }
       const projectRef = scopeProjectRef(member.environmentId, member.id);
@@ -527,15 +526,15 @@ function ProjectDetail({
           variant="outline"
           disabled={!editableIds.has(member.environmentId)}
           onClick={() => void removeMembers([member])}
-          aria-label={gt("Remove checkout {path}", { path: member.workspaceRoot })}
+          aria-label={gt`Remove checkout ${{ path: member.workspaceRoot }}`}
         >
-          {gt("Remove", { $context: "verb, removes a checkout" })}
+          {gt({ context: "verb, removes a checkout" })`Remove`}
         </Button>
       ) : null}
     </div>
   );
   const checkoutChoices = (
-    <SettingsSection title={gt("Checkouts")}>
+    <SettingsSection title={gt`Checkouts`}>
       <p className="px-3 py-2.5 text-xs text-muted-foreground sm:px-4">
         <T>
           Grouping rule decides how each checkout joins project groups in the sidebar. Changing it
@@ -547,7 +546,7 @@ function ProjectDetail({
           return members.map((member) => (
             <SettingsRow
               key={member.physicalProjectKey}
-              title={member.environmentLabel ?? gt("Environment")}
+              title={member.environmentLabel ?? gt`Environment`}
               description={member.workspaceRoot}
               control={checkoutControls(member)}
             />
@@ -559,7 +558,7 @@ function ProjectDetail({
         const labels = environment
           ? settingsScopeEnvironmentLabels(environment, environments)
           : {
-              primary: firstMember.environmentLabel ?? gt("Environment"),
+              primary: firstMember.environmentLabel ?? gt`Environment`,
               secondary: environmentId,
             };
         return (
@@ -621,28 +620,26 @@ function ProjectDetail({
             </T>
           </AlertDescription>
         </Alert>
-        <SettingsSection id="project-overview" title={gt("Project")} hideTitle>
+        <SettingsSection id="project-overview" title={gt`Project`} hideTitle>
           {!canEditGroup ? (
             <p className="px-3 py-2 text-sm text-muted-foreground sm:px-4">
               {group.memberProjects.length > 1
-                ? gt("Shared settings require permission to change every checkout in this group.")
-                : gt("This connection cannot change this project.")}
+                ? gt`Shared settings require permission to change every checkout in this group.`
+                : gt`This connection cannot change this project.`}
             </p>
           ) : null}
           <SettingsRow
-            title={gt("Name")}
-            description={gt(
-              "The shared name for this project group in the sidebar and thread lists.",
-            )}
+            title={gt`Name`}
+            description={gt`The shared name for this project group in the sidebar and thread lists.`}
             resetAction={
               canResetScratchTitle ? (
                 <SettingResetButton
-                  ariaLabel={gt("Reset project name to default")}
+                  ariaLabel={gt`Reset project name to default`}
                   disabled={!canEditGroup}
                   onClick={() =>
                     void updateAllMembers(
                       { title: SCRATCH_PROJECT_TITLE },
-                      gt("Failed to rename project"),
+                      gt`Failed to rename project`,
                     )
                   }
                 />
@@ -653,7 +650,7 @@ function ProjectDetail({
                 key={`${group.projectKey}:${group.displayName}`}
                 size="sm"
                 className="w-full sm:w-64"
-                aria-label={gt("Project name")}
+                aria-label={gt`Project name`}
                 disabled={!canEditGroup}
                 defaultValue={group.displayName}
                 onChange={() => {
@@ -672,14 +669,12 @@ function ProjectDetail({
             }
           />
           <SettingsRow
-            title={gt("Agent name")}
-            description={gt(
-              "For a standing agent: its thread cards show this name instead of the thread title and project.",
-            )}
+            title={gt`Agent name`}
+            description={gt`For a standing agent: its thread cards show this name instead of the thread title and project.`}
             resetAction={
               agentName !== null ? (
                 <SettingResetButton
-                  ariaLabel={gt("Reset agent name to default")}
+                  ariaLabel={gt`Reset agent name to default`}
                   disabled={!canEditGroup}
                   onClick={() => saveAgentName("")}
                 />
@@ -690,8 +685,8 @@ function ProjectDetail({
                 key={`${group.projectKey}:agent:${agentName ?? ""}`}
                 size="sm"
                 className="w-full sm:w-64"
-                aria-label={gt("Agent name")}
-                placeholder={gt("None", { $context: "no agent name set" })}
+                aria-label={gt`Agent name`}
+                placeholder={gt({ context: "no agent name set" })`None`}
                 maxLength={64}
                 disabled={!canEditGroup}
                 defaultValue={agentName ?? ""}
@@ -704,14 +699,12 @@ function ProjectDetail({
             }
           />
           <SettingsRow
-            title={gt("Fresh session after quiet")}
-            description={gt(
-              "Once a thread here has been quiet this long, its next new message starts a fresh session; a pinned agent starts one there and then. Only Claude reports cache expiry, so other providers clear only after a set time.",
-            )}
+            title={gt`Fresh session after quiet`}
+            description={gt`Once a thread here has been quiet this long, its next new message starts a fresh session; a pinned agent starts one there and then. Only Claude reports cache expiry, so other providers clear only after a set time.`}
             resetAction={
               clearAfterQuiet !== null ? (
                 <SettingResetButton
-                  ariaLabel={gt("Reset fresh session after quiet to default")}
+                  ariaLabel={gt`Reset fresh session after quiet to default`}
                   disabled={!canEditGroup}
                   onClick={() => saveClearAfterQuiet(null)}
                 />
@@ -729,7 +722,7 @@ function ProjectDetail({
                   <SelectTrigger
                     size="sm"
                     className="min-w-0 flex-1 sm:w-48 sm:flex-none"
-                    aria-label={gt("Fresh session after quiet")}
+                    aria-label={gt`Fresh session after quiet`}
                   >
                     <SelectValue>{messages(QUIET_CLEAR_MODE_LABELS[quietMode])}</SelectValue>
                   </SelectTrigger>
@@ -746,8 +739,8 @@ function ProjectDetail({
                     key={`${group.projectKey}:quiet-minutes:${quietMinutesShown}`}
                     size="sm"
                     className="w-24"
-                    aria-label={gt("Quiet minutes before a fresh session")}
-                    placeholder={gt("Minutes")}
+                    aria-label={gt`Quiet minutes before a fresh session`}
+                    placeholder={gt`Minutes`}
                     inputMode="numeric"
                     autoFocus={pickingQuietMinutes}
                     disabled={!canEditGroup}
@@ -763,14 +756,12 @@ function ProjectDetail({
             }
           />
           <SettingsRow
-            title={gt("Compact idle threads")}
-            description={gt(
-              "When this project's idle Claude threads compact. Before the cache expires keeps the session going instead of a fresh one. Use default follows the Claude provider, then Providers > Advanced, except FirstMate's main thread, which compacts before the cache expires.",
-            )}
+            title={gt`Compact idle threads`}
+            description={gt`When this project's idle Claude threads compact. Before the cache expires keeps the session going instead of a fresh one. Use default follows the Claude provider, then Providers > Advanced, except FirstMate's main thread, which compacts before the cache expires.`}
             resetAction={
               idleCompaction !== "default" ? (
                 <SettingResetButton
-                  ariaLabel={gt("Reset compact idle threads to default")}
+                  ariaLabel={gt`Reset compact idle threads to default`}
                   disabled={!canEditGroup}
                   onClick={() => saveIdleCompaction("default")}
                 />
@@ -787,7 +778,7 @@ function ProjectDetail({
                 <SelectTrigger
                   size="sm"
                   className="w-full sm:w-64"
-                  aria-label={gt("Compact idle threads")}
+                  aria-label={gt`Compact idle threads`}
                 >
                   <SelectValue>
                     {messages(PROJECT_IDLE_COMPACTION_LABELS[idleCompaction])}
@@ -804,10 +795,8 @@ function ProjectDetail({
             }
           />
           <SettingsRow
-            title={gt("New session before auto-compact")}
-            description={gt(
-              "This project's pinned agents start a new session at the end of a turn that leaves their context near Claude's auto-compact point, instead of letting Claude compact.",
-            )}
+            title={gt`New session before auto-compact`}
+            description={gt`This project's pinned agents start a new session at the end of a turn that leaves their context near Claude's auto-compact point, instead of letting Claude compact.`}
             control={
               <Switch
                 checked={clearBeforeAutoCompact}
@@ -815,18 +804,16 @@ function ProjectDetail({
                 onCheckedChange={(checked) =>
                   void updateAllMembers(
                     { clearBeforeAutoCompact: Boolean(checked) },
-                    gt("Failed to save new session before auto-compact"),
+                    gt`Failed to save new session before auto-compact`,
                   )
                 }
-                aria-label={gt("New session before auto-compact")}
+                aria-label={gt`New session before auto-compact`}
               />
             }
           />
           <SettingsRow
-            title={gt("Lean Claude startup")}
-            description={gt(
-              "Claude threads here start with only this folder's .mcp.json servers and T3's own, and no skills list, so a fresh session costs less.",
-            )}
+            title={gt`Lean Claude startup`}
+            description={gt`Claude threads here start with only this folder's .mcp.json servers and T3's own, and no skills list, so a fresh session costs less.`}
             control={
               <Switch
                 checked={leanClaudeStartup}
@@ -834,18 +821,16 @@ function ProjectDetail({
                 onCheckedChange={(checked) =>
                   void updateAllMembers(
                     { leanClaudeStartup: Boolean(checked) },
-                    gt("Failed to save lean Claude startup"),
+                    gt`Failed to save lean Claude startup`,
                   )
                 }
-                aria-label={gt("Lean Claude startup")}
+                aria-label={gt`Lean Claude startup`}
               />
             }
           />
           <SettingsRow
-            title={gt("Lean T3 instructions")}
-            description={gt(
-              "This project's coordinator thread gets T3's instructions without the folder list, device, delegation and pull-request guidance, for a thread that never edits code itself.",
-            )}
+            title={gt`Lean T3 instructions`}
+            description={gt`This project's coordinator thread gets T3's instructions without the folder list, device, delegation and pull-request guidance, for a thread that never edits code itself.`}
             control={
               <Switch
                 checked={leanT3Instructions}
@@ -853,15 +838,15 @@ function ProjectDetail({
                 onCheckedChange={(checked) =>
                   void updateAllMembers(
                     { leanT3Instructions: Boolean(checked) },
-                    gt("Failed to save lean T3 instructions"),
+                    gt`Failed to save lean T3 instructions`,
                   )
                 }
-                aria-label={gt("Lean T3 instructions")}
+                aria-label={gt`Lean T3 instructions`}
               />
             }
           />
           <SettingsRow
-            title={gt("Project icon")}
+            title={gt`Project icon`}
             description={
               projectIcon?.kind === "lucide"
                 ? `${projectIcon.name} · ${projectIcon.color}`
@@ -869,12 +854,12 @@ function ProjectDetail({
                   ? `${projectIcon.text} · ${projectIcon.color}`
                   : projectIcon?.kind === "emoji"
                     ? projectIcon.emoji
-                    : (faviconPath ?? gt("Automatic"))
+                    : (faviconPath ?? gt`Automatic`)
             }
             resetAction={
               group.memberProjects.some((member) => !hasDefaultProjectIcon(member)) ? (
                 <SettingResetButton
-                  ariaLabel={gt("Reset project icon to default")}
+                  ariaLabel={gt`Reset project icon to default`}
                   disabled={isSavingFavicon || !canEditGroup}
                   onClick={() => void setProjectIcon(defaultProjectIcon)}
                 />
@@ -887,7 +872,7 @@ function ProjectDetail({
                   size="sm"
                   variant="outline"
                   type="button"
-                  aria-label={gt("Choose a project icon")}
+                  aria-label={gt`Choose a project icon`}
                   disabled={isSavingFavicon || !canEditGroup}
                   onClick={() => setIconPickerOpen(true)}
                 >
@@ -897,7 +882,7 @@ function ProjectDetail({
                   size="sm"
                   variant="outline"
                   type="button"
-                  aria-label={gt("Choose a project icon file")}
+                  aria-label={gt`Choose a project icon file`}
                   disabled={isSavingFavicon || !canEditGroup}
                   onClick={() => setFaviconPickerOpen(true)}
                 >
@@ -909,8 +894,8 @@ function ProjectDetail({
           {canOrganize ? (
             <>
               <SettingsRow
-                title={gt("Pin")}
-                description={gt("Pinned projects come first in project pickers.")}
+                title={gt`Pin`}
+                description={gt`Pinned projects come first in project pickers.`}
                 control={
                   <Switch
                     checked={group.pinned}
@@ -918,19 +903,19 @@ function ProjectDetail({
                     onCheckedChange={(checked) =>
                       void organize(
                         { pinned: Boolean(checked) },
-                        checked ? gt("Failed to pin project") : gt("Failed to unpin project"),
+                        checked ? gt`Failed to pin project` : gt`Failed to unpin project`,
                       )
                     }
-                    aria-label={gt("Pin project")}
+                    aria-label={gt`Pin project`}
                   />
                 }
               />
               <SettingsRow
-                title={gt("Archive")}
+                title={gt`Archive`}
                 description={
                   group.archived
-                    ? gt("Hidden from project pickers. Threads and files are kept.")
-                    : gt("Hides the project from project pickers. Threads and files are kept.")
+                    ? gt`Hidden from project pickers. Threads and files are kept.`
+                    : gt`Hides the project from project pickers. Threads and files are kept.`
                 }
                 control={
                   <Button
@@ -941,14 +926,14 @@ function ProjectDetail({
                       void organize(
                         { archived: !group.archived },
                         group.archived
-                          ? gt("Failed to unarchive project")
-                          : gt("Failed to archive project"),
+                          ? gt`Failed to unarchive project`
+                          : gt`Failed to archive project`,
                       )
                     }
                   >
                     {group.archived
-                      ? gt("Unarchive")
-                      : gt("Archive", { $context: "verb, archives a project" })}
+                      ? gt`Unarchive`
+                      : gt({ context: "verb, archives a project" })`Archive`}
                   </Button>
                 }
               />
@@ -960,26 +945,26 @@ function ProjectDetail({
         <ProjectRepositoriesSettings members={group.memberProjects} />
         <ProjectWorktreeLayoutSettings members={group.memberProjects} />
         {checkoutChoices}
-        <SettingsSection title={gt("Danger")}>
+        <SettingsSection title={gt`Danger`}>
           <SettingsRow
             title={
               hasOtherMembers
-                ? gt("Remove checkout")
+                ? gt`Remove checkout`
                 : group.memberProjects.length > 1
-                  ? gt("Remove this project everywhere")
-                  : gt("Remove project")
+                  ? gt`Remove this project everywhere`
+                  : gt`Remove project`
             }
             description={
               hasOtherMembers
-                ? gt(
-                    "Deletes the selected machine's checkout entries and their threads. Other machines and files on disk are not touched.",
-                  )
+                ? gt`Deletes the selected machine's checkout entries and their threads. Other machines and files on disk are not touched.`
                 : group.memberProjects.length > 1
-                  ? gt(
-                      "{count, plural, other {Deletes all {count} checkout entries and their threads on every machine. Files on disk are not touched.}}",
+                  ? gt`${plural(
                       { count: group.memberProjects.length },
-                    )
-                  : gt("Deletes the project entry and its threads. Files on disk are not touched.")
+                      {
+                        other: part`Deletes all ${{ count: group.memberProjects.length }} checkout entries and their threads on every machine. Files on disk are not touched.`,
+                      },
+                    )}`
+                  : gt`Deletes the project entry and its threads. Files on disk are not touched.`
             }
             control={
               <Button
@@ -990,10 +975,10 @@ function ProjectDetail({
               >
                 <Trash2Icon />
                 {hasOtherMembers
-                  ? gt("Remove checkout")
+                  ? gt`Remove checkout`
                   : group.memberProjects.length > 1
-                    ? gt("Remove all entries")
-                    : gt("Remove project")}
+                    ? gt`Remove all entries`
+                    : gt`Remove project`}
               </Button>
             }
           />

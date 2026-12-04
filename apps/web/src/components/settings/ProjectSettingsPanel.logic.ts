@@ -4,7 +4,7 @@ import {
   PROJECT_IDLE_COMPACTION_MODES,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
-import { msg } from "gt-react";
+import { msg, type Msg } from "gt-react";
 
 import type {
   SidebarProjectGroupMember,
@@ -69,8 +69,8 @@ export function parseQuietMinutes(text: string): number | null | undefined {
 
 export const QUIET_CLEAR_MODES = ["off", "cache", "minutes"] as const;
 export type QuietClearMode = (typeof QUIET_CLEAR_MODES)[number];
-export const QUIET_CLEAR_MODE_LABELS: Record<QuietClearMode, string> = {
-  off: msg("Off", { $context: "setting is disabled" }),
+export const QUIET_CLEAR_MODE_LABELS: Record<QuietClearMode, string | Msg> = {
+  off: msg({ context: "setting is disabled" })`Off`,
   cache: msg("When Claude's cache expires"),
   minutes: msg("After a set time"),
 };
@@ -81,10 +81,10 @@ export function isQuietClearMode(value: unknown): value is QuietClearMode {
 export const PROJECT_IDLE_COMPACTION_CHOICES = PROJECT_IDLE_COMPACTION_MODES.map(
   (mode) => mode.value,
 );
-export const PROJECT_IDLE_COMPACTION_LABELS: Record<ProjectIdleCompaction, string> = {
-  default: msg("Use default", { $context: "follow the provider's or environment's setting" }),
+export const PROJECT_IDLE_COMPACTION_LABELS: Record<ProjectIdleCompaction, string | Msg> = {
+  default: msg({ context: "follow the provider's or environment's setting" })`Use default`,
   onReturn: msg("When you return"),
   beforeCacheExpires: msg("Before the cache expires (beta)"),
-  off: msg("Never", { $context: "idle thread compaction mode" }),
+  off: msg({ context: "idle thread compaction mode" })`Never`,
 };
 export const isProjectIdleCompaction = Schema.is(ProjectIdleCompaction);

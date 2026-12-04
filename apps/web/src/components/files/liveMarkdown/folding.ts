@@ -12,8 +12,8 @@ function foldMarker(open: boolean): HTMLElement {
   const marker = document.createElement("span");
   marker.className = open ? "cm-lp-fold" : "cm-lp-fold cm-lp-fold-closed";
   marker.title = open
-    ? m(msg("Fold", { $context: "verb, collapses a section" }))
-    : m(msg("Unfold", { $context: "verb, expands a folded section" }));
+    ? m(msg({ context: "verb, collapses a section" })`Fold`)
+    : m(msg({ context: "verb, expands a folded section" })`Unfold`);
   marker.append(chevronIcon());
   return marker;
 }

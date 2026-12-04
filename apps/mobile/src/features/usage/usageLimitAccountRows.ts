@@ -67,14 +67,12 @@ export function limitColumnLabel(
   if (cursor) return cursor.label;
   if (isModelScopedWindow(window)) return window.label.split(" · ").at(-1) ?? window.label;
   const hours = window.kind === "session" ? windowHours(window) : undefined;
-  if (hours !== undefined) return resolve(msg("{hours}h", { hours }));
+  if (hours !== undefined) return resolve(msg`${{ hours }}h`);
   if (window.kind === "weekly") {
-    return resolve(msg("Weekly", { $context: "heading of a usage limit that resets every week" }));
+    return resolve(msg({ context: "heading of a usage limit that resets every week" })`Weekly`);
   }
   if (window.kind === "monthly") {
-    return resolve(
-      msg("Monthly", { $context: "heading of a usage limit that resets every month" }),
-    );
+    return resolve(msg({ context: "heading of a usage limit that resets every month" })`Monthly`);
   }
   return window.label;
 }

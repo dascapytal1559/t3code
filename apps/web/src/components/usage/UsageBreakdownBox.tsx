@@ -26,6 +26,7 @@ import {
   type BoxBand,
   type BoxGroup,
   type BoxModel,
+  boxBandLabel,
 } from "@t3tools/client-runtime/usage-breakdowns";
 import { usageSplitCss } from "./usageSplitCss";
 
@@ -172,7 +173,7 @@ export function UsageBreakdownBox({
   const rowsRef = useRef<HTMLDivElement | null>(null);
   const pending = useRef<PendingTree | null>(null);
   const closing = useRef(new Set<string>());
-  const label = (band: BoxBand) => (band.named ? band.label : m(band.label));
+  const label = (band: BoxBand) => boxBandLabel(band, m);
   const isOpen = (group: BoxGroup) => openParents.has(group.key) && opensIntoChildren(group);
   const barBands = model.groups
     .filter((group) => extras?.[group.key]?.excluded !== true)

@@ -74,29 +74,29 @@ export function ThreadContextSheet({ route }: StaticScreenProps<ThreadContextTar
     connected: runtime?.connectionState === "connected",
     usedTokens: usage?.usedTokens ?? 0,
   });
-  const cannotChange = gt("This connection cannot change threads.");
+  const cannotChange = gt`This connection cannot change threads.`;
   const startsNewSession = actions.startNewSession !== null;
   const startNewSessionDisabledReason =
     actions.startNewSession?.blocked === "permission"
       ? cannotChange
       : actions.startNewSession?.blocked === "busy"
-        ? gt("This agent is busy. Start a new session once its turn ends.")
+        ? gt`This agent is busy. Start a new session once its turn ends.`
         : actions.startNewSession?.blocked
-          ? gt("Starting a new session is unavailable right now")
+          ? gt`Starting a new session is unavailable right now`
           : null;
   const providerCompacts = actions.compact !== null;
   const compactDisabledReason =
     actions.compact?.blocked === "permission"
       ? cannotChange
       : actions.compact?.blocked
-        ? gt("Compacting is unavailable right now")
+        ? gt`Compacting is unavailable right now`
         : null;
 
   const startNewSession = async () => {
     if (startNewSessionDisabledReason !== null) return;
     const result = await rotateSession({ environmentId, input: { threadId } });
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      Dialog.alert(gt("Failed to start a new session."), String(squashAtomCommandFailure(result)));
+      Dialog.alert(gt`Failed to start a new session.`, String(squashAtomCommandFailure(result)));
       return;
     }
     navigation.goBack();
@@ -112,7 +112,7 @@ export function ThreadContextSheet({ route }: StaticScreenProps<ThreadContextTar
   const totalProcessed = usage?.totalProcessedTokens ?? null;
   return (
     <FitSheet
-      header={<SheetHeader title={gt("Context window")} onClose={() => navigation.goBack()} />}
+      header={<SheetHeader title={gt`Context window`} onClose={() => navigation.goBack()} />}
       fitsContent
     >
       {usage === null ? (
@@ -127,18 +127,15 @@ export function ThreadContextSheet({ route }: StaticScreenProps<ThreadContextTar
             </Text>
             <Text className="text-sm tabular-nums text-foreground-muted">
               {usage.maxTokens == null
-                ? gt("{used} tokens", { used: formatTokens(usage.usedTokens) })
-                : gt("{used} of {max} tokens", {
-                    used: formatTokens(usage.usedTokens),
-                    max: formatTokens(usage.maxTokens),
-                  })}
+                ? gt`${{ used: formatTokens(usage.usedTokens) }} tokens`
+                : gt`${{ used: formatTokens(usage.usedTokens) }} of ${{ max: formatTokens(usage.maxTokens) }} tokens`}
             </Text>
           </View>
           {usage.maxTokens == null ? null : (
             <View
               accessible
               accessibilityRole="progressbar"
-              accessibilityLabel={gt("Context window usage")}
+              accessibilityLabel={gt`Context window usage`}
               accessibilityValue={{ min: 0, max: 100, now: Math.round(normalizedPercentage) }}
               className="h-1.5 w-full overflow-hidden rounded-full bg-subtle"
             >
@@ -153,11 +150,11 @@ export function ThreadContextSheet({ route }: StaticScreenProps<ThreadContextTar
             </View>
           )}
           {totalProcessed !== null && totalProcessed > 0 ? (
-            <DetailRow label={gt("Total processed")} value={formatTokens(totalProcessed)} />
+            <DetailRow label={gt`Total processed`} value={formatTokens(totalProcessed)} />
           ) : null}
           {usage.cost == null ? null : (
             <DetailRow
-              label={gt("Cost")}
+              label={gt`Cost`}
               value={`${usage.cost.currency} ${usage.cost.amount.toFixed(
                 Math.abs(usage.cost.amount) > 0 && Math.abs(usage.cost.amount) < 0.01 ? 4 : 2,
               )}`}
@@ -166,10 +163,8 @@ export function ThreadContextSheet({ route }: StaticScreenProps<ThreadContextTar
           {showsAgentPolicy ? null : usage.compactsAutomatically ? (
             <Text className="text-xs text-foreground-muted">
               {typeof usage.autoCompactThreshold === "number" && usage.autoCompactThreshold > 0
-                ? gt("Compacts automatically at about {tokens} tokens.", {
-                    tokens: usage.autoCompactThreshold.toLocaleString(locale),
-                  })
-                : gt("Context compacts automatically when needed.")}
+                ? gt`Compacts automatically at about ${{ tokens: usage.autoCompactThreshold.toLocaleString(locale) }} tokens.`
+                : gt`Context compacts automatically when needed.`}
             </Text>
           ) : null}
         </View>
@@ -179,7 +174,7 @@ export function ThreadContextSheet({ route }: StaticScreenProps<ThreadContextTar
           <>
             <Button
               icon="eraser"
-              label={gt("Start a new session")}
+              label={gt`Start a new session`}
               tone="primary"
               fullWidth
               disabled={startNewSessionDisabledReason !== null}
@@ -196,7 +191,7 @@ export function ThreadContextSheet({ route }: StaticScreenProps<ThreadContextTar
           <>
             <Button
               icon={startsNewSession ? undefined : "arrow.down.right.and.arrow.up.left"}
-              label={gt("Compact context")}
+              label={gt`Compact context`}
               tone={startsNewSession ? "text" : "secondary"}
               fullWidth
               disabled={compactDisabledReason !== null}
@@ -222,7 +217,7 @@ export function ThreadContextSheet({ route }: StaticScreenProps<ThreadContextTar
               ? cannotChange
               : runtime?.connectionState === "connected"
                 ? null
-                : gt("Changing this is unavailable right now")
+                : gt`Changing this is unavailable right now`
           }
         />
       ) : null}

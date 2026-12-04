@@ -16,9 +16,9 @@ export const findReplace = (): Extension => [
     next: m(msg("Next")),
     previous: m(msg("Previous")),
     "match case": m(msg("Match case")),
-    replace: m(msg("Replace", { $context: "verb, replaces one match" })),
+    replace: m(msg({ context: "verb, replaces one match" })`Replace`),
     "replace all": m(msg("Replace all")),
-    close: m(msg("Close", { $context: "verb, closes the find bar" })),
+    close: m(msg({ context: "verb, closes the find bar" })`Close`),
   }),
   keymap.of(searchKeymap),
 ];

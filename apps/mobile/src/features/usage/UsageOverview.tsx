@@ -14,6 +14,7 @@ import {
   workBox,
   type BoxModel,
   type UsageBreakdown,
+  boxBandLabel,
 } from "@t3tools/client-runtime/usage-breakdowns";
 import { usageChartTitle } from "@t3tools/client-runtime/usage-periods";
 import type { UsageAnnotation, UsageProviderKind, UsageSummaryInput } from "@t3tools/contracts";
@@ -158,7 +159,7 @@ export function UsageOverview({
     .filter((band) => split !== "provider" || !hiddenProviders.has(band.key as UsageProviderKind))
     .map((band) => ({
       key: band.key,
-      label: band.named ? band.label : m(band.label),
+      label: boxBandLabel(band, m),
       color: band.color,
       ...(lower?.has(band.key) === true ? { below: true } : {}),
       ...(split === "provider"

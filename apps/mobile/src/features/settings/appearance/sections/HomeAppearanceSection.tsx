@@ -1,4 +1,4 @@
-import { msg, T, useGT, useMessages } from "gt-react-native";
+import { msg, T, useGT, useMessages, type Msg } from "gt-react-native";
 import { View } from "react-native";
 
 import { AppText as Text } from "../../../../components/ui/AppText";
@@ -11,25 +11,25 @@ import { SettingsSection } from "../../components/SettingsSection";
 
 const PHONE_HOME_OPTIONS: ReadonlyArray<{
   readonly value: PhoneHome;
-  readonly label: string;
+  readonly label: string | Msg;
 }> = [
   {
     value: "none",
-    label: msg("No home", {
-      $context: "home screen choice: the app opens on the first agent, with a bottom nav",
-    }),
+    label: msg({
+      context: "home screen choice: the app opens on the first agent, with a bottom nav",
+    })`No home`,
   },
   {
     value: "tiles",
-    label: msg("Tiles", { $context: "home screen style: agents as square tiles" }),
+    label: msg({ context: "home screen style: agents as square tiles" })`Tiles`,
   },
   {
     value: "seaChart",
-    label: msg("Sea chart", { $context: "home screen style: agents drawn on a nautical chart" }),
+    label: msg({ context: "home screen style: agents drawn on a nautical chart" })`Sea chart`,
   },
   {
     value: "commandDeck",
-    label: msg("Command deck", { $context: "home screen style: agents on a control screen" }),
+    label: msg({ context: "home screen style: agents on a control screen" })`Command deck`,
   },
 ];
 
@@ -42,7 +42,7 @@ export function HomeAppearanceSection() {
 
   return (
     <View className="gap-3">
-      <SettingsSection title={gt("Home", { $context: "settings section: the home screen" })}>
+      <SettingsSection title={gt({ context: "settings section: the home screen" })`Home`}>
         {PHONE_HOME_OPTIONS.map((option, index) => (
           <ListChoiceRow
             key={option.value}

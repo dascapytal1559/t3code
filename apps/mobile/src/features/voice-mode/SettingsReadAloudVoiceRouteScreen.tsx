@@ -25,7 +25,7 @@ export function SettingsReadAloudVoiceRouteScreen({
   const { environments } = useEnvironments();
   const label =
     environments.find((environment) => environment.environmentId === environmentId)?.label ??
-    gt("This environment");
+    gt`This environment`;
   const { status } = useEnvironmentVoice(environmentId, label);
   const preferences = useAtomValue(mobilePreferencesAtom);
   const savePreferences = useAtomCommand(saveMobilePreferences);
@@ -50,7 +50,7 @@ export function SettingsReadAloudVoiceRouteScreen({
       .catch(() => {});
 
   return (
-    <SettingsScreen title={gt("Voice", { $context: "the voice that reads aloud" })}>
+    <SettingsScreen title={gt({ context: "the voice that reads aloud" })`Voice`}>
       {status?.state === "ready" ? (
         <ScrollView
           contentInsetAdjustmentBehavior="automatic"
@@ -68,10 +68,8 @@ export function SettingsReadAloudVoiceRouteScreen({
         </ScrollView>
       ) : (
         <EmptyState
-          title={gt("No voices to choose from")}
-          detail={gt("{environment} is not connected, or its voice model is not downloaded.", {
-            environment: label,
-          })}
+          title={gt`No voices to choose from`}
+          detail={gt`${{ environment: label }} is not connected, or its voice model is not downloaded.`}
         />
       )}
     </SettingsScreen>

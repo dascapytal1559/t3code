@@ -306,12 +306,12 @@ export function BoardPanel(props: { readonly composerDraftTarget: BoardAttachTar
       await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
       toastManager.add({
         type: "success",
-        title: hasSelection ? gt("Copied the selection") : gt("Copied the board"),
+        title: hasSelection ? gt`Copied the selection` : gt`Copied the board`,
       });
     } catch (error) {
       toastManager.add({
         type: "error",
-        title: gt("Could not copy"),
+        title: gt`Could not copy`,
         description: errorMessage(error),
       });
     }
@@ -326,14 +326,12 @@ export function BoardPanel(props: { readonly composerDraftTarget: BoardAttachTar
       await attachBoardImage(composerDraftTarget, await exporting);
       toastManager.add({
         type: "success",
-        title: hasSelection
-          ? gt("Attached the selection to chat")
-          : gt("Attached the board to chat"),
+        title: hasSelection ? gt`Attached the selection to chat` : gt`Attached the board to chat`,
       });
     } catch (error) {
       toastManager.add({
         type: "error",
-        title: gt("Could not attach the board"),
+        title: gt`Could not attach the board`,
         description: errorMessage(error),
       });
     }
@@ -353,7 +351,7 @@ export function BoardPanel(props: { readonly composerDraftTarget: BoardAttachTar
       <div className="flex shrink-0 items-center justify-end gap-1.5 border-b px-2 py-1.5">
         <Button size="xs" variant="ghost" disabled={!api} onClick={() => void copyPng()}>
           <ClipboardCopyIcon />
-          {hasSelection ? gt("Copy selection") : gt("Copy board")}
+          {hasSelection ? gt`Copy selection` : gt`Copy board`}
         </Button>
         {composerDraftTarget === null ? null : (
           <Button
@@ -363,13 +361,13 @@ export function BoardPanel(props: { readonly composerDraftTarget: BoardAttachTar
             onClick={() => void attachToChat()}
           >
             <MessageSquarePlusIcon />
-            {hasSelection ? gt("Attach selection to chat") : gt("Attach board to chat")}
+            {hasSelection ? gt`Attach selection to chat` : gt`Attach board to chat`}
           </Button>
         )}
         <Button
           size="icon-xs"
           variant="ghost-destructive"
-          aria-label={gt("Clear board")}
+          aria-label={gt`Clear board`}
           disabled={!api}
           onClick={clear}
         >
@@ -379,7 +377,7 @@ export function BoardPanel(props: { readonly composerDraftTarget: BoardAttachTar
       {/* The canvas owns its keys: letters pick tools, Cmd+Z undoes strokes, Delete removes. */}
       <div
         role="application"
-        aria-label={gt("Board", { $context: "side panel tab showing a kanban board" })}
+        aria-label={gt({ context: "side panel tab showing a kanban board" })`Board`}
         data-editable-canvas
         className="relative min-h-0 flex-1"
       >

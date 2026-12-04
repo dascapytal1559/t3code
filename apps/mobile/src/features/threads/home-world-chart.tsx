@@ -665,10 +665,10 @@ export function HomeWorldChart(props: HomeAgentsProps & { readonly onPressWorker
             width={100}
             style={serif(11, palette, { letterSpacing: 3.2, opacity: 0.75 })}
           >
-            {gt("CHART OF", { $context: "small heading over the name of a sea chart" })}
+            {gt({ context: "small heading over the name of a sea chart" })`CHART OF`}
           </ChartLabel>
           <ChartLabel left={24} top={38} width={width - 48} style={serif(32, palette)}>
-            {gt("Home Waters", { $context: "name of the sea chart that is the home screen" })}
+            {gt({ context: "name of the sea chart that is the home screen" })`Home Waters`}
           </ChartLabel>
           {fleet > 0 ? (
             <ChartLabel
@@ -677,7 +677,7 @@ export function HomeWorldChart(props: HomeAgentsProps & { readonly onPressWorker
               width={width - 48}
               style={serif(13.5, palette, { fontStyle: "italic", opacity: 0.72 })}
             >
-              {gt("a fleet of {count}", { count: fleet, $context: "ships on a sea chart" })}
+              {gt({ context: "ships on a sea chart" })`a fleet of ${{ count: fleet }}`}
             </ChartLabel>
           ) : null}
           {layout.rose ? (
@@ -688,7 +688,7 @@ export function HomeWorldChart(props: HomeAgentsProps & { readonly onPressWorker
               silent
               style={serif(12, palette, { fontWeight: "700" })}
             >
-              {gt("N", { $context: "north on a compass rose" })}
+              {gt({ context: "north on a compass rose" })`N`}
             </ChartLabel>
           ) : null}
 
@@ -759,9 +759,9 @@ function FlagshipOverlay(
   const centre = width / 2;
   const keyStyle = serif(13, palette);
   const key: ReadonlyArray<readonly [ThreadListV2CrewState, string]> = [
-    ["working", gt("working", { $context: "caption after a count of workers" })],
-    ["waiting", gt("waiting", { $context: "caption after a count of workers" })],
-    ["forYou", gt("for you", { $context: "caption after a count of workers holding something" })],
+    ["working", gt({ context: "caption after a count of workers" })`working`],
+    ["waiting", gt({ context: "caption after a count of workers" })`waiting`],
+    ["forYou", gt({ context: "caption after a count of workers holding something" })`for you`],
   ];
   return (
     <>
@@ -810,11 +810,7 @@ function FlagshipOverlay(
       </View>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={gt("Workers: {working} working, {waiting} waiting, {forYou} for you", {
-          working: counts.working,
-          waiting: counts.waiting,
-          forYou: counts.forYou,
-        })}
+        accessibilityLabel={gt`Workers: ${{ working: counts.working }} working, ${{ waiting: counts.waiting }} waiting, ${{ forYou: counts.forYou }} for you`}
         onPress={props.onPressWorkers}
         className="absolute"
         style={({ pressed }) => ({

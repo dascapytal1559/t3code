@@ -4,7 +4,6 @@ import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import { useLocale, useMessages } from "gt-react-native";
 import { useMemo, useSyncExternalStore } from "react";
 
-import { keepMarked } from "../../i18n/messages";
 import { scopedProjectKey } from "../../lib/scopedEntities";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
 import {
@@ -94,6 +93,8 @@ export function useThreadListV2(input: {
   /** Fork: the only threads to list, such as one coordinator's workers. */
   readonly scopeThreadKeys?: ReadonlySet<string>;
 }) {
+  // Rows hold resolved text, so two builds of an unchanged row compare equal; a language switch rebuilds them.
+  const messages = useMessages();
   const { threads } = input;
   const ranked = input.noHome && foldSearchQuery(input.searchQuery).length === 0;
   const workingShelfEnabled = input.workingShelfEnabled && !input.noHome;
@@ -239,7 +240,7 @@ export function useThreadListV2(input: {
         queuedThreadKeys: input.queuedThreadKeys,
         moveTargets,
         shelfPreferencesLoading: !input.shelfPreferencesLoaded,
-        resolve: keepMarked,
+        resolve: messages,
       }),
     [
       layout,
@@ -257,6 +258,7 @@ export function useThreadListV2(input: {
       input.workersExpanded,
       input.selectedThreadKey,
       input.noHome,
+      messages,
     ],
   );
   return { layout, items, contentOnlyThreadKeys, ranked };

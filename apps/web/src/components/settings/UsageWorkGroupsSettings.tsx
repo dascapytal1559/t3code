@@ -1,6 +1,6 @@
 import type { EnvironmentId, UsageWorkGroup, UsageWorkMemberLabel } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
-import { T, useGT, useMessages } from "gt-react";
+import { T, useGT, useMessages, plural, part } from "gt-react";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -83,7 +83,7 @@ export function UsageWorkGroupsSettings({
       <ColorInput
         color={memberColor(groups, member)}
         readOnly={readOnly}
-        label={gt("Color of {member} on the Usage page", { member: name })}
+        label={gt`Color of ${{ member: name }} on the Usage page`}
         onChange={(color) => save(setMemberColor(groups, member, color))}
       />
       <label className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -92,7 +92,7 @@ export function UsageWorkGroupsSettings({
           size="sm"
           checked={memberShown(groups, member)}
           disabled={readOnly}
-          aria-label={gt("Show {member} in its kind of work", { member: name })}
+          aria-label={gt`Show ${{ member: name }} in its kind of work`}
           onCheckedChange={(checked) => save(setMemberShown(groups, member, Boolean(checked)))}
         />
       </label>
@@ -108,7 +108,7 @@ export function UsageWorkGroupsSettings({
             size="xs"
             variant="outline"
             onClick={() =>
-              save([...groups, { name: newGroupName(groups, gt("Group")), projectIds: [] }])
+              save([...groups, { name: newGroupName(groups, gt`Group`), projectIds: [] }])
             }
           >
             <PlusIcon className="size-3" aria-hidden />
@@ -118,10 +118,8 @@ export function UsageWorkGroupsSettings({
       }
     >
       <SettingsRow
-        title={gt("Groups")}
-        description={gt(
-          "The Usage page can split usage by these kinds of work. Usage in a project with no group, or in no project, counts as Other.",
-        )}
+        title={gt`Groups`}
+        description={gt`The Usage page can split usage by these kinds of work. Usage in a project with no group, or in no project, counts as Other.`}
       />
       {groups.map((group) => (
         <SettingsRow
@@ -137,16 +135,13 @@ export function UsageWorkGroupsSettings({
               }}
             />
           }
-          description={gt(
-            "{projects, plural, one {# project} other {# projects}}, {folders, plural, one {# folder} other {# folders}}",
-            { projects: group.projectIds.length, folders: group.folders?.length ?? 0 },
-          )}
+          description={gt`${plural({ projects: group.projectIds.length }, { one: part`${{ projects: group.projectIds.length }} project`, other: part`${{ projects: group.projectIds.length }} projects` })}, ${plural({ folders: group.folders?.length ?? 0 }, { one: part`${{ folders: group.folders?.length ?? 0 }} folder`, other: part`${{ folders: group.folders?.length ?? 0 }} folders` })}`}
           control={
             <div className={cn(CONTROLS_CLASS_NAME, "gap-3")}>
               <ColorInput
                 color={group.color ?? null}
                 readOnly={readOnly}
-                label={gt("Color of {group} on the Usage page", { group: group.name })}
+                label={gt`Color of ${{ group: group.name }} on the Usage page`}
                 onChange={(color) => save(setGroupColor(groups, group.name, color))}
               />
               <label className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -155,12 +150,7 @@ export function UsageWorkGroupsSettings({
                   size="sm"
                   checked={group.shared !== true && group.opensIntoMembers !== false}
                   disabled={readOnly || group.shared === true}
-                  aria-label={gt(
-                    "Let {group} open into its projects and folders on the Usage page",
-                    {
-                      group: group.name,
-                    },
-                  )}
+                  aria-label={gt`Let ${{ group: group.name }} open into its projects and folders on the Usage page`}
                   onCheckedChange={(checked) =>
                     save(setGroupOpens(groups, group.name, Boolean(checked)))
                   }
@@ -172,10 +162,7 @@ export function UsageWorkGroupsSettings({
                   size="sm"
                   checked={group.shownMembers !== undefined}
                   disabled={readOnly || group.shared === true || group.opensIntoMembers === false}
-                  aria-label={gt(
-                    "Give rows only to the members of {group} marked Shown; new members start hidden",
-                    { group: group.name },
-                  )}
+                  aria-label={gt`Give rows only to the members of ${{ group: group.name }} marked Shown; new members start hidden`}
                   onCheckedChange={(checked) =>
                     save(setGroupShowsOnly(groups, group.name, Boolean(checked)))
                   }
@@ -187,7 +174,7 @@ export function UsageWorkGroupsSettings({
                   size="sm"
                   checked={group.shared === true}
                   disabled={readOnly}
-                  aria-label={gt("Share {group} across the other groups", { group: group.name })}
+                  aria-label={gt`Share ${{ group: group.name }} across the other groups`}
                   onCheckedChange={(checked) =>
                     save(setGroupShared(groups, group.name, Boolean(checked)))
                   }
@@ -207,24 +194,20 @@ export function UsageWorkGroupsSettings({
         />
       ))}
       <SettingsRow
-        title={gt("Share Other")}
-        description={gt(
-          "Spread usage in no group across the groups that are not shared, as a shared group is, so the chart has no Other band.",
-        )}
+        title={gt`Share Other`}
+        description={gt`Spread usage in no group across the groups that are not shared, as a shared group is, so the chart has no Other band.`}
         control={
           <Switch
             checked={shareOther}
             disabled={readOnly}
-            aria-label={gt("Share Other")}
+            aria-label={gt`Share Other`}
             onCheckedChange={(checked) => updateSettings({ usageWorkShareOther: Boolean(checked) })}
           />
         }
       />
       <SettingsRow
-        title={gt("Name members by")}
-        description={gt(
-          "What a kind of work's projects are called when it opens on the Usage page: the project's name, or its repository's folder name. Two projects of one repository show as one.",
-        )}
+        title={gt`Name members by`}
+        description={gt`What a kind of work's projects are called when it opens on the Usage page: the project's name, or its repository's folder name. Two projects of one repository show as one.`}
         control={
           <Select
             value={memberLabel}
@@ -235,23 +218,21 @@ export function UsageWorkGroupsSettings({
               }
             }}
           >
-            <SelectTrigger aria-label={gt("Name members by")} size="sm" className="w-full sm:w-40">
+            <SelectTrigger aria-label={gt`Name members by`} size="sm" className="w-full sm:w-40">
               <SelectValue>
-                {memberLabel === "repository" ? gt("Repository") : gt("Project name")}
+                {memberLabel === "repository" ? gt`Repository` : gt`Project name`}
               </SelectValue>
             </SelectTrigger>
             <SelectPopup align="end" alignItemWithTrigger={false}>
-              <SelectItem value="project">{gt("Project name")}</SelectItem>
-              <SelectItem value="repository">{gt("Repository")}</SelectItem>
+              <SelectItem value="project">{gt`Project name`}</SelectItem>
+              <SelectItem value="repository">{gt`Repository`}</SelectItem>
             </SelectPopup>
           </Select>
         }
       />
       <SettingsRow
-        title={gt("Folders")}
-        description={gt(
-          "A folder counts the usage in it and its subfolders, but not in worktrees elsewhere. Where a folder and a project both hold a session's folder, the closer one wins, and the folder on a tie.",
-        )}
+        title={gt`Folders`}
+        description={gt`A folder counts the usage in it and its subfolders, but not in worktrees elsewhere. Where a folder and a project both hold a session's folder, the closer one wins, and the folder on a tie.`}
         control={
           readOnly || groups.length === 0 ? null : (
             <AddFolder
@@ -274,7 +255,7 @@ export function UsageWorkGroupsSettings({
                 groups={groups}
                 value={entry.group}
                 disabled={readOnly}
-                label={gt("Kind of work for {folder}", { folder: entry.folder })}
+                label={gt`Kind of work for ${{ folder: entry.folder }}`}
                 onChange={(group) => save(assignFolder(groups, entry.folder, group))}
               />
               {readOnly ? null : (
@@ -305,7 +286,7 @@ export function UsageWorkGroupsSettings({
                   value={current}
                   withOther
                   disabled={readOnly}
-                  label={gt("Kind of work for {project}", { project: project.title })}
+                  label={gt`Kind of work for ${{ project: project.title }}`}
                   onChange={(group) => save(assignProject(groups, project.id, group))}
                 />
               </div>
@@ -418,8 +399,8 @@ function AddFolder({
   return (
     <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap">
       <Input
-        aria-label={gt("Folder")}
-        placeholder={gt("/path/to/folder")}
+        aria-label={gt`Folder`}
+        placeholder={gt`/path/to/folder`}
         size="sm"
         className="min-w-0 flex-1 sm:w-56"
         value={draft}
@@ -432,7 +413,7 @@ function AddFolder({
         groups={groups}
         value={group}
         disabled={false}
-        label={gt("Group for the new folder")}
+        label={gt`Group for the new folder`}
         onChange={setPicked}
       />
       <Button size="xs" variant="outline" disabled={folder === null} onClick={add}>
@@ -457,7 +438,7 @@ function GroupNameInput({
   if (readOnly) return name;
   return (
     <Input
-      aria-label={gt("Group name")}
+      aria-label={gt`Group name`}
       size="sm"
       value={draft}
       onChange={(event) => setDraft(event.target.value)}

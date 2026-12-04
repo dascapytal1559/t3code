@@ -142,7 +142,7 @@ function supportedImageWireMimeType(
     (type) => type === attachment.mimeType.toLowerCase() || type === inferred,
   );
   if (!mimeType) {
-    throw new Error(m(msg("Unsupported image type for ''{name}''.", { name: attachment.name })));
+    throw new Error(m(msg`Unsupported image type for '${{ name: attachment.name }}'.`));
   }
   return mimeType;
 }
@@ -209,6 +209,8 @@ async function composerImageAttachmentDataUrl(
   }
 }
 
+const UPLOAD_STALL_CHECK_MS = 10_000;
+
 async function postFileBytes(input: {
   readonly file: ExpoFile;
   readonly url: string;
@@ -216,32 +218,45 @@ async function postFileBytes(input: {
   readonly name: string;
   readonly signal: AbortSignal;
   readonly onProgress?: ((progress: number) => void) | undefined;
+  readonly onTransportFailure?: (() => void) | undefined;
 }): Promise<void> {
   const { UploadType } = await import("expo-file-system");
-  const { onProgress } = input;
-  const result = await input.file.upload(input.url, {
-    httpMethod: "POST",
-    uploadType: UploadType.BINARY_CONTENT,
-    headers: { "Content-Type": input.contentType },
-    signal: input.signal,
-    ...(onProgress
-      ? {
-          // Native events carry Int64 counts, which expo-modules-jsi delivers as BigInt despite the `number` type.
-          onProgress: ({ bytesSent, totalBytes }) => {
-            const total = Number(totalBytes);
-            if (total > 0) onProgress(Number(bytesSent) / total);
-          },
-        }
-      : {}),
-  });
+  const { file, onProgress, onTransportFailure, signal } = input;
+  // Native uploads to an origin that stopped accepting connections can hang without rejecting.
+  let stallTimer: ReturnType<typeof setTimeout> | undefined;
+  const armStallCheck = () => {
+    clearTimeout(stallTimer);
+    stallTimer = setTimeout(() => {
+      onTransportFailure?.();
+      armStallCheck();
+    }, UPLOAD_STALL_CHECK_MS);
+  };
+  armStallCheck();
+  let result: Awaited<ReturnType<typeof file.upload>>;
+  try {
+    result = await file.upload(input.url, {
+      httpMethod: "POST",
+      uploadType: UploadType.BINARY_CONTENT,
+      headers: { "Content-Type": input.contentType },
+      signal,
+      // Native events carry Int64 counts, which expo-modules-jsi delivers as BigInt despite the `number` type.
+      onProgress: ({ bytesSent, totalBytes }) => {
+        armStallCheck();
+        const total = Number(totalBytes);
+        if (total > 0) onProgress?.(Number(bytesSent) / total);
+      },
+    });
+  } catch (cause) {
+    if (!signal.aborted && file.exists) {
+      onTransportFailure?.();
+    }
+    throw cause;
+  } finally {
+    clearTimeout(stallTimer);
+  }
   if (result.status < 200 || result.status >= 300) {
     throw new Error(
-      m(
-        msg("Upload failed for ''{name}'' ({status}).", {
-          name: input.name,
-          status: String(result.status),
-        }),
-      ),
+      m(msg`Upload failed for '${{ name: input.name }}' (${{ status: String(result.status) }}).`),
     );
   }
 }
@@ -252,6 +267,7 @@ async function uploadFileBytes(
   url: string,
   signal: AbortSignal,
   onProgress?: (progress: number) => void,
+  onTransportFailure?: () => void,
 ): Promise<void> {
   const { File, Paths } = await import("expo-file-system");
   if (signal.aborted) throw new Error("Upload cancelled.");
@@ -281,6 +297,7 @@ async function uploadFileBytes(
       name: attachment.name,
       signal,
       onProgress,
+      onTransportFailure,
     });
   } finally {
     if (fileUri === undefined && file.exists) file.delete();
@@ -351,6 +368,12 @@ export const uploadComposerAttachment = Effect.fn("uploadComposerAttachment")(fu
   const totalBytes = attachment.sizeBytes + (stored?.original.sizeBytes ?? 0);
   const progressFrom = (bytesBefore: number, bytes: number) =>
     onProgress && ((fraction: number) => onProgress((bytesBefore + fraction * bytes) / totalBytes));
+  const checkHttpOrigin = () => {
+    void runAtomCommand(appAtomRegistry, attachmentEnvironment.checkHttpOrigin, environmentId, {
+      reportFailure: false,
+      reportDefect: false,
+    });
+  };
   const result = yield* runAttachmentUploadCycle({
     registry: appAtomRegistry,
     createUploadUrl: attachmentEnvironment.createUploadUrl,
@@ -376,6 +399,7 @@ export const uploadComposerAttachment = Effect.fn("uploadComposerAttachment")(fu
             url,
             signal,
             progressFrom(0, attachment.sizeBytes),
+            checkHttpOrigin,
           ),
         catch: attachmentUploadError,
       }),
@@ -394,6 +418,7 @@ export const uploadComposerAttachment = Effect.fn("uploadComposerAttachment")(fu
                     name: stored.original.name,
                     signal,
                     onProgress: progressFrom(attachment.sizeBytes, stored.original.sizeBytes),
+                    onTransportFailure: checkHttpOrigin,
                   }),
                 catch: attachmentUploadError,
               }),
@@ -411,7 +436,7 @@ export const uploadComposerAttachment = Effect.fn("uploadComposerAttachment")(fu
       ? new Error(m(msg("This connection cannot upload attachments.")))
       : result.error instanceof Error
         ? result.error
-        : new Error(m(msg("Upload failed for ''{name}''.", { name: attachment.name }))),
+        : new Error(m(msg`Upload failed for '${{ name: attachment.name }}'.`)),
   );
 });
 

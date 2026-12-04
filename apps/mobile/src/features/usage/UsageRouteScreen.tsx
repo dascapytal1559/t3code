@@ -12,7 +12,7 @@ import { EnvironmentId, USAGE_CONTRACT_VERSION, type UsageProviderKind } from "@
 import { makeWindow } from "@t3tools/shared/usageFormat";
 import { formatUsageContractMismatch, usageSourceMessages } from "@t3tools/shared/usageFormatCopy";
 import { isCompatibleUsageContractVersion } from "@t3tools/shared/usageMerge";
-import { msg, T, useGT, useMessages, Var } from "gt-react-native";
+import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react-native";
 import { use, useRef, useState } from "react";
 import { View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
@@ -45,38 +45,38 @@ import { UsageSwitch } from "./UsageSwitch";
 
 type UsageView = "cost" | "tokens" | "limits";
 const VIEW_OPTIONS = [
-  { value: "cost", label: msg("Cost", { $context: "usage view tab" }) },
-  { value: "tokens", label: msg("Tokens", { $context: "usage view tab" }) },
-  { value: "limits", label: msg("Limits", { $context: "usage view tab, subscription limits" }) },
-] as const satisfies readonly { value: UsageView; label: string }[];
+  { value: "cost", label: msg({ context: "usage view tab" })`Cost` },
+  { value: "tokens", label: msg({ context: "usage view tab" })`Tokens` },
+  { value: "limits", label: msg({ context: "usage view tab, subscription limits" })`Limits` },
+] as const satisfies readonly { value: UsageView; label: string | Msg }[];
 
 // The desktop's periods, with labels short enough for six segments across a phone.
 const PERIOD_LABELS = {
   1: {
-    label: msg("24h", { $context: "short label for the past 24 hours" }),
+    label: msg({ context: "short label for the past 24 hours" })`24h`,
     accessibilityLabel: msg("Past 24 hours"),
   },
   7: {
-    label: msg("7d", { $context: "short label for the past 7 days" }),
+    label: msg({ context: "short label for the past 7 days" })`7d`,
     accessibilityLabel: msg("Past 7 days"),
   },
   30: {
-    label: msg("30d", { $context: "short label for the past 30 days" }),
+    label: msg({ context: "short label for the past 30 days" })`30d`,
     accessibilityLabel: msg("Past 30 days"),
   },
   90: {
-    label: msg("90d", { $context: "short label for the past 90 days" }),
+    label: msg({ context: "short label for the past 90 days" })`90d`,
     accessibilityLabel: msg("Past 90 days"),
   },
   180: {
-    label: msg("6m", { $context: "short label for the past 6 months" }),
+    label: msg({ context: "short label for the past 6 months" })`6m`,
     accessibilityLabel: msg("Past 6 months"),
   },
   365: {
-    label: msg("12m", { $context: "short label for the past 12 months" }),
+    label: msg({ context: "short label for the past 12 months" })`12m`,
     accessibilityLabel: msg("Past 12 months"),
   },
-} as const satisfies Record<UsagePeriodDays, { label: string; accessibilityLabel: string }>;
+} as const satisfies Record<UsagePeriodDays, { label: string | Msg; accessibilityLabel: string }>;
 
 /** The header's buttons sit this far in, so the page's edges line up under them. */
 const PAGE_EDGE = 16;
@@ -218,7 +218,7 @@ function UsageScreen(props: {
   );
   // The desktop's two header menus, as the two parts of the phone's one filter menu.
   const filterMenu = {
-    title: gt("Filter usage"),
+    title: gt`Filter usage`,
     icon:
       selectedEnvironmentIds === null && !filteringProviders
         ? ("line.3.horizontal.decrease" as const)
@@ -230,7 +230,7 @@ function UsageScreen(props: {
         items: [
           {
             id: "all",
-            title: gt("All environments"),
+            title: gt`All environments`,
             selected: selectedEnvironmentIds === null,
             onPress: () => setSelectedEnvironmentIds(null),
           },
@@ -257,7 +257,7 @@ function UsageScreen(props: {
               items: [
                 {
                   id: "all-providers",
-                  title: gt("All providers"),
+                  title: gt`All providers`,
                   selected: hiddenProviders.size === 0,
                   onPress: () =>
                     setHiddenProviders(
@@ -282,7 +282,7 @@ function UsageScreen(props: {
       selected={view}
       onSelect={setView}
       role="tab"
-      accessibilityLabel={gt("Usage view")}
+      accessibilityLabel={gt`Usage view`}
     />
   );
   const periodSwitch = (
@@ -290,7 +290,7 @@ function UsageScreen(props: {
       options={periodOptions}
       selected={windowDays}
       onSelect={selectWindow}
-      accessibilityLabel={gt("Usage period")}
+      accessibilityLabel={gt`Usage period`}
     />
   );
   const notice = (text: string) => (
@@ -299,7 +299,7 @@ function UsageScreen(props: {
 
   return (
     <SettingsScreen
-      title={gt("Usage", { $context: "screen title" })}
+      title={gt({ context: "screen title" })`Usage`}
       menus={showFilter ? [filterMenu] : undefined}
       workspaceRoot={props.workspace}
     >
@@ -352,8 +352,8 @@ function UsageScreen(props: {
               ) : selectedEnvironments.length === 0 ? (
                 notice(
                   environments.length === 0
-                    ? gt("Connect an environment to see usage.")
-                    : gt("Select an environment to see usage."),
+                    ? gt`Connect an environment to see usage.`
+                    : gt`Select an environment to see usage.`,
                 )
               ) : shown === null ? (
                 <UsageOverviewSkeleton wide={wide} />
@@ -468,7 +468,7 @@ function usageEnvironmentStatus(
   }
   if (environment.error)
     return environment.summary
-      ? resolve(msg("{error} Showing saved totals.", { error: environment.error }))
+      ? resolve(msg`${{ error: environment.error }} Showing saved totals.`)
       : environment.error;
   if (!environment.isConnected)
     return environment.summary

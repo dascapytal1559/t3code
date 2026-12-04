@@ -91,14 +91,11 @@ export function useEnvironmentVoice(environmentId: EnvironmentId, label: string)
     download: () => {
       if (!connection || !status) return;
       Dialog.confirm({
-        title: gt("Download {model}?", { model: status.model }),
-        message: gt("{environment} will download {size} and use it to read messages aloud.", {
-          environment: label,
-          size: formatBytes(status.size),
-        }),
-        confirmText: gt("Download", { $context: "verb" }),
+        title: gt`Download ${{ model: status.model }}?`,
+        message: gt`${{ environment: label }} will download ${{ size: formatBytes(status.size) }} and use it to read messages aloud.`,
+        confirmText: gt({ context: "verb" })`Download`,
         onConfirm: () =>
-          void run("download", gt("Could not download the model"), () =>
+          void run("download", gt`Could not download the model`, () =>
             runSpeech(downloadEnvironmentSpeechSynthesisModel(connection)),
           ),
       });
@@ -106,15 +103,12 @@ export function useEnvironmentVoice(environmentId: EnvironmentId, label: string)
     remove: () => {
       if (!connection || !status) return;
       Dialog.confirm({
-        title: gt("Remove {model}?", { model: status.model }),
-        message: gt(
-          "{environment} will delete the model and its voices. This phone's own voice reads aloud until it is downloaded again.",
-          { environment: label },
-        ),
-        confirmText: gt("Remove", { $context: "verb" }),
+        title: gt`Remove ${{ model: status.model }}?`,
+        message: gt`${{ environment: label }} will delete the model and its voices. This phone's own voice reads aloud until it is downloaded again.`,
+        confirmText: gt({ context: "verb" })`Remove`,
         destructive: true,
         onConfirm: () =>
-          void run("remove", gt("Could not remove the model"), () =>
+          void run("remove", gt`Could not remove the model`, () =>
             runSpeech(removeEnvironmentSpeechSynthesisModel(connection)),
           ),
       });

@@ -3,7 +3,7 @@ import { useNavigation } from "@react-navigation/native";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import * as Haptics from "expo-haptics";
 import { AsyncResult } from "effect/reactivity";
-import { msg, useGT, useMessages } from "gt-react-native";
+import { msg, useGT, useMessages, plural, part, type Msg } from "gt-react-native";
 import { use } from "react";
 import { Pressable, View } from "react-native";
 
@@ -59,12 +59,12 @@ const STATUS_ICON: Record<VoiceModeStatus, AppSymbolName> = {
   sending: "arrow.up",
 };
 
-const COMMAND_LABEL: Record<RemoteCommand, string> = {
-  play: msg("play", { $context: "headphone control name" }),
-  pause: msg("pause", { $context: "headphone control name" }),
-  toggle: msg("play/pause", { $context: "headphone control name" }),
-  next: msg("next track", { $context: "headphone control name" }),
-  previous: msg("previous track", { $context: "headphone control name" }),
+const COMMAND_LABEL: Record<RemoteCommand, string | Msg> = {
+  play: msg({ context: "headphone control name" })`play`,
+  pause: msg({ context: "headphone control name" })`pause`,
+  toggle: msg({ context: "headphone control name" })`play/pause`,
+  next: msg({ context: "headphone control name" })`next track`,
+  previous: msg({ context: "headphone control name" })`previous track`,
 };
 
 function GestureButton(props: {
@@ -154,7 +154,7 @@ export function VoiceModeButton(props: {
   );
   const pressable = {
     accessibilityRole: "button",
-    accessibilityLabel: on ? gt("End voice mode") : gt("Start voice mode"),
+    accessibilityLabel: on ? gt`End voice mode` : gt`Start voice mode`,
     accessibilityState: { disabled: starting, busy: starting },
     disabled: starting,
     onPress: () => {
@@ -205,18 +205,18 @@ function VoiceModeSettingsMenu(props: { readonly threadRef: ScopedThreadRef }) {
   );
   return (
     <Menu
-      title={gt("Voice mode")}
+      title={gt`Voice mode`}
       actions={[
         {
           id: "voice",
-          title: gt("Voice: {name}", { name: voiceName }),
-          subtitle: gt("Chooses the voice this agent is read in"),
+          title: gt`Voice: ${{ name: voiceName }}`,
+          subtitle: gt`Chooses the voice this agent is read in`,
           image: "waveform",
         },
         {
           id: "sounds",
-          title: gt("Action sounds"),
-          subtitle: gt("The short sounds voice mode plays when it starts, records, sends or skips"),
+          title: gt`Action sounds`,
+          subtitle: gt`The short sounds voice mode plays when it starts, records, sends or skips`,
           image: soundsOn ? "speaker.wave.2" : "speaker.slash",
           state: soundsOn ? "on" : "off",
         },
@@ -235,7 +235,7 @@ function VoiceModeSettingsMenu(props: { readonly threadRef: ScopedThreadRef }) {
     >
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={gt("Voice mode settings")}
+        accessibilityLabel={gt`Voice mode settings`}
         hitSlop={8}
         className="size-8 items-center justify-center rounded-full active:opacity-70"
       >
@@ -265,21 +265,17 @@ export function VoiceModeShelf(props: { readonly threadKey: string }) {
   const busyIn = (gesture: VoiceModeGesture) =>
     view.busy?.gesture === gesture ? view.busy.action : null;
   const detail = [
-    view.output === null ? null : view.output.name || gt("This phone"),
+    view.output === null ? null : view.output.name || gt`This phone`,
     view.waiting > 0
-      ? gt("{count, plural, one {{count} message waiting} other {{count} messages waiting}}", {
-          count: view.waiting,
-        })
+      ? gt`${plural({ count: view.waiting }, { one: part`${{ count: view.waiting }} message waiting`, other: part`${{ count: view.waiting }} messages waiting` })}`
       : null,
     view.recordings > 1
-      ? gt("{count, plural, one {{count} recording} other {{count} recordings}}", {
-          count: view.recordings,
-        })
+      ? gt`${plural({ count: view.recordings }, { one: part`${{ count: view.recordings }} recording`, other: part`${{ count: view.recordings }} recordings` })}`
       : null,
     // The diagnostics list every control received, this one among them.
     view.lastCommand === null || VOICE_MODE_DIAGNOSTICS
       ? null
-      : gt("Headphones sent {command}", { command: m(COMMAND_LABEL[view.lastCommand]) }),
+      : gt`Headphones sent ${{ command: m(COMMAND_LABEL[view.lastCommand]) }}`,
   ].filter((part) => part !== null);
 
   return (
@@ -308,10 +304,10 @@ export function VoiceModeShelf(props: { readonly threadKey: string }) {
           </Text>
           <VoiceModeSettingsMenu threadRef={active.threadRef} />
           <Button
-            label={gt("End", { $context: "ends voice mode" })}
+            label={gt({ context: "ends voice mode" })`End`}
             tone="text"
             size="compact"
-            accessibilityLabel={gt("End voice mode")}
+            accessibilityLabel={gt`End voice mode`}
             onPress={() => void stopVoiceMode()}
           />
         </View>
@@ -322,9 +318,7 @@ export function VoiceModeShelf(props: { readonly threadKey: string }) {
         ) : null}
         {headphonePressesBlocked(view.input) ? (
           <Text accessibilityRole="alert" className="pl-7 text-xs text-warning-foreground">
-            {gt(
-              "Your headphones' presses don't work while they record. Use the buttons here or on the lock screen.",
-            )}
+            {gt`Your headphones' presses don't work while they record. Use the buttons here or on the lock screen.`}
           </Text>
         ) : null}
       </View>
@@ -332,19 +326,19 @@ export function VoiceModeShelf(props: { readonly threadKey: string }) {
         <GestureButton
           action={view.gestures.triplePress}
           busy={busyIn("triplePress")}
-          hint={gt("3 presses")}
+          hint={gt`3 presses`}
           onPress={voiceModeControls.triplePress}
         />
         <GestureButton
           action={view.gestures.press}
           busy={busyIn("press")}
-          hint={gt("1 press")}
+          hint={gt`1 press`}
           onPress={voiceModeControls.press}
         />
         <GestureButton
           action={view.gestures.doublePress}
           busy={busyIn("doublePress")}
-          hint={gt("2 presses")}
+          hint={gt`2 presses`}
           onPress={voiceModeControls.doublePress}
         />
       </View>

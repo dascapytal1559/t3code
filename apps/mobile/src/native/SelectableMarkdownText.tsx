@@ -54,10 +54,10 @@ export function SelectableMarkdownText(props: SelectableMarkdownTextProps) {
                 const quote = parseCitationHref(href);
                 return quote
                   ? {
-                      title: isFileCitation(quote) ? gt("File quote") : gt("Assistant quote"),
+                      title: isFileCitation(quote) ? gt`File quote` : gt`Assistant quote`,
                       actions: [
-                        { id: "open-quote", title: gt("Open quote") },
-                        { id: "copy-quote", title: gt("Copy quote") },
+                        { id: "open-quote", title: gt`Open quote` },
+                        { id: "copy-quote", title: gt`Copy quote` },
                       ],
                     }
                   : props.fileContextMenu?.(href);

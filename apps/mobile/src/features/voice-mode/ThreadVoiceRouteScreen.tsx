@@ -38,7 +38,7 @@ export function ThreadVoiceRouteScreen({
   const thread = useAtomValue(environmentThreadShells.threadShellAtom(agent));
   const { environments } = useEnvironments();
   const environment = environments.find((entry) => entry.environmentId === environmentId);
-  const label = environment?.label ?? gt("This environment");
+  const label = environment?.label ?? gt`This environment`;
   const environmentVoice = useEnvironmentVoice(environmentId, label);
   const { status } = environmentVoice;
   const preferences = useAtomValue(mobilePreferencesAtom);
@@ -67,7 +67,7 @@ export function ThreadVoiceRouteScreen({
           text:
             "environmentVoice" in change
               ? ENVIRONMENT_VOICE_SAMPLE
-              : gt("This is how your messages will sound."),
+              : gt`This is how your messages will sound.`,
           environmentId: "environmentVoice" in change ? environmentId : null,
           agent,
         }),
@@ -84,7 +84,7 @@ export function ThreadVoiceRouteScreen({
     voices.find((voice) => voice.id === readAloudVoice) ?? pickDefaultVoice(voices, language);
 
   return (
-    <SettingsScreen title={gt("Voice for {agent}", { agent: thread?.title ?? gt("this agent") })}>
+    <SettingsScreen title={gt`Voice for ${{ agent: thread?.title ?? gt`this agent` }}`}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
@@ -93,16 +93,14 @@ export function ThreadVoiceRouteScreen({
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
         <Text className="px-4 text-sm text-foreground-muted">
-          {gt(
-            "The voice this agent's messages are read in, by the speaker button and in voice mode. Same as Settings follows Settings, Voice.",
-          )}
+          {gt`The voice this agent's messages are read in, by the speaker button and in voice mode. Same as Settings follows Settings, Voice.`}
         </Text>
         {usesEnvironment ? (
           status?.state === "ready" ? (
             <>
-              <SettingsSection title={gt("Voice on {environment}", { environment: label })}>
+              <SettingsSection title={gt`Voice on ${{ environment: label }}`}>
                 <ListChoiceRow
-                  label={projectDefault ? gt("Project's voice") : gt("Same as Settings")}
+                  label={projectDefault ? gt`Project's voice` : gt`Same as Settings`}
                   description={defaultEnvironmentVoice?.name}
                   selected={own?.environmentVoice === undefined}
                   onPress={() => choose({ environmentVoice: undefined })}
@@ -116,15 +114,13 @@ export function ThreadVoiceRouteScreen({
               />
             </>
           ) : (
-            <SettingsSection title={gt("Voice on {environment}", { environment: label })}>
+            <SettingsSection title={gt`Voice on ${{ environment: label }}`}>
               <ListActionRow
-                label={gt("No voices to choose from")}
+                label={gt`No voices to choose from`}
                 description={
                   environmentVoice.loading
-                    ? gt("Checking…")
-                    : gt("{environment} is not connected, or its voice model is not downloaded.", {
-                        environment: label,
-                      })
+                    ? gt`Checking…`
+                    : gt`${{ environment: label }} is not connected, or its voice model is not downloaded.`
                 }
                 disabled
                 onPress={() => {}}
@@ -133,20 +129,18 @@ export function ThreadVoiceRouteScreen({
           )
         ) : null}
         <SettingsSection
-          title={gt("This phone's voice")}
+          title={gt`This phone's voice`}
           footer={
             usesEnvironment
-              ? gt("Reads this agent whenever {environment} can't.", { environment: label })
+              ? gt`Reads this agent whenever ${{ environment: label }} can't.`
               : voiced
-                ? gt("Settings, Voice is set to this phone's voice, so this one reads this agent.")
-                : gt("{environment} has no voice of its own, so this one reads this agent.", {
-                    environment: label,
-                  })
+                ? gt`Settings, Voice is set to this phone's voice, so this one reads this agent.`
+                : gt`${{ environment: label }} has no voice of its own, so this one reads this agent.`
           }
         >
           <ListChoiceRow
-            label={gt("Same as Settings")}
-            description={settingsPhoneVoice?.name ?? gt("The phone's standard voice")}
+            label={gt`Same as Settings`}
+            description={settingsPhoneVoice?.name ?? gt`The phone's standard voice`}
             selected={own?.phoneVoice === undefined}
             onPress={() => choose({ phoneVoice: undefined })}
           />

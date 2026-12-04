@@ -16,7 +16,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 export function SidebarUpstreamRelease({ notice }: { readonly notice: UpstreamReleaseNotice }) {
   const { release, dismiss } = notice;
   const gt = useGT();
-  const title = gt("T3 Code v{version} is out", { version: release.version });
+  const title = gt`T3 Code v${{ version: release.version }} is out`;
   const releaseUrl = getDesktopUpdateReleaseUrl(release.version, UPSTREAM_RELEASE_REPOSITORY);
 
   return (
@@ -45,13 +45,8 @@ export function SidebarUpstreamRelease({ notice }: { readonly notice: UpstreamRe
             <div className="text-sm leading-5 font-medium">{title}</div>
             <div className="mt-0.5 text-xs leading-4 text-muted-foreground">
               {release.releaseCount > 1
-                ? gt(
-                    "{count} releases ahead of this build (v{current}). Ask FirstMate to sync the fork.",
-                    { count: release.releaseCount, current: release.currentVersion },
-                  )
-                : gt("This build is v{current}. Ask FirstMate to sync the fork.", {
-                    current: release.currentVersion,
-                  })}
+                ? gt`${{ count: release.releaseCount }} releases ahead of this build (v${{ current: release.currentVersion }}). Ask FirstMate to sync the fork.`
+                : gt`This build is v${{ current: release.currentVersion }}. Ask FirstMate to sync the fork.`}
             </div>
             <div className="mt-3 flex items-center gap-2">
               {releaseUrl ? (

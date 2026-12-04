@@ -8,7 +8,7 @@ import {
 } from "@t3tools/shared/usageFormat";
 import { CHATGPT_USAGE_URL } from "@t3tools/shared/usageLimits";
 import { collectExternalUsageLinks } from "@t3tools/shared/usageLimitsCopy";
-import { T, useGT, useLocale, useMessages, Var } from "gt-react-native";
+import { T, useGT, useLocale, useMessages, Var, plural, part } from "gt-react-native";
 import { use } from "react";
 import { Pressable, View } from "react-native";
 import Animated from "react-native-reanimated";
@@ -48,7 +48,7 @@ export function UsageHeadline({
             : formatTokens(merged.totalTokens)}
         </Animated.Text>
         {metric === "cost" ? (
-          <Text className="text-xs text-foreground-muted">{gt("API estimate")}</Text>
+          <Text className="text-xs text-foreground-muted">{gt`API estimate`}</Text>
         ) : null}
       </View>
       <Animated.Text
@@ -56,18 +56,8 @@ export function UsageHeadline({
         className="font-sans text-xs tabular-nums text-foreground-muted"
       >
         {metric === "cost"
-          ? gt(
-              "{count, plural, one {{sessions} session · {tokens} tokens} other {{sessions} sessions · {tokens} tokens}}",
-              {
-                count: merged.sessions,
-                sessions: formatCount(merged.sessions, locale),
-                tokens: formatTokens(merged.totalTokens),
-              },
-            )
-          : gt("{count, plural, one {{formatted} session} other {{formatted} sessions}}", {
-              count: merged.sessions,
-              formatted: formatCount(merged.sessions, locale),
-            })}
+          ? gt`${plural({ count: merged.sessions }, { one: part`${{ sessions: formatCount(merged.sessions, locale) }} session · ${{ tokens: formatTokens(merged.totalTokens) }} tokens`, other: part`${{ sessions: formatCount(merged.sessions, locale) }} sessions · ${{ tokens: formatTokens(merged.totalTokens) }} tokens` })}`
+          : gt`${plural({ count: merged.sessions }, { one: part`${{ formatted: formatCount(merged.sessions, locale) }} session`, other: part`${{ formatted: formatCount(merged.sessions, locale) }} sessions` })}`}
       </Animated.Text>
       {/* The desktop keeps this behind a hover; a phone has none, so it is a line of its own. */}
       {metric === "cost" && merged.costQuality.unpricedShare > 0 ? (

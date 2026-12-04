@@ -29,7 +29,7 @@ export function MarkdownOutlineColumn({ editor }: { readonly editor: LiveMarkdow
 
   return (
     <nav
-      aria-label={gt("Outline")}
+      aria-label={gt`Outline`}
       data-markdown-outline-column
       className="flex w-44 shrink-0 flex-col border-e pt-4 text-xs"
     >
@@ -55,7 +55,7 @@ export function MarkdownOutlineColumn({ editor }: { readonly editor: LiveMarkdow
                 )}
                 style={{ paddingInlineStart: `${0.5 + (heading.level - top) * 0.75}rem` }}
               >
-                {heading.text || gt("Untitled", { $context: "a heading with no text" })}
+                {heading.text || gt({ context: "a heading with no text" })`Untitled`}
               </button>
             </li>
           ))}

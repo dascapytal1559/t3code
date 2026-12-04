@@ -287,7 +287,7 @@ class DetailsBodyWidget extends WidgetType {
     wrap.className = "cm-lp-details-body";
     const button = document.createElement("span");
     button.className = "cm-foldPlaceholder";
-    button.title = m(msg("Unfold", { $context: "verb, expands a folded section" }));
+    button.title = m(msg({ context: "verb, expands a folded section" })`Unfold`);
     button.textContent = "…";
     wrap.append(button);
     wrap.addEventListener("mousedown", (event) => {

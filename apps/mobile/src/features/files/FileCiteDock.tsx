@@ -1,6 +1,6 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import type { FileCitation } from "@t3tools/contracts";
-import { useGT } from "gt-react-native";
+import { useGT, plural, part } from "gt-react-native";
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
 import { KeyboardController, KeyboardStickyView } from "react-native-keyboard-controller";
@@ -117,7 +117,7 @@ export function FileCiteDock(props: {
             <CiteComposer
               key={threadKey}
               threadKey={threadKey}
-              threadTitle={thread.title || gt("Untitled thread")}
+              threadTitle={thread.title || gt`Untitled thread`}
               environmentId={thread.environmentId}
               hidden={false}
               bottomInset={composerBottomInset}
@@ -160,11 +160,8 @@ function QuoteAddedNotice(props: { readonly count: number; readonly onDismiss: (
       style={{ maxWidth: PAGE_MAX_WIDTH, paddingBottom: composerBottomInset + 8 }}
     >
       <Toast
-        message={gt("Quote added")}
-        description={gt(
-          "{count, plural, one {{count} quote waiting in the thread} other {{count} quotes waiting in the thread}}",
-          { count: props.count },
-        )}
+        message={gt`Quote added`}
+        description={gt`${plural({ count: props.count }, { one: part`${{ count: props.count }} quote waiting in the thread`, other: part`${{ count: props.count }} quotes waiting in the thread` })}`}
         dismissMode="swipe"
         onDismiss={onDismiss}
       />

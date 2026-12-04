@@ -1,6 +1,6 @@
 import type { UsageSource } from "@t3tools/contracts";
 import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import type { M } from "gt-i18n";
 
 import {
   formatRelativeHourShort as formatRelativeHourShortWith,
@@ -20,19 +20,14 @@ export function usageSourceMessages(sources: readonly UsageSource[]): readonly s
 export function formatUsageContractMismatch(
   environmentLabel: string,
   mismatch: Pick<UsageContractMismatch, "direction">,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ): string {
   return mismatch.direction === "serverBehind"
     ? resolve(
-        msg("{environment} runs an older server version and is excluded from totals.", {
-          environment: environmentLabel,
-        }),
+        msg`${{ environment: environmentLabel }} runs an older server version and is excluded from totals.`,
       )
     : resolve(
-        msg(
-          "This client is older than the server on {environment}; its usage is excluded from totals.",
-          { environment: environmentLabel },
-        ),
+        msg`This client is older than the server on ${{ environment: environmentLabel }}; its usage is excluded from totals.`,
       );
 }
 
@@ -42,7 +37,7 @@ export function formatRelativeHourShort(
   relativeTo: string,
   timeZone?: string,
   hour12 = true,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
   locale?: string,
 ): string {
   return formatRelativeHourShortWith(
@@ -51,9 +46,7 @@ export function formatRelativeHourShort(
     timeZone,
     hour12,
     (hour, daysAgo) =>
-      daysAgo === 0
-        ? resolve(msg("{hour} today", { hour }))
-        : resolve(msg("{hour} yesterday", { hour })),
+      daysAgo === 0 ? resolve(msg`${{ hour }} today`) : resolve(msg`${{ hour }} yesterday`),
     locale,
   );
 }

@@ -1,5 +1,5 @@
 import type { BoxModel, UsageBreakdown } from "@t3tools/client-runtime/usage-breakdowns";
-import { msg, useGT, useMessages } from "gt-react-native";
+import { msg, useGT, useMessages, type Msg } from "gt-react-native";
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 
@@ -8,13 +8,13 @@ import { UsageBreakdownCard, type BreakdownRowExtras } from "./UsageBreakdownCar
 import { useUsageInk } from "./usageInk";
 
 const TAB_LABELS = {
-  provider: msg("Provider", { $context: "usage breakdown tab: usage by provider" }),
-  device: msg("Device", { $context: "usage breakdown tab: usage by device" }),
-  process: msg("Process", { $context: "usage breakdown tab: usage by process" }),
-  work: msg("Work", { $context: "usage breakdown tab: usage by kind of work" }),
-  type: msg("Direction", { $context: "usage breakdown tab: input or output tokens" }),
-  speed: msg("Speed", { $context: "usage breakdown tab: cost by model speed" }),
-} as const satisfies Record<UsageBreakdown, string>;
+  provider: msg({ context: "usage breakdown tab: usage by provider" })`Provider`,
+  device: msg({ context: "usage breakdown tab: usage by device" })`Device`,
+  process: msg({ context: "usage breakdown tab: usage by process" })`Process`,
+  work: msg({ context: "usage breakdown tab: usage by kind of work" })`Work`,
+  type: msg({ context: "usage breakdown tab: input or output tokens" })`Direction`,
+  speed: msg({ context: "usage breakdown tab: cost by model speed" })`Speed`,
+} as const satisfies Record<UsageBreakdown, string | Msg>;
 
 /** Each tab's touch area; its pill is shorter, so the strip stays light. */
 const TAB_HEIGHT = 36;
@@ -69,7 +69,7 @@ export function UsageBreakdownTabs({
         horizontal
         showsHorizontalScrollIndicator={false}
         accessibilityRole="tablist"
-        accessibilityLabel={gt("Usage breakdown")}
+        accessibilityLabel={gt`Usage breakdown`}
         contentContainerClassName="gap-[2px]"
       >
         {kinds.map((kind) => {

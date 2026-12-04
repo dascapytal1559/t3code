@@ -44,11 +44,11 @@ export function ComposerModelControl(props: {
       ).label
     : "";
   const badge = props.modelOption?.providerBadge;
-  const label = props.modelOption?.label ?? props.selection?.model ?? gt("Choose model");
+  const label = props.modelOption?.label ?? props.selection?.model ?? gt`Choose model`;
   return (
     <ComposerInlineControl
       accessibilityLabel={[
-        gt("Model and reasoning settings"),
+        gt`Model and reasoning settings`,
         label,
         badge?.showBadge ? badge.displayName : null,
         summary,

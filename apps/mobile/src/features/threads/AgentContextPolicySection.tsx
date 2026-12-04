@@ -73,28 +73,21 @@ export function AgentContextPolicySection(props: {
   const contextFullDetail =
     contextFull.choice === "newSession"
       ? contextFull.newSessionAtTokens === null
-        ? gt("A new session starts after a turn that ends near Claude's limit.")
-        : gt("A new session starts after a turn that ends past ~{tokens}.", {
-            tokens: formatTokens(contextFull.newSessionAtTokens),
-          })
+        ? gt`A new session starts after a turn that ends near Claude's limit.`
+        : gt`A new session starts after a turn that ends past ~${{ tokens: formatTokens(contextFull.newSessionAtTokens) }}.`
       : contextFull.autoCompactOff
-        ? gt("Claude's auto-compact is off for this agent, so nothing happens.")
+        ? gt`Claude's auto-compact is off for this agent, so nothing happens.`
         : contextFull.compactAtTokens === null
-          ? gt("Claude compacts when it nears its limit.")
-          : gt("Claude compacts at ~{tokens}.", {
-              tokens: formatTokens(contextFull.compactAtTokens),
-            });
+          ? gt`Claude compacts when it nears its limit.`
+          : gt`Claude compacts at ~${{ tokens: formatTokens(contextFull.compactAtTokens) }}.`;
   const cacheColdDetail =
     cacheCold.choice === "compact"
-      ? gt("Compacts {minutes} min before the cache expires, once past {tokens}.", {
-          minutes: cacheCold.compactLeadMinutes,
-          tokens: formatTokens(cacheCold.compactMinTokens),
-        })
+      ? gt`Compacts ${{ minutes: cacheCold.compactLeadMinutes }} min before the cache expires, once past ${{ tokens: formatTokens(cacheCold.compactMinTokens) }}.`
       : cacheCold.choice === "newSession"
         ? cacheCold.after === "cache" || cacheCold.after === null
-          ? gt("A new session starts when the cache expires.")
-          : gt("A new session starts after {minutes} min quiet.", { minutes: cacheCold.after })
-        : gt("Nothing happens; the next turn re-reads the context uncached.");
+          ? gt`A new session starts when the cache expires.`
+          : gt`A new session starts after ${{ minutes: cacheCold.after }} min quiet.`
+        : gt`Nothing happens; the next turn re-reads the context uncached.`;
 
   return (
     <View className="gap-3 pt-1">
@@ -107,11 +100,11 @@ export function AgentContextPolicySection(props: {
           options={[
             {
               value: "compact",
-              label: gt("Compact", { $context: "choice: compact the agent's context" }),
+              label: gt({ context: "choice: compact the agent's context" })`Compact`,
             },
             {
               value: "newSession",
-              label: gt("New session", { $context: "choice: start the agent's new session" }),
+              label: gt({ context: "choice: start the agent's new session" })`New session`,
             },
           ]}
           selected={contextFull.choice}
@@ -128,15 +121,15 @@ export function AgentContextPolicySection(props: {
           options={[
             {
               value: "compact",
-              label: gt("Compact", { $context: "choice: compact the agent's context" }),
+              label: gt({ context: "choice: compact the agent's context" })`Compact`,
             },
             {
               value: "newSession",
-              label: gt("New session", { $context: "choice: start the agent's new session" }),
+              label: gt({ context: "choice: start the agent's new session" })`New session`,
             },
             {
               value: "nothing",
-              label: gt("Nothing", { $context: "choice: do nothing when the cache goes cold" }),
+              label: gt({ context: "choice: do nothing when the cache goes cold" })`Nothing`,
             },
           ]}
           selected={cacheCold.choice}
@@ -146,7 +139,7 @@ export function AgentContextPolicySection(props: {
       </View>
       <Text className="text-xs text-foreground-muted">
         {props.cannotChangeReason ??
-          gt("Saved in the {project} project's settings.", { project: project.title })}
+          gt`Saved in the ${{ project: project.title }} project's settings.`}
       </Text>
     </View>
   );

@@ -61,10 +61,10 @@ const wakeMs = (thread: EnvironmentThreadShell) => Date.parse(thread.snoozedUnti
 const parkedMs = (thread: EnvironmentThreadShell) => Date.parse(thread.snoozedAt ?? "") || 0;
 
 const SECTION_LABELS = {
-  pinned: msg("Pinned", { $context: "thread list section" }),
-  active: msg("Active", { $context: "thread list section" }),
-  scheduled: msg("Scheduled", { $context: "thread list section" }),
-  parked: msg("Parked", { $context: "thread list section" }),
+  pinned: msg({ context: "thread list section" })`Pinned`,
+  active: msg({ context: "thread list section" })`Active`,
+  scheduled: msg({ context: "thread list section" })`Scheduled`,
+  parked: msg({ context: "thread list section" })`Parked`,
 } as const;
 
 function ArrangementRow(props: {
@@ -132,15 +132,13 @@ function DragHandle(props: {
         collapsable={false}
         accessible
         accessibilityRole="adjustable"
-        accessibilityLabel={gt("Reorder {title}", { title: props.title })}
-        accessibilityHint={gt(
-          "Move up and Move down reorder within this section. Other actions move between sections.",
-        )}
+        accessibilityLabel={gt`Reorder ${{ title: props.title }}`}
+        accessibilityHint={gt`Move up and Move down reorder within this section. Other actions move between sections.`}
         accessibilityState={{ disabled: props.disabled }}
         accessibilityActions={[
           ...props.sectionActions,
-          ...(props.canMoveUp ? [{ name: "decrement", label: gt("Move up") }] : []),
-          ...(props.canMoveDown ? [{ name: "increment", label: gt("Move down") }] : []),
+          ...(props.canMoveUp ? [{ name: "decrement", label: gt`Move up` }] : []),
+          ...(props.canMoveDown ? [{ name: "increment", label: gt`Move down` }] : []),
         ]}
         onAccessibilityAction={({ nativeEvent }) => {
           if (props.disabled) return;
@@ -389,9 +387,9 @@ function ThreadArrangementSheet(props: { onClose: () => void }) {
             <SafeAreaView style={{ flex: 1 }}>
               <SheetHeader
                 presentation="inline"
-                title={gt("Arrange threads")}
+                title={gt`Arrange threads`}
                 onClose={props.onClose}
-                accessibilityLabel={gt("Close arrange threads")}
+                accessibilityLabel={gt`Close arrange threads`}
               />
               <Text className="px-5 pb-3 text-sm text-foreground-muted">
                 <T>Drag to reorder or pin. Changes save when you drop.</T>
@@ -533,10 +531,9 @@ function ThreadArrangementSheet(props: { onClose: () => void }) {
                             }}
                           >
                             <Text className="text-sm font-t3-semibold text-foreground-muted">
-                              {gt("{section} ({count})", {
-                                section: m(SECTION_LABELS[item.section]),
+                              {gt`${{ section: m(SECTION_LABELS[item.section]) }} (${{
                                 count: sections[item.section].length,
-                              })}
+                              }})`}
                             </Text>
                           </Pressable>
                         )}

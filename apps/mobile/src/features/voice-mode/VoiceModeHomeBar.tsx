@@ -44,7 +44,7 @@ function HomeBar(props: {
   const m = useMessages();
   const thread = useAtomValue(environmentThreadShells.threadShellAtom(props.threadRef));
   const status = m(VOICE_MODE_STATUS_LABEL[props.status]);
-  const title = thread?.title ?? gt("Agent");
+  const title = thread?.title ?? gt`Agent`;
   return (
     <Animated.View
       className={props.className}
@@ -54,8 +54,8 @@ function HomeBar(props: {
       <View className="flex-row items-center gap-2 rounded-2xl bg-grouped-card py-1.5 pl-3 pr-1.5">
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={gt("Voice mode on {agent}: {status}", { agent: title, status })}
-          accessibilityHint={gt("Opens the agent's thread")}
+          accessibilityLabel={gt`Voice mode on ${{ agent: title }}: ${{ status }}`}
+          accessibilityHint={gt`Opens the agent's thread`}
           onPress={() => {
             if (thread) props.onOpen(thread);
           }}
@@ -71,15 +71,15 @@ function HomeBar(props: {
               className="text-xs text-foreground-muted"
               numberOfLines={1}
             >
-              {gt("Voice mode · {status}", { status })}
+              {gt`Voice mode · ${{ status }}`}
             </Text>
           </View>
         </Pressable>
         <Button
-          label={gt("End", { $context: "ends voice mode" })}
+          label={gt({ context: "ends voice mode" })`End`}
           tone="text"
           size="compact"
-          accessibilityLabel={gt("End voice mode")}
+          accessibilityLabel={gt`End voice mode`}
           onPress={() => void stopVoiceMode()}
         />
       </View>

@@ -163,7 +163,7 @@ export function usePhoneThreadMenuItems(
   return phoneThreadMenuItems({
     endVoiceMode: voiceMode
       ? {
-          title: gt("End voice mode"),
+          title: gt`End voice mode`,
           subtitle: voiceAgent ? agentHeading(voiceAgent).heading : undefined,
           onPress: () => void stopVoiceMode(),
         }
@@ -172,13 +172,13 @@ export function usePhoneThreadMenuItems(
     unpin:
       openAgent && pinningEnvironmentIds.has(openAgent.environmentId)
         ? {
-            title: gt("Unpin", { $context: "verb, thread action" }),
+            title: gt({ context: "verb, thread action" })`Unpin`,
             onPress: () => unpin(openAgent),
           }
         : null,
     workers: options.workers
       ? {
-          title: gt("Workers", { $context: "thread list section" }),
+          title: gt({ context: "thread list section" })`Workers`,
           onPress: () => selectTab("threads"),
         }
       : null,
@@ -268,8 +268,8 @@ export function BottomNavSeats(props: { readonly current: BottomNavCurrent }) {
   );
   const selectedKey =
     typeof selectedSeat === "object" ? (selectedSeat?.threadKey ?? null) : selectedSeat;
-  const unpinTitle = gt("Unpin", { $context: "verb, thread action" });
-  const endVoiceModeTitle = gt("End voice mode");
+  const unpinTitle = gt({ context: "verb, thread action" })`Unpin`;
+  const endVoiceModeTitle = gt`End voice mode`;
 
   // An agent's seat offers on a long press what its home tile did.
   const seatMenu = (agent: AgentTab) => {
@@ -285,7 +285,7 @@ export function BottomNavSeats(props: { readonly current: BottomNavCurrent }) {
               ? entry("end-voice-mode", { title: endVoiceModeTitle, image: "headphones" }, () => {
                   void stopVoiceMode();
                 })
-              : entry("voice-mode", { title: gt("Voice mode"), image: "headphones" }, () => {
+              : entry("voice-mode", { title: gt`Voice mode`, image: "headphones" }, () => {
                   requestVoiceMode({
                     environmentId: agent.environmentId,
                     threadId: agent.threadId,
@@ -294,7 +294,7 @@ export function BottomNavSeats(props: { readonly current: BottomNavCurrent }) {
                 }),
             entry(
               "voice",
-              { title: gt("Voice", { $context: "the voice that reads aloud" }), image: "waveform" },
+              { title: gt({ context: "the voice that reads aloud" })`Voice`, image: "waveform" },
               () =>
                 navigation.navigate("ThreadVoice", {
                   environmentId: agent.environmentId,
@@ -345,8 +345,8 @@ export function BottomNavSeats(props: { readonly current: BottomNavCurrent }) {
             : statusLabel.label !== null
               ? m(statusLabel.label)
               : agent.status === "waiting"
-                ? gt("Waiting", { $context: "thread status" })
-                : gt("Working", { $context: "thread status" });
+                ? gt({ context: "thread status" })`Waiting`
+                : gt({ context: "thread status" })`Working`;
         const dot = agent.status === null ? undefined : STATUS_DOT_CLASS_NAMES[agent.status];
         const letter = agentIconLetter(heading);
         const menu = seatMenu(agent);
@@ -398,20 +398,20 @@ export function BottomNavSeats(props: { readonly current: BottomNavCurrent }) {
       })}
       {bottomNavShowsWorkersSeat(seated.length) ? (
         <SymbolSeat
-          label={gt("Workers", { $context: "thread list section" })}
+          label={gt({ context: "thread list section" })`Workers`}
           symbol="person.2"
           selected={selectedKey === "workers"}
           onPress={() => select("workers")}
         />
       ) : null}
       <SymbolSeat
-        label={gt("Usage", { $context: "navigation tab, provider usage limits" })}
+        label={gt({ context: "navigation tab, provider usage limits" })`Usage`}
         symbol="chart.bar.xaxis"
         selected={selectedKey === "usage"}
         onPress={() => select("usage")}
       />
       <SymbolSeat
-        label={gt("Settings")}
+        label={gt`Settings`}
         symbol="gearshape"
         selected={selectedKey === "settings"}
         onPress={() => select("settings")}

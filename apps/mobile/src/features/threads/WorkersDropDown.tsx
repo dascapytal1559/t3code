@@ -106,11 +106,11 @@ export function WorkersDropDown(props: {
             header={
               <View className="h-[52px] flex-row items-center gap-2 px-screen-edge">
                 <Text className="flex-1 text-lg font-t3-bold text-foreground" numberOfLines={1}>
-                  {gt("Workers", { $context: "thread list section" })}
+                  {gt({ context: "thread list section" })`Workers`}
                 </Text>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={gt("Close workers")}
+                  accessibilityLabel={gt`Close workers`}
                   onPress={() => close()}
                   hitSlop={8}
                   className="size-9 items-center justify-center rounded-full bg-foreground/10"
@@ -126,12 +126,12 @@ export function WorkersDropDown(props: {
                 </Pressable>
               </View>
             }
-            handle={<DragHandle gesture={dragToClose} label={gt("Drag up to close workers")} />}
+            handle={<DragHandle gesture={dragToClose} label={gt`Drag up to close workers`} />}
           >
             {members.length === 0 ? (
               <View className="flex-1 items-center justify-center px-8">
                 <Text className="text-center text-sm text-foreground-muted">
-                  {gt("No workers yet")}
+                  {gt`No workers yet`}
                 </Text>
               </View>
             ) : (
@@ -146,6 +146,7 @@ export function WorkersDropDown(props: {
                 selectedProjectKey={null}
                 onSelectThread={selectThread}
                 onContentHeightChange={setContentHeight}
+                noticeClearance={0}
                 visible
               />
             )}
@@ -189,7 +190,7 @@ function WorkersPanel(props: {
         <Pressable
           className="flex-1"
           accessibilityRole="button"
-          accessibilityLabel={gt("Close workers")}
+          accessibilityLabel={gt`Close workers`}
           onPress={props.onClose}
         />
       </Animated.View>

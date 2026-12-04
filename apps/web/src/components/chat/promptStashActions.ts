@@ -58,9 +58,7 @@ export async function stashQueuedMessage(input: {
     return {
       ok: false,
       reason: m(
-        msg("The stash cannot hold {names}. The message is still queued.", {
-          names: unsupported.map((attachment) => attachment.name).join(", "),
-        }),
+        msg`The stash cannot hold ${{ names: unsupported.map((attachment) => attachment.name).join(", ") }}. The message is still queued.`,
       ),
     };
   }
@@ -71,9 +69,7 @@ export async function stashQueuedMessage(input: {
     return {
       ok: false,
       reason: m(
-        msg("Couldn't download {names}. The message is still queued.", {
-          names: failed.map((attachment) => attachment.name).join(", "),
-        }),
+        msg`Couldn't download ${{ names: failed.map((attachment) => attachment.name).join(", ") }}. The message is still queued.`,
       ),
     };
   }
@@ -144,10 +140,7 @@ export async function stashQueuedMessage(input: {
     return {
       ok: false,
       reason: m(
-        msg(
-          "The stash holds {max} prompts. Restore or delete one to make room. The message is still queued.",
-          { max: MAX_STASH_ENTRIES },
-        ),
+        msg`The stash holds ${{ max: MAX_STASH_ENTRIES }} prompts. Restore or delete one to make room. The message is still queued.`,
       ),
     };
   }

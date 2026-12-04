@@ -69,12 +69,10 @@ export function useHomeAgent(agent: ThreadListV2Agent, project: EnvironmentProje
     statusEntry &&
     (statusEntry.label === null
       ? status === "waiting"
-        ? gt("Waiting", { $context: "thread status" })
-        : gt("Working", { $context: "thread status" })
+        ? gt({ context: "thread status" })`Waiting`
+        : gt({ context: "thread status" })`Working`
       : m(statusEntry.label));
-  const statusText = woke
-    ? gt("Woke", { $context: "thread came back from snooze" })
-    : runStatusText;
+  const statusText = woke ? gt({ context: "thread came back from snooze" })`Woke` : runStatusText;
   const accessibilityLabel = threadListV2RowAccessibilityLabel(
     {
       title: heading,
@@ -121,11 +119,11 @@ export function HomeAgentPressable(props: {
     ...(readAloudSupported
       ? [
           voiceModeOn
-            ? { id: "end-voice-mode", title: gt("End voice mode"), image: "headphones" }
-            : { id: "voice-mode", title: gt("Voice mode"), image: "headphones" },
+            ? { id: "end-voice-mode", title: gt`End voice mode`, image: "headphones" }
+            : { id: "voice-mode", title: gt`Voice mode`, image: "headphones" },
           {
             id: "voice",
-            title: gt("Voice", { $context: "the voice that reads aloud" }),
+            title: gt({ context: "the voice that reads aloud" })`Voice`,
             image: "waveform",
           },
         ]
@@ -134,7 +132,7 @@ export function HomeAgentPressable(props: {
       ? [
           {
             id: "unpin",
-            title: gt("Unpin", { $context: "verb, thread action" }),
+            title: gt({ context: "verb, thread action" })`Unpin`,
             image: "pin.slash",
           },
         ]
@@ -146,7 +144,7 @@ export function HomeAgentPressable(props: {
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ selected: props.selected }}
       accessibilityActions={
-        woke ? [{ name: "dismissWoke", label: gt("Dismiss Woke notification") }] : []
+        woke ? [{ name: "dismissWoke", label: gt`Dismiss Woke notification` }] : []
       }
       onAccessibilityAction={(event) => {
         if (event.nativeEvent.actionName === "dismissWoke") dismissWoke();

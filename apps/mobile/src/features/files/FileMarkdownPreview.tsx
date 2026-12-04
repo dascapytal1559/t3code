@@ -171,11 +171,11 @@ export function FileMarkdownPreview(props: {
       (!props.captured && fileLink.kind === "file" && fileLink.line !== undefined)
     ) {
       const name =
-        preview?.source.name ?? (fileLink.kind === "file" ? fileLink.label : gt("Open file"));
+        preview?.source.name ?? (fileLink.kind === "file" ? fileLink.label : gt`Open file`);
       return (
         <Text
           accessibilityRole="link"
-          accessibilityLabel={gt("Open {name}", { name })}
+          accessibilityLabel={gt`Open ${{ name }}`}
           onPress={() => openMedia(image.href, true)}
           style={{ color: styles.nativeTextStyle.linkColor }}
         >
@@ -344,10 +344,8 @@ export function FileMarkdownPreview(props: {
           if (!chunk || !text.trim()) return;
           if (text.trim().length > ASSISTANT_CITATION_MAX_TEXT_LENGTH) {
             Dialog.alert(
-              gt("Quote is too long"),
-              gt("Select up to {max} characters to cite.", {
-                max: ASSISTANT_CITATION_MAX_TEXT_LENGTH.toLocaleString(),
-              }),
+              gt`Quote is too long`,
+              gt`Select up to ${{ max: ASSISTANT_CITATION_MAX_TEXT_LENGTH.toLocaleString() }} characters to cite.`,
             );
             return;
           }

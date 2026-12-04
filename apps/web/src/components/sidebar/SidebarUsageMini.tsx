@@ -64,12 +64,8 @@ function usageRows(presentations: LimitPresentations, now: number): readonly Usa
 
 function rowSummary(row: UsageRow, gt: ReturnType<typeof useGT>): string {
   return row.timeLeft === null
-    ? gt("{name} {remaining}% left", { name: row.name, remaining: row.remaining })
-    : gt("{name} {remaining}% left, {timeLeft}% of the window left", {
-        name: row.name,
-        remaining: row.remaining,
-        timeLeft: row.timeLeft,
-      });
+    ? gt`${{ name: row.name }} ${{ remaining: row.remaining }}% left`
+    : gt`${{ name: row.name }} ${{ remaining: row.remaining }}% left, ${{ timeLeft: row.timeLeft }}% of the window left`;
 }
 
 function rowColor(row: UsageRow): string {
@@ -87,9 +83,7 @@ export function SidebarUsageMini() {
   const rows = usageRows(presentations, mountedAt);
   if (rows.length === 0 && todayTokens === null) return null;
   const today =
-    todayTokens === null
-      ? null
-      : gt("{tokens} tokens today", { tokens: formatTokens(todayTokens) });
+    todayTokens === null ? null : gt`${{ tokens: formatTokens(todayTokens) }} tokens today`;
 
   const openUsage = () => {
     if (isMobile) setOpenMobile(false);
@@ -102,11 +96,11 @@ export function SidebarUsageMini() {
           <button
             type="button"
             data-sidebar-usage
-            aria-label={gt("Usage: {summary}", {
+            aria-label={gt`Usage: ${{
               summary: [today, ...rows.map((row) => rowSummary(row, gt))]
                 .filter(Boolean)
                 .join(", "),
-            })}
+            }}`}
             onClick={openUsage}
             className="flex w-full cursor-pointer flex-col gap-1.5 rounded-md px-2.5 py-1.5 outline-hidden hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           />
@@ -191,25 +185,15 @@ function UsageTooltip({
           now,
           m,
         );
-        const details = [
-          formatResetsIn(row.window, now, m),
-          age && gt("updated {age}", { age }),
-        ].filter(Boolean);
+        const details = [formatResetsIn(row.window, now, m), age && gt`updated ${{ age }}`].filter(
+          Boolean,
+        );
         return (
           <div key={row.account.key} className="flex flex-col gap-0.5">
             <span className="text-foreground">
               {row.timeLeft === null
-                ? gt("{name} · {window} · {remaining}% left", {
-                    name: row.name,
-                    window: row.window.label,
-                    remaining: row.remaining,
-                  })
-                : gt("{name} · {window} · {remaining}% left · {timeLeft}% of the window left", {
-                    name: row.name,
-                    window: row.window.label,
-                    remaining: row.remaining,
-                    timeLeft: row.timeLeft,
-                  })}
+                ? gt`${{ name: row.name }} · ${{ window: row.window.label }} · ${{ remaining: row.remaining }}% left`
+                : gt`${{ name: row.name }} · ${{ window: row.window.label }} · ${{ remaining: row.remaining }}% left · ${{ timeLeft: row.timeLeft }}% of the window left`}
             </span>
             <span className="text-muted-foreground tabular-nums">{details.join(" · ")}</span>
           </div>

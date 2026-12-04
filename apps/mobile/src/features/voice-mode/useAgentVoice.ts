@@ -40,6 +40,6 @@ export function useAgentVoiceName(agent: ScopedThreadRef): string {
   return (
     voices.find((voice) => voice.id === phoneVoice)?.name ??
     pickDefaultVoice(voices, deviceLanguage())?.name ??
-    gt("This phone's voice")
+    gt`This phone's voice`
   );
 }

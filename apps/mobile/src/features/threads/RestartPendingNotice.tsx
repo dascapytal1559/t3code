@@ -6,7 +6,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
-import { useGT, useMessages } from "gt-react-native";
+import { useGT, useMessages, plural, part } from "gt-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 
@@ -64,8 +64,8 @@ export function RestartPendingNotice(props: {
     setCancelling(false);
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       Dialog.alert(
-        gt("Could not cancel the restart"),
-        errorDisplayMessage(squashAtomCommandFailure(result), m) ?? gt("Try again."),
+        gt`Could not cancel the restart`,
+        errorDisplayMessage(squashAtomCommandFailure(result), m) ?? gt`Try again.`,
       );
     }
   };
@@ -85,30 +85,25 @@ export function RestartPendingNotice(props: {
       </View>
       <View className="min-w-0 flex-1 gap-1">
         <Text className="font-t3-medium text-sm text-foreground">
-          {gt("T3 will restart when running turns finish")}
+          {gt`T3 will restart when running turns finish`}
         </Text>
         <Text className="text-sm text-foreground-muted">
-          {gt("{reason}. New messages queue and send after the restart.", {
-            reason: request.reason,
-          })}
+          {gt`${{ reason: request.reason }}. New messages queue and send after the restart.`}
         </Text>
         {waiting.length > 0 ? (
           <View accessibilityRole="list" className="gap-0.5 pt-1">
             <Text className="font-t3-medium text-xs text-foreground-muted">
-              {gt(
-                "{count, plural, one {{count} message waits for the restart} other {{count} messages wait for the restart}}",
-                { count: waiting.length },
-              )}
+              {gt`${plural({ count: waiting.length }, { one: part`${{ count: waiting.length }} message waits for the restart`, other: part`${{ count: waiting.length }} messages wait for the restart` })}`}
             </Text>
             {listed.map(({ run, text, attachments }) => (
               <Text key={run.id} className="text-sm text-foreground" numberOfLines={1}>
                 {queuedMessageDisplayText(text) ||
-                  (attachments.length > 0 ? gt("Attachments") : gt("Queued message"))}
+                  (attachments.length > 0 ? gt`Attachments` : gt`Queued message`)}
               </Text>
             ))}
             {waiting.length > listed.length ? (
               <Text className="text-xs text-foreground-muted">
-                {gt("and {count} more", { count: waiting.length - listed.length })}
+                {gt`and ${{ count: waiting.length - listed.length }} more`}
               </Text>
             ) : null}
           </View>
@@ -117,7 +112,7 @@ export function RestartPendingNotice(props: {
           <View className="pt-1">
             <Button
               size="compact"
-              label={gt("Cancel restart")}
+              label={gt`Cancel restart`}
               loading={cancelling}
               onPress={() => void cancelRestart()}
             />

@@ -35,7 +35,7 @@ export function OpenInDefaultAppAction(props: {
   }
   return (
     <FileSurfaceAction
-      label={gt("Open in default app")}
+      label={gt`Open in default app`}
       onPress={() =>
         void openInEditor({
           environmentId: props.environmentId,

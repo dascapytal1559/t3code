@@ -144,7 +144,7 @@ export function AssistantCitationEmbed({
       citation={citation}
       copyMarkdown={serializeAssistantCitation(citation)}
       cardCopyMarkdown={serializeAssistantCitation(quoted)}
-      label={gt("Go to quoted response: {label}", { label: assistantCitationLabel(quoted) })}
+      label={gt`Go to quoted response: ${{ label: assistantCitationLabel(quoted) }}`}
       comment={comment}
       leading={leading}
       trailing={trailing}
@@ -182,7 +182,7 @@ export function ResponseReplyCard({
     <ResponseCard
       citation={record.citation}
       copyMarkdown={copyMarkdown}
-      label={gt("Go to the response this replies to: {label}", { label: record.label })}
+      label={gt`Go to the response this replies to: ${{ label: record.label }}`}
       title={record.subagents?.map((subagent) => subagent.title).join(", ")}
       preview={flat(record.citation.text)}
       leading={leading}
@@ -221,10 +221,7 @@ export function FileCitationEmbed({
         data-markdown-copy={serializeAssistantCitation(quoted)}
         data-thread-find-ignore
         disabled={!onOpen}
-        aria-label={gt("Open quoted file: {path}, {lines}", {
-          path: citation.path,
-          lines: fileCitationLines(citation),
-        })}
+        aria-label={gt`Open quoted file: ${{ path: citation.path }}, ${{ lines: fileCitationLines(citation) }}`}
         onClick={onOpen}
         className="block w-full min-w-0 rounded-lg bg-black/10 px-2.5 py-1.5 text-start text-sm text-muted-foreground wrap-break-word enabled:hover:bg-black/14 focus-visible:outline-2 focus-visible:outline-ring dark:bg-black/35 dark:enabled:hover:bg-black/50"
       >
@@ -254,7 +251,7 @@ function ResponseChipSource({ citation, label }: { citation: AssistantCitation; 
     <Link
       {...sourceLinkProps}
       className={CHIP_SOURCE_CLASS_NAME}
-      aria-label={gt("View cited assistant text: {label}", { label })}
+      aria-label={gt`View cited assistant text: ${{ label }}`}
     >
       <QuoteIcon aria-hidden="true" />
       <ContextChipLabel className="max-w-[16em]" dir={textDirection(label)}>
@@ -279,7 +276,7 @@ function FileChipSource({ citation, label }: { citation: FileCitation; label: st
       disabled={!open}
       onClick={open}
       className={CHIP_SOURCE_CLASS_NAME}
-      aria-label={gt("View cited file text: {label} ({where})", { label, where })}
+      aria-label={gt`View cited file text: ${{ label }} (${{ where }})`}
     >
       <QuoteIcon aria-hidden="true" />
       <ContextChipLabel className="max-w-[16em]" dir={textDirection(label)}>
@@ -406,9 +403,7 @@ export function AssistantCitationChip({
           }}
         >
           <PopoverTrigger
-            aria-label={
-              citation.comment ? gt("Edit citation comment") : gt("Add comment to citation")
-            }
+            aria-label={citation.comment ? gt`Edit citation comment` : gt`Add comment to citation`}
             data-citation-comment-trigger="true"
             render={<ContextChipAction />}
           >
@@ -447,7 +442,7 @@ export function AssistantCitationChip({
                   : undefined
               }
               ref={commentPopupRef}
-              aria-label={gt("Edit citation comment")}
+              aria-label={gt`Edit citation comment`}
               width="md"
               padding="compact"
               onPointerDown={(event) => event.stopPropagation()}
@@ -494,7 +489,7 @@ export function AssistantCitationChip({
       {/* A chip with a comment is removed from its comment editor, so the comment is not lost to a stray click. */}
       {onRemove && !citation.comment ? (
         <ContextChipAction
-          aria-label={gt("Remove citation")}
+          aria-label={gt`Remove citation`}
           data-citation-remove="true"
           onClick={onRemove}
           className="text-destructive-foreground hover:bg-destructive/20 [&_svg]:size-[0.95em] [&_svg]:stroke-3"

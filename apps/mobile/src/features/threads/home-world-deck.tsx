@@ -142,19 +142,15 @@ function DeckCounts(props: {
 }) {
   const gt = useGT();
   const captions: ReadonlyArray<readonly [ThreadListV2CrewState, string]> = [
-    ["working", gt("working", { $context: "caption after a count of workers" })],
-    ["waiting", gt("waiting", { $context: "caption after a count of workers" })],
-    ["forYou", gt("for you", { $context: "caption after a count of workers holding something" })],
+    ["working", gt({ context: "caption after a count of workers" })`working`],
+    ["waiting", gt({ context: "caption after a count of workers" })`waiting`],
+    ["forYou", gt({ context: "caption after a count of workers holding something" })`for you`],
   ];
   return (
     <View
       className="flex-row justify-between"
       accessible
-      accessibilityLabel={gt("{working} working, {waiting} waiting, {forYou} for you", {
-        working: props.counts.working,
-        waiting: props.counts.waiting,
-        forYou: props.counts.forYou,
-      })}
+      accessibilityLabel={gt`${{ working: props.counts.working }} working, ${{ waiting: props.counts.waiting }} waiting, ${{ forYou: props.counts.forYou }} for you`}
     >
       {captions.map(([state, caption]) => (
         <View key={state} className="flex-row items-baseline gap-1.5">
@@ -193,7 +189,7 @@ export function HomeWorldDeck(props: HomeAgentsProps & { readonly onPressWorkers
         className="font-mono text-[10.5px] uppercase text-foreground-muted"
         style={{ letterSpacing: 1.6 }}
       >
-        {gt("Home · Command", { $context: "heading of the home screen drawn as a command deck" })}
+        {gt({ context: "heading of the home screen drawn as a command deck" })`Home · Command`}
       </Text>
       {hasCoordinator ? <DeckCounts counts={counts} palette={palette} /> : null}
       {width > 0
@@ -341,7 +337,7 @@ function DeckFormation(
               style={{ letterSpacing: 1.4 }}
               numberOfLines={1}
             >
-              {gt("Orchestrator", { $context: "an agent that directs worker agents" })}
+              {gt({ context: "an agent that directs worker agents" })`Orchestrator`}
             </Text>
           </View>
         </HomeAgentPressable>
@@ -363,10 +359,7 @@ function DeckFormation(
       {rows > 0 ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={gt(
-            "Workers: {working} working, {waiting} waiting, {forYou} for you",
-            { working: counts.working, waiting: counts.waiting, forYou: counts.forYou },
-          )}
+          accessibilityLabel={gt`Workers: ${{ working: counts.working }} working, ${{ waiting: counts.waiting }} waiting, ${{ forYou: counts.forYou }} for you`}
           onPress={props.onPressWorkers}
           className="absolute left-0"
           style={({ pressed }) => ({
@@ -453,7 +446,7 @@ function DeckSingle(props: DeckAgentProps) {
           style={{ letterSpacing: 1.4 }}
           numberOfLines={1}
         >
-          {gt("Single agent", { $context: "an agent that works alone, with no worker agents" })}
+          {gt({ context: "an agent that works alone, with no worker agents" })`Single agent`}
           {presentation.statusText ? ` · ${presentation.statusText}` : ""}
         </Text>
       </View>

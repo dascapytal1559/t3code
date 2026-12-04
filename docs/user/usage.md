@@ -378,6 +378,10 @@ Grok signed in with an API key (`XAI_API_KEY`), or set up with a custom sign-in 
 config, reports no limits. When Grok's sign-in has expired, its limits show as unavailable until
 Grok runs again. The same account read through a CLIProxyAPI hub counts once.
 
+Antigravity's Google sign-ins report the Gemini and Claude/GPT 5-hour and weekly limits through
+`agy usage`, which needs Antigravity 1.5.22 or newer. The same Google account is not matched across
+environments, so it can appear once per environment.
+
 Muse Code reports its session and weekly windows and its tier once the Muse CLI has run in a thread.
 Until then it shows no limits. Readings are not kept across a server restart.
 

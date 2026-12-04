@@ -2487,9 +2487,13 @@ and `KeybindingsSettings.logic.ts`; the settle undo plan in
 `HomeScreen.tsx`, `ThreadNavigationSidebar.tsx`, `ThreadDetailScreen.tsx`, the
 pull request agent menus, and `state/olderSettledShelf.ts` (deleted; its thread
 count moved to `state/project-has-threads.ts`). Upstream's tests of Settle are
-dropped or trimmed to what the fork keeps: the settle-and-advance case in
-`Sidebar.browser.test.tsx` (#46745) goes, and the held-key shortcut case in
-`chat/useThreadLifecycle.browser.test.tsx` covers Pin only. Upstream's hover
+dropped or trimmed to what the fork keeps: the settle-and-advance and settled
+pagination cases in `Sidebar.browser.test.tsx` (#46745) go, as does
+`state/olderSettledShelf.test.ts` on the phone, and the held-key and open-menu
+shortcut cases in `chat/useThreadLifecycle.browser.test.tsx` cover Pin only. On
+the phone, upstream's auto-settle menu and secondary settle swipe in
+`thread-list-v2-items.tsx` and the "Settled" submenu in the pull request agent
+menus stay out. Upstream's hover
 on a boring sidebar folder row pairs Snooze with Settle (#46765); the fork keeps
 the Snooze half (`variantAction === null` where upstream checks `"settle"`), and
 `hideHoverActions` still hides it. Left out on the server:
@@ -2992,7 +2996,9 @@ reaches it over http. Code: `readProjectMcpServers` in
 can use, and `makeRuntime` in
 `apps/server/src/orchestration-v2/Adapters/AntigravityAdapterV2.ts`.
 
-Upstream: none. Its Antigravity sessions get T3's server alone.
+Upstream: since its 0.1.14 nightly 20261203 (#47994) an Antigravity thread also
+gets the global MCP servers in `~/.gemini/config/mcp_config.json`, linked into
+T3's private Antigravity profile. A folder's `.mcp.json` is still the fork's.
 
 ## T3's tools say what they are
 
@@ -3803,7 +3809,8 @@ write stashes nothing; the async "saving N images" step and
 `QueuedRunsControl.tsx`. On syncs, upstream changes to `compressImageForStash`
 or the stash entry schema need merging onto this model. Upstream fixes to its
 async step (`finalizeEntryImages`, `pendingImageCount`, orphaned counts after a
-reload, cross-tab finalize) have nothing to land on here and are dropped;
+reload, cross-tab finalize, a restore that waits for images still saving) have
+nothing to land on here and are dropped;
 upstream's refresh of the list when another tab stashes does apply, and is kept.
 Upstream's rule that a full stash (100 prompts) refuses a new one rather than
 dropping the oldest holds here too, for the composer and a queued message alike;

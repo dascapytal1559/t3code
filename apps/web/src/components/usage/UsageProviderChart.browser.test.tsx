@@ -1,10 +1,17 @@
 import "~/index.css";
 
+import { formatDayShort } from "@t3tools/shared/usageFormat";
 import type { UsageDay } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
-import { UsageStackedChart, type ChartSeries, type ChartTransition } from "./UsageProviderChart";
+import {
+  UsageProviderChart,
+  UsageStackedChart,
+  type ChartSeries,
+  type ChartTransition,
+} from "./UsageProviderChart";
 
 const DAYS = ["2026-11-01", "2026-11-02", "2026-11-03"];
 const STACKED: readonly ChartSeries[] = [
@@ -70,3 +77,55 @@ describe("UsageStackedChart annotations", () => {
     expect(line.getBoundingClientRect().top).toBeCloseTo(middle, 0);
   });
 });
+
+const daily = Array.from({ length: 90 }, (_, index) => ({
+  day: new Date(Date.UTC(2026, 7, index + 1)).toISOString().slice(0, 10),
+  costUsd: index + 1,
+  totalTokens: 0,
+  byProvider: new Map([["codex" as const, { costUsd: index + 1, totalTokens: 0 }]]),
+}));
+
+function providerChart(length: number) {
+  const visible = daily.slice(-length);
+  return (
+    <div style={{ width: 960 }}>
+      <UsageProviderChart
+        providers={["codex"]}
+        days={visible.map(({ day }) => day)}
+        daily={visible}
+        hours={[]}
+        hourly={[]}
+        metric="cost"
+        referenceTime={undefined}
+        resolution="day"
+        timeZone="UTC"
+        hour12={false}
+      />
+    </div>
+  );
+}
+
+it.each([
+  { from: 90, to: 7, before: 67, after: 5 },
+  { from: 7, to: 90, before: 5, after: 67 },
+])(
+  "keeps a stationary hover on the bucket under the pointer from $from to $to days",
+  async ({ from, to, before, after }) => {
+    await using screen = await render(providerChart(from));
+    const plot = screen.container
+      .querySelector('[data-chart-layer="current"]')!
+      .closest<HTMLElement>(".relative.h-full")!;
+    const tooltipLabel = () => plot.querySelector(".surface-glass > div")?.textContent;
+    const labelAt = (length: number, index: number) =>
+      formatDayShort(daily.slice(-length)[index]!.day);
+
+    await page.elementLocator(plot).hover({
+      position: { x: Math.ceil(plot.getBoundingClientRect().width * 0.75), y: 100 },
+    });
+    expect(tooltipLabel()).toBe(labelAt(from, before));
+
+    await screen.rerender(providerChart(to));
+
+    expect(tooltipLabel()).toBe(labelAt(to, after));
+  },
+);

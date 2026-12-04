@@ -1,6 +1,6 @@
 import type { ThreadId } from "@t3tools/contracts";
 import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import type { M } from "gt-i18n";
 
 import type { EnvironmentThreadShell } from "./state/models.ts";
 
@@ -108,14 +108,14 @@ export function crewStatusLabelShowsElapsed(label: string): boolean {
  * How long a crew label has stood, in one compact unit ("45s", "12m", "4h", "2d"): a label can
  * stand for days, and "48h 0m" would crowd the card's title.
  */
-export function formatCrewLabelElapsed(elapsedMs: number, resolve: MFunctionType = mFallback) {
+export function formatCrewLabelElapsed(elapsedMs: number, resolve: M = mFallback) {
   const seconds = Number.isFinite(elapsedMs) ? Math.max(0, Math.floor(elapsedMs / 1000)) : 0;
-  if (seconds < 60) return resolve(msg("{count}s", { count: seconds }));
+  if (seconds < 60) return resolve(msg`${{ count: seconds }}s`);
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return resolve(msg("{count}m", { count: minutes }));
+  if (minutes < 60) return resolve(msg`${{ count: minutes }}m`);
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return resolve(msg("{count}h", { count: hours }));
-  return resolve(msg("{count}d", { count: Math.floor(hours / 24) }));
+  if (hours < 24) return resolve(msg`${{ count: hours }}h`);
+  return resolve(msg`${{ count: Math.floor(hours / 24) }}d`);
 }
 
 const CALM_STATUSES: ReadonlySet<string> = new Set(["working", "waiting", "ready"]);

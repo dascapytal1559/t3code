@@ -1,5 +1,5 @@
 import { formatPercent } from "@t3tools/shared/usageFormat";
-import { useMessages } from "gt-react";
+import { useMessages, type Msg } from "gt-react";
 import type { ReactNode } from "react";
 
 import { cn } from "../../lib/utils";
@@ -8,7 +8,7 @@ import { emphasisPositions } from "@t3tools/client-runtime/usage-emphasis";
 import { emphasisColor } from "./usageEmphasis";
 
 export interface ShareSegment {
-  readonly label: string;
+  readonly label: string | Msg;
   readonly value: number;
   readonly color: string;
 }
@@ -59,7 +59,7 @@ export function UsageShareBar({
       <div aria-hidden className="flex h-2 gap-0.5 overflow-hidden rounded-xs">
         {visible.map((segment) => (
           <SharedTooltipTrigger
-            key={segment.label}
+            key={m(segment.label)}
             render={
               <div
                 className="h-full min-w-1 rounded-xs"
@@ -86,13 +86,13 @@ export function UsageShareBar({
           className="grid grid-cols-[repeat(8,max-content)] items-center gap-x-1 gap-y-1"
         >
           {visible.slice(0, ALIGNED).map((segment, index) => (
-            <div key={segment.label} role="listitem" className="contents">
+            <div key={m(segment.label)} role="listitem" className="contents">
               {cells(segment, index)}
             </div>
           ))}
         </div>
         {visible.slice(ALIGNED).map((segment, index) => (
-          <div key={segment.label} role="listitem" className="flex items-center gap-1">
+          <div key={m(segment.label)} role="listitem" className="flex items-center gap-1">
             {cells(segment, index + ALIGNED)}
           </div>
         ))}

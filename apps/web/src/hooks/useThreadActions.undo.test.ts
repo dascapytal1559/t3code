@@ -58,7 +58,7 @@ const threadShell = vi.hoisted(() => ({
   id: "thread",
   archivedAt: null,
   title: "Thread",
-  pinOrderKey: "a0",
+  pinOrderKey: "a0" as string | null,
   pinnedAt: null as string | null,
   snoozedUntil: null as string | null,
   hasPendingApprovals: false,
@@ -112,6 +112,7 @@ beforeEach(() => {
   router.navigate.mockClear();
   router.state.location.href = "/";
   router.state.matches[0]!.params = {};
+  threadShell.pinOrderKey = "a0";
   threadShell.pinnedAt = null;
   threadShell.snoozedUntil = null;
   threadShell.hasPendingApprovals = false;
@@ -171,6 +172,17 @@ describe("unpin Undo", () => {
     expect(commands.pin.mock.invocationCallOrder[0]).toBeLessThan(
       commands.snooze.mock.invocationCallOrder[0]!,
     );
+  });
+
+  it("restores a pin saved without an order key in its place instead of at the top", async () => {
+    threadShell.pinnedAt = "2026-01-01T00:00:00.000Z";
+    threadShell.pinOrderKey = null;
+    await useThreadActions().unpinThread(target);
+    await currentUndo()();
+    expect(commands.pin).toHaveBeenCalledExactlyOnceWith({
+      environmentId: target.environmentId,
+      input: { threadId: target.threadId },
+    });
   });
 
   it("restores the pin without an already expired snooze", async () => {

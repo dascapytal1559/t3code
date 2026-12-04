@@ -1,11 +1,11 @@
-import { msg } from "gt-react-native";
+import { msg, type Msg } from "gt-react-native";
 
 /** The voices in the order they are offered: by accent, with the storybook characters last. */
-const GROUPS: ReadonlyArray<{ readonly locale: string; readonly title: string }> = [
+const GROUPS: ReadonlyArray<{ readonly locale: string; readonly title: string | Msg }> = [
   { locale: "en-gb", title: msg("British") },
   { locale: "en-us", title: msg("American") },
   { locale: "en-au", title: msg("Australian") },
-  { locale: "character", title: msg("Characters", { $context: "storybook character voices" }) },
+  { locale: "character", title: msg({ context: "storybook character voices" })`Characters` },
 ];
 
 /**

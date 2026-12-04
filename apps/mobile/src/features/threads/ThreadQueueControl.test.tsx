@@ -9,6 +9,7 @@ const harness = vi.hoisted(() => ({
   shells: new Map<string, unknown>(),
   workflow: null as unknown,
   restartRequest: null as unknown,
+  missingWorkspace: null as unknown,
   beginEdit: vi.fn(),
   goBack: vi.fn(),
 }));
@@ -91,6 +92,7 @@ vi.mock("../../state/entities", () => ({
 vi.mock("../../state/query", () => ({ useEnvironmentQuery: () => ({ data: null }) }));
 vi.mock("../../state/server", () => ({ serverEnvironment: {} }));
 vi.mock("../../state/restart-request", () => ({ useRestartRequest: () => harness.restartRequest }));
+vi.mock("./useThreadWorkspace", () => ({ useMissingWorkspace: () => harness.missingWorkspace }));
 vi.mock("../../state/atom-registry", () => ({ appAtomRegistry: { get: () => null } }));
 vi.mock("../../state/queued-run-edit", () => ({
   beginQueuedRunEdit: harness.beginEdit,
@@ -203,4 +205,31 @@ it("offers no Send now or Resume queue while a restart is pending", () => {
   using released = renderQueue("plain");
   expect(released.sendNowButtons()).toBe(1);
   expect(released.menu()).toContainEqual({ title: "Send now", enabled: true });
+});
+
+it("offers no Send now while the thread's workspace folder is missing", () => {
+  harness.shells = new Map([["plain", shell("plain")]]);
+  harness.restartRequest = null;
+  harness.workflow = {
+    activeRun: { id: "run-active" },
+    canPromoteToSteer: true,
+    canSendNow: true,
+    queuedRuns: [
+      {
+        run: { id: "run-queued" },
+        messageId: "message-queued",
+        text: "Use the other branch",
+        attachments: [],
+      },
+    ],
+  };
+  harness.missingWorkspace = { path: "/gone" };
+  using missing = renderQueue("plain");
+  expect(missing.sendNowButtons()).toBe(0);
+  expect(missing.menu().map(({ title }) => title)).not.toContain("Send now");
+
+  harness.missingWorkspace = null;
+  using found = renderQueue("plain");
+  expect(found.sendNowButtons()).toBe(1);
+  expect(found.menu()).toContainEqual({ title: "Send now", enabled: true });
 });

@@ -28,7 +28,7 @@ export function MarkdownOutlineAction(props: {
   if (props.column.fits) {
     return (
       <FileSurfaceAction
-        label={props.column.pinned ? gt("Hide outline") : gt("Show outline")}
+        label={props.column.pinned ? gt`Hide outline` : gt`Show outline`}
         pressed={props.column.pinned}
         onPress={props.column.togglePinned}
       >
@@ -49,8 +49,8 @@ export function MarkdownOutlineAction(props: {
           <Button
             type="button"
             className="shrink-0"
-            aria-label={gt("Outline")}
-            title={gt("Outline")}
+            aria-label={gt`Outline`}
+            title={gt`Outline`}
             variant="ghost"
             size="icon-sm"
           />
@@ -74,7 +74,7 @@ export function MarkdownOutlineAction(props: {
               className="min-w-0 truncate"
               style={{ paddingInlineStart: `${(heading.level - top) * 0.75}rem` }}
             >
-              {heading.text || gt("Untitled", { $context: "a heading with no text" })}
+              {heading.text || gt({ context: "a heading with no text" })`Untitled`}
             </span>
           </MenuItem>
         ))}

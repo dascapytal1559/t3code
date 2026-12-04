@@ -35,7 +35,7 @@ function ModelRoutingSection(props: {
 }) {
   const gt = useGT();
   return (
-    <BridgeSection id="model-routing" title={gt("Model routing")}>
+    <BridgeSection id="model-routing" title={gt`Model routing`}>
       <ChatMarkdown
         text={props.modelRouting.markdown}
         cwd={undefined}

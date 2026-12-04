@@ -9,7 +9,7 @@ import {
   type UsageSpeedBand,
   type UsageTypeBand,
 } from "@t3tools/shared/usageMerge";
-import { msg } from "gt-i18n";
+import { msg, type M, type Msg } from "gt-i18n";
 
 import {
   DEVICE_SPLIT_COLORS,
@@ -128,11 +128,16 @@ export function usageChartCaption(
 /** One row of a box: a leaf band, or a parent's child. `label` is a message unless `named`. */
 export interface BoxBand {
   readonly key: string;
-  readonly label: string;
+  readonly label: string | Msg;
   readonly named: boolean;
   readonly color: string;
   readonly totalTokens: number;
   readonly costUsd: number;
+}
+
+/** A band's text: a name as given, or its message in the reader's language. */
+export function boxBandLabel(band: BoxBand, resolve: M): string {
+  return band.named && typeof band.label === "string" ? band.label : resolve(band.label);
 }
 
 /** A parent row: a band of its own, and the children it opens into. */
@@ -155,92 +160,94 @@ const ink = (percent: number): UsageSplitColor => ({ ink: percent });
 const DEVICE_GROUPS = [
   {
     key: "phone",
-    label: msg("Phone", { $context: "device a usage origin traces to" }),
+    label: msg({ context: "device a usage origin traces to" })`Phone`,
     color: DEVICE_SPLIT_COLORS.phone,
     children: [
       {
         key: "phoneOrchestrated",
-        label: msg("Orchestrated", { $context: "usage sent by an agent for a person's prompt" }),
+        label: msg({ context: "usage sent by an agent for a person's prompt" })`Orchestrated`,
         color: DEVICE_SPLIT_COLORS.phoneOrchestrated,
       },
       {
         key: "phoneDirect",
-        label: msg("Direct", { $context: "usage from a prompt a person typed" }),
+        label: msg({ context: "usage from a prompt a person typed" })`Direct`,
         color: DEVICE_SPLIT_COLORS.phoneDirect,
       },
     ],
   },
   {
     key: "computer",
-    label: msg("Computer", { $context: "device a usage origin traces to" }),
+    label: msg({ context: "device a usage origin traces to" })`Computer`,
     color: DEVICE_SPLIT_COLORS.computer,
     children: [
       {
         key: "computerDirect",
-        label: msg("Direct", { $context: "usage from a prompt a person typed" }),
+        label: msg({ context: "usage from a prompt a person typed" })`Direct`,
         color: DEVICE_SPLIT_COLORS.computerDirect,
       },
       {
         key: "computerOrchestrated",
-        label: msg("Orchestrated", { $context: "usage sent by an agent for a person's prompt" }),
+        label: msg({ context: "usage sent by an agent for a person's prompt" })`Orchestrated`,
         color: DEVICE_SPLIT_COLORS.computerOrchestrated,
       },
     ],
   },
 ] as const satisfies readonly {
   key: string;
-  label: string;
+  label: string | Msg;
   color: UsageSplitColor;
-  children: readonly { key: MergedDeviceBand; label: string; color: UsageSplitColor }[];
+  children: readonly { key: MergedDeviceBand; label: string | Msg; color: UsageSplitColor }[];
 }[];
 
-const PROCESSES: readonly { key: UsageProcessBand; label: string; color: UsageSplitColor }[] = [
-  {
-    key: "journal",
-    label: msg("Journal", {
-      $context: "usage process: filing voice journals and their items' work",
-    }),
-    color: PROCESS_SPLIT_COLORS.journal,
-  },
-  {
-    key: "routines",
-    label: msg("Routines", { $context: "usage process: upkeep such as the bedtime routine" }),
-    color: PROCESS_SPLIT_COLORS.routines,
-  },
-  {
-    key: "incident",
-    label: msg("Incidents", {
-      $context: "usage process: handling production alerts and the fixes patched for them",
-    }),
-    color: PROCESS_SPLIT_COLORS.incident,
-  },
-  {
-    key: "other",
-    label: msg("Direct", { $context: "usage process: usage that is neither journal nor routine" }),
-    color: PROCESS_SPLIT_COLORS.other,
-  },
-];
+const PROCESSES: readonly { key: UsageProcessBand; label: string | Msg; color: UsageSplitColor }[] =
+  [
+    {
+      key: "journal",
+      label: msg({
+        context: "usage process: filing voice journals and their items' work",
+      })`Journal`,
+      color: PROCESS_SPLIT_COLORS.journal,
+    },
+    {
+      key: "routines",
+      label: msg({ context: "usage process: upkeep such as the bedtime routine" })`Routines`,
+      color: PROCESS_SPLIT_COLORS.routines,
+    },
+    {
+      key: "incident",
+      label: msg({
+        context: "usage process: handling production alerts and the fixes patched for them",
+      })`Incidents`,
+      color: PROCESS_SPLIT_COLORS.incident,
+    },
+    {
+      key: "other",
+      label: msg({ context: "usage process: usage that is neither journal nor routine" })`Direct`,
+      color: PROCESS_SPLIT_COLORS.other,
+    },
+  ];
 
-export const OTHER_WORK_LABEL = msg("Other", { $context: "usage kind of work: usage in no group" });
+export const OTHER_WORK_LABEL = msg({ context: "usage kind of work: usage in no group" })`Other`;
 
 // What goes in opens into its token types; cost no category accounts for is Other.
-const INPUT_TYPES: readonly { key: UsageTypeBand; label: string; color: UsageSplitColor }[] = [
-  { key: "cacheRead", label: msg("Cache read"), color: ink(30) },
-  { key: "cacheWrite", label: msg("Cache write"), color: ink(72) },
-  {
-    key: "input",
-    label: msg("Uncached", { $context: "usage input tokens not read from cache" }),
-    color: ink(60),
-  },
-];
+const INPUT_TYPES: readonly { key: UsageTypeBand; label: string | Msg; color: UsageSplitColor }[] =
+  [
+    { key: "cacheRead", label: msg("Cache read"), color: ink(30) },
+    { key: "cacheWrite", label: msg("Cache write"), color: ink(72) },
+    {
+      key: "input",
+      label: msg({ context: "usage input tokens not read from cache" })`Uncached`,
+      color: ink(60),
+    },
+  ];
 const INPUT = { key: "in", label: msg("Input"), color: ink(44) };
 const OUTPUT = { key: "output", label: msg("Output"), color: ink(100) };
 const OTHER_TYPE = { key: "other", label: msg("Other"), color: ink(20) };
 
-const SPEEDS: readonly { key: UsageSpeedBand; label: string; color: UsageSplitColor }[] = [
-  { key: "standard", label: msg("Standard", { $context: "model speed tier" }), color: ink(34) },
-  { key: "fast", label: msg("Fast", { $context: "model speed tier" }), color: ink(66) },
-  { key: "ultrafast", label: msg("Ultrafast", { $context: "model speed tier" }), color: ink(100) },
+const SPEEDS: readonly { key: UsageSpeedBand; label: string | Msg; color: UsageSplitColor }[] = [
+  { key: "standard", label: msg({ context: "model speed tier" })`Standard`, color: ink(34) },
+  { key: "fast", label: msg({ context: "model speed tier" })`Fast`, color: ink(66) },
+  { key: "ultrafast", label: msg({ context: "model speed tier" })`Ultrafast`, color: ink(100) },
 ];
 
 const value = (band: { totalTokens: number; costUsd: number }, metric: "cost" | "tokens") =>
@@ -267,9 +274,9 @@ export function foldMembers<M extends { readonly hidden?: boolean | undefined } 
   };
 }
 
-const HIDDEN_MEMBERS_LABEL = msg("Hidden", {
-  $context: "usage of a kind of work's members hidden in its settings",
-});
+const HIDDEN_MEMBERS_LABEL = msg({
+  context: "usage of a kind of work's members hidden in its settings",
+})`Hidden`;
 
 const remainderKey = (groupKey: string) => `remainder:${groupKey}`;
 
@@ -457,7 +464,7 @@ export function typeBox(
     const band = split.bands.find((entry) => entry.key === key);
     return { totalTokens: band?.totalTokens ?? 0, costUsd: band?.costUsd ?? 0 };
   };
-  const band = (type: { key: string; label: string; color: UsageSplitColor }) => ({
+  const band = (type: { key: string; label: string | Msg; color: UsageSplitColor }) => ({
     key: type.key,
     label: type.label,
     named: false,

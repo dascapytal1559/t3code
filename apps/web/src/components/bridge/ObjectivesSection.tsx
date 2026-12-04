@@ -22,7 +22,7 @@ export function ObjectivesSection(props: {
   return (
     <BridgeSection
       id="objectives"
-      title={gt("Objectives")}
+      title={gt`Objectives`}
       count={entries.length}
       pin={{ pinned, onToggle: () => setPinned(!pinned) }}
     >

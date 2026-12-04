@@ -136,10 +136,8 @@ export function CrewReplyComposer(props: {
     if (submitted.text.trim().length === 0) return;
     if ((submitted.context?.records.length ?? 0) > 0 || submitted.attachments.length > 0) {
       Dialog.alert(
-        gt("Could not send to FirstMate"),
-        gt(
-          "A reply to FirstMate takes text and quotes only. Remove the pasted context, then send again.",
-        ),
+        gt`Could not send to FirstMate`,
+        gt`A reply to FirstMate takes text and quotes only. Remove the pasted context, then send again.`,
       );
       return;
     }
@@ -158,8 +156,8 @@ export function CrewReplyComposer(props: {
       if (isAtomCommandInterrupted(result)) return;
       const error = squashAtomCommandFailure(result);
       Dialog.alert(
-        gt("Could not send to FirstMate"),
-        errorDisplayMessage(error, m) ?? gt("Please try again."),
+        gt`Could not send to FirstMate`,
+        errorDisplayMessage(error, m) ?? gt`Please try again.`,
       );
       return;
     }
@@ -179,7 +177,7 @@ export function CrewReplyComposer(props: {
   const action = hasContent ? (
     <ComposerActionButton
       size={chrome.controlSize}
-      accessibilityLabel={sending ? gt("Sending to FirstMate") : gt("Send to FirstMate")}
+      accessibilityLabel={sending ? gt`Sending to FirstMate` : gt`Send to FirstMate`}
       icon="arrow.up"
       variant="primary"
       disabled={!canSend}
@@ -188,7 +186,7 @@ export function CrewReplyComposer(props: {
   ) : props.canStopThread ? (
     <ComposerActionButton
       size={chrome.controlSize}
-      accessibilityLabel={gt("Stop agent")}
+      accessibilityLabel={gt`Stop agent`}
       icon="stop.fill"
       variant="danger"
       disabled={!props.canOperateThread}
@@ -197,7 +195,7 @@ export function CrewReplyComposer(props: {
   ) : props.onResumeQueue !== null ? (
     <ComposerActionButton
       size={chrome.controlSize}
-      accessibilityLabel={gt("Resume thread")}
+      accessibilityLabel={gt`Resume thread`}
       icon="play"
       disabled={!props.canOperateThread}
       onPress={() => void props.onResumeQueue?.()}
@@ -205,7 +203,7 @@ export function CrewReplyComposer(props: {
   ) : (
     <ComposerActionButton
       size={chrome.controlSize}
-      accessibilityLabel={gt("Send to FirstMate")}
+      accessibilityLabel={gt`Send to FirstMate`}
       icon="arrow.up"
       variant="primary"
       disabled
@@ -224,10 +222,8 @@ export function CrewReplyComposer(props: {
       showChevron={false}
       label={
         contextPercentage === null
-          ? gt("Worker's context window, {tokens} tokens used", {
-              tokens: formatTokens(contextWindow.usedTokens),
-            })
-          : gt("Worker's context window, {used} used", { used: contextPercentage })
+          ? gt`Worker's context window, ${{ tokens: formatTokens(contextWindow.usedTokens) }} tokens used`
+          : gt`Worker's context window, ${{ used: contextPercentage }} used`
       }
       renderIcon={(size) => (
         <ContextWindowRing usedPercentage={contextWindow.usedPercentage} size={size} />
@@ -317,7 +313,7 @@ export function CrewReplyComposer(props: {
                     changeDraft(text);
                   }}
                   onSelectionChange={setSelection}
-                  placeholder={gt("Reply to FirstMate about this thread…")}
+                  placeholder={gt`Reply to FirstMate about this thread…`}
                   onFocus={() => {
                     setFocused(true);
                     props.onEditorFocusChange(true);
@@ -327,7 +323,7 @@ export function CrewReplyComposer(props: {
                     props.onEditorFocusChange(false);
                   }}
                   onSubmit={() => void send()}
-                  submitTitle={gt("Send to FirstMate")}
+                  submitTitle={gt`Send to FirstMate`}
                   {...compactEditor.editorProps}
                   textStyle={textStyle}
                 />
@@ -387,7 +383,7 @@ export function CrewReplyComposer(props: {
         </ComposerSurface>
         {sent ? (
           <Text accessibilityLiveRegion="polite" className="pt-2 text-xs text-foreground-muted">
-            {gt("Sent to FirstMate")}
+            {gt`Sent to FirstMate`}
           </Text>
         ) : null}
       </View>

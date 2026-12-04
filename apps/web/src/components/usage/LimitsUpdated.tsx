@@ -43,5 +43,5 @@ export function LimitsUpdated({
 }) {
   const gt = useGT();
   const age = useLimitsAge(checkedAt, environmentId);
-  return age ? <span className={className}>{gt("Updated {age}", { age })}</span> : null;
+  return age ? <span className={className}>{gt`Updated ${{ age }}`}</span> : null;
 }

@@ -62,12 +62,8 @@ export function WorkersMiniMap(props: {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={gt("Workers: {working} working, {waiting} waiting, {forYou} for you", {
-        working: counts.working,
-        waiting: counts.waiting,
-        forYou: counts.forYou,
-      })}
-      accessibilityHint={gt("Shows the workers list")}
+      accessibilityLabel={gt`Workers: ${{ working: counts.working }} working, ${{ waiting: counts.waiting }} waiting, ${{ forYou: counts.forYou }} for you`}
+      accessibilityHint={gt`Shows the workers list`}
       onPress={props.onPress}
       hitSlop={6}
       className="h-9 flex-row items-center justify-center gap-1 px-2.5"

@@ -1,15 +1,15 @@
 import type { EnvironmentSpeechVoice } from "@t3tools/contracts";
-import { msg, useGT, useMessages } from "gt-react-native";
+import { msg, useGT, useMessages, type Msg } from "gt-react-native";
 
 import { ListChoiceRow } from "../../components/ui/ListChoiceRow";
 import { SettingsSection } from "../settings/components/SettingsSection";
 import type { SpeechVoice } from "./speechEngine";
 import { groupVoicesByAccent } from "./voiceGroups";
 
-const QUALITY_LABEL: Record<SpeechVoice["quality"], string> = {
-  premium: msg("Premium", { $context: "voice quality" }),
-  enhanced: msg("Enhanced", { $context: "voice quality" }),
-  default: msg("Standard", { $context: "voice quality" }),
+const QUALITY_LABEL: Record<SpeechVoice["quality"], string | Msg> = {
+  premium: msg({ context: "voice quality" })`Premium`,
+  enhanced: msg({ context: "voice quality" })`Enhanced`,
+  default: msg({ context: "voice quality" })`Standard`,
 };
 
 /** An environment's voices, one section per accent, its default voice leading its group. */
@@ -23,7 +23,7 @@ export function EnvironmentVoiceGroups(props: {
   const gt = useGT();
   const m = useMessages();
   const groups = groupVoicesByAccent(props.voices, props.defaultVoiceId).map((group) => ({
-    title: group.title === null ? gt("Other voices") : m(group.title),
+    title: group.title === null ? gt`Other voices` : m(group.title),
     voices: group.voices,
   }));
   return groups.map((group) => (

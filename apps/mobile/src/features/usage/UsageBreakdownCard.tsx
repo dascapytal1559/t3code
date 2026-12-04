@@ -1,4 +1,8 @@
-import type { BoxBand, BoxModel } from "@t3tools/client-runtime/usage-breakdowns";
+import {
+  type BoxBand,
+  type BoxModel,
+  boxBandLabel,
+} from "@t3tools/client-runtime/usage-breakdowns";
 import { isTopLeague } from "@t3tools/client-runtime/usage-emphasis";
 import { formatPercent } from "@t3tools/shared/usageFormat";
 import { useGT, useMessages } from "gt-react-native";
@@ -65,9 +69,9 @@ export function UsageBreakdownCard({
   const ink = useUsageInk();
   const figureDim = useFigureDim(dimmed);
   const motion = useUsageMotion();
-  const label = (band: BoxBand) => (band.named ? band.label : m(band.label));
+  const label = (band: BoxBand) => boxBandLabel(band, m);
   const rows = breakdownRows(model, openParents, metric, total);
-  const excludedLabel = gt("Excluded", { $context: "provider left out of usage totals" });
+  const excludedLabel = gt({ context: "provider left out of usage totals" })`Excluded`;
   const anyExcluded = model.groups.some((group) => extras?.[group.key]?.excluded === true);
   const shareSizers = anyExcluded ? [...SHARE_SIZERS, excludedLabel] : SHARE_SIZERS;
   const lastRow = rows.at(-1);

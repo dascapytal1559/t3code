@@ -57,7 +57,7 @@ export function UsageAccessCard({ prompts }: { readonly prompts: readonly UsageA
     );
     // A save rewrites the instance from its saved settings, so it waits until they have loaded.
     if (configs.some((config) => config === null)) {
-      setError(gt("Could not save usage access"));
+      setError(gt`Could not save usage access`);
       return;
     }
     setSaving(true);
@@ -93,7 +93,7 @@ export function UsageAccessCard({ prompts }: { readonly prompts: readonly UsageA
       setError(
         cause instanceof Error
           ? (errorDisplayMessage(cause, m) ?? cause.message)
-          : gt("Could not save usage access"),
+          : gt`Could not save usage access`,
       );
     }
   };
@@ -102,12 +102,12 @@ export function UsageAccessCard({ prompts }: { readonly prompts: readonly UsageA
     <View>
       <EmptyState
         variant="plain"
-        title={gt("Show agent usage?")}
-        detail={gt("T3 Code reads these from each agent, system-wide. Pick which agents to allow.")}
+        title={gt`Show agent usage?`}
+        detail={gt`T3 Code reads these from each agent, system-wide. Pick which agents to allow.`}
       />
       <View className="gap-5">
         <SettingsSection
-          footer={gt("You can change this for each agent in web or desktop Settings → Providers.")}
+          footer={gt`You can change this for each agent in web or desktop Settings → Providers.`}
         >
           {prompts.map((prompt) => {
             const key = promptKey(prompt);
@@ -127,13 +127,7 @@ export function UsageAccessCard({ prompts }: { readonly prompts: readonly UsageA
                 label={label}
                 description={
                   showEnvironment
-                    ? gt("{environment} · {detail}", {
-                        environment: prompt.environmentLabel,
-                        detail: usageAccessReadsLabel(
-                          usageProviderDriver(prompt.provider),
-                          messages,
-                        ),
-                      })
+                    ? gt`${{ environment: prompt.environmentLabel }} · ${{ detail: usageAccessReadsLabel(usageProviderDriver(prompt.provider), messages) }}`
                     : usageAccessReadsLabel(usageProviderDriver(prompt.provider), messages)
                 }
                 disabled={saving}
@@ -160,7 +154,7 @@ export function UsageAccessCard({ prompts }: { readonly prompts: readonly UsageA
         {error ? <ErrorBanner message={error} /> : null}
         <View className="gap-2.5">
           <Button
-            label={gt("Allow")}
+            label={gt`Allow`}
             tone="primary"
             fullWidth
             loading={saving}
@@ -168,7 +162,7 @@ export function UsageAccessCard({ prompts }: { readonly prompts: readonly UsageA
             onPress={() => void answer(true)}
           />
           <Button
-            label={gt("Don't allow")}
+            label={gt`Don't allow`}
             fullWidth
             disabled={saving}
             onPress={() => void answer(false)}

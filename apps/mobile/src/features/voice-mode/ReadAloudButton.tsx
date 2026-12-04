@@ -30,7 +30,7 @@ export const ReadAloudButton = memo(function ReadAloudButton(props: {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={phase === null ? gt("Read aloud") : gt("Stop reading")}
+      accessibilityLabel={phase === null ? gt`Read aloud` : gt`Stop reading`}
       hitSlop={8}
       onPress={() => {
         void Haptics.selectionAsync();

@@ -126,7 +126,7 @@ export function SidebarCrewToggle(props: {
         data-sidebar-row="shelf:crew"
         aria-expanded={props.expanded}
         data-crew-tree={props.expanded ? "" : undefined}
-        aria-label={gt("Crewmates, {count}", { count: props.count })}
+        aria-label={gt`Crewmates, ${{ count: props.count }}`}
         onClick={props.onToggle}
         className={
           props.expanded
