@@ -60,7 +60,7 @@ const account = (
 });
 
 describe("limitAccountTable", () => {
-  it("lists each account as a row of its weekly, then Fable, leaving the session and spend off", () => {
+  it("lists each account as a row of its weekly, then Fable, then the session, leaving spend off", () => {
     const [pool] = collectLimitPools(
       [
         account("Claude2", 2, [session, { ...weekly, usedPercent: 50 }, fable, spend]),
@@ -70,32 +70,37 @@ describe("limitAccountTable", () => {
     );
     const table = limitAccountTable(pool!);
 
-    expect(table.columns.map((column) => column.id)).toEqual(["seven_day", "seven_day_fable"]);
+    expect(table.columns.map((column) => column.id)).toEqual([
+      "seven_day",
+      "seven_day_fable",
+      "five_hour",
+    ]);
     expect(
       table.rows.map((row) => [row.account.key, row.cells.map((cell) => cell?.usedPercent)]),
     ).toEqual([
-      ["Claude", [20, 60]],
-      ["Claude2", [50, 60]],
+      ["Claude", [20, 60, 10]],
+      ["Claude2", [50, 60, 10]],
     ]);
   });
 
   it("leaves a cell empty where an account does not report that window", () => {
     const [pool] = collectLimitPools(
-      [account("Claude", 1, [weekly, fable]), account("Claude2", 2, [weekly])],
+      [account("Claude", 1, [session, weekly, fable]), account("Claude2", 2, [weekly])],
       now,
     );
 
     expect(limitAccountTable(pool!).rows.map((row) => row.cells.map(Boolean))).toEqual([
-      [true, true],
-      [true, false],
+      [true, true, true],
+      [true, false, false],
     ]);
   });
 });
 
 describe("limitColumnSpan", () => {
-  it("gives the weekly 8 parts of the bar line and a model's share 4", () => {
-    expect(limitColumnSpan(weekly)).toBe(8);
-    expect(limitColumnSpan(fable)).toBe(4);
+  it("splits the bar line's 12 parts weekly 6, a model's share 3, the session 3", () => {
+    expect(limitColumnSpan(weekly)).toBe(6);
+    expect(limitColumnSpan(fable)).toBe(3);
+    expect(limitColumnSpan(session)).toBe(3);
   });
 });
 

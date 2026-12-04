@@ -328,8 +328,8 @@ the bar show each account's quota, countdown, and credits. Tap a row to open its
 phone, each provider fits one card so every limit shows on one screen: each segment carries its
 account's quota, and its countdown and credits are a tap away. Model-only windows, such as Fable's
 weekly, sit as a smaller row under the overall weekly. Claude is the exception on a phone: each
-account gets two lines, its weekly and Fable figures over one bar line where the weekly takes two
-thirds and Fable one third. Its 5-hour session and monthly spend are not shown there.
+account gets two lines, its weekly, Fable, and 5-hour session figures over one bar line where the
+weekly takes half and Fable and the session a quarter each. Its monthly spend is not shown there.
 
 The same account signed in on more than one environment, or reported by a hub as well, counts once.
 Filter with the environment dropdown to see what a single machine has.

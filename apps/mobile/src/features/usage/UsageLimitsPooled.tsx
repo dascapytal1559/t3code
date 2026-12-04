@@ -436,8 +436,8 @@ function PoolWindowRow({
 
 /**
  * Fork: a provider's accounts as rows of two lines. The top line keeps equal columns (the account,
- * its weekly figure, each model's figure, such as Fable's); the bar line under it gives the weekly
- * 8 parts and each model's share 4. The column headings sit on the card's title line. A limit's
+ * its weekly figure, each model's figure, such as Fable's, then the session's); the bar line under
+ * it gives the weekly 6 parts of 12 and each model's share and the session 3. The column headings sit on the card's title line. A limit's
  * figure and bar open that account at that limit, as a bar segment does.
  */
 function AccountLimitRows({
@@ -540,7 +540,7 @@ function AccountLimitRow({
                   {label}
                 </Text>
               ) : null}
-              <View className="min-w-0 flex-1 flex-row items-baseline gap-[6px]">
+              <View className="min-w-0 flex-1 flex-row items-baseline gap-[4px]">
                 {percent === null ? (
                   // No reading: an empty track under a figure-high gap keeps the bars in line.
                   <View className="h-[24px]" />
@@ -552,6 +552,8 @@ function AccountLimitRow({
                 {shownReset ? (
                   <Text
                     numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.85}
                     className="min-w-0 shrink text-xs tabular-nums text-foreground-tertiary"
                   >
                     {shownReset.compact}
