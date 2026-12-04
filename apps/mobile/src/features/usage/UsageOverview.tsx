@@ -1,7 +1,6 @@
 import type { SelectedUsage } from "@t3tools/client-runtime/state/usage";
 import { placeUsageAnnotations } from "@t3tools/client-runtime/usage-annotations";
 import {
-  BREAKDOWN_ORDER,
   breakdownTitle,
   chartBands,
   deviceBox,
@@ -33,7 +32,7 @@ import { ProviderIcon } from "../../components/ProviderIcon";
 import { AppText as Text } from "../../components/ui/AppText";
 import { usageAxisDayLabel, usageAxisHourLabel, usageReadoutHourLabel } from "./usageAxisLabels";
 import type { BreakdownRowExtras } from "./UsageBreakdownCard";
-import { UsageBreakdownColumn } from "./UsageBreakdownColumn";
+import { UsageBreakdownTabs } from "./UsageBreakdownTabs";
 import { UsageChart, type UsageChartSeries } from "./UsageChart";
 import { UsageHeadline } from "./UsageHeadline";
 import { useUsageInk } from "./usageInk";
@@ -45,10 +44,13 @@ import {
   usageProviderDriver,
 } from "./usageProviders";
 
-const CHART_HEIGHT = 200;
+// A phone's chart is short enough that the busiest breakdown fits the screen under it.
+const CHART_HEIGHT = 160;
 const WIDE_CHART_HEIGHT = 260;
 /** The desktop's gap between the page's parts. */
 const SECTION_GAP = 20;
+/** A phone's single column packs its parts closer, so the page fits one screen. */
+const NARROW_SECTION_GAP = 12;
 /** A wide pane's two columns, the desktop's gap apart; the page's switches sit on the same two. */
 export const USAGE_WIDE_COLUMN_GAP = 24;
 export const USAGE_WIDE_BOXES_WIDTH = 320;
@@ -58,8 +60,8 @@ const NO_PARENTS: ReadonlySet<string> = new Set();
 
 /**
  * The desktop's overview on a phone, in its narrow layout's order: the total, the chart, then the
- * breakdown boxes. The open box is how the chart splits its bars. A wide pane sets the chart
- * beside the total and the boxes, as the desktop's wide layout does.
+ * breakdowns, as tabs over one card. The open tab is how the chart splits its bars. A wide pane
+ * sets the chart beside the total and the breakdowns, as the desktop's wide layout does.
  */
 export function UsageOverview({
   merged,
@@ -219,7 +221,7 @@ export function UsageOverview({
     />
   );
   const boxes = (
-    <UsageBreakdownColumn
+    <UsageBreakdownTabs
       kinds={kinds}
       open={split}
       models={models}
@@ -293,7 +295,7 @@ function UsageOverviewLayout({
       </View>
     </View>
   ) : (
-    <View style={{ gap: SECTION_GAP }}>
+    <View style={{ gap: NARROW_SECTION_GAP }}>
       <View>{headline}</View>
       {chart}
       <View>{boxes}</View>
@@ -302,15 +304,10 @@ function UsageOverviewLayout({
 }
 
 const SKELETON_ROWS = [80, 64, 96, 56];
+const SKELETON_TABS = [64, 54, 62, 44, 72];
 
 /** The overview's shape while its first figures load: still blocks, with no shimmer to repaint. */
-export function UsageOverviewSkeleton({
-  wide,
-  open,
-}: {
-  readonly wide: boolean;
-  readonly open: UsageBreakdown;
-}) {
+export function UsageOverviewSkeleton({ wide }: { readonly wide: boolean }) {
   const ink = useUsageInk();
   const block = (width: number | `${number}%`, height: number, radius = 4) => (
     <View style={{ width, height, borderRadius: radius, backgroundColor: ink.track }} />
@@ -321,8 +318,6 @@ export function UsageOverviewSkeleton({
     </View>
   );
   const height = wide ? WIDE_CHART_HEIGHT : CHART_HEIGHT;
-  // Whether speed shows is unknown until usage arrives; the skeleton leaves it out unless open.
-  const kinds = BREAKDOWN_ORDER.filter((kind) => kind !== "speed" || kind === open);
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <UsageOverviewLayout
@@ -340,19 +335,18 @@ export function UsageOverviewSkeleton({
             <View className="mt-[4px]">{line(14, block("100%", 9))}</View>
           </View>
         }
-        boxes={kinds.map((kind, index) =>
-          kind === open ? (
-            <View
-              key={kind}
-              className="rounded-[12px] border border-border border-continuous bg-card px-[14px] pt-[14px] pb-[1px]"
-              style={{
-                marginTop: index === 0 ? 0 : 18,
-                marginBottom: index === kinds.length - 1 ? 0 : 18,
-              }}
-            >
-              {block("100%", 8, 2)}
+        boxes={
+          <View className="gap-[6px]">
+            <View className="h-[36px] flex-row items-center gap-[12px]">
+              {SKELETON_TABS.map((width) => (
+                <View key={width}>
+                  {width === SKELETON_TABS[0] ? block(width, 28, 14) : block(width, 11)}
+                </View>
+              ))}
+            </View>
+            <View className="rounded-[12px] border border-border border-continuous bg-card px-[14px] py-[4px]">
               {SKELETON_ROWS.map((width) => (
-                <View key={width} className="h-[44px] flex-row items-center gap-[8px]">
+                <View key={width} className="h-[30px] flex-row items-center gap-[8px]">
                   {block(8, 8, 2)}
                   <View className="flex-1">{block(width, 11)}</View>
                   {block(40, 11)}
@@ -360,12 +354,8 @@ export function UsageOverviewSkeleton({
                 </View>
               ))}
             </View>
-          ) : (
-            <View key={kind} className="h-[44px] justify-center">
-              {block("100%", 8, 2)}
-            </View>
-          ),
-        )}
+          </View>
+        }
       />
     </View>
   );

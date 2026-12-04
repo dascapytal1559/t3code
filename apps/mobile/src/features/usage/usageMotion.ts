@@ -1,12 +1,10 @@
 // The desktop Usage page's motion, for a phone: its curves and timings on Reanimated. Every
 // animation is one-shot, and nothing runs at rest or with Reduce Motion on.
 
-import { Easing, FadeIn, FadeOut, LinearTransition, withTiming } from "react-native-reanimated";
+import { Easing, FadeIn, FadeOut, withTiming } from "react-native-reanimated";
 
 import { useReduceMotionEnabled } from "../../lib/appState";
 
-/** The card opening, and the boxes around it gliding to their new places. */
-const CARD_REVEAL = { duration: 420, easing: Easing.bezier(0.05, 0.35, 0.37, 1.1) };
 /** The chart's bars at a card switch: the new bars pour in, then the old ones fade, on one curve. */
 const BAR_SWITCH = { pour: 200, fade: 90 };
 /** The chart's bars when a parent opens or closes: a cross-fade. */
@@ -32,11 +30,6 @@ export function useUsageMotion() {
     duration: (ms: number) => (reduced ? 0 : ms),
     /** A row arriving when its parent opens, each a moment after the one above. */
     rowEnter: (index: number) => (reduced ? undefined : FadeIn.duration(220).delay(40 * index)),
-    /** The boxes moving to their places as a card opens and another folds. */
-    boxLayout: reduced
-      ? undefined
-      : LinearTransition.duration(CARD_REVEAL.duration).easing(CARD_REVEAL.easing),
-    cardEnter: reduced ? undefined : FadeIn.duration(CARD_REVEAL.duration),
     barsEnter: (change: BarsChange) =>
       reduced ? undefined : change === "switch" ? pourIn : FadeIn.duration(BAR_SPLIT.enter),
     barsExit: (change: BarsChange) =>

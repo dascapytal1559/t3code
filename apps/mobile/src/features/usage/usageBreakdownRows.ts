@@ -1,10 +1,7 @@
 import {
-  openedBarBands,
   opensIntoChildren,
   type BoxBand,
-  type BoxGroup,
   type BoxModel,
-  type PaintUsageSplit,
 } from "@t3tools/client-runtime/usage-breakdowns";
 import { emphasisPositions } from "@t3tools/client-runtime/usage-emphasis";
 
@@ -68,44 +65,5 @@ export function breakdownRows(
         }),
       ),
     ];
-  });
-}
-
-/**
- * A box's share bar: its groups without those left out of the totals. The open card's bar splits
- * each opened parent into its children; a folded bar keeps every parent whole.
- */
-export function breakdownBarBands(
-  model: BoxModel,
-  {
-    open,
-    openParents,
-    excluded,
-    paint,
-  }: {
-    readonly open: boolean;
-    readonly openParents: ReadonlySet<string>;
-    readonly excluded: (group: BoxGroup) => boolean;
-    readonly paint: PaintUsageSplit;
-  },
-): readonly BoxBand[] {
-  return model.groups
-    .filter((group) => !excluded(group))
-    .flatMap((group) =>
-      open && openParents.has(group.key) && opensIntoChildren(group)
-        ? openedBarBands(group, paint)
-        : [group],
-    );
-}
-
-/** A band under this share of the bar would be a sliver under a pixel; the rows still list it. */
-const SLIVER = 0.002;
-
-/** What a share bar draws: the bands wide enough to show, each sized by its value. */
-export function shareBarSegments(bands: readonly BoxBand[], metric: "cost" | "tokens") {
-  const total = bands.reduce((sum, band) => sum + valueOf(band, metric), 0);
-  return bands.flatMap((band) => {
-    const value = valueOf(band, metric);
-    return total > 0 && value > total * SLIVER ? [{ key: band.key, color: band.color, value }] : [];
   });
 }

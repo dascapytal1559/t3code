@@ -106,8 +106,8 @@ draw as a mirror when they split in two: the larger part above a centre line, th
 **By process** draws **Direct** above the line and the processes below it, and **by direction**
 draws **Input** above and **Output** below. Cost
 and Tokens work in every other breakdown, and hovering a bar names
-each band. On a phone the breakdowns sit under the chart: tap a colour bar to open it in the chart,
-and tap a row with an arrow to open its parts. Touch the chart, or drag across it, to read a day's
+each band. On a phone the breakdowns are tabs under the chart: tap a tab to show that breakdown
+and split the chart its way, and tap a row with an arrow to open its parts. Touch the chart, or drag across it, to read a day's
 figures; tap the same day again to put them away.
 
 **By provider** lists each provider; click a provider's name (on a phone, tap its row) to leave it
@@ -323,8 +323,11 @@ part of a segment is what that reset restores. Tap a segment or account row for 
 where it is signed in, and its reset time. On web, you can hover too. Codex and Claude accounts
 with banked reset credits show a ticket count and the **Use reset** action in the account details.
 Claude resets are not available when the server runs on macOS, where Claude keeps its login in the
-Keychain. On narrow screens, numbered rows below
-the bar show each account's quota, countdown, and credits. Tap a row to open its details.
+Keychain. On narrow web and desktop windows, numbered rows below
+the bar show each account's quota, countdown, and credits. Tap a row to open its details. On a
+phone, each provider fits one card so every limit shows on one screen: each segment carries its
+account's quota, and its countdown and credits are a tap away. Model-only windows, such as Fable's
+weekly, sit as a smaller row under the overall weekly.
 
 The same account signed in on more than one environment, or reported by a hub as well, counts once.
 Filter with the environment dropdown to see what a single machine has.

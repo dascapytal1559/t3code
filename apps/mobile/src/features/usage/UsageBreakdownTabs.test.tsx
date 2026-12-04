@@ -7,7 +7,11 @@ type NativeProps = {
   readonly children?: ReactNode | ((state: { pressed: boolean }) => ReactNode);
   readonly accessibilityRole?: string;
   readonly accessibilityLabel?: string;
-  readonly accessibilityState?: { readonly expanded?: boolean; readonly checked?: boolean };
+  readonly accessibilityState?: {
+    readonly expanded?: boolean;
+    readonly checked?: boolean;
+    readonly selected?: boolean;
+  };
   readonly accessibilityElementsHidden?: boolean;
   readonly onPress?: () => void;
 };
@@ -22,6 +26,7 @@ vi.mock("react-native", () => ({
       aria-label={props.accessibilityLabel}
       aria-expanded={props.accessibilityState?.expanded}
       aria-checked={props.accessibilityState?.checked}
+      aria-selected={props.accessibilityState?.selected}
       onClick={props.onPress}
     >
       {childrenOf(props)}
@@ -29,6 +34,11 @@ vi.mock("react-native", () => ({
   ),
   View: (props: NativeProps) => (
     <div aria-label={props.accessibilityLabel} aria-hidden={props.accessibilityElementsHidden}>
+      {childrenOf(props)}
+    </div>
+  ),
+  ScrollView: (props: NativeProps) => (
+    <div role={props.accessibilityRole} aria-label={props.accessibilityLabel}>
       {childrenOf(props)}
     </div>
   ),
@@ -45,14 +55,14 @@ vi.mock("../../components/ui/AppText", () => ({
   AppText: ({ children }: { children?: ReactNode }) => <span>{children}</span>,
 }));
 vi.mock("./usageInk", () => ({
-  useUsageInk: () => ({ paint: () => "grey", emphasis: () => "black" }),
+  useUsageInk: () => ({ paint: () => "grey", emphasis: () => "black", track: "grey" }),
 }));
 vi.mock("./usageMotion", () => ({
   useFigureDim: () => ({}),
   useUsageMotion: () => ({ duration: () => 0, rowEnter: () => undefined }),
 }));
 
-import { UsageBreakdownColumn } from "./UsageBreakdownColumn";
+import { UsageBreakdownTabs } from "./UsageBreakdownTabs";
 
 const band = (key: string, label: string, costUsd: number): BoxBand => ({
   key,
@@ -86,13 +96,13 @@ const models: Record<UsageBreakdown, BoxModel> = {
   speed: flat("speed", []),
 };
 
-function mount(props: Partial<Parameters<typeof UsageBreakdownColumn>[0]>) {
+function mount(props: Partial<Parameters<typeof UsageBreakdownTabs>[0]>) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const container = document.createElement("div");
   const root = createRoot(container);
   act(() =>
     root.render(
-      <UsageBreakdownColumn
+      <UsageBreakdownTabs
         kinds={["provider", "device"]}
         open="provider"
         models={models}
@@ -127,19 +137,32 @@ function mount(props: Partial<Parameters<typeof UsageBreakdownColumn>[0]>) {
   };
 }
 
-it("draws the chart's split as a card of rows and folds every other box to a bar that opens it", () => {
+it("offers each breakdown as a tab and lists only the open one's rows", () => {
   const onOpen = vi.fn();
   using screen = mount({ onOpen });
 
-  const card = screen.container.querySelector('[aria-label="Cost by provider"]')!;
+  const tabs = [...screen.container.querySelectorAll('[role="tablist"] button')];
+  expect(tabs.map((tab) => [tab.textContent, tab.getAttribute("aria-selected")])).toEqual([
+    ["Provider", "true"],
+    ["Device", "false"],
+  ]);
+  const card = screen.container.querySelector('div[aria-label="Cost by provider"]')!;
   expect(card.querySelector('[aria-label="Claude Code, $75, 75.0%"]')).not.toBeNull();
   expect(card.querySelector('[aria-label="Codex, $25, 25.0%"]')).not.toBeNull();
+  expect(screen.container.textContent).not.toContain("Computer");
 
-  const folded = screen.button("Cost by device");
-  expect(folded.getAttribute("aria-expanded")).toBe("false");
-  expect(folded.textContent).toBe("");
-  act(() => folded.click());
+  act(() => screen.button("Cost by device").click());
   expect(onOpen).toHaveBeenCalledWith("device");
+});
+
+it("switches the card to the tab it is given", () => {
+  using screen = mount({ open: "device" });
+
+  expect(screen.button("Cost by device").getAttribute("aria-selected")).toBe("true");
+  expect(screen.button("Cost by provider").getAttribute("aria-selected")).toBe("false");
+  const card = screen.container.querySelector('div[aria-label="Cost by device"]')!;
+  expect(card.querySelector('[aria-label="Computer, $60, 60.0%"]')).not.toBeNull();
+  expect(screen.container.textContent).not.toContain("Claude Code");
 });
 
 it("opens a parent row into its children and closes it from the same row", () => {

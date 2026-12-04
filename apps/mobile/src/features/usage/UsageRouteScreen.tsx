@@ -339,7 +339,7 @@ function UsageScreen(props: {
             <Animated.View
               key={showingLimits ? "limits" : "usage"}
               entering={FadeIn.duration(160)}
-              className="mt-[16px] gap-[16px]"
+              className="mt-[12px] gap-[12px]"
             >
               {accessPrompts.length > 0 ? (
                 <UsageAccessCard prompts={accessPrompts} />
@@ -357,7 +357,7 @@ function UsageScreen(props: {
                     : gt("Select an environment to see usage."),
                 )
               ) : shown === null ? (
-                <UsageOverviewSkeleton wide={wide} open={breakdown} />
+                <UsageOverviewSkeleton wide={wide} />
               ) : !canReadDiagnostics ? (
                 <View className="gap-[8px] py-[56px]">
                   {selectedEnvironments.map((environment) => (

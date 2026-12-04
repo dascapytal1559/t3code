@@ -52,7 +52,7 @@ const reactTests = [
   "src/components/ui/FilePreviewSession.test.tsx",
   "src/components/ComposerContextSheet.test.tsx",
   "src/features/threads/UsageLimitRecoveryCard.test.tsx",
-  "src/features/usage/UsageBreakdownColumn.test.tsx",
+  "src/features/usage/UsageBreakdownTabs.test.tsx",
   "src/features/usage/UsageSwitch.test.tsx",
   "src/features/threads/CrewReplyComposer.test.tsx",
   "src/features/threads/CiteComposer.test.tsx",

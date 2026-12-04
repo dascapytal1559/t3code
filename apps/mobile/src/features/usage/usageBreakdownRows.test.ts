@@ -1,7 +1,7 @@
 import type { BoxBand, BoxModel } from "@t3tools/client-runtime/usage-breakdowns";
 import { describe, expect, it } from "vite-plus/test";
 
-import { breakdownBarBands, breakdownRows, shareBarSegments } from "./usageBreakdownRows";
+import { breakdownRows } from "./usageBreakdownRows";
 
 const band = (key: string, costUsd: number, totalTokens = costUsd * 1000): BoxBand => ({
   key,
@@ -59,44 +59,5 @@ describe("breakdownRows", () => {
 
   it("reads the share as nothing when the window has no total", () => {
     expect(breakdownRows(model, new Set(), "cost", 0)[0]!.share).toBe(0);
-  });
-});
-
-describe("breakdownBarBands", () => {
-  const paint = () => "grey";
-  const keys = (bands: readonly BoxBand[]) => bands.map((entry) => entry.key);
-
-  it("splits an opened parent into its children and what its hidden members add up to", () => {
-    const bands = breakdownBarBands(model, {
-      open: true,
-      openParents: new Set(["phone"]),
-      excluded: () => false,
-      paint,
-    });
-    expect(keys(bands)).toEqual(["computer", "phoneDirect", "remainder:phone", "unlabelled"]);
-    expect(bands[2]).toMatchObject({ color: "grey", costUsd: 10 });
-  });
-
-  it("keeps a folded box's parents whole, and leaves out what the totals leave out", () => {
-    expect(
-      keys(
-        breakdownBarBands(model, {
-          open: false,
-          openParents: new Set(["phone"]),
-          excluded: (group) => group.key === "computer",
-          paint,
-        }),
-      ),
-    ).toEqual(["phone", "unlabelled"]);
-  });
-});
-
-describe("shareBarSegments", () => {
-  it("sizes each band by the metric and drops what would be a sliver under a pixel", () => {
-    expect(shareBarSegments(model.groups, "cost")).toEqual([
-      { key: "computer", color: "colour-computer", value: 60 },
-      { key: "phone", color: "colour-phone", value: 40 },
-    ]);
-    expect(shareBarSegments([band("only", 0)], "cost")).toEqual([]);
   });
 });

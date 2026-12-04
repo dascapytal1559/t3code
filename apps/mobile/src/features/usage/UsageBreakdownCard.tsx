@@ -9,10 +9,9 @@ import Animated from "react-native-reanimated";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { cn } from "../../lib/cn";
-import { breakdownBarBands, breakdownRows, type BreakdownRow } from "./usageBreakdownRows";
+import { breakdownRows, type BreakdownRow } from "./usageBreakdownRows";
 import { useUsageInk } from "./usageInk";
 import { useFigureDim, useUsageMotion } from "./usageMotion";
-import { UsageShareBar } from "./UsageShareBar";
 
 /** A provider row's extras: its mark, and the tap that leaves it out of the totals. */
 export interface BreakdownRowExtras {
@@ -23,15 +22,16 @@ export interface BreakdownRowExtras {
 
 /** The widest a share can read, so every row's share column is one width and the figures line up. */
 const SHARE_SIZERS = ["100.0%", ">99.9%"];
-const GROUP_ROW_HEIGHT = 44;
-const CHILD_ROW_HEIGHT = 32;
+// Squashed under 44 pt so the longest breakdown fits a phone screen with the chart.
+const GROUP_ROW_HEIGHT = 30;
+const CHILD_ROW_HEIGHT = 26;
 /** How far a first child's branch climbs to meet its parent's swatch. */
 const BRANCH_RISE = (GROUP_ROW_HEIGHT - 8) / 2 - 2;
 
 /**
- * The open breakdown, as the desktop draws it: the colour bar over one row per band, each with its
- * figure and its share of the window. A parent row opens into its children; a provider row leaves
- * that provider out of the totals. Every row that does something is 44 pt tall.
+ * The open breakdown: one row per band, each with its figure and its share of the window. A parent
+ * row opens into its children; a provider row leaves that provider out of the totals. The desktop's
+ * colour bar over the rows is left out: the chart above splits by the same colours.
  */
 export function UsageBreakdownCard({
   model,
@@ -236,22 +236,13 @@ export function UsageBreakdownCard({
   return (
     <View
       accessibilityLabel={title}
-      className="rounded-[12px] border border-border border-continuous bg-card px-[14px] pt-[14px]"
+      className="rounded-[12px] border border-border border-continuous bg-card px-[14px] pt-[4px]"
       // Rows centre their text in their own height, so the card adds only what evens the foot out.
-      style={{ paddingBottom: lastRow?.kind === "child" ? 8 : 1 }}
+      style={{ paddingBottom: lastRow?.kind === "child" ? 8 : 4 }}
     >
-      <UsageShareBar
-        bands={breakdownBarBands(model, {
-          open: true,
-          openParents,
-          excluded: (group) => extras?.[group.key]?.excluded === true,
-          paint: ink.paint,
-        })}
-        metric={metric}
-      />
       <View>{rows.map((row) => (row.kind === "group" ? groupRow(row) : childRow(row)))}</View>
       {footer === undefined ? null : (
-        <Animated.View style={figureDim} className="pb-[13px] pt-[2px]">
+        <Animated.View style={figureDim} className="pb-[10px] pt-[2px]">
           {footer}
         </Animated.View>
       )}

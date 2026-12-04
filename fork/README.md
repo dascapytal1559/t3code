@@ -1008,10 +1008,10 @@ The phone's page is its own set of components, made for a phone and modelled
 on the desktop page rather than adapted from upstream's phone sections: the
 desktop's raised-segment switches for the view and the period, its chart
 (gridlines, the scale on the right, at most five dates, mirror charts,
-annotations), its headline, and its open card over bare colour bars. What
-differs is what a finger needs: every control, row and folded bar is a touch
-area 44 points tall, so folded bars sit 36 points apart where the desktop's sit
-14 pixels apart; touching or dragging across the chart shows a day's figures
+annotations), its headline, and its open card. What differs is what a finger
+and a phone screen need: the desktop's folded colour bars become tabs over the
+one card, the switches are touch areas 44 points tall while the card's rows are
+squashed so the page fits one screen; touching or dragging across the chart shows a day's figures
 where the desktop shows them on hover, and tapping the chart again clears
 them; and the page's edges sit 16 points in, in line with the header's buttons.
 The desktop's two header menus are the two parts of the phone's one filter
@@ -1030,10 +1030,15 @@ order in `usageBreakdown.ts`; the value labels after the plot in
 The phone's page is all the fork's, in `apps/mobile/src/features/usage/`:
 `UsageRouteScreen.tsx` (the page), `UsageSwitch.tsx`, `UsageHeadline.tsx`,
 `UsageOverview.tsx`, `UsageChart.tsx`, `UsageChartAnnotations.tsx`,
-`UsageBreakdownColumn.tsx`, `UsageBreakdownCard.tsx` and `UsageShareBar.tsx`,
+`UsageBreakdownTabs.tsx`, `UsageBreakdownCard.tsx` and `UsageShareBar.tsx`,
 with their sizes and colours in `usageChartLayout.ts`, `usageBreakdownRows.ts`,
-`usageMotion.ts` and `usageInk.ts`. Upstream's Limits sections stay as they
-are. Codex and Grok are drawn in the theme's own text colour, as the desktop
+`usageMotion.ts` and `usageInk.ts`. Its Limits view is upstream's, compacted so
+every provider fits one phone screen: each provider is one card with one row
+per limit window, account segments label themselves (`usageLimitSegments.ts`)
+in place of upstream's per-account legend, and a model's share of the weekly
+(Fable's) is a smaller, muted row, as the desktop draws it. A segment opens its
+account, which keeps the per-account reset time and reset credits. For syncs,
+that is `PoolWindowRow` and the section in `UsageLimitsPooled.tsx`. Codex and Grok are drawn in the theme's own text colour, as the desktop
 draws them (`useProviderColors` in `usageProviders.ts`); upstream's fixed greys
 in `providerColors.ts` now only colour the home-screen widget, which has no
 theme to read.
@@ -1077,10 +1082,10 @@ and show as an unlabelled grey end of its bar when it opens (`foldMembers` and
 `openedBarBands` in `usageBreakdowns.ts`).
 
 The phone has the same boxes under its chart, built by the same functions in
-`usageBreakdowns.ts`: tap a folded bar to open it and split the chart, tap a
-parent row to open its children. A folded box is its bare colour bar, as on the
-desktop, in a touch row 44 points tall; VoiceOver and TalkBack read its title.
-The phone draws the same mirror charts, from the same scale and stacking order
+`usageBreakdowns.ts`, as a strip of tabs over one card rather than folded bars,
+so the page fits one screen: tap a tab to show that breakdown and split the
+chart its way, tap a parent row to open its children. Its rows are squashed
+under 44 points so the provider breakdown fits with the chart. The phone draws the same mirror charts, from the same scale and stacking order
 (`packages/client-runtime/src/usageChart.ts`). Its open box and opened rows are
 not saved. Both clients take the colours from one palette in
 `packages/client-runtime/src/usageSplitPalette.ts`; the box builders take a
@@ -1093,7 +1098,7 @@ The splits come from the server: each bucket carries `devices`, `work` and
 `packages/shared/src/usageMerge.ts` merge them across servers, so web and
 mobile read one model. For syncs, the fork's parts are web's
 `UsageBreakdownBox.tsx` and the phone's `UsageBreakdownCard.tsx` and
-`UsageBreakdownColumn.tsx`, `usageBreakdowns.ts`, the split modes in
+`UsageBreakdownTabs.tsx`, `usageBreakdowns.ts`, the split modes in
 `UsageProviderChart.tsx` and the phone's `UsageChart.tsx`, the bucket splits in
 `apps/server/src/usage/usageAggregation.ts`, and the merge functions above.
 Upstream's provider rows and type bar become the provider and direction boxes,
