@@ -77,7 +77,6 @@ import {
   COMPOSER_BOTTOM_GUTTER,
   COMPOSER_TRANSITION_DURATION_MS,
   ComposerSurface,
-  INLINE_EDITOR_MIN_WIDTH,
   useComposerChrome,
   useComposerDock,
   useCompactComposerEditor,
@@ -112,6 +111,7 @@ import {
   resolveComposerSendPresentation,
   type ComposerSendPresentation,
 } from "./composerSendPresentation";
+import { fitCompactAttachmentStrip, STRIP_EDITOR_MIN_WIDTH } from "./compactAttachmentStrip";
 import { useSubmitAfterNativeImages } from "./useSubmitAfterNativeImages";
 import { ComposerCommandPopover } from "./ComposerCommandPopover";
 import { ComposerPopoverAnchor } from "./ComposerPopoverAnchor";
@@ -501,7 +501,17 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const { usesLargeControls, paddingVertical: surfacePaddingVertical } = useComposerChrome();
   const dock = useComposerDock();
   const [compactRowWidth, setCompactRowWidth] = useState(0);
+  const [editorSlotX, setEditorSlotX] = useState(0);
+  const [rowControlsWidth, setRowControlsWidth] = useState(0);
   const compactAttachmentLimit = compactRowWidth >= 500 ? 3 : 1;
+  const showsCompactAttachments = !isExpanded && stripAttachments.length > 0;
+  const compactStrip = fitCompactAttachmentStrip({
+    rowWidth: compactRowWidth,
+    editorSlotX,
+    controlsWidth: rowControlsWidth,
+    attachmentCount: stripAttachments.length,
+    thumbnailLimit: compactAttachmentLimit,
+  });
   // Animate only while typing; a thread switch or restored draft lands in place.
   const compactEditor = useCompactComposerEditor(
     bodyText,
@@ -947,15 +957,16 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   )}
                   <Animated.View
                     className="min-w-0 flex-1"
-                    onLayout={compactEditor.onEditorLayout}
+                    onLayout={(event) => {
+                      compactEditor.onEditorLayout(event);
+                      setEditorSlotX(event.nativeEvent.layout.x);
+                    }}
                     style={[
                       {
                         minWidth:
-                          compactEditor.isExpanded ||
-                          stripAttachments.length > 0 ||
-                          compactControl !== null
-                            ? 0
-                            : INLINE_EDITOR_MIN_WIDTH,
+                          showsCompactAttachments && !compactEditor.isExpanded
+                            ? STRIP_EDITOR_MIN_WIDTH
+                            : 0,
                       },
                       compactEditor.containerStyle,
                       compactEditor.isExpanded ? { flex: 0, width: 0 } : undefined,
@@ -1107,9 +1118,10 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                       }}
                     />
                   </Animated.View>
-                  {!isExpanded && stripAttachments.length > 0 ? (
+                  {showsCompactAttachments &&
+                  (compactStrip.thumbnails > 0 || compactStrip.hiddenCount > 0) ? (
                     <View className="h-[44px] shrink-0 flex-row items-center gap-1 pl-1">
-                      {stripAttachments.slice(0, compactAttachmentLimit).map((attachment) => (
+                      {stripAttachments.slice(0, compactStrip.thumbnails).map((attachment) => (
                         <ComposerAttachmentThumbnail
                           environmentId={props.environmentId}
                           key={attachment.id}
@@ -1121,58 +1133,64 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                           onPressVideo={isSubmissionLocked ? undefined : onPressVideo}
                         />
                       ))}
-                      {stripAttachments.length > compactAttachmentLimit ? (
+                      {compactStrip.hiddenCount > 0 ? (
                         <View className="size-[30px] items-center justify-center rounded-lg bg-subtle-strong">
                           <Text className="text-foreground-muted text-2xs font-t3-bold">
-                            +{stripAttachments.length - compactAttachmentLimit}
+                            +{compactStrip.hiddenCount}
                           </Text>
                         </View>
                       ) : null}
                     </View>
                   ) : null}
                   <View
-                    className="min-w-0 shrink flex-row items-center"
+                    className="shrink-0 flex-row items-center"
                     style={
                       compactEditor.isExpanded ? { flex: 1, justifyContent: "flex-end" } : undefined
                     }
                   >
-                    <Animated.View
-                      key={compactEditor.isExpanded ? "expanded" : "compact"}
-                      className="min-w-0 shrink flex-row items-center"
-                      entering={compactEditor.toolbarControlsEntering}
+                    {/* Its own width, even while the expanded row stretches the group to the right edge. */}
+                    <View
+                      className="flex-row items-center"
+                      onLayout={(event) => setRowControlsWidth(event.nativeEvent.layout.width)}
                     >
-                      {dock.inSlab ? attachButton : null}
-                      {contextControl}
-                      {compactControl}
-                      {modelControl}
-                    </Animated.View>
-                    {dock.inSlab ? null : dictationButton}
-                    {showStopAction ? (
-                      <ComposerActionButton
-                        size={usesLargeControls ? "large" : "regular"}
-                        accessibilityLabel={gt("Stop agent")}
-                        icon="stop.fill"
-                        variant="danger"
-                        disabled={!props.canOperateThread}
-                        onPress={props.onStopThread}
-                      />
-                    ) : showResumeAction ? (
-                      <ComposerActionButton
-                        size={usesLargeControls ? "large" : "regular"}
-                        accessibilityLabel={gt("Resume thread")}
-                        icon="play"
-                        disabled={!props.canOperateThread || resumingQueue}
-                        onPress={() => void handleResumeQueue()}
-                      />
-                    ) : (
-                      <SendActionButton
-                        size={usesLargeControls ? "large" : "regular"}
-                        accessibilityLabel={sendBlockedReason ?? sendLabel}
-                        presentation={sendPresentation}
-                        disabled={!canSend}
-                        onSend={handleSend}
-                      />
-                    )}
+                      <Animated.View
+                        key={compactEditor.isExpanded ? "expanded" : "compact"}
+                        className="flex-row items-center"
+                        entering={compactEditor.toolbarControlsEntering}
+                      >
+                        {dock.inSlab ? attachButton : null}
+                        {contextControl}
+                        {compactControl}
+                        {modelControl}
+                      </Animated.View>
+                      {dock.inSlab ? null : dictationButton}
+                      {showStopAction ? (
+                        <ComposerActionButton
+                          size={usesLargeControls ? "large" : "regular"}
+                          accessibilityLabel={gt("Stop agent")}
+                          icon="stop.fill"
+                          variant="danger"
+                          disabled={!props.canOperateThread}
+                          onPress={props.onStopThread}
+                        />
+                      ) : showResumeAction ? (
+                        <ComposerActionButton
+                          size={usesLargeControls ? "large" : "regular"}
+                          accessibilityLabel={gt("Resume thread")}
+                          icon="play"
+                          disabled={!props.canOperateThread || resumingQueue}
+                          onPress={() => void handleResumeQueue()}
+                        />
+                      ) : (
+                        <SendActionButton
+                          size={usesLargeControls ? "large" : "regular"}
+                          accessibilityLabel={sendBlockedReason ?? sendLabel}
+                          presentation={sendPresentation}
+                          disabled={!canSend}
+                          onSend={handleSend}
+                        />
+                      )}
+                    </View>
                   </View>
                 </ComposerDictationDraftContent>
               </View>

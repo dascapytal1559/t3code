@@ -108,7 +108,7 @@ T3 Fork has no home by default. It opens on the first agent's thread, and one
 glass slab at the bottom holds the reply box and, under it, seats for the first
 two agents, Usage and Settings.
 
-<img src="media/phone-no-home.png" width="300" alt="Firstmate's thread on an iPhone: Firstmate as the title with no Back, the thread, then one glass slab at the bottom: the reply box, with headphones first inside it and +, model and send at its right, and under it the seats: Firstmate's letter in a soft orange lens, Albert's letter tile with a green dot, Usage and Settings"> <img src="media/phone-no-home-dark.png" width="300" alt="The same thread in dark mode">
+<img src="media/phone-no-home.png" width="300" alt="Firstmate's thread on an iPhone: Firstmate as the title with no Back, the thread, then one glass slab at the bottom: the reply box, with headphones first inside it and +, model and send at its right, and under it the seats: Firstmate's letter in a soft yellow lens, Albert's letter tile with a green dot, Usage and Settings"> <img src="media/phone-no-home-dark.png" width="300" alt="The same thread in dark mode">
 
 <img src="media/phone-no-home-seat-menu.png" width="300" alt="The same thread with Albert's seat held: a menu over the slab with Unpin, Voice and Voice mode"> <img src="media/phone-no-home-seat-menu-dark.png" width="300" alt="The same menu in dark mode">
 
@@ -142,7 +142,9 @@ thread's options menu.
   agent's colour.
 - **Agent's thread:** the bar holds the agent's name and the options menu, with
   no Back or tabs. The reply box reads headphones and the mic on its left; +,
-  context, model and send on its right.
+  context, model and send on its right. Its buttons keep their own room at any
+  width: the "Type here" placeholder gives way first, then attachment previews,
+  which show only the whole tiles that fit (a count tile stands for the rest).
 - **The options menu**, top right on a thread: the open thread's Files,
   Terminal and Unpin, then Workers and the agents past the first two. End voice
   mode tops it while voice mode is on.

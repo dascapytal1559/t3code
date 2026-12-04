@@ -1061,7 +1061,7 @@ export function NewTaskDraftScreen(props: {
               draftKey={flow.draftKey}
               value={flow.prompt}
               onChangeText={flow.setPrompt}
-              placeholder={gt("Ask anything")}
+              placeholder={gt("Type here")}
               multiline
               style={{ minHeight: 64 }}
             />
