@@ -1,4 +1,8 @@
-import { OrchestratorMcpFailure, type OrchestratorMcpFromThread } from "@t3tools/contracts";
+import {
+  OrchestratorMcpFailure,
+  type OrchestratorMcpFromThread,
+  type OrchestratorMcpThreadSendInput,
+} from "@t3tools/contracts";
 import { OrchestratorToolkit } from "./tools.ts";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
@@ -43,6 +47,30 @@ const bindScheduledTask = Effect.fn("mcp.bindScheduledTask")(function* (
         : Effect.logWarning("Usage could not bind a scheduled task's origin", { taskId, cause }),
     ),
   );
+});
+
+const invalidTypedIn = (message: string) =>
+  new OrchestratorMcpFailure({ code: "invalid_request", message: `typedIn: ${message}` });
+
+/**
+ * Where a send re-roots its thread's Usage: a note a person typed outside T3, placed by its
+ * browser, or the caller's turn when that was typed. Only a script outside threads speaks for a
+ * person typing elsewhere.
+ */
+const sendOrigin = Effect.fn("mcp.sendOrigin")(function* (input: OrchestratorMcpThreadSendInput) {
+  const { scope, caller, threads } = yield* loadCaller();
+  if (input.typedIn === undefined) {
+    const bound = yield* bindUsageOrigin(threads, input.fromThread, caller?.id);
+    return bound?.reroots === true ? UsageOrigins.storedOrigin(bound.key, bound.atMs) : undefined;
+  }
+  if (caller !== undefined || scope.client?.senderThread !== undefined) {
+    return yield* invalidTypedIn("only a script outside threads names where a person typed.");
+  }
+  if (input.fromThread !== undefined || input.causedBy !== undefined) {
+    return yield* invalidTypedIn("give it alone, without fromThread or causedBy.");
+  }
+  const key = UsageOrigins.typedInOrigin(input.typedIn.userAgent);
+  return key === undefined ? undefined : UsageOrigins.storedOrigin(key);
 });
 
 const handlers = {
@@ -229,14 +257,7 @@ const handlers = {
         Effect.gen(function* () {
           const scope = yield* McpInvocationContext.McpInvocationContext;
           const service = yield* OrchestratorMcpService.OrchestratorMcpService;
-          const { caller, threads } = yield* loadCaller();
-          // Only a send from a turn typed then moves the work it reaches.
-          const bound = yield* bindUsageOrigin(threads, input.fromThread, caller?.id);
-          return yield* service.sendToThread(
-            scope,
-            input,
-            bound?.reroots === true ? UsageOrigins.storedOrigin(bound.key, bound.atMs) : undefined,
-          );
+          return yield* service.sendToThread(scope, input, yield* sendOrigin(input));
         }),
     ),
     // There the thread's parent is here, so only this side can make a follow-up a task.

@@ -392,6 +392,7 @@ it.effect(
         readonly fromThread?: { readonly threadId: ThreadId };
         readonly device?: "phone" | "computer";
         readonly process?: "incident";
+        readonly typedIn?: { readonly userAgent: string };
         readonly ifUnclaimed?: boolean;
       }) =>
         toolkit.handle("t3_usage_claim", params).pipe(
@@ -399,6 +400,10 @@ it.effect(
           Stream.runCollect,
           Effect.map((results) => results.at(-1)?.result),
         );
+      const iPhone = {
+        userAgent:
+          "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1",
+      };
       const madeUp = {
         threadId: ThreadId.make("thread:made-up"),
         messageId: MessageId.make("message:made-up"),
@@ -409,7 +414,10 @@ it.effect(
         [{ sessionId: "pipeline", directory: "/runs/one", causedBy: madeUp }, "exactly one"],
         [{ directory: "runs/one", causedBy: madeUp }, "absolute"],
         [{ sessionId: "pipeline", causedBy: madeUp }, "causedBy"],
-        [{ sessionId: "pipeline" }, "exactly one of causedBy, fromThread, device or process"],
+        [{ sessionId: "pipeline" }, "exactly one of causedBy, fromThread, device, process or"],
+        [{ threadId, runId: wakeRun, device: "phone", typedIn: iPhone }, "exactly one of"],
+        [{ sessionId: "pipeline", typedIn: iPhone }, "typedIn goes only with a turn"],
+        [{ threadId, runId: wakeRun, typedIn: { userAgent: "curl/8.7.1" } }, "neither a phone"],
         [{ sessionId: "pipeline", device: "computer", process: "incident" }, "exactly one of"],
         [{ sessionId: "pipeline", fromThread: { threadId: madeUp.threadId } }, "was not found"],
         [{ sessionId: "pipeline", fromThread: { threadId: lostTask } }, "counts to no device"],
@@ -426,6 +434,26 @@ it.effect(
           message: expect.stringContaining(refusal),
         });
       }
+      // An agent in a thread never speaks for a person typing elsewhere.
+      expect(
+        yield* claim({ threadId, runId: wakeRun, typedIn: iPhone }).pipe(
+          Effect.provideService(McpInvocationContext.McpInvocationContext, {
+            environmentId,
+            requestNamespace: "thread:phone-task",
+            thread: {
+              threadId: phoneTask,
+              providerSessionId: "phone-task-session",
+              providerInstanceId: ProviderInstanceId.make("codex"),
+            },
+            client: undefined,
+            capabilities: new Set(["orchestration" as const]),
+            issuedAt: 0,
+          }),
+        ),
+      ).toMatchObject({
+        code: "invalid_request",
+        message: expect.stringContaining("only a script outside threads"),
+      });
       expect(yield* claims.read).toEqual([]);
 
       // A turn with no cause, claimed straight to a device (a voice journal's wake); a later
@@ -466,6 +494,36 @@ it.effect(
       ]);
       yield* claim({ threadId, runId: wakeRun, causedBy: null });
 
+      // A wake for a note typed on a review board counts to the device of the browser it was
+      // typed in.
+      expect(yield* claim({ threadId, runId: wakeRun, typedIn: iPhone })).toEqual({
+        threadId,
+        runId: wakeRun,
+        causedBy: null,
+        device: "phone",
+        reason: "inherited",
+      });
+      expect(
+        yield* claim({
+          threadId,
+          runId: wakeRun,
+          typedIn: {
+            userAgent:
+              "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+          },
+        }),
+      ).toMatchObject({ device: "computer", reason: "inherited" });
+      expect(yield* claims.read).toEqual([
+        {
+          kind: "run",
+          target: wakeRun,
+          causeMessageId: null,
+          device: "computer",
+          bound: { basis: "board", reason: "inherited" },
+        },
+      ]);
+      yield* claim({ threadId, runId: wakeRun, causedBy: null });
+
       // An alert's wake, declared incident response: the computer, counted as incident work.
       expect(yield* claim({ threadId, runId: wakeRun, process: "incident" })).toEqual({
         threadId,
@@ -486,7 +544,7 @@ it.effect(
       yield* claim({ threadId, runId: wakeRun, causedBy: null });
       // Every change to the running turn's claim rewrites its born labels, removals too; a kept
       // claim changes nothing.
-      expect(renamedRuns).toEqual([wakeRun, wakeRun, wakeRun, wakeRun, wakeRun, wakeRun]);
+      expect(renamedRuns).toEqual(Array.from({ length: 9 }, () => wakeRun));
 
       const prompt = { threadId, messageId: MessageId.make("message:prompt") };
       yield* claims.claim({
@@ -540,9 +598,7 @@ it.effect(
               Layer.mock(Orchestrator.OrchestratorV2)({}),
               Layer.mock(ThreadManagement.ThreadManagementService)({
                 getThreadShell: (id) =>
-                  Effect.succeed(
-                    id === phoneTask || id === lostTask ? ({ deletedAt: null } as never) : null,
-                  ),
+                  Effect.succeed(id === phoneTask || id === lostTask ? liveThreadShell(id) : null),
                 getThreadRecords: (_threadId, _fields, filter) =>
                   Effect.succeed({
                     runs: (filter?.runIds ?? []).flatMap((id) => (id === wakeRun ? [{ id }] : [])),

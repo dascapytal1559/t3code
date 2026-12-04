@@ -1540,6 +1540,120 @@ it.effect("a script outside threads binds a scheduled task's runs to the thread 
   );
 });
 
+it.effect("a script outside threads sends a board note with the device its browser names", () => {
+  const sent: Array<ThreadManagement.ThreadManagementSendInput> = [];
+  const target = ThreadId.make("thread:worker");
+  const iPhone =
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
+  const mac =
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+  const linked: McpInvocationContext.McpInvocationScope = {
+    ...clientScope("full-access"),
+    client: {
+      sessionId: "link-a",
+      label: "A",
+      access: "full-access",
+      linked: true,
+      senderThread: {
+        environmentId: EnvironmentId.make("environment:a"),
+        threadId: ThreadId.make("thread:orc"),
+        title: "orc lead",
+      },
+    },
+  };
+  return Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    const send = (
+      args: Record<string, unknown>,
+      as: McpInvocationContext.McpInvocationScope = clientScope("full-access"),
+    ) =>
+      server
+        .callTool({
+          name: "t3_thread_send",
+          arguments: { threadId: target, message: "Board note.", ...args },
+        })
+        .pipe(
+          Effect.provideService(McpInvocationContext.McpInvocationContext, as),
+          Effect.provideService(McpSchema.McpServerClient, client),
+        );
+    const origins: unknown[] = [];
+    for (const userAgent of [iPhone, mac, "curl/8.7.1"]) {
+      const result = yield* send({ typedIn: { userAgent } });
+      expect(result.isError).toBe(false);
+      origins.push(sent.at(-1)?.usageOrigin ?? null);
+    }
+    expect(origins).toEqual([
+      { origin: "phone", basis: "board", reason: "inherited" },
+      { origin: "computer", basis: "board", reason: "inherited" },
+      // A bot's note is still delivered; it carries no device.
+      null,
+    ]);
+
+    const typedIn = { userAgent: iPhone };
+    for (const [args, as, refusal] of [
+      [{ typedIn, fromThread: { threadId: target } }, undefined, "without fromThread or causedBy"],
+      [
+        { typedIn, causedBy: { threadId: target, messageId: "message:note" } },
+        undefined,
+        "without fromThread or causedBy",
+      ],
+      [{ typedIn }, scope, "only a script outside threads"],
+      [{ typedIn }, linked, "only a script outside threads"],
+    ] as const) {
+      expect(declaredFailure(yield* send(args, as))).toMatchObject({
+        code: "invalid_request",
+        message: expect.stringContaining(refusal),
+      });
+    }
+    expect(yield* Effect.flip(send({ typedIn: { userAgent: "x".repeat(513) } }))).toMatchObject({
+      _tag: "InvalidParams",
+    });
+    expect(sent).toHaveLength(3);
+  }).pipe(
+    Effect.provide(
+      layerOrchestratorToolkit.pipe(
+        Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
+        Layer.provide(NodeCrypto.layer),
+        Layer.provide(
+          Layer.mock(ThreadManagement.ThreadManagementService)({
+            getThreadShell: (id) => Effect.succeed(McpToolAccessTestkit.liveThreadShell(id)),
+            getProjectThreadRecords: () =>
+              Effect.succeed(
+                McpToolAccessTestkit.idleThreadProjection(
+                  McpToolAccessTestkit.liveThreadShell(target),
+                ),
+              ),
+            sendToThread: (input) =>
+              Effect.sync(() => {
+                sent.push(input);
+                return {
+                  run: { id: RunId.make("run:sent"), status: "running" },
+                  delivery: "started",
+                } as never;
+              }),
+          }),
+        ),
+        Layer.provide(ServerSettings.layerTest()),
+        Layer.provide(Layer.mock(ProviderRegistry.ProviderRegistry)({})),
+        Layer.provide(UsageOrigins.layerTest),
+        Layer.provide(Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({})),
+        Layer.provide(Layer.mock(ScheduledTaskService.ScheduledTaskService)({})),
+        Layer.provide(Layer.mock(ProjectService.ProjectService)({})),
+        Layer.provide(Layer.mock(SecretRequests.SecretRequests)({})),
+        Layer.provide(Layer.mock(PeerForwarding.PeerForwarding)({})),
+        Layer.provide(Layer.mock(PeerLinkRequests.PeerLinkRequests)({})),
+        Layer.provide(Layer.mock(PeerLinks.PeerLinks)({})),
+        Layer.provide(
+          Layer.merge(
+            Layer.mock(RemoteDelegation.RemoteDelegation)({}),
+            HandoffTestkit.layerUnused,
+          ),
+        ),
+      ),
+    ),
+  );
+});
+
 it.effect.each([
   {
     scenario: "explains why a webhook task cannot run manually",

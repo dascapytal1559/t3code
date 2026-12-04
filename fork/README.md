@@ -1247,7 +1247,8 @@ and what agents claim.
   (`workTimeline` in `apps/server/src/usage/UsageOrigins.ts`): its birth (the
   `usageOrigin` T3 bound at launch, else the device its `causedBy` reaches),
   then each message that moves it, in order: a prompt typed on it, a message
-  carrying a bound `usageOrigin` (an agent sent it from a typed turn), an
+  carrying a bound `usageOrigin` (an agent sent it from a typed turn, or a
+  script passed on a note typed outside T3, below), an
   older agent message whose own `causedBy` is a typed prompt, and a reply typed
   on its crew box (a coordinator message with `crewNote.kind` `reply`). The
   first run of a scheduled task in a thread of its own is that thread's birth.
@@ -1275,7 +1276,16 @@ and what agents claim.
   Each is refused beside `fromThread`, `causedBy` or another label. `t3_thread_send`
   and `t3_thread_send_attachments` store it on the message only when the
   sender's segment was started by a prompt typed in that turn or is a
-  voice-journal claim (`reroots`), so only typed input moves work. `schedule_task` stores the creating turn's origin in the fork
+  voice-journal or `typedIn` claim (`reroots`), so only typed input moves work.
+  A caller outside threads that passes on a note a person typed outside T3
+  (FirstMate delivering a review board note to its worker) gives
+  `t3_thread_send` `typedIn: { userAgent }`, the browser it was typed in, never
+  beside `fromThread` or `causedBy`. T3 places it with the rule that stamps a
+  prompt typed in T3 (`inferDeviceType`): a phone or tablet is `phone`, any
+  other browser `computer`, stored as basis `board`, reason `inherited`, as a
+  reply typed on a crew box is; a bot's note is delivered with no origin. iPad
+  Safari asks for the Mac site, so its notes count to the computer, as its
+  typed prompts do. `schedule_task` stores the creating turn's origin in the fork
   table `usage_scheduled_task_bindings`, and an edit from a typed turn adds a
   binding that counts the task's runs from then on; earlier runs keep theirs,
   and a run older than the first binding counts to it. `t3_restart_request` binds like the others and keeps the value on
@@ -1315,7 +1325,11 @@ and what agents claim.
   or `computer`, basis `claim`: FirstMate marks voice-journal work `phone`) or
   `process: "incident"` (FirstMate's incident response: an alert's wake, or a
   fix it patches unasked; stored as `computer` plus `bound_json` basis `claim`,
-  reason `incident`, so work the turn causes inherits it as journal work does).
+  reason `incident`, so work the turn causes inherits it as journal work does)
+  or, on a turn, `typedIn` (FirstMate's own board round with a typed note: the
+  device its browser names, by the `t3_thread_send` rule, stored as that device
+  plus `bound_json` basis `board`, reason `inherited`; a bot is refused). A
+  `typedIn` turn re-roots what it sends, as a typed turn does.
   A session claim may take `from` (an ISO time), for a session resumed for
   different work, such as FirstMate's supervision engine: a record counts to
   the session's latest claim started by then, and a record before every start

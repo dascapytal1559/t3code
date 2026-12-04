@@ -590,6 +590,15 @@ export const OrchestratorMcpFromThread = Schema.Struct({
 });
 export type OrchestratorMcpFromThread = typeof OrchestratorMcpFromThread.Type;
 
+/** Fork: a person typed this outside T3 (a review board note), in the browser `userAgent` names. */
+export const OrchestratorMcpTypedIn = Schema.Struct({
+  userAgent: TrimmedNonEmptyString.check(Schema.isMaxLength(512)),
+}).annotate({
+  description:
+    "Scripts outside a thread only: a person typed this outside T3 (a board note) in this browser; Usage counts the work to its device.",
+});
+export type OrchestratorMcpTypedIn = typeof OrchestratorMcpTypedIn.Type;
+
 export const OrchestratorMcpThreadSendInput = Schema.Struct({
   environmentId: OrchestratorMcpEnvironmentTarget,
   threadId: ThreadId,
@@ -610,6 +619,7 @@ export const OrchestratorMcpThreadSendInput = Schema.Struct({
   clientRequestId: Schema.optional(OrchestratorMcpClientRequestId),
   causedBy: Schema.optional(OrchestratorMcpCausedBy),
   fromThread: Schema.optional(OrchestratorMcpFromThread),
+  typedIn: Schema.optional(OrchestratorMcpTypedIn),
 });
 export type OrchestratorMcpThreadSendInput = typeof OrchestratorMcpThreadSendInput.Type;
 

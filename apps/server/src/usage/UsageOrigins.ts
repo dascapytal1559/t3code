@@ -15,6 +15,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import { inferDeviceType } from "../auth/utils.ts";
 import * as UsageClaims from "./UsageClaims.ts";
 import * as UsageClose from "./UsageClose.ts";
 import * as UsageLabelStore from "./UsageLabelStore.ts";
@@ -236,6 +237,25 @@ const NO_PROMPT_UPKEEP: UsageOriginKey = {
   basis: "noPrompt",
   reason: "upkeep",
 };
+/**
+ * A note a person typed outside T3, such as on a review board, placed by its browser with the rule
+ * that stamps a prompt typed in T3. It counts the way a reply typed on a crew card does; a bot or
+ * an unknown browser places it nowhere.
+ */
+export const typedInOrigin = (userAgent: string): DeviceOriginKey | undefined => {
+  const stamped = classifyMessageOrigin({
+    createdBy: null,
+    creationSource: null,
+    surface: null,
+    deviceType: inferDeviceType(userAgent),
+    crew: false,
+    notification: false,
+  });
+  return isDevice(stamped)
+    ? { origin: stamped.origin, basis: "board", reason: "inherited" }
+    : undefined;
+};
+
 /** A launch FirstMate declares upkeep: a process set up on the computer runs it, whichever turn launched it. */
 export const LAUNCHED_UPKEEP: DeviceOriginKey = {
   origin: "computer",
@@ -444,8 +464,10 @@ function turnSegments(turn: TurnFacts, resolver: OriginResolver): OriginSegment[
   const within = (atMs: number | undefined): atMs is number =>
     atMs !== undefined && atMs > turn.startedAtMs && atMs <= endMs;
   const startTyped = message !== null && typedOrigin(message) !== undefined;
+  // A turn claimed for a note typed outside T3 re-roots what it sends, as a typed turn does.
+  const typedClaim = (key: UsageOriginKey) => key.claim === "run" && key.basis === "board";
   const first = (key: UsageOriginKey) =>
-    segment(turn.startedAtMs, key, startTyped || key.reason === "journal");
+    segment(turn.startedAtMs, key, startTyped || key.reason === "journal" || typedClaim(key));
   if (turn.coordinator) {
     const unnamedUpkeep = turn.runId === null || !resolver.runClaimed(turn.runId);
     const own =
@@ -523,7 +545,7 @@ export interface OriginTurn {
   readonly startedAtMs: number;
   readonly completedAtMs: number | null;
   readonly key: UsageOriginKey;
-  /** A typed prompt (or a voice journal) decided it, so work bound from it re-roots. */
+  /** A typed prompt, a voice journal or a note typed outside T3 decided it: its sends re-root. */
   readonly typed?: boolean;
 }
 
@@ -806,7 +828,8 @@ export class UsageOriginsReadError extends Schema.TaggedError<UsageOriginsReadEr
 
 /**
  * Where a thread's work counted at a moment, as T3 binds it when that thread launches or sends
- * work. `reroots` when a prompt typed in the turn running then (or a voice journal) decided it.
+ * work. `reroots` when a prompt typed in the turn running then (or a voice journal, or a note typed
+ * outside T3 that its turn was claimed for) decided it.
  */
 export interface BoundOrigin {
   readonly key: UsageOriginKey;

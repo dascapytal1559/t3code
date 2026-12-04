@@ -106,7 +106,7 @@ function normalizeIpAddress(value: string | null | undefined): string | undefine
   return normalized.startsWith("::ffff:") ? normalized.slice("::ffff:".length) : normalized;
 }
 
-function inferDeviceType(userAgent: string | undefined): AuthClientMetadataDeviceType {
+export function inferDeviceType(userAgent: string | undefined): AuthClientMetadataDeviceType {
   if (!userAgent) {
     return "unknown";
   }

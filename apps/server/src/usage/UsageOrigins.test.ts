@@ -27,6 +27,7 @@ import {
   resolveMessageOrigin,
   settleOrigin,
   storedOrigin,
+  typedInOrigin,
   UsageOriginIndex,
   UsageOrigins,
   type BoundOrigin,
@@ -34,6 +35,11 @@ import {
   type OriginMessage,
   type UsageOriginKey,
 } from "./UsageOrigins.ts";
+
+const IPHONE_SAFARI =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
+const MAC_CHROME =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 const message = (overrides: Partial<OriginMessage>): OriginMessage => ({
   createdBy: "user",
@@ -98,6 +104,27 @@ describe("classifyMessageOrigin", () => {
       const { origin, basis, reason } = classifyMessageOrigin(message(input));
       assert.strictEqual(`${origin}/${basis}/${reason}`, expected, JSON.stringify(input));
     }
+  });
+});
+
+describe("typedInOrigin", () => {
+  it("places a note typed outside T3 by its browser, with the rule that stamps typed prompts", () => {
+    const board = (origin: "phone" | "computer") =>
+      ({ origin, basis: "board", reason: "inherited" }) as const;
+    assert.deepStrictEqual(typedInOrigin(IPHONE_SAFARI), board("phone"));
+    assert.deepStrictEqual(
+      typedInOrigin("Mozilla/5.0 (Linux; Android 15; Pixel 9) Chrome/131.0 Mobile Safari/537.36"),
+      board("phone"),
+    );
+    assert.deepStrictEqual(
+      typedInOrigin("Mozilla/5.0 (iPad; CPU OS 18_1 like Mac OS X) Safari/604.1"),
+      board("phone"),
+    );
+    assert.deepStrictEqual(typedInOrigin(MAC_CHROME), board("computer"));
+    // A bot or an unknown browser places nothing.
+    assert.isUndefined(typedInOrigin("curl/8.7.1"));
+    assert.isUndefined(typedInOrigin("Googlebot/2.1 (+http://www.google.com/bot.html)"));
+    assert.isUndefined(typedInOrigin(""));
   });
 });
 
@@ -1321,6 +1348,87 @@ describe("UsageOrigins born labelled", () => {
       completedAt: iso(to),
       message,
     });
+
+  it.effect(
+    "a note typed on a review board moves its worker to its browser's device, and a turn claimed for one re-roots its sends",
+    () =>
+      Effect.gen(function* () {
+        const origins = yield* UsageOrigins;
+        const claims = yield* UsageClaims.UsageClaims;
+        const summary = (bound: BoundOrigin | null) =>
+          bound === null
+            ? "none"
+            : `${bound.key.origin} ${bound.key.basis} ${bound.key.reason}${bound.reroots ? " reroots" : ""}`;
+        // FirstMate's board listener rings the worker from outside any thread.
+        const doorbell = (userAgent: string) => {
+          const key = typedInOrigin(userAgent);
+          return key === undefined ? fromMcp : { ...fromMcp, usageOrigin: storedOrigin(key) };
+        };
+        yield* seedThread({ id: "firstmate", coordinator: true });
+        yield* seedThread({
+          id: "worker",
+          crewOf: "firstmate",
+          createdAt: iso("01:00"),
+          usageOrigin: { origin: "computer", basis: "stamp", reason: "inherited" },
+        });
+        yield* run("worker-1", 1, "worker", "01:00", "01:10", fromMcp);
+        yield* run("worker-2", 2, "worker", "02:00", "02:10", doorbell(IPHONE_SAFARI));
+        yield* run("worker-3", 3, "worker", "03:00", "03:10", wake);
+        // A bot's note carries nothing, so the work stays where the last note put it.
+        yield* run("worker-4", 4, "worker", "04:00", "04:10", doorbell("curl/8.7.1"));
+        yield* run("worker-5", 5, "worker", "05:00", "05:10", doorbell(MAC_CHROME));
+
+        const index = new UsageOriginIndex(yield* origins.read(time("00:00"), time("23:59")));
+        const counted = (clock: string) => {
+          const key = index.lookup({ sessionId: "worker-session", timestampMs: time(clock) });
+          return `${clock} ${key.origin} ${key.basis} ${key.reason}`;
+        };
+        assert.deepStrictEqual(["01:05", "02:05", "03:05", "04:05", "05:05"].map(counted), [
+          "01:05 computer stamp inherited",
+          "02:05 phone board inherited",
+          "03:05 phone board inherited",
+          "04:05 phone board inherited",
+          "05:05 computer board inherited",
+        ]);
+        // Like a reply typed on its card, the note moves the worker but its turn re-roots nothing.
+        assert.strictEqual(
+          summary(yield* origins.originAt("worker", time("02:05"))),
+          "phone board inherited",
+        );
+
+        // FirstMate's own board wakes it: the turn claimed for the note counts to the phone, and
+        // what it sends re-roots as a typed turn's sends do. An incident claim re-roots nothing.
+        yield* run("fm-board", 1, "firstmate", "06:00", "06:10", wake);
+        yield* claims.claim({
+          target: { kind: "run", runId: "run-fm-board" },
+          value: declaredClaim(typedInOrigin(IPHONE_SAFARI)!),
+        });
+        yield* run("fm-alert", 2, "firstmate", "07:00", "07:10", wake);
+        yield* claims.claim({
+          target: { kind: "run", runId: "run-fm-alert" },
+          value: declaredClaim(DECLARED_INCIDENT),
+        });
+        assert.deepStrictEqual(
+          [
+            summary(yield* origins.originAt("firstmate", time("06:01"))),
+            summary(yield* origins.originAt("firstmate", time("07:01"))),
+          ],
+          ["phone board inherited reroots", "computer claim incident"],
+        );
+      }).pipe(
+        Effect.provide(
+          usageOriginsLayer.pipe(
+            Layer.provide(
+              Layer.mock(UsageSessionRegister.UsageSessionRegister)({
+                read: () => Effect.succeed([]),
+              }),
+            ),
+            Layer.provideMerge(UsageClaims.layer),
+            Layer.provideMerge(Layer.merge(Sqlite.layerMemory, NodeServices.layer)),
+          ),
+        ),
+      ),
+  );
 
   it.effect(
     "binds launched work to its launcher's turn and moves it only with a typed message",

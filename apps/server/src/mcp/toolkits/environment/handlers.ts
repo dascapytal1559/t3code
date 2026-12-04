@@ -5,6 +5,7 @@ import {
   type McpServerVariable,
   OrchestratorMcpFailure,
   type OrchestratorMcpFromThread,
+  type OrchestratorMcpTypedIn,
   type ProjectId,
   RunId,
   type SecretRef,
@@ -75,6 +76,17 @@ const boundClaim = Effect.fn("mcp.boundUsageClaim")(function* (
     );
   const { origin, ...binding } = stored;
   return { device: origin, bound: binding } satisfies UsageClaims.UsageClaimValue;
+});
+
+const typedInClaim = Effect.fn("mcp.typedInUsageClaim")(function* (
+  typedIn: OrchestratorMcpTypedIn,
+) {
+  const key = UsageOrigins.typedInOrigin(typedIn.userAgent);
+  if (key === undefined)
+    return yield* invalidRequest(
+      "typedIn: that browser is neither a phone nor a computer; nothing was claimed.",
+    );
+  return UsageOrigins.declaredClaim(key);
 });
 
 export function preferences(settings: ServerSettings) {
@@ -455,10 +467,11 @@ export const layer = McpToolAccess.toLayer(EnvironmentToolkit, {
       fromThread,
       device,
       process: declared,
+      typedIn,
       ifUnclaimed,
     }) =>
       Effect.gen(function* () {
-        const { threads } = yield* access;
+        const { scope, caller, threads } = yield* access;
         const path = yield* Path.Path;
         const start = from === undefined ? undefined : DateTime.make(from);
         if (start !== undefined && Option.isNone(start))
@@ -494,12 +507,21 @@ export const layer = McpToolAccess.toLayer(EnvironmentToolkit, {
           return yield* invalidRequest("threadId goes with runId, and only with runId.");
         if (target.kind === "directory" && !path.isAbsolute(target.directory))
           return yield* invalidRequest("directory must be an absolute path.");
-        const values = [causedBy, fromThread, device, declared].filter(
+        const values = [causedBy, fromThread, device, declared, typedIn].filter(
           (value) => value !== undefined,
         );
         if (values.length !== 1)
           return yield* invalidRequest(
-            "Give exactly one of causedBy, fromThread, device or process.",
+            "Give exactly one of causedBy, fromThread, device, process or typedIn.",
+          );
+        if (typedIn !== undefined && target.kind !== "run")
+          return yield* invalidRequest("typedIn goes only with a turn (threadId).");
+        if (
+          typedIn !== undefined &&
+          (caller !== undefined || scope.client?.senderThread !== undefined)
+        )
+          return yield* invalidRequest(
+            "typedIn: only a script outside threads names where a person typed.",
           );
         if (causedBy === null && ifUnclaimed === true)
           return yield* invalidRequest("ifUnclaimed goes only with a claim, not a removal.");
@@ -526,11 +548,13 @@ export const layer = McpToolAccess.toLayer(EnvironmentToolkit, {
                       ? { device }
                       : declared !== undefined
                         ? UsageOrigins.declaredClaim(UsageOrigins.DECLARED_INCIDENT)
-                        : fromThread !== undefined
-                          ? yield* boundClaim(threads, fromThread)
-                          : causedBy === null || causedBy === undefined
-                            ? null
-                            : { causedBy: yield* verifyCause(threads, causedBy) },
+                        : typedIn !== undefined
+                          ? yield* typedInClaim(typedIn)
+                          : fromThread !== undefined
+                            ? yield* boundClaim(threads, fromThread)
+                            : causedBy === null || causedBy === undefined
+                              ? null
+                              : { causedBy: yield* verifyCause(threads, causedBy) },
                   ifUnclaimed: ifUnclaimed === true,
                 })
                 .pipe(Effect.mapError(unavailable));

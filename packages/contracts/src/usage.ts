@@ -137,9 +137,9 @@ export type UsageOrigin = typeof UsageOrigin.Type;
 
 /**
  * How the origin was read: the `stamp`, creation fields (`nativeApp`, `sender`, `notification`,
- * `server`, `unstamped`, `noPrompt`), an agent's `claim`, or `terminal` (a session started with no
- * thread or task behind it). Usage with no device evidence counts to the computer as `default`,
- * `beforeOrigins` or `archive`. Older clients drop unknown bases.
+ * `server`, `unstamped`, `noPrompt`), an agent's `claim`, `board` (a note typed outside T3, by its
+ * browser) or `terminal` (a session with no thread or task behind it). Usage with no device evidence
+ * counts to the computer as `default`, `beforeOrigins` or `archive`. Older clients drop unknown bases.
  */
 export const UsageOriginBasis = Schema.Literals([
   "stamp",
@@ -150,6 +150,7 @@ export const UsageOriginBasis = Schema.Literals([
   "unstamped",
   "noPrompt",
   "claim",
+  "board",
   "terminal",
   "default",
   "beforeOrigins",
