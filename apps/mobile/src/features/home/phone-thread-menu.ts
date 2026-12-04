@@ -1,0 +1,75 @@
+import type { AppBarMenuItem } from "../../components/ui/AppBar.types";
+
+/** Fork: which seat of the iPhone's bottom nav shows as the current page, if any. */
+export type BottomNavCurrent = "usage" | "settings" | { readonly threadKey: string } | null;
+
+export function bottomNavSelectedSeat(
+  current: BottomNavCurrent,
+  seatedThreadKeys: ReadonlyArray<string>,
+): "usage" | "settings" | { readonly threadKey: string } | null {
+  if (current === null || typeof current === "string") return current;
+  return seatedThreadKeys.includes(current.threadKey) ? current : null;
+}
+
+/**
+ * Fork: an iPhone thread's options menu without a home, top right. It holds what the bottom nav's
+ * More used to: ending voice mode, the thread's own tools and Unpin, then the places the nav has
+ * no seat for (Workers and the agents past the nav's two).
+ */
+export function phoneThreadMenuItems(input: {
+  readonly endVoiceMode: {
+    readonly title: string;
+    readonly subtitle: string | undefined;
+    readonly onPress: () => void;
+  } | null;
+  /** The thread's files and terminal. */
+  readonly tools: ReadonlyArray<AppBarMenuItem>;
+  readonly unpin: { readonly title: string; readonly onPress: () => void } | null;
+  readonly workers: { readonly title: string; readonly onPress: () => void };
+  readonly agents: ReadonlyArray<{
+    readonly key: string;
+    readonly title: string;
+    readonly selected: boolean;
+    readonly onPress: () => void;
+  }>;
+}): AppBarMenuItem[] {
+  const thread: AppBarMenuItem[] = [
+    ...input.tools,
+    ...(input.unpin
+      ? [{ id: "unpin", title: input.unpin.title, icon: "pin.slash", onPress: input.unpin.onPress }]
+      : []),
+  ];
+  return [
+    ...(input.endVoiceMode
+      ? [
+          {
+            id: "end-voice-mode",
+            title: input.endVoiceMode.title,
+            subtitle: input.endVoiceMode.subtitle,
+            icon: "headphones",
+            onPress: input.endVoiceMode.onPress,
+          },
+        ]
+      : []),
+    ...(thread.length > 0 ? [{ id: "thread", inline: true, items: thread }] : []),
+    {
+      id: "places",
+      inline: true,
+      items: [
+        {
+          id: "workers",
+          title: input.workers.title,
+          icon: "person.2",
+          onPress: input.workers.onPress,
+        },
+        ...input.agents.map((agent) => ({
+          id: `agent:${agent.key}`,
+          title: agent.title,
+          icon: "text.bubble",
+          selected: agent.selected,
+          onPress: agent.onPress,
+        })),
+      ],
+    },
+  ];
+}

@@ -111,7 +111,10 @@ export interface AppBarProps {
   readonly closeAccessibilityLabel?: string;
   /** A sheet's confirm button, last in the bar. */
   readonly confirm?: AppBarConfirm;
-  /** Android: replaces the sidebar button at the start of the bar. */
+  /**
+   * Android: replaces the sidebar button at the start of the bar. iOS: a custom item after Back,
+   * such as a coordinator's workers mini-map.
+   */
   readonly leading?: ReactNode;
   /**
    * Workspace shell only: a second bar inside a route whose own bar is drawn elsewhere, such as

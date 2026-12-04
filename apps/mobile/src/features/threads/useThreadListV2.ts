@@ -15,6 +15,7 @@ import {
   resolveThreadListV2SnoozePresetsByEnvironment,
   threadListInboxReturns,
   threadListV2LayoutTime,
+  type ThreadListV2RowMoves,
 } from "./threadListV2";
 
 /**
@@ -84,10 +85,17 @@ export function useThreadListV2(input: {
   readonly snoozedShelfExpanded: boolean;
   readonly selectedThreadKey: string | null;
   readonly workersExpanded: boolean;
-  /** Fork: without a home the list is the workers page, so it draws no tiles and no section. */
+  /**
+   * Fork: without a home the list is the workers page, so it draws no tiles and no section, and
+   * ranks its rows by what each is doing instead of shelving the working ones.
+   */
   readonly noHome: boolean;
+  /** Fork: the only threads to list, such as one coordinator's workers. */
+  readonly scopeThreadKeys?: ReadonlySet<string>;
 }) {
-  const { threads, workingShelfEnabled } = input;
+  const { threads } = input;
+  const ranked = input.noHome && foldSearchQuery(input.searchQuery).length === 0;
+  const workingShelfEnabled = input.workingShelfEnabled && !input.noHome;
   const layoutTime = useMemo(
     () => threadListV2LayoutTime({ threads, now: input.now, searchQuery: input.searchQuery }),
     [threads, input.now, input.searchQuery],
@@ -113,8 +121,10 @@ export function useThreadListV2(input: {
     [threads, input.environmentId, input.projectRefs, input.searchQuery, layoutTime],
   );
   const agentThreads = useMemo(() => new Set(agents.map((agent) => agent.thread)), [agents]);
-  // Compute move targets per section; per-row planning is quadratic.
+  // Compute move targets per section; per-row planning is quadratic. A ranked list has no manual
+  // order to move within.
   const moveTargets = useMemo(() => {
+    if (ranked) return new Map<string, ThreadListV2RowMoves>();
     const sectionMoves = (section: "pinned" | "active") =>
       resolveThreadListV2RowMoves({
         threads,
@@ -139,6 +149,7 @@ export function useThreadListV2(input: {
     input.snoozeEnvironmentIds,
     workingShelfEnabled,
     agentThreads,
+    ranked,
   ]);
   const layout = useMemo(
     () =>
@@ -158,6 +169,8 @@ export function useThreadListV2(input: {
         snoozedShelfExpanded: input.snoozedShelfExpanded,
         selectedThreadKey: input.selectedThreadKey,
         agents: agentThreads,
+        ranked,
+        scopeThreadKeys: input.scopeThreadKeys,
       }),
     [
       input.pendingOrder,
@@ -175,6 +188,8 @@ export function useThreadListV2(input: {
       input.snoozedShelfExpanded,
       input.selectedThreadKey,
       agentThreads,
+      ranked,
+      input.scopeThreadKeys,
     ],
   );
   const contentOnlyThreadKeys = useKeySet([...layout.contentOnlyThreadKeys].sort().join("\n"));
@@ -237,5 +252,5 @@ export function useThreadListV2(input: {
       input.noHome,
     ],
   );
-  return { layout, items, contentOnlyThreadKeys };
+  return { layout, items, contentOnlyThreadKeys, ranked };
 }

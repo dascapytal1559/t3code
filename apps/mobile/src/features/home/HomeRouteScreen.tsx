@@ -20,7 +20,7 @@ import {
   useWorkspacePaneState,
 } from "../layout/AdaptiveWorkspaceLayout";
 import { AndroidHomeFabLayout } from "./AndroidHomeFab";
-import { HomeScreen } from "./HomeScreen";
+import { HomeScreen, type HomeScreenProps } from "./HomeScreen";
 import { useHomeListOptions } from "./home-list-options";
 import {
   runWhenHomeCovered,
@@ -39,11 +39,73 @@ import {
   useWorkspaceTabsSelector,
 } from "../layout/workspace/WorkspaceTabsContext";
 import { openSettings } from "../settings/settings-navigation";
-import { useSelectWorkspaceTab } from "../layout/workspace/useSelectWorkspaceTab";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { WorkspaceListEmptyDetail } from "../layout/workspace/WorkspaceListEmptyDetail";
 import { WorkspaceListHeader } from "../layout/workspace/WorkspaceListHeader";
 import { buildHomeListFilterMenuItems, homeListFilterEnvironments } from "./home-list-filter-menu";
+
+type ThreadRouteParams = ReactNavigation.RootParamList["Thread"];
+
+/**
+ * The thread list's data and row actions, shared by the Workers page and a coordinator's workers
+ * sheet. `selectThreadRoute` opens what a row's draft or pending task leads to.
+ */
+export function useHomeListRowProps(selectThreadRoute: (params: ThreadRouteParams) => void) {
+  const navigation = useNavigation();
+  const projects = useProjects();
+  const { environments: workspaceEnvironments, state: catalogState } = useWorkspaceState();
+  const { savedConnectionsById } = useSavedRemoteConnections();
+  const {
+    archiveThread,
+    confirmDeleteThread,
+    snoozeThread,
+    unsnoozeThread,
+    pinThread,
+    unpinThread,
+    moveThread,
+    renameThread,
+    regenerateThreadTitle,
+  } = useThreadListActions();
+  const { openPendingTask, confirmDeletePendingTask } =
+    usePendingTaskListActions(selectThreadRoute);
+  const environments = homeListFilterEnvironments(workspaceEnvironments);
+  const availableEnvironmentIds = useMemo(
+    () => new Set(environments.map((environment) => environment.environmentId)),
+    [environments],
+  );
+  const listOptions = useHomeListOptions(availableEnvironmentIds);
+  const rowProps = {
+    catalogState,
+    environments,
+    projects,
+    savedConnectionsById,
+    projectGroupingMode: listOptions.options.projectGroupingMode,
+    projectSortOrder: listOptions.options.projectSortOrder,
+    onAddConnection: () => openSettings(navigation, "SettingsEnvironmentNew"),
+    onArchiveThread: archiveThread,
+    onDeleteThread: confirmDeleteThread,
+    onSnoozeThread: snoozeThread,
+    onUnsnoozeThread: unsnoozeThread,
+    onPinThread: pinThread,
+    onUnpinThread: unpinThread,
+    onMoveThread: moveThread,
+    onRenameThread: renameThread,
+    onRegenerateThreadTitle: regenerateThreadTitle,
+    onSelectPendingTask: openPendingTask,
+    onDeletePendingTask: confirmDeletePendingTask,
+    onNewThreadOnBranch: (thread: EnvironmentThreadShell) =>
+      selectThreadRoute({
+        draft: {
+          requestId: uuidv4(),
+          environmentId: String(thread.environmentId),
+          projectId: String(thread.projectId),
+          branch: thread.branch,
+          worktreePath: thread.worktreePath,
+        },
+      }),
+  } satisfies Partial<HomeScreenProps>;
+  return { rowProps, listOptions };
+}
 
 export function HomeRouteScreen() {
   const gt = useGT();
@@ -52,16 +114,12 @@ export function HomeRouteScreen() {
   const { layout, setPrimarySidebarSearchQuery, startNewTask } = useAdaptiveWorkspaceLayout();
   const { primarySidebarSearchQuery } = useWorkspacePaneState();
   const selectDetail = useSelectWorkspaceDetail();
-  const projects = useProjects();
   // Stop rebuilding the streaming thread list while Thread covers Home.
   const visible = useHomeRouteVisible();
   const threads = useLaunchingThreads(
     useAtomValueWhileVisible(steadyNavigationThreadShellsAtom, visible),
   );
-  const { environments: workspaceEnvironments, state: catalogState } = useWorkspaceState();
-  const { savedConnectionsById } = useSavedRemoteConnections();
   const navigation = useNavigation();
-  const selectTab = useSelectWorkspaceTab();
   const workspace = useWorkspaceTabControls();
   const threadsTab = useWorkspaceTabsSelector((state) => state.tabs.threads);
   const [localSearchQuery, setLocalSearchQuery] = useState("");
@@ -82,42 +140,12 @@ export function HomeRouteScreen() {
   };
   const handleSelectThread = (thread: EnvironmentThreadShell) =>
     selectThreadRoute({ environmentId: String(thread.environmentId), threadId: String(thread.id) });
-  const handleNewThreadOnBranch = (thread: EnvironmentThreadShell) => {
-    selectThreadRoute({
-      draft: {
-        requestId: uuidv4(),
-        environmentId: String(thread.environmentId),
-        projectId: String(thread.projectId),
-        branch: thread.branch,
-        worktreePath: thread.worktreePath,
-      },
-    });
-  };
-
-  const {
-    archiveThread,
-    confirmDeleteThread,
-    snoozeThread,
-    unsnoozeThread,
-    pinThread,
-    unpinThread,
-    moveThread,
-    renameThread,
-    regenerateThreadTitle,
-  } = useThreadListActions();
   const pendingTasks = usePendingNewTasks();
-  const { openPendingTask, confirmDeletePendingTask } =
-    usePendingTaskListActions(selectThreadRoute);
-  const environments = homeListFilterEnvironments(workspaceEnvironments);
-  const availableEnvironmentIds = useMemo(
-    () => new Set(environments.map((environment) => environment.environmentId)),
-    [environments],
-  );
   const {
-    options: listOptions,
-    setSelectedEnvironmentId,
-    setSelectedProjectKey,
-  } = useHomeListOptions(availableEnvironmentIds);
+    rowProps,
+    listOptions: { options: listOptions, setSelectedEnvironmentId, setSelectedProjectKey },
+  } = useHomeListRowProps(selectThreadRoute);
+  const { projects, environments, catalogState } = rowProps;
   // Fork: the iOS home has no filter menu, so a saved filter must not narrow it out of sight.
   const filtersShown = Platform.OS === "android";
   const selectedEnvironmentId = filtersShown ? listOptions.selectedEnvironmentId : null;
@@ -191,40 +219,9 @@ export function HomeRouteScreen() {
         />
 
         <HomeScreen
-          catalogState={catalogState}
-          environments={environments}
-          onAddConnection={() => openSettings(navigation, "SettingsEnvironmentNew")}
-          onArchiveThread={archiveThread}
-          onDeleteThread={confirmDeleteThread}
-          onSnoozeThread={snoozeThread}
-          onUnsnoozeThread={unsnoozeThread}
-          onPinThread={pinThread}
-          onUnpinThread={unpinThread}
-          onMoveThread={moveThread}
-          onRenameThread={renameThread}
-          onRegenerateThreadTitle={regenerateThreadTitle}
-          onOpenSettings={() => selectTab("settings")}
-          onSearchQueryChange={setSearchQuery}
+          {...rowProps}
           onSelectThread={handleSelectThread}
-          onSelectPendingTask={openPendingTask}
-          onDeletePendingTask={confirmDeletePendingTask}
-          onNewThreadOnBranch={handleNewThreadOnBranch}
-          onNewThreadInProject={(project) => {
-            selectThreadRoute({
-              draft: {
-                requestId: uuidv4(),
-                environmentId: String(project.environmentId),
-                projectId: String(project.id),
-                title: project.title,
-              },
-            });
-          }}
-          onStartNewTask={startNewTask}
           pendingTasks={pendingTasks}
-          projectGroupingMode={listOptions.projectGroupingMode}
-          projects={projects}
-          projectSortOrder={listOptions.projectSortOrder}
-          savedConnectionsById={savedConnectionsById}
           searchQuery={searchQuery}
           selectedEnvironmentId={selectedEnvironmentId}
           selectedProjectKey={selectedProjectKey}

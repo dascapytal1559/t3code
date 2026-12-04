@@ -1,0 +1,178 @@
+import { useAtomValue } from "@effect/atom-react";
+import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import { useGT } from "gt-react-native";
+import { useEffectEvent, useRef, useState } from "react";
+import { Modal, Pressable, View, useWindowDimensions } from "react-native";
+import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { scheduleOnRN } from "react-native-worklets";
+
+import { SymbolView } from "../../components/ui/AppSymbol";
+import { AppText as Text } from "../../components/ui/AppText";
+import { scopedThreadKey } from "../../lib/scopedEntities";
+import { steadyNavigationThreadShellsAtom } from "../../state/threads";
+import { useLaunchingThreads } from "../../state/use-pending-new-tasks";
+import { HomeScreen } from "../home/HomeScreen";
+import { useHomeListRowProps } from "../home/HomeRouteScreen";
+import { useOpenWorkspaceDetail } from "../layout/useOpenWorkspaceDetail";
+import { useCoordinatorCrew } from "./WorkersMiniMap";
+
+const OPEN_MS = 260;
+const CLOSE_MS = 200;
+// Roughly one card; the panel grows with the workers until it reaches its cap.
+const ROW_ESTIMATE = 76;
+// A drag up past this closes the panel; a shorter one springs it back.
+const CLOSE_DRAG = 64;
+
+/**
+ * Fork: a coordinator's workers, dropping from the top of its thread over a dimmed page. The list
+ * is the Workers page's own, scoped to this coordinator's crew. Tapping a row closes the panel and
+ * opens that worker over the coordinator, so Back returns here. Tap outside, the close button or a
+ * drag up closes it.
+ */
+export function WorkersDropDown(props: {
+  readonly environmentId: EnvironmentId;
+  readonly threadId: string;
+  /** The panel finished closing; the owner unmounts it. */
+  readonly onClosed: () => void;
+}) {
+  const gt = useGT();
+  const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
+  const openDetail = useOpenWorkspaceDetail();
+  const crew = useCoordinatorCrew(props.environmentId, props.threadId);
+  const threads = useLaunchingThreads(useAtomValue(steadyNavigationThreadShellsAtom));
+  const members = crew?.members ?? [];
+  const scope = new Set(members.map((member) => scopedThreadKey(member.environmentId, member.id)));
+  const progress = useSharedValue(0);
+  const drag = useSharedValue(0);
+  const closing = useRef(false);
+  const afterClose = useRef<(() => void) | null>(null);
+  const finishClose = () => {
+    props.onClosed();
+    afterClose.current?.();
+  };
+  const close = (then?: () => void) => {
+    if (closing.current) return;
+    closing.current = true;
+    afterClose.current = then ?? null;
+    progress.set(
+      withTiming(0, { duration: CLOSE_MS }, (finished) => {
+        if (finished) scheduleOnRN(finishClose);
+      }),
+    );
+  };
+  const selectThreadRoute = (params: ReactNavigation.RootParamList["Thread"]) =>
+    close(() => openDetail({ name: "Thread", params }));
+  const { rowProps } = useHomeListRowProps(selectThreadRoute);
+  const selectThread = (thread: EnvironmentThreadShell) =>
+    selectThreadRoute({ environmentId: String(thread.environmentId), threadId: String(thread.id) });
+
+  const listHeight = Math.min(
+    windowHeight * 0.62,
+    Math.max(ROW_ESTIMATE * 2, members.length * ROW_ESTIMATE + 24),
+  );
+  const panelHeight = insets.top + 52 + listHeight + 28;
+  const panelStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: (progress.get() - 1) * panelHeight + Math.min(0, drag.get()) }],
+  }));
+  const backdropStyle = useAnimatedStyle(() => ({ opacity: progress.get() }));
+  const onDragEnd = useEffectEvent((translationY: number, velocityY: number) => {
+    if (translationY < -CLOSE_DRAG || velocityY < -800) close();
+    else drag.set(withTiming(0, { duration: CLOSE_MS }));
+  });
+  const [dragToClose] = useState(() =>
+    Gesture.Pan()
+      .runOnJS(true)
+      .activeOffsetY([-8, 8])
+      .onUpdate((event) => drag.set(event.translationY))
+      .onEnd((event) => onDragEnd(event.translationY, event.velocityY)),
+  );
+
+  return (
+    <Modal
+      visible
+      transparent
+      animationType="none"
+      statusBarTranslucent
+      onShow={() => progress.set(withTiming(1, { duration: OPEN_MS }))}
+      onRequestClose={() => close()}
+    >
+      <GestureHandlerRootView className="flex-1">
+        <Animated.View className="absolute inset-0 bg-backdrop" style={backdropStyle}>
+          <Pressable
+            className="flex-1"
+            accessibilityRole="button"
+            accessibilityLabel={gt("Close workers")}
+            onPress={() => close()}
+          />
+        </Animated.View>
+        <Animated.View
+          accessibilityViewIsModal
+          className="absolute inset-x-0 top-0 overflow-hidden rounded-b-3xl bg-screen"
+          style={[{ height: panelHeight, paddingTop: insets.top }, panelStyle]}
+        >
+          <View className="h-[52px] flex-row items-center gap-2 pl-screen-edge pr-2">
+            <Text className="flex-1 text-lg font-t3-bold text-foreground" numberOfLines={1}>
+              {gt("Workers", { $context: "thread list section" })}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={gt("Close workers")}
+              onPress={() => close()}
+              hitSlop={8}
+              className="size-9 items-center justify-center rounded-full bg-foreground/10"
+              style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}
+            >
+              <SymbolView
+                name="xmark"
+                size={14}
+                weight="semibold"
+                type="monochrome"
+                tintColorClassName="accent-foreground-muted"
+              />
+            </Pressable>
+          </View>
+          <View style={{ height: listHeight }}>
+            {members.length === 0 ? (
+              <View className="flex-1 items-center justify-center px-8">
+                <Text className="text-center text-sm text-foreground-muted">
+                  {gt("No workers yet")}
+                </Text>
+              </View>
+            ) : (
+              <HomeScreen
+                {...rowProps}
+                presentation="sheet"
+                scopeThreadKeys={scope}
+                threads={threads}
+                pendingTasks={[]}
+                searchQuery=""
+                selectedEnvironmentId={null}
+                selectedProjectKey={null}
+                onSelectThread={selectThread}
+                visible
+              />
+            )}
+          </View>
+          <DragHandle gesture={dragToClose} label={gt("Drag up to close workers")} />
+        </Animated.View>
+      </GestureHandlerRootView>
+    </Modal>
+  );
+}
+
+function DragHandle(props: {
+  readonly gesture: ReturnType<typeof Gesture.Pan>;
+  readonly label: string;
+}) {
+  return (
+    <GestureDetector gesture={props.gesture}>
+      <View accessible accessibilityLabel={props.label} className="h-7 items-center justify-center">
+        <View className="h-[5px] w-10 rounded-full bg-foreground/20" />
+      </View>
+    </GestureDetector>
+  );
+}

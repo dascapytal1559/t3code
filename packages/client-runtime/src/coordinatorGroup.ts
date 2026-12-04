@@ -86,6 +86,8 @@ export const CREW_LABEL_WAITING_FOR_USER = "Waiting for captain";
 export const CREW_LABEL_TESTING = "Testing";
 /** The label FirstMate puts on a crewmate whose run broke; it reads red like T3's own Failed. */
 export const CREW_LABEL_FAILED = "Failed";
+/** The label FirstMate puts on a crewmate waiting its turn to start. */
+export const CREW_LABEL_QUEUED = "Queued";
 
 // Labels that name whose move it is but not when it ends. A dated or scheduled label
 // ("Waiting · 2 Dec", "Snoozed", "☾︎ Scheduled") already says when, so it gets no timer.
@@ -94,7 +96,7 @@ const ELAPSED_CREW_LABELS: ReadonlySet<string> = new Set([
   CREW_LABEL_TESTING,
   CREW_LABEL_FAILED,
   "Waiting",
-  "Queued",
+  CREW_LABEL_QUEUED,
 ]);
 
 /** Whether a crew card shows how long its label has stood, counted from `statusLabelSince`. */

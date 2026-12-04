@@ -49,6 +49,8 @@ import {
   countThreadListV2CrewStates,
   resolveThreadListV2Agents,
   resolveThreadListV2CrewState,
+  resolveThreadListV2CoordinatorCrew,
+  resolveThreadListV2WorkerRank,
   resolveThreadListV2RowMoves,
   threadListV2ListItemsAreEqual,
   threadListV2RowAccessibilityLabel,
@@ -2219,5 +2221,158 @@ describe("world home worker boxes", () => {
     });
     expect(threadListV2ListItemsAreEqual(item(before), item(before))).toBe(true);
     expect(threadListV2ListItemsAreEqual(item(before), item(after))).toBe(false);
+  });
+});
+
+describe("ranked Workers page", () => {
+  const at = (hour: number) => `2026-06-01T${String(hour).padStart(2, "0")}:00:00.000Z`;
+  const firstmate = makeThread({
+    id: ThreadId.make("firstmate"),
+    title: "Firstmate",
+    pinnedAt: at(0),
+    pinOrderKey: "h",
+    createdAt: at(1),
+  });
+  const worker = (id: string, hour: number, overrides: Partial<EnvironmentThreadShell> = {}) =>
+    makeThread({
+      id: ThreadId.make(id),
+      title: id,
+      crewOf: ThreadId.make("firstmate"),
+      createdAt: at(hour),
+      updatedAt: at(hour),
+      ...overrides,
+    });
+  const ids = (layout: ReturnType<typeof buildThreadListV2Items>) =>
+    layout.items.map((item) => item.thread.id);
+
+  it.each([
+    { card: "a live run", overrides: { remoteWorking: true }, rank: 0 },
+    { card: "FirstMate's Testing", overrides: { statusLabel: "Testing" }, rank: 0 },
+    {
+      card: "Waiting for captain",
+      overrides: { statusLabel: "Waiting for captain" },
+      rank: 1,
+    },
+    { card: "an approval", overrides: { hasPendingApprovals: true }, rank: 1 },
+    { card: "Queued", overrides: { statusLabel: "Queued" }, rank: 2 },
+    { card: "FirstMate's Waiting", overrides: { statusLabel: "Waiting" }, rank: 3 },
+    { card: "nothing: finished and unlabelled", overrides: {}, rank: 3 },
+  ] as const)("ranks a worker whose card says $card at $rank", ({ overrides, rank }) => {
+    expect(resolveThreadListV2WorkerRank(worker("w", 3, overrides), { now: NOW, crew: true })).toBe(
+      rank,
+    );
+  });
+
+  it("puts working first, then the captain's, then queued, then the rest, then snoozed", () => {
+    const layout = buildThreadListV2Items({
+      threads: [
+        firstmate,
+        worker("done", 2),
+        worker("queued", 3, { statusLabel: "Queued" }),
+        worker("captain", 4, { statusLabel: "Waiting for captain" }),
+        worker("snoozed", 5, { remoteWorking: true, snoozedUntil: INDEFINITE_SNOOZE_UNTIL }),
+        worker("working", 6, { remoteWorking: true }),
+        worker("pinned-working", 7, { remoteWorking: true, pinnedAt: at(7), pinOrderKey: "a" }),
+      ],
+      environmentId: null,
+      searchQuery: "",
+      now: NOW,
+      // The setting stays on, but a ranked list draws no Working shelf.
+      workingShelfEnabled: false,
+      snoozedShelfExpanded: true,
+      agents: new Set([firstmate]),
+      ranked: true,
+    });
+
+    expect(ids(layout)).toEqual([
+      "pinned-working",
+      "working",
+      "captain",
+      "queued",
+      "done",
+      "snoozed",
+    ]);
+    expect(layout.workingShelfHeaderIndex).toBeNull();
+    expect(layout.snoozedShelfHeaderIndex).toBe(5);
+    expect(layout.items.map((item) => item.pinned)).toEqual([
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it("keeps the list's own order within a rank", () => {
+    const layout = buildThreadListV2Items({
+      threads: [
+        worker("older", 2, { remoteWorking: true, activeOrderKey: "b" }),
+        worker("newer", 3, { remoteWorking: true, activeOrderKey: "a" }),
+      ],
+      environmentId: null,
+      searchQuery: "",
+      now: NOW,
+      ranked: true,
+    });
+    const unranked = buildThreadListV2Items({
+      threads: [
+        worker("older", 2, { remoteWorking: true, activeOrderKey: "b" }),
+        worker("newer", 3, { remoteWorking: true, activeOrderKey: "a" }),
+      ],
+      environmentId: null,
+      searchQuery: "",
+      now: NOW,
+    });
+    expect(ids(layout)).toEqual(ids(unranked));
+  });
+});
+
+describe("workers mini-map crew", () => {
+  const at = (hour: number) => `2026-06-01T${String(hour).padStart(2, "0")}:00:00.000Z`;
+  const firstmate = makeThread({
+    id: ThreadId.make("firstmate"),
+    title: "Firstmate",
+    pinnedAt: at(0),
+    pinOrderKey: "h",
+  });
+  const albert = makeThread({
+    id: ThreadId.make("albert"),
+    title: "Albert",
+    pinnedAt: at(0),
+    pinOrderKey: "n",
+  });
+  const worker = (id: string, hour: number, overrides: Partial<EnvironmentThreadShell> = {}) =>
+    makeThread({
+      id: ThreadId.make(id),
+      title: id,
+      crewOf: ThreadId.make("firstmate"),
+      createdAt: at(hour),
+      ...overrides,
+    });
+  const crewOf = (threadId: string, threads: ReadonlyArray<EnvironmentThreadShell>) =>
+    resolveThreadListV2CoordinatorCrew({ threads, environmentId, threadId, now: NOW });
+
+  it("orders a coordinator's boxes working, then the captain's, then waiting", () => {
+    const crew = crewOf("firstmate", [
+      firstmate,
+      albert,
+      worker("waiting", 2, { statusLabel: "Queued" }),
+      worker("captain", 3, { statusLabel: "Waiting for captain" }),
+      worker("working", 4, { remoteWorking: true }),
+      worker("finished", 5),
+    ]);
+    expect(crew?.states).toEqual(["working", "forYou", "waiting"]);
+    expect(crew?.members.map((member) => member.id)).toEqual([
+      "waiting",
+      "captain",
+      "working",
+      "finished",
+    ]);
+  });
+
+  it("has no crew for a thread that coordinates nothing", () => {
+    expect(crewOf("albert", [firstmate, albert, worker("w", 2)])).toBeNull();
+    expect(crewOf("missing", [firstmate, worker("w", 2)])).toBeNull();
   });
 });

@@ -36,9 +36,14 @@ import { readAloudSupported, requestVoiceMode, stopVoiceMode } from "../voice-mo
 import { BOTTOM_NAV_HEIGHT } from "./bottom-nav-inset";
 import { bottomNavThreadState } from "./bottom-nav-navigation";
 import { launchPendingAtom, threadListSettledAtom } from "./launch-pending";
+import {
+  bottomNavSelectedSeat,
+  phoneThreadMenuItems,
+  type BottomNavCurrent,
+} from "./phone-thread-menu";
 import { useThreadListActions } from "./useThreadListActions";
 
-/** The agents with a seat of their own; the rest are under More. */
+/** The agents with a seat of their own; the rest are in a thread's options menu. */
 const AGENT_SEATS = 2;
 
 // The colours of the statuses a thread row names, as a dot; a quiet status shows none.
@@ -160,44 +165,73 @@ function NavSymbol(props: { readonly name: AppSymbolName; readonly selected: boo
   );
 }
 
-/** A thread's app bar items as menu actions, with ids apart from the nav's own. */
-function threadMenuActions(
-  items: ReadonlyArray<AppBarMenuItem>,
-  runs: Map<string, () => void>,
-): MenuAction[] {
-  return items.map((item) => {
-    const id = `thread:${item.id}`;
-    if ("items" in item) {
-      return {
-        id,
-        title: item.title ?? "",
-        image: item.icon,
-        displayInline: item.inline,
-        subactions: threadMenuActions(item.items, runs),
-      };
-    }
-    runs.set(id, item.onPress);
-    return {
-      id,
-      title: item.title,
-      subtitle: item.subtitle,
-      image: item.icon,
-      state: item.selected ? "on" : undefined,
-      attributes: { disabled: item.disabled, destructive: item.destructive },
-    };
+function useUnpinAgent() {
+  const { unpinThread } = useThreadListActions();
+  return (agent: Pick<AgentTab, "environmentId" | "threadId">) => {
+    const shell = appAtomRegistry
+      .get(steadyNavigationThreadShellsAtom)
+      .find(
+        (thread) => thread.environmentId === agent.environmentId && thread.id === agent.threadId,
+      );
+    if (shell) void unpinThread(shell);
+  };
+}
+
+/**
+ * Fork: an iPhone thread's options menu without a home: what the bottom nav's More offered before
+ * its seat became Settings. `tools` are the thread's files and terminal.
+ */
+export function usePhoneThreadMenuItems(
+  threadKey: string | undefined,
+  tools: ReadonlyArray<AppBarMenuItem>,
+): AppBarMenuItem[] {
+  const gt = useGT();
+  const agents = useAgentTabs();
+  const agentHeading = useAgentTabHeading();
+  const selectTab = useSelectWorkspaceTab();
+  const openThread = useOpenNavThread();
+  const unpin = useUnpinAgent();
+  const voiceMode = useAtomValue(voiceModeAtom);
+  const { pinningEnvironmentIds } = useAtomValue(threadListEnvironmentsAtom);
+  const openAgent = agents.find((agent) => agent.key === threadKey);
+  const voiceAgent = agents.find((agent) => agent.key === voiceMode?.threadKey);
+  return phoneThreadMenuItems({
+    endVoiceMode: voiceMode
+      ? {
+          title: gt("End voice mode"),
+          subtitle: voiceAgent ? agentHeading(voiceAgent).heading : undefined,
+          onPress: () => void stopVoiceMode(),
+        }
+      : null,
+    tools,
+    unpin:
+      openAgent && pinningEnvironmentIds.has(openAgent.environmentId)
+        ? {
+            title: gt("Unpin", { $context: "verb, thread action" }),
+            onPress: () => unpin(openAgent),
+          }
+        : null,
+    workers: {
+      title: gt("Workers", { $context: "thread list section" }),
+      onPress: () => selectTab("threads"),
+    },
+    agents: agents.slice(AGENT_SEATS).map((agent) => ({
+      key: agent.key,
+      title: agentHeading(agent).heading,
+      selected: agent.key === threadKey,
+      onPress: () => openThread(agent),
+    })),
   });
 }
 
 /**
- * Fork: the iPhone's nav without a home. The first two agents, Usage and More share one row at
- * the bottom. More holds the rest: Workers, the other agents, the open thread's files, terminal
- * and Unpin, and Settings. `current` is the page above it: Usage, a More page, a thread, or none
- * while the launch finds the first agent.
+ * Fork: the iPhone's nav without a home. The first two agents, Usage and Settings share one row
+ * at the bottom; a thread's options menu, top right, holds the rest (see `phoneThreadMenuItems`).
+ * `current` is the page above it: Usage, Settings, a thread, or none while the launch finds the
+ * first agent or the Workers page shows.
  */
 export function BottomNav(props: {
-  readonly current: "usage" | "more" | { readonly threadKey: string } | null;
-  /** The open thread's files and terminal. */
-  readonly threadActions?: ReadonlyArray<AppBarMenuItem>;
+  readonly current: BottomNavCurrent;
   /** Over a thread, whose canvas the nav continues. */
   readonly canvas?: boolean;
 }) {
@@ -212,82 +246,17 @@ export function BottomNav(props: {
   const openThread = useOpenNavThread();
   const voiceMode = useAtomValue(voiceModeAtom);
   const { pinningEnvironmentIds } = useAtomValue(threadListEnvironmentsAtom);
-  const { unpinThread } = useThreadListActions();
+  const unpin = useUnpinAgent();
   const seated = agents.slice(0, AGENT_SEATS);
-  const threadKey =
-    props.current !== null && typeof props.current === "object" ? props.current.threadKey : null;
-  const openAgent = agents.find((agent) => agent.key === threadKey);
-  const usageSelected = props.current === "usage";
-  const moreSelected =
-    props.current !== null && !usageSelected && !seated.some((agent) => agent.key === threadKey);
-
-  const unpin = (agent: AgentTab) => {
-    const shell = appAtomRegistry
-      .get(steadyNavigationThreadShellsAtom)
-      .find(
-        (thread) => thread.environmentId === agent.environmentId && thread.id === agent.threadId,
-      );
-    if (shell) void unpinThread(shell);
-  };
+  const selectedSeat = bottomNavSelectedSeat(
+    props.current,
+    seated.map((agent) => agent.key),
+  );
+  const threadKey = typeof selectedSeat === "object" ? (selectedSeat?.threadKey ?? null) : null;
+  const usageSelected = selectedSeat === "usage";
+  const settingsSelected = selectedSeat === "settings";
   const unpinTitle = gt("Unpin", { $context: "verb, thread action" });
   const endVoiceModeTitle = gt("End voice mode");
-
-  const moreRuns = new Map<string, () => void>();
-  const moreEntry = (id: string, action: Omit<MenuAction, "id">, run: () => void) => {
-    moreRuns.set(id, run);
-    return { id, ...action };
-  };
-  const voiceAgent = agents.find((agent) => agent.key === voiceMode?.threadKey);
-  const openThreadActions = [
-    ...threadMenuActions(props.threadActions ?? [], moreRuns),
-    ...(openAgent && pinningEnvironmentIds.has(openAgent.environmentId)
-      ? [moreEntry("unpin", { title: unpinTitle, image: "pin.slash" }, () => unpin(openAgent))]
-      : []),
-  ];
-  const moreActions: MenuAction[] = [
-    ...(voiceMode
-      ? [
-          moreEntry(
-            "end-voice-mode",
-            {
-              title: endVoiceModeTitle,
-              subtitle: voiceAgent ? agentHeading(voiceAgent).heading : undefined,
-              image: "headphones",
-            },
-            () => void stopVoiceMode(),
-          ),
-        ]
-      : []),
-    {
-      id: "places",
-      title: "",
-      displayInline: true,
-      subactions: [
-        moreEntry(
-          "workers",
-          { title: gt("Workers", { $context: "thread list section" }), image: "person.2" },
-          () => selectTab("threads"),
-        ),
-        ...agents.slice(AGENT_SEATS).map((agent) =>
-          moreEntry(
-            `agent:${agent.key}`,
-            {
-              title: agentHeading(agent).heading,
-              image: "text.bubble",
-              state: agent.key === threadKey ? "on" : undefined,
-            },
-            () => openThread(agent),
-          ),
-        ),
-      ],
-    },
-    ...(openThreadActions.length > 0
-      ? [{ id: "thread", title: "", displayInline: true, subactions: openThreadActions }]
-      : []),
-    moreEntry("settings", { title: gt("Settings"), image: "gearshape" }, () =>
-      selectTab("settings"),
-    ),
-  ];
 
   // An agent's seat offers on a long press what its home tile did.
   const seatMenu = (agent: AgentTab) => {
@@ -419,20 +388,19 @@ export function BottomNav(props: {
           icon={<NavSymbol name="chart.bar.xaxis" selected={usageSelected} />}
         />
       </Pressable>
-      <Menu
-        accessible
-        accessibilityRole="button"
-        accessibilityLabel={gt("More", { $context: "bottom nav: workers, tools and settings" })}
-        style={styles.slot}
-        actions={moreActions}
-        onPressAction={({ nativeEvent }) => moreRuns.get(nativeEvent.event)?.()}
+      <Pressable
+        accessibilityRole="tab"
+        accessibilityLabel={gt("Settings")}
+        accessibilityState={{ selected: settingsSelected }}
+        onPress={settingsSelected ? undefined : () => selectTab("settings")}
+        style={({ pressed }) => [styles.slot, { opacity: pressed ? 0.5 : 1 }]}
       >
         <NavItem
-          label={gt("More", { $context: "bottom nav: workers, tools and settings" })}
-          selected={moreSelected}
-          icon={<NavSymbol name="ellipsis" selected={moreSelected} />}
+          label={gt("Settings")}
+          selected={settingsSelected}
+          icon={<NavSymbol name="gearshape" selected={settingsSelected} />}
         />
-      </Menu>
+      </Pressable>
     </View>
   );
 }

@@ -20,6 +20,7 @@ import type {
 import { resolveThreadCardHeading } from "@t3tools/client-runtime/thread-card-heading";
 import {
   CREW_LABEL_FAILED,
+  CREW_LABEL_QUEUED,
   CREW_LABEL_TESTING,
   CREW_LABEL_WAITING_FOR_USER,
   crewCoordinatorOf,
@@ -855,6 +856,16 @@ export function buildThreadListV2Items(input: {
   readonly selectedThreadKey?: string | null;
   /** Fork: the agent tiles, which the layout leaves out. */
   readonly agents?: ReadonlySet<EnvironmentThreadShell>;
+  /**
+   * Fork: the Workers page orders by what each thread is doing (`resolveThreadListV2WorkerRank`)
+   * instead of a Working shelf; within a rank the list keeps its own order. Snoozed stays last.
+   */
+  readonly ranked?: boolean;
+  /**
+   * Fork: the only threads to place, keyed `environmentId:threadId`. The rest still decide who
+   * is crew, so a coordinator's workers keep their labels when listed without it.
+   */
+  readonly scopeThreadKeys?: ReadonlySet<string>;
 }): ThreadListV2Layout {
   const now = input.now;
   const pending =
@@ -913,6 +924,12 @@ export function buildThreadListV2Items(input: {
       contentOnlyThreadKeys.add(key);
     }
     if (input.agents?.has(thread) === true) continue;
+    if (
+      input.scopeThreadKeys !== undefined &&
+      !input.scopeThreadKeys.has(`${thread.environmentId}:${thread.id}`)
+    ) {
+      continue;
+    }
     const supportsSnooze = input.snoozeEnvironmentIds?.has(thread.environmentId) ?? true;
     if (supportsSnooze && effectiveSnoozed(thread, { now })) {
       snoozed.push(thread);
@@ -994,26 +1011,25 @@ export function buildThreadListV2Items(input: {
         );
 
   const items: ThreadListV2Item[] = [];
-  for (const thread of applyPendingThreadOrder(
+  const orderedPinned = applyPendingThreadOrder(
     sortPinnedThreadsByOrderKey(pinned),
     "pinned",
     pending,
-  )) {
+  );
+  const unshelved = [...orderedPinned, ...orderedActive];
+  const rankOf = (thread: EnvironmentThreadShell) =>
+    resolveThreadListV2WorkerRank(thread, { now, crew: crew.has(thread) });
+  for (const thread of input.ranked
+    ? unshelved
+        .map((thread, index) => ({ thread, index, rank: rankOf(thread) }))
+        .sort((left, right) => left.rank - right.rank || left.index - right.index)
+        .map((entry) => entry.thread)
+    : unshelved) {
     items.push({
       thread,
       variant: "card",
       snoozed: false,
-      pinned: true,
-      wokeAt: resolveThreadListV2WokeAt(thread, { now }),
-      isLast: false,
-    });
-  }
-  for (const thread of orderedActive) {
-    items.push({
-      thread,
-      variant: "card",
-      snoozed: false,
-      pinned: false,
+      pinned: thread.pinnedAt != null,
       wokeAt: resolveThreadListV2WokeAt(thread, { now }),
       isLast: false,
     });
@@ -1105,6 +1121,58 @@ export function resolveThreadListV2CrewState(
   if (status === "waiting") return "waiting";
   // A live run, or one the phone is still reaching: the worker is at it either way.
   return status === "ready" ? null : "working";
+}
+
+/**
+ * Fork: where a thread sits on the ranked Workers page: working first, then holding something for
+ * the captain, then queued by its coordinator, then the rest. It reads the same box the world home
+ * and the workers mini-map draw, so the list's top always matches the blue dots.
+ */
+export function resolveThreadListV2WorkerRank(
+  thread: EnvironmentThreadShell,
+  options: { readonly now: string; readonly crew: boolean },
+): 0 | 1 | 2 | 3 {
+  const state = resolveThreadListV2CrewState(thread, options);
+  if (state === "working") return 0;
+  if (state === "forYou") return 1;
+  return state === "waiting" && options.crew && thread.statusLabel === CREW_LABEL_QUEUED ? 2 : 3;
+}
+
+const CREW_STATE_ORDER: Readonly<Record<ThreadListV2CrewState, number>> = {
+  working: 0,
+  forYou: 1,
+  waiting: 2,
+};
+
+/** Fork: a coordinator's workers and their boxes, or null for a thread that is no coordinator. */
+export function resolveThreadListV2CoordinatorCrew(input: {
+  readonly threads: ReadonlyArray<EnvironmentThreadShell>;
+  readonly environmentId: EnvironmentId;
+  readonly threadId: string;
+  readonly now: string;
+}): {
+  readonly members: ReadonlyArray<EnvironmentThreadShell>;
+  /** Working first, then for the captain, then waiting: the mini-map's order. */
+  readonly states: ReadonlyArray<ThreadListV2CrewState>;
+} | null {
+  const listed = input.threads.filter(
+    (thread) => thread.archivedAt === null && isListedThreadLineage(thread.lineage),
+  );
+  const coordinator = listed.find(
+    (thread) => thread.environmentId === input.environmentId && thread.id === input.threadId,
+  );
+  if (coordinator === undefined) return null;
+  const group = resolveAppCoordinatorGroup(listed);
+  if (!group.coordinators.has(coordinator)) return null;
+  const members =
+    resolveThreadListV2AgentCrews(listed, [coordinator], group.crew).get(coordinator) ?? [];
+  const states = members
+    .flatMap((member) => {
+      const state = resolveThreadListV2CrewState(member, { now: input.now, crew: true });
+      return state === null ? [] : [state];
+    })
+    .sort((left, right) => CREW_STATE_ORDER[left] - CREW_STATE_ORDER[right]);
+  return { members, states };
 }
 
 /**

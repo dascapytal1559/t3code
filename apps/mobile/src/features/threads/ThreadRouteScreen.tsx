@@ -1298,24 +1298,16 @@ function ThreadRouteContent(
         onOpenPullRequest={openPullRequest}
       />
       <ThreadScreenBinding
-        bottomNav={
-          bottomNavKey === null ? undefined : (
-            <ThreadBottomNav
-              threadKey={bottomNavKey}
-              actions={{
-                gitControls: threadGitControlProps,
-                hasThreadCwd: selectedThreadCwd !== null,
-                onOpenFilesInspector: handleOpenFilesInspector,
-              }}
-            />
-          )
-        }
+        bottomNav={bottomNavKey === null ? undefined : <ThreadBottomNav threadKey={bottomNavKey} />}
         header={
           props.inspectorPresentation ? null : (
             <ThreadHeader
               title={selectedThread.title}
               subtitle={threadStatusLabel ?? headerSubtitle}
-              threadKey={scopedThreadKey(selectedThread.environmentId, selectedThread.id)}
+              threadRef={{
+                environmentId: selectedThread.environmentId,
+                threadId: selectedThread.id,
+              }}
               gitControls={threadGitControlProps}
               hasThreadCwd={selectedThreadCwd !== null}
               inspectorMode={inspectorMode}

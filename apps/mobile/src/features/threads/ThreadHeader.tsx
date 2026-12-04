@@ -1,4 +1,6 @@
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
+import { useState } from "react";
 import { Platform } from "react-native";
 
 import { AppBar } from "../../components/ui/AppBar";
@@ -15,14 +17,17 @@ import {
   type ThreadGitControlsProps,
 } from "./ThreadGitControls";
 import { ThreadAgentTabs, useAgentTabHeading, useAgentTabs } from "./ThreadAgentTabs";
-import { BottomNav } from "../home/BottomNav";
+import { BottomNav, usePhoneThreadMenuItems } from "../home/BottomNav";
 import { useNoHome } from "../home/use-phone-home";
+import { scopedThreadKey } from "../../lib/scopedEntities";
+import { WorkersDropDown } from "./WorkersDropDown";
+import { useIsCoordinatorThread, WorkersMiniMap } from "./WorkersMiniMap";
 
 type ThreadHeaderProps = {
   readonly title: string;
   readonly subtitle: string;
-  /** The open thread, keyed like `scopedThreadKey`; a draft has none. */
-  readonly threadKey?: string;
+  /** The open thread; a draft has none. */
+  readonly threadRef?: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
   readonly gitControls: ThreadGitControlsProps;
   readonly onReturnToThread?: () => void;
   readonly draft?: boolean;
@@ -71,48 +76,79 @@ function phoneThreadActions(
   ];
 }
 
-/** Fork: the nav under an iPhone thread without a home; its More offers the thread's tools. */
-export function ThreadBottomNav(props: {
-  readonly threadKey: string;
-  /** Absent while the thread loads. */
-  readonly actions?: PhoneThreadActionsInput;
-}) {
-  const gt = useGT();
-  const m = useMessages();
-  return (
-    <BottomNav
-      current={{ threadKey: props.threadKey }}
-      threadActions={props.actions ? phoneThreadActions(props.actions, gt, m) : undefined}
-      canvas
-    />
-  );
+/** Fork: the nav under an iPhone thread without a home. */
+export function ThreadBottomNav(props: { readonly threadKey: string }) {
+  return <BottomNav current={{ threadKey: props.threadKey }} canvas />;
 }
 
 /**
  * Fork: an agent's thread shows the agents as tabs in place of its title. Every thread has no git
  * controls and keeps files and terminal behind one options menu. Back stays the native one: any
  * custom Back hides it, and UIKit then turns off the edge swipe. Without a home the bottom nav
- * carries the agents, files and terminal, and an agent's thread is a place with no Back.
+ * carries the agents, and an agent's thread is a place with no Back.
  */
 function PhoneThreadHeader(props: ThreadHeaderProps) {
+  const noHome = useNoHome();
+  return noHome ? <NoHomeThreadHeader {...props} /> : <HomeThreadHeader {...props} />;
+}
+
+/**
+ * Fork: without a home, the options menu top right holds the thread's tools and the places the
+ * nav has no seat for. A coordinator's bar leads with its workers mini-map, which drops the
+ * workers list down from the top.
+ */
+function NoHomeThreadHeader(props: ThreadHeaderProps) {
   const gt = useGT();
   const m = useMessages();
   const goBack = useWorkspaceBackNavigation();
-  const noHome = useNoHome();
-  const agentTab = useAgentTabs().find((tab) => tab.key === props.threadKey);
+  const threadKey = props.threadRef
+    ? scopedThreadKey(props.threadRef.environmentId, props.threadRef.threadId)
+    : undefined;
+  const agentTab = useAgentTabs().find((tab) => tab.key === threadKey);
   const agentHeading = useAgentTabHeading();
-  const agentKey = agentTab ? agentTab.key : null;
-  if (noHome) {
-    return (
+  const coordinator = useIsCoordinatorThread(threadKey);
+  const [workersOpen, setWorkersOpen] = useState(false);
+  const items = usePhoneThreadMenuItems(threadKey, phoneThreadActions(props, gt, m));
+  const { threadRef } = props;
+  return (
+    <>
       <AppBar
         title={agentTab ? agentHeading(agentTab).heading : props.title}
         subtitle={agentTab ? null : props.subtitle}
         onBackToList={agentTab ? undefined : goBack}
         noBack={agentTab !== undefined}
+        leading={
+          coordinator && threadRef ? (
+            <WorkersMiniMap
+              environmentId={threadRef.environmentId}
+              threadId={threadRef.threadId}
+              onPress={() => setWorkersOpen(true)}
+            />
+          ) : undefined
+        }
+        menus={[{ title: gt("More actions"), icon: "ellipsis", items }]}
         hideBottomBorder
       />
-    );
-  }
+      {workersOpen && threadRef ? (
+        <WorkersDropDown
+          environmentId={threadRef.environmentId}
+          threadId={threadRef.threadId}
+          onClosed={() => setWorkersOpen(false)}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function HomeThreadHeader(props: ThreadHeaderProps) {
+  const gt = useGT();
+  const m = useMessages();
+  const goBack = useWorkspaceBackNavigation();
+  const threadKey = props.threadRef
+    ? scopedThreadKey(props.threadRef.environmentId, props.threadRef.threadId)
+    : undefined;
+  const agentTab = useAgentTabs().find((tab) => tab.key === threadKey);
+  const agentKey = agentTab ? agentTab.key : null;
   const items = phoneThreadActions(props, gt, m);
   return (
     <AppBar

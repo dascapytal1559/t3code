@@ -108,9 +108,16 @@ import {
 } from "../layout/workspace/WorkspaceTabsContext";
 import { deriveHomeEmptyState } from "./home-empty-state";
 
-interface HomeScreenProps {
+export interface HomeScreenProps {
   /** Whether this list is the one on screen; see `useHomeRouteVisible`. */
   readonly visible: boolean;
+  /**
+   * Fork: a sheet's list, such as a coordinator's workers dropping from its thread's bar. It
+   * starts at the top under the sheet's own header and leaves the Workers page's scroll alone.
+   */
+  readonly presentation?: "page" | "sheet";
+  /** Fork: the only threads to list, keyed like `scopedThreadKey`; the rest still inform it. */
+  readonly scopeThreadKeys?: ReadonlySet<string>;
   readonly projects: ReadonlyArray<EnvironmentProject>;
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
   readonly pendingTasks: ReadonlyArray<PendingNewTask>;
@@ -124,10 +131,7 @@ interface HomeScreenProps {
   readonly selectedProjectKey: string | null;
   readonly projectSortOrder: HomeProjectSortOrder;
   readonly projectGroupingMode: SidebarProjectGroupingMode;
-  readonly onSearchQueryChange: (query: string) => void;
   readonly onAddConnection: () => void;
-  readonly onOpenSettings: () => void;
-  readonly onStartNewTask: () => void;
   readonly onSelectThread: (thread: EnvironmentThreadShell) => void;
   readonly onArchiveThread: (thread: EnvironmentThreadShell) => void;
   readonly onDeleteThread: (thread: EnvironmentThreadShell) => void;
@@ -147,7 +151,6 @@ interface HomeScreenProps {
   readonly onSelectPendingTask: (pendingTask: PendingNewTask) => void;
   readonly onDeletePendingTask: (pendingTask: PendingNewTask) => void;
   readonly onNewThreadOnBranch: (thread: EnvironmentThreadShell) => void;
-  readonly onNewThreadInProject: (project: EnvironmentProject) => void;
 }
 
 const ESTIMATED_THREAD_LIST_V2_ROW_HEIGHT = 72;
@@ -194,8 +197,11 @@ export function HomeScreen(props: HomeScreenProps) {
   const m = useMessages();
   const usesNativeWorkspaceColumns = useNativeWorkspaceColumnsSupported();
   const workspace = useWorkspaceTabControls();
+  const sheet = props.presentation === "sheet";
   const threadsTab = useWorkspaceTabsSelector((state) => state.tabs.threads);
-  const [initialScrollOffset] = useState(() => workspace?.getScrollOffset("threads") ?? 0);
+  const [initialScrollOffset] = useState(() =>
+    sheet ? 0 : (workspace?.getScrollOffset("threads") ?? 0),
+  );
   const primaryColumn = use(NativePrimaryColumnContext);
   const sidebarSurface = usePaneRole() === "sidebar" && primaryColumn !== null;
   const contentBackground = sidebarSurface ? "bg-drawer" : "bg-screen";
@@ -212,7 +218,8 @@ export function HomeScreen(props: HomeScreenProps) {
   const openSwipeableRef = useRef<SwipeableMethods | null>(null);
   const homeScrollGesture = useNativeGesture();
   const insets = useSafeAreaInsets();
-  const contentTopInset = useContentTopInset();
+  const pageTopInset = useContentTopInset();
+  const contentTopInset = sheet ? 0 : pageTopInset;
   const emptyTopInset = useWorkspaceListEmptyTopInset();
   const { fabClearance } = useAndroidControlSizing();
   const screenMetrics = useNativeLayoutMetrics();
@@ -229,11 +236,13 @@ export function HomeScreen(props: HomeScreenProps) {
           minimumPadding: 0,
         })
       : 0;
-  const iosBottomClearance = Math.max(
-    columnMetrics?.safeArea.bottom ?? insets.bottom,
-    24,
-    workspace?.bottomClearance ?? 0,
-  );
+  const iosBottomClearance = sheet
+    ? 16
+    : Math.max(
+        columnMetrics?.safeArea.bottom ?? insets.bottom,
+        24,
+        workspace?.bottomClearance ?? 0,
+      );
   const searchEnvironmentIds =
     props.selectedEnvironmentId === null
       ? props.environments
@@ -272,7 +281,7 @@ export function HomeScreen(props: HomeScreenProps) {
   };
   const onFabScroll = useFabScroll();
   const listRef = useRef<LegendListRef>(null);
-  const searchMode = threadsTab?.searchMode;
+  const searchMode = sheet ? undefined : threadsTab?.searchMode;
   const restoredOffset = threadsTab?.scrollOffset;
   useSearchScrollRestoration(searchMode, () => {
     if (restoredOffset === undefined) return;
@@ -295,7 +304,7 @@ export function HomeScreen(props: HomeScreenProps) {
   useEffect(() => () => clearTimeout(activationTimerRef.current), []);
   const handleListScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     onFabScroll?.(event);
-    if (workspace)
+    if (workspace && !sheet)
       workspace.recordScrollOffset(
         "threads",
         Math.max(0, event.nativeEvent.contentOffset.y + contentTopInset),
@@ -399,7 +408,11 @@ export function HomeScreen(props: HomeScreenProps) {
     useThreadListV2SnoozePresets(snoozePresetsByEnvironmentId, now);
   const resolveProviderInstance = useThreadRowProviderInstanceResolver(providersByEnvironmentId);
   const pendingOrder = usePendingThreadOrder();
-  const { items: threadListV2Items, contentOnlyThreadKeys } = useThreadListV2({
+  const {
+    items: threadListV2Items,
+    contentOnlyThreadKeys,
+    ranked,
+  } = useThreadListV2({
     threads: props.threads,
     pendingTasks: props.pendingTasks,
     environmentId: props.selectedEnvironmentId,
@@ -419,6 +432,7 @@ export function HomeScreen(props: HomeScreenProps) {
     selectedThreadKey,
     workersExpanded,
     noHome,
+    scopeThreadKeys: props.scopeThreadKeys,
   });
   // Called as `props.onSelectThread(...)`, the compiler would cache this handler on the whole
   // props object, which is new on every render of Home's parent.
@@ -611,9 +625,10 @@ export function HomeScreen(props: HomeScreenProps) {
         pinningSupported={pinningEnvironmentIds.has(thread.environmentId)}
         crew={item.item.crew}
         reorderSupported={
-          item.item.pinned
+          !ranked &&
+          (item.item.pinned
             ? pinReorderEnvironmentIds.has(thread.environmentId)
-            : !workingShelfEnabled && activeReorderEnvironmentIds.has(thread.environmentId)
+            : !workingShelfEnabled && activeReorderEnvironmentIds.has(thread.environmentId))
         }
         moveUpTarget={item.moveUpTarget}
         moveDownTarget={item.moveDownTarget}
@@ -644,13 +659,14 @@ export function HomeScreen(props: HomeScreenProps) {
     selectedThreadKey,
     threadSearchMatchByKey,
     workingShelfEnabled,
+    ranked,
     rowLayout,
   };
 
   const hasAnyThreads =
     props.threads.some((thread) => thread.archivedAt === null) || props.pendingTasks.length > 0;
   // A hidden list gets no layout, so it never reports its rows as laid out.
-  const hasRowsToLayOut = props.visible && hasAnyThreads && threadListV2Items.length > 0;
+  const hasRowsToLayOut = !sheet && props.visible && hasAnyThreads && threadListV2Items.length > 0;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- holds the native launch splash, which is outside React, until the rows are gone or this list unmounts; a layout effect runs before the splash hides in this commit
   useLayoutEffect(() => {
     return hasRowsToLayOut ? holdLaunchSplashForHomeRows() : undefined;
@@ -776,7 +792,7 @@ export function HomeScreen(props: HomeScreenProps) {
                 itemLayoutAnimation={THREAD_LIST_ROW_LAYOUT}
                 ref={listRef}
                 onLoad={() => {
-                  settleLaunchSplashHomeRows();
+                  if (!sheet) settleLaunchSplashHomeRows();
                   activateVisibleRows(threadListV2Items);
                 }}
                 onTouchStart={(event) => trackListTouches(event, true)}
