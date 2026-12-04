@@ -20,6 +20,7 @@ import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { ControlPill } from "../../components/ui/ControlPill";
+import { useComposerDock } from "../../components/ComposerSurface";
 import { NATIVE_LIQUID_GLASS_SUPPORTED } from "../../native/native-glass";
 import { BrowserPreviewButton } from "../browser/browser-preview-button";
 import { DevicePreviewButton } from "../devices/device-preview-button";
@@ -28,7 +29,6 @@ import { ShimmeringWorkContent } from "./thread-work-log";
 
 const CONTROL_HEIGHT = 38.5;
 const CONTROL_GAP = 8;
-const COMPOSER_CAPSULE_INSET = 6;
 const GLASS_MERGE_SPACING = 12;
 const CONTROL_ENTERING = FadeIn.duration(180).reduceMotion(ReduceMotion.System);
 const CONTROL_EXITING = FadeOut.duration(120).reduceMotion(ReduceMotion.System);
@@ -56,8 +56,16 @@ function settleWidth(next: number) {
   return (current: number) => (Math.abs(current - next) < 1 ? current : next);
 }
 
-const CONTROL_OVERLAY_OFFSET = CONTROL_HEIGHT + CONTROL_GAP - COMPOSER_CAPSULE_INSET;
-export const FLOATING_WORKING_CONTROL_COVERAGE = CONTROL_OVERLAY_OFFSET + CONTROL_GAP;
+// The control keeps CONTROL_GAP above the dock's glass: the reply box's own capsule, or the bottom
+// slab's top edge where the box sits inside the slab.
+function controlOverlayOffset(surfaceTop: number) {
+  return CONTROL_HEIGHT + CONTROL_GAP - surfaceTop;
+}
+
+/** How far the floating control reaches up from the top of the reply box's dock. */
+export function useFloatingWorkingControlCoverage() {
+  return controlOverlayOffset(useComposerDock().surfaceTop) + CONTROL_GAP;
+}
 
 export function FloatingWorkingControl(props: {
   readonly colorScheme: "light" | "dark";
@@ -76,6 +84,7 @@ export function FloatingWorkingControl(props: {
   const gt = useGT();
   const { width: windowWidth } = useWindowDimensions();
   const reducedMotion = useReducedMotion();
+  const overlayOffset = controlOverlayOffset(useComposerDock().surfaceTop);
   const [overlayWidth, setOverlayWidth] = useState(windowWidth);
   const [queueWidth, setQueueWidth] = useState(0);
   const [actionWidth, setActionWidth] = useState(0);
@@ -307,7 +316,7 @@ export function FloatingWorkingControl(props: {
     <Animated.View
       pointerEvents="box-none"
       className="absolute left-0 right-0 z-20 items-center"
-      style={[{ top: -CONTROL_OVERLAY_OFFSET }, liftStyle]}
+      style={[{ top: -overlayOffset }, liftStyle]}
       onLayout={(event) => setOverlayWidth(event.nativeEvent.layout.width)}
       entering={useGlass || extensionOnly || reducedMotion ? undefined : CONTROL_ENTERING}
       exiting={useGlass || extensionOnly || reducedMotion ? undefined : CONTROL_EXITING}

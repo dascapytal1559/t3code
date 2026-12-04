@@ -11,8 +11,8 @@ export const WORKERS_MINI_MAP_DOT_CLASS_NAMES: Readonly<Record<ThreadListV2CrewS
 };
 
 /**
- * Dots one line holds: eight working dots fill the space beside the bar's name on a 375pt-wide
- * iPhone, so every line keeps to that.
+ * Dots one line holds: eight fit beside the bar's name on a 375pt-wide iPhone, so every line keeps
+ * to that.
  */
 export const WORKERS_MINI_MAP_LINE_DOTS = 8;
 

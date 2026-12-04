@@ -206,8 +206,8 @@ import { PendingUserInputCard } from "./PendingUserInputCard";
 import { ProviderSubagentBar } from "./ProviderSubagentBar";
 import { ThreadCreationFailedCard } from "./ThreadCreationFailedCard";
 import {
-  FLOATING_WORKING_CONTROL_COVERAGE,
   FloatingWorkingControl,
+  useFloatingWorkingControlCoverage,
 } from "./floating-working-control";
 import {
   connectionFloatingStatus,
@@ -633,6 +633,7 @@ function ThreadDetailBody(
   const hasSidebarTabBar = useSidebarWorkspaceTabs() === "picker";
   const composerBottomInset = useComposerBottomInset();
   const composerDock = useComposerDock();
+  const floatingWorkingControlCoverage = useFloatingWorkingControlCoverage();
   // Fork: the seats a no-home iPhone thread draws, in one slab with its reply box.
   const bottomNav = use(BottomNavContext);
   const composerKeyboardOffset =
@@ -1180,7 +1181,7 @@ function ThreadDetailBody(
       // An in-flow question shares the room above it with the floating control.
       composerOverlapHeight:
         composerBottomInset +
-        (questionInFlow && showFloatingStatus ? FLOATING_WORKING_CONTROL_COVERAGE : 0),
+        (questionInFlow && showFloatingStatus ? floatingWorkingControlCoverage : 0),
     }),
   );
   // A question pads itself clear of the bottom inset, below the card's own height limit.
@@ -1259,7 +1260,7 @@ function ThreadDetailBody(
   const composerPopoverHeight = useSharedValue(0);
   const { freeze, scrollMessageToEnd } = useKeyboardScrollToEnd({ listRef });
   const reduceMotion = useReducedMotion();
-  const floatingCoverageTarget = showFloatingStatus ? FLOATING_WORKING_CONTROL_COVERAGE : 0;
+  const floatingCoverageTarget = showFloatingStatus ? floatingWorkingControlCoverage : 0;
   const floatingControlCoverage = useDerivedValue(
     () => withTiming(floatingCoverageTarget, { duration: 180, reduceMotion: ReduceMotion.System }),
     [floatingCoverageTarget],
@@ -1687,7 +1688,7 @@ function ThreadDetailBody(
                     questionInFlow
                       ? 0
                       : estimatedOverlayHeight +
-                        (showFloatingStatus ? FLOATING_WORKING_CONTROL_COVERAGE : FEED_END_GAP)
+                        (showFloatingStatus ? floatingWorkingControlCoverage : FEED_END_GAP)
                   }
                   contentMaxWidth={contentMaxWidth}
                   historyControls={props.historyControls}
@@ -1753,7 +1754,7 @@ function ThreadDetailBody(
                           position: "absolute",
                           bottom: controlInsets.bottom,
                           left: controlInsets.left,
-                          paddingTop: FLOATING_WORKING_CONTROL_COVERAGE,
+                          paddingTop: floatingWorkingControlCoverage,
                         },
                         columnComposerWidthStyle,
                       ]
@@ -1763,7 +1764,7 @@ function ThreadDetailBody(
                           bottom: controlInsets.bottom,
                           left: controlInsets.left,
                           right: controlInsets.right,
-                          paddingTop: FLOATING_WORKING_CONTROL_COVERAGE,
+                          paddingTop: floatingWorkingControlCoverage,
                         },
                         composerWidthStyle,
                       ]

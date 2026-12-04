@@ -46,8 +46,8 @@ export function useCoordinatorCrew(environmentId: EnvironmentId, threadId: strin
 
 /**
  * Fork: a coordinator's workers in its thread's bar, a dot each (or a count per colour once they
- * no longer fit). Working dots lead and stand larger; when the dots need two lines, working holds
- * the first. Tapping drops the workers list down.
+ * no longer fit), all one size. Working dots lead; when the dots need two lines, working holds the
+ * first. Tapping drops the workers list down.
  */
 export function WorkersMiniMap(props: {
   readonly environmentId: EnvironmentId;
@@ -77,11 +77,7 @@ export function WorkersMiniMap(props: {
         form.counts.map(({ state, count }) => (
           <View key={state} className="flex-row items-center gap-[3px] pr-0.5">
             <View
-              className={cn(
-                "rounded-full",
-                state === "working" ? "size-2.5" : "size-[7px]",
-                WORKERS_MINI_MAP_DOT_CLASS_NAMES[state],
-              )}
+              className={cn("size-[7px] rounded-full", WORKERS_MINI_MAP_DOT_CLASS_NAMES[state])}
             />
             <Text
               allowFontScaling={false}
@@ -112,11 +108,7 @@ export function WorkersMiniMap(props: {
                 <View
                   // oxlint-disable-next-line react/no-array-index-key -- dots of one colour are interchangeable
                   key={index}
-                  className={cn(
-                    "rounded-full",
-                    state === "working" ? "size-2.5" : "size-[7px]",
-                    WORKERS_MINI_MAP_DOT_CLASS_NAMES[state],
-                  )}
+                  className={cn("size-[7px] rounded-full", WORKERS_MINI_MAP_DOT_CLASS_NAMES[state])}
                 />
               ))}
             </View>

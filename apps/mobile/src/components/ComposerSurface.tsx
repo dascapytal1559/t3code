@@ -257,6 +257,8 @@ export function useComposerDock() {
     inSlab,
     paddingHorizontal: inSlab ? SLAB_INSET + SLAB_PADDING : 12,
     paddingTop: inSlab ? SLAB_PADDING : 6,
+    /** From the dock's top to the glass a control floating above it keeps clear of. */
+    surfaceTop: inSlab ? 0 : 6,
   };
 }
 
