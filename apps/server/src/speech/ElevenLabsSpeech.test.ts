@@ -17,7 +17,8 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as ElevenLabsSpeech from "./ElevenLabsSpeech.ts";
 import catalog from "./voiceCatalog.json" with { type: "json" };
 
-const WARM_LONDON = catalog.elevenlabs.voices[0]!;
+const WARM_LONDON = catalog.elevenlabs.voices.find((voice) => voice.name === "Warm London")!;
+const WARM_MELBOURNE = catalog.elevenlabs.voices.find((voice) => voice.name === "Warm Melbourne")!;
 const ALBERT = ProjectId.make("project-albert");
 const shells = [
   { id: ALBERT, title: "Albert" },
@@ -80,6 +81,14 @@ it.effect("offers its voices with their cues, the default for the project they n
         locale: "en-gb",
         gender: "male",
         description: WARM_LONDON.description,
+        cues: ["softly", "sighs", "laughs"],
+      },
+      {
+        id: WARM_MELBOURNE.id,
+        name: "Warm Melbourne",
+        locale: "en-au",
+        gender: "male",
+        description: WARM_MELBOURNE.description,
         cues: ["softly", "sighs", "laughs"],
         defaultForProjects: [ALBERT],
       },

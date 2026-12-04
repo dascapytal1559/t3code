@@ -105,7 +105,7 @@ export const layer = Layer.effect(
       if (!(yield* credential)) return [];
       const shells = yield* projects.listShells();
       return catalog.elevenlabs.voices.map((voice) => {
-        const titles = voice.defaultForProjects.map((title) => title.toLowerCase());
+        const titles = (voice.defaultForProjects ?? []).map((title) => title.toLowerCase());
         const defaultForProjects = shells
           .filter((shell) => titles.includes(shell.title.trim().toLowerCase()))
           .map((shell) => shell.id);

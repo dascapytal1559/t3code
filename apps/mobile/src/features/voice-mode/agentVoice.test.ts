@@ -16,10 +16,11 @@ const ALBERT = { environmentId: MAC, threadId: ThreadId.make("thread-albert") };
 describe("projectVoice", () => {
   const voices = [
     { id: "hugh", name: "Hugh", locale: "en-gb", description: "" },
+    { id: "warm-london", name: "Warm London", locale: "en-gb", description: "", cues: ["laughs"] },
     {
-      id: "warm-london",
-      name: "Warm London",
-      locale: "en-gb",
+      id: "warm-melbourne",
+      name: "Warm Melbourne",
+      locale: "en-au",
       description: "",
       cues: ["laughs"],
       defaultForProjects: [ProjectId.make("project-albert")],
@@ -27,7 +28,7 @@ describe("projectVoice", () => {
   ];
 
   it("gives a project's threads the voice its environment names for it, and others none", () => {
-    expect(projectVoice(voices, ProjectId.make("project-albert"))).toBe("warm-london");
+    expect(projectVoice(voices, ProjectId.make("project-albert"))).toBe("warm-melbourne");
     expect(projectVoice(voices, ProjectId.make("project-firstmate"))).toBeUndefined();
     expect(projectVoice(undefined, ProjectId.make("project-albert"))).toBeUndefined();
   });
@@ -52,10 +53,12 @@ describe("readAloudVoices", () => {
   });
 
   it("reads an agent in its project's voice unless it chose its own", () => {
-    expect(readAloudVoices(preferences, ALBERT, "warm-london").environmentVoice).toBe(
-      "warm-london",
+    expect(readAloudVoices(preferences, ALBERT, "warm-melbourne").environmentVoice).toBe(
+      "warm-melbourne",
     );
-    expect(readAloudVoices(preferences, FIRSTMATE, "warm-london").environmentVoice).toBe("maeve");
+    expect(readAloudVoices(preferences, FIRSTMATE, "warm-melbourne").environmentVoice).toBe(
+      "maeve",
+    );
   });
 
   it("reads the agent's own phone voice when the phone reads", () => {

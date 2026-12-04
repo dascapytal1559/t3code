@@ -593,8 +593,11 @@ played on the phone.
   with the voice-input models in the server's own state folder. Another voice
   is fetched the first time it is used (a quarter of a megabyte). Remove
   Phonon 31m deletes all of it. Both need a connection that may change settings there.
-- **Albert speaks in his own ElevenLabs voice, Warm London.** The captain's
+- **Albert speaks in his own ElevenLabs voice, Warm Melbourne.** The captain's
   words (4 Dec): "ElevenLabs is for Albert only; FirstMate stays on Phonon."
+  He then swapped Warm London for an Australian voice: "Yeah lets go with warm
+  melbourne adapted for australian". Warm London stays in the list, and the
+  phone's voice picker groups Warm Melbourne under Australian.
   With an ElevenLabs key set on the environment (Settings → Voice → Read aloud
   → ElevenLabs key, kept in the secret store like the transcription keys), the
   voice list gains the ElevenLabs voices `voiceCatalog.json` names, and the
@@ -608,7 +611,8 @@ played on the phone.
   credits, a bad key) or no answer within nine seconds fails the piece, and the
   phone's own voice reads on.
 - **Cues for a voice that performs them.** A voice's catalog entry declares the
-  cues it performs (Warm London: `[softly]`, `[sighs]`, `[laughs]`); Eleven v4
+  cues it performs (Warm London and Warm Melbourne: `[softly]`, `[sighs]`,
+  `[laughs]`); Eleven v4
   acts them out, where a word-reading voice would say "laughs". For such a
   voice every message, short ones included, is reworded for listening with a
   few added rules: at most one cue and none on a plain confirmation or list,

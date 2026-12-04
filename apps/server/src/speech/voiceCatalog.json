@@ -369,6 +369,17 @@
         "direction": "A warm, gravelly Englishman in his late sixties with a working-class London lilt, unhurried and dry, speaking softly and kindly, close to the microphone.",
         "cues": ["softly", "sighs", "laughs"],
         "durations": true,
+        "respellings": {}
+      },
+      {
+        "id": "GWMDhavVOSYVsAGXEgvB",
+        "name": "Warm Melbourne",
+        "locale": "en-au",
+        "gender": "male",
+        "description": "An older Australian, warm, gravelly and unhurried. ElevenLabs, from your own account.",
+        "direction": "A warm, gravelly Australian man in his late sixties with a relaxed, general Australian accent, unhurried and dry, speaking softly and kindly, close to the microphone.",
+        "cues": ["softly", "sighs", "laughs"],
+        "durations": true,
         "respellings": {},
         "defaultForProjects": ["Albert"]
       }
