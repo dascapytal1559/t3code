@@ -115,7 +115,7 @@ export function SidebarUsageMini() {
         {today === null ? null : (
           <span
             data-usage-today
-            className="text-right text-2xs text-sidebar-muted-foreground tabular-nums"
+            className="text-center text-2xs text-sidebar-muted-foreground tabular-nums"
           >
             {today}
           </span>

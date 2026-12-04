@@ -89,10 +89,11 @@ function setup(
   ]);
 }
 
-function textRight(element: Element) {
+function textCenter(element: Element) {
   const range = document.createRange();
   range.selectNodeContents(element);
-  return range.getBoundingClientRect().right;
+  const rect = range.getBoundingClientRect();
+  return rect.left + rect.width / 2;
 }
 
 const ui = () => (
@@ -121,9 +122,9 @@ describe("SidebarUsageMini", () => {
       .toBeVisible();
     const today = screen.container.querySelector("[data-usage-today]");
     expect(today?.textContent).toBe("12.4M tokens today");
-    const percent = screen.container.querySelector("[data-usage-segment]")?.nextElementSibling;
-    if (!today || !percent) throw new Error("Today's tokens or the bar's percentage missing.");
-    expect(textRight(today)).toBeCloseTo(textRight(percent), 0);
+    const card = screen.container.querySelector("[data-sidebar-usage]")?.getBoundingClientRect();
+    if (!today || !card) throw new Error("Today's tokens or the usage card missing.");
+    expect(textCenter(today)).toBeCloseTo(card.left + card.width / 2, 0);
     expect(today?.nextElementSibling?.querySelector("[data-usage-segment]")).not.toBeNull();
   });
 
