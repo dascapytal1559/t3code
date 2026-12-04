@@ -329,7 +329,9 @@ phone, each provider fits one card so every limit shows on one screen: each segm
 account's quota, and its countdown and credits are a tap away. Model-only windows, such as Fable's
 weekly, sit as a smaller row under the overall weekly. Claude is the exception on a phone: each
 account gets two lines, its weekly, Fable, and 5-hour session figures over one bar line where the
-weekly takes half and Fable and the session a quarter each. Its monthly spend is not shown there.
+weekly takes half and Fable and the session a quarter each. Those bars are drawn like the other
+cards' bars, with the even-pace tick, and each weekly bar says whether that account is ahead of,
+on, or under pace. Its monthly spend is not shown there.
 
 The same account signed in on more than one environment, or reported by a hub as well, counts once.
 Filter with the environment dropdown to see what a single machine has.

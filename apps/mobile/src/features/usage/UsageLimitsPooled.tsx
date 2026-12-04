@@ -8,11 +8,13 @@ import {
   collectLimitPools,
   displayLimitWindows,
   isModelScopedWindow,
+  paceOf,
   paceRemainingPercent,
   remainingPercent,
   resetCreditsForWindow,
   type LimitAccount,
   type LimitPool,
+  type LimitPoolMember,
   type LimitPoolWindow,
 } from "@t3tools/shared/usageLimits";
 import {
@@ -41,6 +43,7 @@ import { refillLabel, ResetCredits, resetLabels } from "./UsageLimitsSection";
 import { limitSegmentLabel } from "./usageLimitSegments";
 import {
   ACCOUNT_ROW_DRIVERS,
+  isAccountWeekly,
   limitAccountTable,
   limitColumnLabel,
   limitColumnSpan,
@@ -90,6 +93,13 @@ function AccountChip({ email }: { readonly email: string }) {
   );
 }
 
+/** Where a bar's even-pace tick sits, kept 3 pt inside either end; null without a pace clock. */
+function paceTickX(width: number, timeLeft: number | null) {
+  return timeLeft === null || width < 6
+    ? null
+    : Math.min(Math.max((width * timeLeft) / 100, 3), width - 3);
+}
+
 // Same gap-and-tick as the Limits rows: two clipped copies of the segment leave a see-through gap.
 function PaceGap({
   timeLeft,
@@ -99,10 +109,7 @@ function PaceGap({
   readonly children: ReactNode;
 }) {
   const [width, setWidth] = useState(0);
-  const tickX =
-    timeLeft === null || width < 6
-      ? null
-      : Math.min(Math.max((width * timeLeft) / 100, 3), width - 3);
+  const tickX = paceTickX(width, timeLeft);
   return (
     <View
       pointerEvents="none"
@@ -177,6 +184,76 @@ function AccountSegment({
           ) : null}
           <Rect width={`${remaining}%`} height="100%" fill={color} opacity={0.35} />
         </Svg>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * One account's bar for one limit window: the quota left, the hatched part its reset restores and
+ * the even-pace tick. The pooled rows' segments and Claude's account rows both draw it.
+ */
+function LimitBar({
+  member,
+  color,
+  now,
+}: {
+  readonly member: LimitPoolMember;
+  readonly color: string;
+  readonly now: number;
+}) {
+  const { window } = member;
+  return (
+    <PaceGap timeLeft={paceRemainingPercent(window, now)}>
+      <View className="absolute inset-0 rounded-md bg-subtle" />
+      <View className="absolute inset-0 overflow-hidden rounded-md">
+        <AccountSegment
+          remaining={remainingPercent(window)}
+          color={color}
+          refillPercent={window.resetsAt ? member.refillPercent : 0}
+        />
+      </View>
+    </PaceGap>
+  );
+}
+
+/**
+ * Fork: a bar's pace word, the one the pooled rows print beside their figure, laid on the bar on
+ * the wider side of the even-pace tick so it never covers the tick it describes.
+ */
+function PaceWord({
+  label,
+  timeLeft,
+}: {
+  readonly label: string;
+  readonly timeLeft: number | null;
+}) {
+  const [width, setWidth] = useState(0);
+  const tickX = paceTickX(width, timeLeft);
+  const [start, end] =
+    tickX === null ? [0, width] : tickX >= width - tickX ? [0, tickX - 3] : [tickX + 3, width];
+  return (
+    <View
+      pointerEvents="none"
+      className="absolute inset-0"
+      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+    >
+      {width > 0 ? (
+        <View
+          className="absolute top-0 bottom-0 flex-row items-center justify-center px-[3px]"
+          style={{ left: start, width: end - start }}
+        >
+          <View className="min-w-0 shrink rounded-full bg-grouped-card/80 px-[6px] py-[1px]">
+            <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.8}
+              className="text-xs text-foreground-muted"
+            >
+              {label}
+            </Text>
+          </View>
+        </View>
       ) : null}
     </View>
   );
@@ -329,16 +406,11 @@ function PoolWindowRow({
             onPress={() => openAccount(account)}
             className={`${segmentHeight} min-w-0 flex-1 rounded-md`}
           >
-            <PaceGap timeLeft={paceRemainingPercent(window, now)}>
-              <View className="absolute inset-0 rounded-md bg-subtle" />
-              <View className="absolute inset-0 overflow-hidden rounded-md">
-                <AccountSegment
-                  remaining={percent}
-                  color={normalizeProviderAccentColor(account.accentColor) ?? color}
-                  refillPercent={window.resetsAt ? member.refillPercent : 0}
-                />
-              </View>
-            </PaceGap>
+            <LimitBar
+              member={member}
+              color={normalizeProviderAccentColor(account.accentColor) ?? color}
+              now={now}
+            />
             {segmentLabel === "none" ? null : segmentLabel === "chip" ? (
               <View
                 pointerEvents="none"
@@ -435,10 +507,9 @@ function PoolWindowRow({
 }
 
 /**
- * Fork: a provider's accounts as rows of two lines. The top line keeps equal columns (the account,
- * its weekly figure, each model's figure, such as Fable's, then the session's); the bar line under
- * it gives the weekly 6 parts of 12 and each model's share and the session 3. The column headings sit on the card's title line. A limit's
- * figure and bar open that account at that limit, as a bar segment does.
+ * Fork: a provider's accounts as rows of two lines: equal figure columns (account, weekly, each
+ * model's share such as Fable's, session) over bars split 6, 3 and 3 of 12. The bars are the pooled
+ * rows' `LimitBar`; the weekly's also says its pace. Headings sit on the card's title line.
  */
 function AccountLimitRows({
   pool,
@@ -520,15 +591,19 @@ function AccountLimitRow({
   const gt = useGT();
   const m = useMessages();
   const [lead] = row.cells;
-  const leadReset = lead ? resetLabels(lead, now, m) : null;
+  const leadReset = lead ? resetLabels(lead.window, now, m) : null;
   return (
     <View className="flex-row gap-[8px]">
-      {row.cells.map((window, index) => {
+      {row.cells.map((member, index) => {
         const column = columns[index]!;
+        const window = member?.window ?? null;
         const percent = window ? remainingPercent(window) : null;
         const reset = window ? resetLabels(window, now, m) : null;
         // A model's share usually resets with the weekly, so it repeats only a reset of its own.
         const shownReset = index === 0 || reset?.compact !== leadReset?.compact ? reset : null;
+        const pace = window && isAccountWeekly(column) ? paceOf(window, now) : null;
+        const paceLabel = pace ? m(PACE_LABEL[pace]) : null;
+        const timeLeft = window ? paceRemainingPercent(window, now) : null;
         const content = (
           <>
             <View className="flex-row items-baseline gap-[8px]">
@@ -561,22 +636,13 @@ function AccountLimitRow({
                 ) : null}
               </View>
             </View>
-            <View className="h-[5px] flex-row overflow-hidden rounded-full bg-subtle">
-              {percent === null ? null : (
-                <>
-                  <View
-                    className={
-                      percent <= 10
-                        ? "rounded-full bg-red-500"
-                        : percent <= 30
-                          ? "rounded-full bg-amber-500"
-                          : "rounded-full"
-                    }
-                    style={[{ flex: percent }, percent > 30 ? { backgroundColor: color } : null]}
-                  />
-                  <View style={{ flex: 100 - percent }} />
-                </>
+            <View className={ACCOUNT_BAR}>
+              {member ? (
+                <LimitBar member={member} color={color} now={now} />
+              ) : (
+                <View className="absolute inset-0 rounded-md bg-subtle" />
               )}
+              {paceLabel ? <PaceWord label={paceLabel} timeLeft={timeLeft} /> : null}
             </View>
           </>
         );
@@ -595,12 +661,23 @@ function AccountLimitRow({
             key={key}
             accessibilityRole="button"
             accessibilityLabel={
-              reset
-                ? gt("{account}, {window}: {remaining}% left, {resetsIn}", {
+              reset && paceLabel
+                ? gt("{account}, {window}: {remaining}% left, {pace}, {resetsIn}", {
                     ...values,
+                    pace: paceLabel,
                     resetsIn: reset.full,
                   })
-                : gt("{account}, {window}: {remaining}% left", values)
+                : reset
+                  ? gt("{account}, {window}: {remaining}% left, {resetsIn}", {
+                      ...values,
+                      resetsIn: reset.full,
+                    })
+                  : paceLabel
+                    ? gt("{account}, {window}: {remaining}% left, {pace}", {
+                        ...values,
+                        pace: paceLabel,
+                      })
+                    : gt("{account}, {window}: {remaining}% left", values)
             }
             accessibilityHint={gt("Show account details")}
             onPress={() => onOpen(column)}
@@ -614,6 +691,9 @@ function AccountLimitRow({
     </View>
   );
 }
+
+/** Claude's account bars, the height of the pooled rows' segments on a phone. */
+const ACCOUNT_BAR = "h-[28px] rounded-md";
 
 export function UsageLimitsSection({
   now,

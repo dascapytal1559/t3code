@@ -1090,9 +1090,23 @@ every provider fits one phone screen: each provider is one card with one row
 per limit window, account segments label themselves (`usageLimitSegments.ts`)
 in place of upstream's per-account legend, and a model's share of the weekly
 (Fable's) is a smaller, muted row, as the desktop draws it. A segment opens its
-account, which keeps the per-account reset time and reset credits. For syncs,
-that is `PoolWindowRow` and the section in `UsageLimitsPooled.tsx`. Codex and Grok are drawn in the theme's own text colour, as the desktop
-draws them (`useProviderColors` in `usageProviders.ts`); upstream's fixed greys
+account, which keeps the per-account reset time and reset credits.
+
+Claude lists each account as a row of two lines instead: its weekly, Fable and
+5-hour session figures over one bar line split 6, 3 and 3. Each bar is the
+same drawing as a pooled segment (`LimitBar`: the quota left, the hatched part
+its reset restores and the even-pace tick), read from that account's own
+window, and the weekly bar carries the pace word the pooled rows print, laid
+on the bar on the wider side of the tick (`PaceWord`) so it never covers it.
+There is no room for the word on the figure line, and the account's reset time
+already sits there in place of the pooled rows' refill note.
+
+<img src="media/phone-limits.png" width="300" alt="The phone's Limits page with made-up data: the Codex card's Session and Weekly bars with their pace ticks, then the Claude card listing Account 1, 2 and 3, each with weekly, Fable and session figures over three bars drawn the same way, the weekly bar saying Ahead of pace, Under pace or On pace, then the Grok card's Weekly bar"> <img src="media/phone-limits-dark.png" width="300" alt="The same page in dark mode">
+
+For syncs, that is `PoolWindowRow`, `AccountLimitRows` and the section in
+`UsageLimitsPooled.tsx`, with the row table in `usageLimitAccountRows.ts`.
+Codex and Grok are drawn in the theme's own text colour, as the desktop draws
+them (`useProviderColors` in `usageProviders.ts`); upstream's fixed greys
 in `providerColors.ts` now only colour the home-screen widget, which has no
 theme to read.
 

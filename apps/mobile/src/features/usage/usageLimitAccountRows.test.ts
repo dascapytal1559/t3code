@@ -76,7 +76,7 @@ describe("limitAccountTable", () => {
       "five_hour",
     ]);
     expect(
-      table.rows.map((row) => [row.account.key, row.cells.map((cell) => cell?.usedPercent)]),
+      table.rows.map((row) => [row.account.key, row.cells.map((cell) => cell?.window.usedPercent)]),
     ).toEqual([
       ["Claude", [20, 60, 10]],
       ["Claude2", [50, 60, 10]],
@@ -93,6 +93,23 @@ describe("limitAccountTable", () => {
       [true, true, true],
       [true, false, false],
     ]);
+  });
+
+  it("carries the pool's member, so a spent weekly blocks the session as the pooled bars do", () => {
+    const [pool] = collectLimitPools(
+      [
+        account("Claude", 1, [
+          { ...session, usedPercent: 40 },
+          { ...weekly, usedPercent: 100, resetsAt: "2026-09-04T12:00:00.000Z" },
+        ]),
+      ],
+      now,
+    );
+    const [weeklyCell, sessionCell] = limitAccountTable(pool!).rows[0]!.cells;
+
+    expect(weeklyCell?.refillPercent).toBe(100);
+    expect(sessionCell?.window.usedPercent).toBe(100);
+    expect(sessionCell?.refillPercent).toBe(100);
   });
 });
 

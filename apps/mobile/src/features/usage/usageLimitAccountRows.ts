@@ -1,8 +1,8 @@
-import type { ServerProviderUsageWindow } from "@t3tools/contracts";
 import {
   isModelScopedWindow,
   type LimitAccount,
   type LimitPool,
+  type LimitPoolMember,
   type LimitPoolWindow,
 } from "@t3tools/shared/usageLimits";
 
@@ -11,8 +11,8 @@ export const ACCOUNT_ROW_DRIVERS: ReadonlySet<string> = new Set(["claudeAgent"])
 
 export interface LimitAccountRow {
   readonly account: LimitAccount;
-  /** One per column; null where the account does not report that window. */
-  readonly cells: ReadonlyArray<ServerProviderUsageWindow | null>;
+  /** One per column, the account's pool member; null where it does not report that window. */
+  readonly cells: ReadonlyArray<LimitPoolMember | null>;
 }
 
 /**
@@ -26,7 +26,7 @@ export function limitAccountTable(pool: Pick<LimitPool, "accounts" | "windows">)
 } {
   const weekly = pool.windows.filter((window) => window.kind === "weekly");
   const columns = [
-    ...weekly.filter((window) => !isModelScopedWindow(window)),
+    ...weekly.filter(isAccountWeekly),
     ...weekly.filter(isModelScopedWindow),
     ...pool.windows.filter((window) => window.kind === "session"),
   ];
@@ -35,16 +35,20 @@ export function limitAccountTable(pool: Pick<LimitPool, "accounts" | "windows">)
     rows: pool.accounts.map((account) => ({
       account,
       cells: columns.map(
-        (column) =>
-          column.columns.find((member) => member.account.key === account.key)?.window ?? null,
+        (column) => column.members.find((member) => member.account.key === account.key) ?? null,
       ),
     })),
   };
 }
 
+/** Fork: the account-wide weekly, the column whose bar says its pace in words. */
+export function isAccountWeekly(window: Pick<LimitPoolWindow, "id" | "kind">): boolean {
+  return window.kind === "weekly" && !isModelScopedWindow(window);
+}
+
 /** Fork: a column's share of the bar line, of 12: the weekly 6, a model's share and the session 3. */
 export function limitColumnSpan(window: Pick<LimitPoolWindow, "id" | "kind">): number {
-  return window.kind === "weekly" && !isModelScopedWindow(window) ? 6 : 3;
+  return isAccountWeekly(window) ? 6 : 3;
 }
 
 /** Fork: a column's heading: a model's share of the weekly goes by the model's name alone. */
