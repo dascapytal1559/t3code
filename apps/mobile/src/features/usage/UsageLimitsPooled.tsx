@@ -43,6 +43,7 @@ import {
   ACCOUNT_ROW_DRIVERS,
   limitAccountTable,
   limitColumnLabel,
+  limitColumnSpan,
   type LimitAccountRow,
 } from "./usageLimitAccountRows";
 import { limitsDriverLabel, usageProviderKind, useProviderColors } from "./usageProviders";
@@ -434,17 +435,20 @@ function PoolWindowRow({
 }
 
 /**
- * Fork: a provider's accounts as rows, each with its windows side by side under the column
- * headings: the weekly, then each model's share of it (Fable's), then the session. A cell reads
- * the account's own figure and reset; tapping it opens that account, as a bar segment does.
+ * Fork: a provider's accounts as rows of two lines. The top line keeps equal columns (the account,
+ * its weekly figure, each model's figure, such as Fable's); the bar line under it gives the weekly
+ * 8 parts and each model's share 4. The column headings sit on the card's title line. A limit's
+ * figure and bar open that account at that limit, as a bar segment does.
  */
 function AccountLimitRows({
   pool,
+  title,
   color,
   now,
   environmentIds,
 }: {
   readonly pool: LimitPool;
+  readonly title: ReactNode;
   readonly color: string;
   readonly now: number;
   readonly environmentIds: readonly string[] | null;
@@ -457,43 +461,46 @@ function AccountLimitRows({
     account.accountNumber === null
       ? accountName(account, m)
       : gt("Account {number}", { number: account.accountNumber });
+  if (columns.length === 0) return title;
   return (
-    <View className="gap-[10px]">
-      <View className="flex-row gap-[8px]">
-        <View className={ACCOUNT_LABEL_COLUMN} />
-        {columns.map((column) => (
-          <Text
+    <>
+      <View className="flex-row items-center gap-[8px]">
+        {columns.map((column, index) => (
+          <View
             key={`${column.kind}:${column.id}`}
-            numberOfLines={1}
-            className="min-w-0 flex-1 text-xs text-foreground-muted"
+            className="min-w-0 flex-row items-center gap-[8px]"
+            style={{ flex: limitColumnSpan(column) }}
           >
-            {limitColumnLabel(column)}
-          </Text>
+            {index === 0 ? <View className="min-w-0 flex-1">{title}</View> : null}
+            <Text numberOfLines={1} className="min-w-0 flex-1 text-xs text-foreground-muted">
+              {limitColumnLabel(column)}
+            </Text>
+          </View>
         ))}
       </View>
-      {rows.map((row) => (
-        <AccountLimitRow
-          key={row.account.key}
-          row={row}
-          label={label(row.account)}
-          columns={columns}
-          color={normalizeProviderAccentColor(row.account.accentColor) ?? color}
-          now={now}
-          onOpen={(column) =>
-            navigation.navigate("SettingsUsageAccount", {
-              accountKey: row.account.key,
-              windowId: column.id,
-              windowKind: column.kind,
-              environmentIds,
-            })
-          }
-        />
-      ))}
-    </View>
+      <View className="gap-[12px]">
+        {rows.map((row) => (
+          <AccountLimitRow
+            key={row.account.key}
+            row={row}
+            label={label(row.account)}
+            columns={columns}
+            color={normalizeProviderAccentColor(row.account.accentColor) ?? color}
+            now={now}
+            onOpen={(column) =>
+              navigation.navigate("SettingsUsageAccount", {
+                accountKey: row.account.key,
+                windowId: column.id,
+                windowKind: column.kind,
+                environmentIds,
+              })
+            }
+          />
+        ))}
+      </View>
+    </>
   );
 }
-
-const ACCOUNT_LABEL_COLUMN = "w-[84px]";
 
 function AccountLimitRow({
   row,
@@ -512,23 +519,78 @@ function AccountLimitRow({
 }) {
   const gt = useGT();
   const m = useMessages();
+  const [lead] = row.cells;
+  const leadReset = lead ? resetLabels(lead, now, m) : null;
   return (
-    <View className="flex-row items-start gap-[8px]">
-      <Text
-        numberOfLines={1}
-        className={`${ACCOUNT_LABEL_COLUMN} pt-[2px] text-sm font-t3-medium text-foreground`}
-      >
-        {label}
-      </Text>
+    <View className="flex-row gap-[8px]">
       {row.cells.map((window, index) => {
         const column = columns[index]!;
-        if (!window) return <View key={`${column.kind}:${column.id}`} className="min-w-0 flex-1" />;
-        const percent = remainingPercent(window);
-        const reset = resetLabels(window, now, m);
+        const percent = window ? remainingPercent(window) : null;
+        const reset = window ? resetLabels(window, now, m) : null;
+        // A model's share usually resets with the weekly, so it repeats only a reset of its own.
+        const shownReset = index === 0 || reset?.compact !== leadReset?.compact ? reset : null;
+        const content = (
+          <>
+            <View className="flex-row items-baseline gap-[8px]">
+              {index === 0 ? (
+                <Text
+                  numberOfLines={1}
+                  className="min-w-0 flex-1 text-sm font-t3-medium text-foreground"
+                >
+                  {label}
+                </Text>
+              ) : null}
+              <View className="min-w-0 flex-1 flex-row items-baseline gap-[6px]">
+                {percent === null ? (
+                  // No reading: an empty track under a figure-high gap keeps the bars in line.
+                  <View className="h-[24px]" />
+                ) : (
+                  <Text className="text-base font-t3-bold tabular-nums text-foreground">
+                    {percent}%
+                  </Text>
+                )}
+                {shownReset ? (
+                  <Text
+                    numberOfLines={1}
+                    className="min-w-0 shrink text-xs tabular-nums text-foreground-tertiary"
+                  >
+                    {shownReset.compact}
+                  </Text>
+                ) : null}
+              </View>
+            </View>
+            <View className="h-[5px] flex-row overflow-hidden rounded-full bg-subtle">
+              {percent === null ? null : (
+                <>
+                  <View
+                    className={
+                      percent <= 10
+                        ? "rounded-full bg-red-500"
+                        : percent <= 30
+                          ? "rounded-full bg-amber-500"
+                          : "rounded-full"
+                    }
+                    style={[{ flex: percent }, percent > 30 ? { backgroundColor: color } : null]}
+                  />
+                  <View style={{ flex: 100 - percent }} />
+                </>
+              )}
+            </View>
+          </>
+        );
+        const key = `${column.kind}:${column.id}`;
+        const flex = { flex: limitColumnSpan(column) };
+        if (!window || percent === null) {
+          return (
+            <View key={key} className="min-w-0 gap-[5px]" style={flex}>
+              {content}
+            </View>
+          );
+        }
         const values = { account: label, window: limitColumnLabel(column), remaining: percent };
         return (
           <Pressable
-            key={`${column.kind}:${column.id}`}
+            key={key}
             accessibilityRole="button"
             accessibilityLabel={
               reset
@@ -540,27 +602,10 @@ function AccountLimitRow({
             }
             accessibilityHint={gt("Show account details")}
             onPress={() => onOpen(column)}
-            className="min-w-0 flex-1 gap-[3px] active:opacity-60"
+            className="min-w-0 gap-[5px] active:opacity-60"
+            style={flex}
           >
-            <Text className="text-base font-t3-bold tabular-nums text-foreground">{percent}%</Text>
-            <View className="h-1 flex-row overflow-hidden rounded-full bg-subtle">
-              <View
-                className={
-                  percent <= 10
-                    ? "rounded-full bg-red-500"
-                    : percent <= 30
-                      ? "rounded-full bg-amber-500"
-                      : "rounded-full"
-                }
-                style={[{ flex: percent }, percent > 30 ? { backgroundColor: color } : null]}
-              />
-              <View style={{ flex: 100 - percent }} />
-            </View>
-            {reset ? (
-              <Text numberOfLines={1} className="text-xs tabular-nums text-foreground-tertiary">
-                {reset.compact}
-              </Text>
-            ) : null}
+            {content}
           </Pressable>
         );
       })}
@@ -631,17 +676,20 @@ export function UsageLimitsSection({
       ))}
       {pools.map((pool) => {
         const windows = displayLimitWindows(pool);
+        const title = (
+          <View className="flex-row items-center gap-[8px]">
+            <ProviderIcon provider={pool.driver} size={16} />
+            <Text numberOfLines={1} className="shrink text-sm font-t3-medium text-foreground">
+              {limitsDriverLabel(pool.driver)}
+            </Text>
+          </View>
+        );
         return (
           <View key={pool.driver} className={CARD}>
-            <View className="flex-row items-center gap-[8px]">
-              <ProviderIcon provider={pool.driver} size={16} />
-              <Text className="text-sm font-t3-medium text-foreground">
-                {limitsDriverLabel(pool.driver)}
-              </Text>
-            </View>
             {ACCOUNT_ROW_DRIVERS.has(pool.driver) ? (
               <AccountLimitRows
                 pool={pool}
+                title={title}
                 color={colors[usageProviderKind(pool.driver) ?? "codex"]}
                 now={now}
                 environmentIds={
@@ -649,26 +697,29 @@ export function UsageLimitsSection({
                 }
               />
             ) : (
-              windows.map((window) => {
-                const details =
-                  pool.driver === "cursor"
-                    ? cursorUsageWindowDetails(window.id, pool, m)
-                    : undefined;
-                return (
-                  <PoolWindowRow
-                    key={`${window.kind}:${window.id}`}
-                    pool={window}
-                    color={colors[usageProviderKind(pool.driver) ?? "codex"]}
-                    now={now}
-                    environmentIds={
-                      selectedEnvironmentIds === null ? null : [...selectedEnvironmentIds]
-                    }
-                    label={details?.label}
-                    description={details?.description}
-                    wide={wide}
-                  />
-                );
-              })
+              <>
+                {title}
+                {windows.map((window) => {
+                  const details =
+                    pool.driver === "cursor"
+                      ? cursorUsageWindowDetails(window.id, pool, m)
+                      : undefined;
+                  return (
+                    <PoolWindowRow
+                      key={`${window.kind}:${window.id}`}
+                      pool={window}
+                      color={colors[usageProviderKind(pool.driver) ?? "codex"]}
+                      now={now}
+                      environmentIds={
+                        selectedEnvironmentIds === null ? null : [...selectedEnvironmentIds]
+                      }
+                      label={details?.label}
+                      description={details?.description}
+                      wide={wide}
+                    />
+                  );
+                })}
+              </>
             )}
           </View>
         );

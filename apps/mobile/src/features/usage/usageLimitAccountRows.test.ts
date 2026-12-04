@@ -6,7 +6,7 @@ import {
 import { collectLimitPools, type LimitAccount } from "@t3tools/shared/usageLimits";
 import { describe, expect, it } from "vite-plus/test";
 
-import { limitAccountTable, limitColumnLabel } from "./usageLimitAccountRows";
+import { limitAccountTable, limitColumnLabel, limitColumnSpan } from "./usageLimitAccountRows";
 
 const now = Date.parse("2026-09-03T12:00:00.000Z");
 const resetsAt = "2026-09-06T12:00:00.000Z";
@@ -32,6 +32,13 @@ const fable = {
   resetsAt,
 } as const satisfies ServerProviderUsageWindow;
 
+const spend = {
+  id: "monthly_spend",
+  kind: "monthly",
+  label: "Monthly spend",
+  usedPercent: 30,
+} as const satisfies ServerProviderUsageWindow;
+
 const account = (
   key: string,
   accountNumber: number,
@@ -53,26 +60,22 @@ const account = (
 });
 
 describe("limitAccountTable", () => {
-  it("lists each account as a row, weekly then Fable then session", () => {
+  it("lists each account as a row of its weekly, then Fable, leaving the session and spend off", () => {
     const [pool] = collectLimitPools(
       [
-        account("Claude2", 2, [session, { ...weekly, usedPercent: 50 }, fable]),
+        account("Claude2", 2, [session, { ...weekly, usedPercent: 50 }, fable, spend]),
         account("Claude", 1, [session, weekly, { ...fable, usedPercent: 60 }]),
       ],
       now,
     );
     const table = limitAccountTable(pool!);
 
-    expect(table.columns.map((column) => column.id)).toEqual([
-      "seven_day",
-      "seven_day_fable",
-      "five_hour",
-    ]);
+    expect(table.columns.map((column) => column.id)).toEqual(["seven_day", "seven_day_fable"]);
     expect(
       table.rows.map((row) => [row.account.key, row.cells.map((cell) => cell?.usedPercent)]),
     ).toEqual([
-      ["Claude", [20, 60, 10]],
-      ["Claude2", [50, 60, 10]],
+      ["Claude", [20, 60]],
+      ["Claude2", [50, 60]],
     ]);
   });
 
@@ -86,6 +89,13 @@ describe("limitAccountTable", () => {
       [true, true],
       [true, false],
     ]);
+  });
+});
+
+describe("limitColumnSpan", () => {
+  it("gives the weekly 8 parts of the bar line and a model's share 4", () => {
+    expect(limitColumnSpan(weekly)).toBe(8);
+    expect(limitColumnSpan(fable)).toBe(4);
   });
 });
 
