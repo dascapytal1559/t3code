@@ -326,6 +326,7 @@ function claudeContextMeter(input: {
   readonly contextMeterTokens: string;
   readonly contextWindow: number | null;
   readonly autoCompactWindow: string;
+  readonly reportedCompactPoint?: ReturnType<typeof claudeReportedCompactPoint>;
 }): {
   readonly maxTokens: number | null;
   readonly meterTokens?: number;
@@ -339,8 +340,25 @@ function claudeContextMeter(input: {
     ...(input.contextWindow === null
       ? {}
       : { meterTokens: Math.min(meterTokens, input.contextWindow) }),
-    ...claudeAutoCompactThreshold(input.autoCompactWindow, input.contextWindow),
+    ...(input.reportedCompactPoint ??
+      claudeAutoCompactThreshold(input.autoCompactWindow, input.contextWindow)),
   };
+}
+
+/**
+ * Fork: where Claude Code says it compacts. Its window also comes from a size its server tunes per
+ * model and pins at a session's first request, which no settings file shows, so its own answer
+ * replaces the settings-based threshold. Null when the answer says neither.
+ */
+export function claudeReportedCompactPoint(report: {
+  readonly autoCompactThreshold?: number | undefined;
+  readonly isAutoCompactEnabled: boolean;
+}): { readonly autoCompactThreshold?: number; readonly autoCompactOff?: true } | null {
+  if (!report.isAutoCompactEnabled) return { autoCompactOff: true };
+  const threshold = report.autoCompactThreshold;
+  return typeof threshold === "number" && Number.isFinite(threshold) && threshold > 0
+    ? { autoCompactThreshold: Math.round(threshold) }
+    : null;
 }
 
 function optionalClaudeUsageTokenCount(value: unknown): number | undefined {
@@ -897,6 +915,10 @@ export interface ClaudeAgentSdkQuerySession {
   ) => Effect.Effect<boolean, ClaudeAgentSdkQueryRunnerError>;
   readonly mcpServerStatus: Effect.Effect<
     ReadonlyArray<ClaudeMcpServerStatus>,
+    ClaudeAgentSdkQueryRunnerError
+  >;
+  readonly contextUsage: Effect.Effect<
+    Parameters<typeof claudeReportedCompactPoint>[0],
     ClaudeAgentSdkQueryRunnerError
   >;
   readonly readMcpResource: (input: {
@@ -2250,6 +2272,10 @@ export const layerQueryRunner: Layer.Layer<
         mcpServerStatus: Effect.tryPromise({
           try: () => queryRuntime.mcpServerStatus(),
           catch: (cause) => queryRunnerError(cause, "mcpServerStatus"),
+        }),
+        contextUsage: Effect.tryPromise({
+          try: () => queryRuntime.getContextUsage(),
+          catch: (cause) => queryRunnerError(cause, "getContextUsage"),
         }),
         readMcpResource: ({ server, uri }) =>
           Effect.tryPromise({
@@ -5840,6 +5866,8 @@ interface ActiveClaudeTurnContext {
   readonly queryPolicy: ClaudeRuntimeQueryPolicy;
   readonly input: ProviderAdapter.ProviderAdapterV2TurnInput;
   readonly autoCompactWindow: string;
+  // Fork: set once the turn has asked Claude Code where it compacts.
+  compactPointAsked?: true;
   readonly nativeThreadId: string;
   readonly nativeTurnId: string;
   nativeMessageCursor: string | null;
@@ -6481,6 +6509,14 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
   const reportedContextWindows = new Map<string, number>();
   // A resumed session's result totals include its earlier turns; this anchor outlives idle release.
   const modelLedgers = new Map<string, ClaudeModelLedger>();
+  // Fork: where Claude Code last said each session compacts, and for which model.
+  const reportedCompactPoints = new Map<
+    string,
+    {
+      readonly model: string;
+      readonly point: NonNullable<ReturnType<typeof claudeReportedCompactPoint>>;
+    }
+  >();
   const claudeContextWindow = (modelSelection: ModelSelection): number | null =>
     resolveClaudeCatalogContextWindowTokens(modelCatalog, modelSelection) ??
     claudeReportedContextWindow(
@@ -7416,6 +7452,30 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           });
         });
 
+        // Fork: Claude Code pins its auto-compact window at a session's first request, so a turn
+        // asks once its first request has reported usage. A CLI that cannot answer keeps the
+        // settings-based threshold.
+        const askCompactPoint = Effect.fnUntraced(function* (context: ActiveClaudeTurnContext) {
+          context.compactPointAsked = true;
+          const live = yield* Ref.get(queryContext);
+          if (live?.nativeThreadId !== context.nativeThreadId) return;
+          const report = yield* live.query.contextUsage.pipe(
+            Effect.timeout("10 seconds"),
+            Effect.tapError((cause) =>
+              Effect.logWarning("orchestration-v2.claude-context-usage-unavailable", { cause }),
+            ),
+            Effect.option,
+          );
+          const point = Option.isSome(report) ? claudeReportedCompactPoint(report.value) : null;
+          if (point === null) reportedCompactPoints.delete(context.nativeThreadId);
+          else {
+            reportedCompactPoints.set(context.nativeThreadId, {
+              model: context.input.modelSelection.model,
+              point,
+            });
+          }
+        });
+
         // Usage without input is a placeholder, not a context measurement.
         const emitContextUsage = Effect.fnUntraced(function* (
           context: ActiveClaudeTurnContext,
@@ -7426,10 +7486,16 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           // Only message_start marks the request start; an assistant snapshot
           // arrives after generation, so it leaves the cache expiry unknown.
           if (requestStarted && context.streamUsage !== null) context.streamUsage.requestedAt = now;
+          if (typeof usage !== "number" && context.compactPointAsked !== true) {
+            yield* askCompactPoint(context);
+          }
+          const reported = reportedCompactPoints.get(context.nativeThreadId);
           const meter = claudeContextMeter({
             contextMeterTokens: adapterOptions.settings.contextMeterTokens,
             contextWindow: claudeContextWindow(context.input.modelSelection),
             autoCompactWindow: context.autoCompactWindow,
+            reportedCompactPoint:
+              reported?.model === context.input.modelSelection.model ? reported.point : null,
           });
           const tokenUsage =
             typeof usage === "number"

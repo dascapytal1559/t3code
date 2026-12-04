@@ -69,8 +69,11 @@ export interface SheetRouteOptions {
   readonly title?: string;
   /** Defaults to glass. "none" when the sheet draws no bar at all. */
   readonly header?: HeaderStyle;
-  /** The initial detent, or "full" for a sheet that always covers the window. */
-  readonly detent: number | "full";
+  /**
+   * The initial detent, "full" for a sheet that always covers the window, or "fit" for one that
+   * takes its content's height on both platforms (its body is a `FitSheet` with `fitsContent`).
+   */
+  readonly detent: number | "full" | "fit";
   /** The largest detent. Defaults to the full window on iOS, where the Duo needs it. */
   readonly maxDetent?: number;
   /** Android's expanded detent when `maxDetent` is unset. */
@@ -88,7 +91,12 @@ export interface SheetRouteOptions {
   readonly duoMinimize?: "never" | "onScrollUp";
 }
 
-function sheetDetents(options: SheetRouteOptions): number[] {
+function sheetDetents(options: SheetRouteOptions): number[] | "fitToContents" {
+  if (Platform.OS === "android" && (options.detent === "fit" || options.androidFit)) {
+    return "fitToContents";
+  }
+  // iOS starts here until its FitSheet has measured the content.
+  if (options.detent === "fit") return formSheetDetents(0.5);
   if (options.detent === "full") return [1];
   if (options.maxDetent !== undefined) return [options.detent, options.maxDetent];
   return formSheetDetents(options.detent, options.androidMaxDetent);
@@ -117,8 +125,7 @@ export function sheetRoute(options: SheetRouteOptions): AppScreenOptions {
     presentation: "formSheet",
     sheetPrefersHorizontalBars: true,
     sheetGrabberVisible: true,
-    sheetAllowedDetents:
-      Platform.OS === "android" && options.androidFit ? "fitToContents" : sheetDetents(options),
+    sheetAllowedDetents: sheetDetents(options),
     ...(Platform.OS === "android" ? { sheetCornerRadius: 28 } : undefined),
     ...(options.spansRail ? { nativeContentInsetHorizontally: false } : undefined),
   } as AppScreenOptions;

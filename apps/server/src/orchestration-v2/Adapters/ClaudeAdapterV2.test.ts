@@ -1444,6 +1444,7 @@ describe("ClaudeAdapterV2 Auto-accept edits", () => {
                 setPermissionMode: () => Effect.void,
                 renameSession: () => Effect.void,
                 backgroundTasks: () => Effect.succeed(false),
+                contextUsage: Effect.succeed({ isAutoCompactEnabled: true }),
                 mcpServerStatus: Effect.succeed([]),
                 readMcpResource: () => Effect.die("unexpected MCP resource read"),
                 callMcpTool: () => Effect.die("unexpected MCP tool call"),
@@ -1573,6 +1574,7 @@ describe("ClaudeAdapterV2 Auto-accept edits", () => {
                 setPermissionMode: () => Effect.void,
                 renameSession: () => Effect.void,
                 backgroundTasks: () => Effect.succeed(false),
+                contextUsage: Effect.succeed({ isAutoCompactEnabled: true }),
                 mcpServerStatus: Effect.succeed([]),
                 readMcpResource: () => Effect.die("unexpected MCP resource read"),
                 callMcpTool: () => Effect.die("unexpected MCP tool call"),
@@ -1709,6 +1711,7 @@ describe("ClaudeAdapterV2 append-system-prompt-file launch argument", () => {
               setPermissionMode: () => Effect.void,
               renameSession: () => Effect.void,
               backgroundTasks: () => Effect.succeed(false),
+              contextUsage: Effect.succeed({ isAutoCompactEnabled: true }),
               mcpServerStatus: Effect.succeed([]),
               readMcpResource: () => Effect.die("unexpected MCP resource read"),
               callMcpTool: () => Effect.die("unexpected MCP tool call"),
@@ -2086,6 +2089,7 @@ describe("ClaudeAdapterV2 provider installation gate", () => {
                 setPermissionMode: () => Effect.void,
                 renameSession: () => Effect.void,
                 backgroundTasks: () => Effect.succeed(false),
+                contextUsage: Effect.succeed({ isAutoCompactEnabled: true }),
                 mcpServerStatus: Effect.succeed([]),
                 readMcpResource: () => Effect.die("unexpected MCP resource read"),
                 callMcpTool: () => Effect.die("unexpected MCP tool call"),
@@ -2203,6 +2207,7 @@ describe("ClaudeAdapterV2 user tools", () => {
                   setPermissionMode: () => Effect.void,
                   renameSession: () => Effect.void,
                   backgroundTasks: () => Effect.succeed(false),
+                  contextUsage: Effect.succeed({ isAutoCompactEnabled: true }),
                   mcpServerStatus: Effect.succeed([]),
                   readMcpResource: () => Effect.die("unexpected MCP resource read"),
                   callMcpTool: () => Effect.die("unexpected MCP tool call"),
@@ -2414,6 +2419,7 @@ const captureSdkExecutablePaths = Effect.fn("captureSdkExecutablePaths")(functio
             setPermissionMode: () => Effect.void,
             renameSession: () => Effect.void,
             backgroundTasks: () => Effect.succeed(false),
+            contextUsage: Effect.succeed({ isAutoCompactEnabled: true }),
             mcpServerStatus: Effect.succeed([]),
             readMcpResource: () => Effect.die("unexpected MCP resource read"),
             callMcpTool: () => Effect.die("unexpected MCP tool call"),
@@ -2654,6 +2660,7 @@ describe("ClaudeAdapterV2 resume compaction", () => {
                 setPermissionMode: () => Effect.void,
                 renameSession: () => Effect.void,
                 backgroundTasks: () => Effect.succeed(false),
+                contextUsage: Effect.succeed({ isAutoCompactEnabled: true }),
                 mcpServerStatus: Effect.succeed([]),
                 readMcpResource: () => Effect.die("unexpected MCP resource read"),
                 callMcpTool: () => Effect.die("unexpected MCP tool call"),
@@ -3047,6 +3054,7 @@ describe("ClaudeAdapterV2 attachments", () => {
                   setPermissionMode: () => Effect.void,
                   renameSession: () => Effect.void,
                   backgroundTasks: () => Effect.succeed(false),
+                  contextUsage: Effect.succeed({ isAutoCompactEnabled: true }),
                   mcpServerStatus: Effect.succeed([]),
                   readMcpResource: () => Effect.die("unexpected MCP resource read"),
                   callMcpTool: () => Effect.die("unexpected MCP tool call"),
@@ -3592,6 +3600,7 @@ describe("ClaudeAdapterV2 native fork", () => {
                 setPermissionMode: () => Effect.void,
                 renameSession: () => Effect.void,
                 backgroundTasks: () => Effect.succeed(false),
+                contextUsage: Effect.succeed({ isAutoCompactEnabled: true }),
                 mcpServerStatus: Effect.succeed([]),
                 readMcpResource: () => Effect.die("unexpected MCP resource read"),
                 callMcpTool: () => Effect.die("unexpected MCP tool call"),
@@ -3974,6 +3983,7 @@ describe("ClaudeAdapterV2 native session identity", () => {
                   setPermissionMode: () => Effect.void,
                   renameSession: () => Effect.void,
                   backgroundTasks: () => Effect.succeed(false),
+                  contextUsage: Effect.succeed({ isAutoCompactEnabled: true }),
                   mcpServerStatus: Effect.succeed([]),
                   readMcpResource: () => Effect.die("unexpected MCP resource read"),
                   callMcpTool: () => Effect.die("unexpected MCP tool call"),
@@ -4325,6 +4335,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       "mcpServerStatus" | "readMcpResource" | "callMcpTool"
     > &
       Partial<Pick<ClaudeAdapterV2.ClaudeAgentSdkQuerySession, "listPermissionRules">>;
+    readonly contextUsage?: ClaudeAdapterV2.ClaudeAgentSdkQuerySession["contextUsage"];
     readonly environment?: NodeJS.ProcessEnv;
     readonly onSessionInit?: (cwd: string) => Effect.Effect<void>;
     readonly subagentLaunchToolUseId?: string;
@@ -4461,6 +4472,8 @@ describe("ClaudeAdapterV2 background wake turns", () => {
                       renameCalls.push(title);
                     }).pipe(Effect.andThen(() => options?.renameSession?.(title) ?? Effect.void)),
                   backgroundTasks: options?.backgroundTasks ?? (() => Effect.succeed(false)),
+                  contextUsage:
+                    options?.contextUsage ?? Effect.succeed({ isAutoCompactEnabled: true }),
                   mcpServerStatus: options?.mcp?.mcpServerStatus ?? Effect.succeed([]),
                   readMcpResource: () => Effect.die("unexpected MCP resource read"),
                   callMcpTool: () => Effect.die("unexpected MCP tool call"),
@@ -4504,6 +4517,8 @@ describe("ClaudeAdapterV2 background wake turns", () => {
                     renameCalls.push(title);
                   }).pipe(Effect.andThen(() => options?.renameSession?.(title) ?? Effect.void)),
                 backgroundTasks: options?.backgroundTasks ?? (() => Effect.succeed(false)),
+                contextUsage:
+                  options?.contextUsage ?? Effect.succeed({ isAutoCompactEnabled: true }),
                 mcpServerStatus: options?.mcp?.mcpServerStatus ?? Effect.succeed([]),
                 readMcpResource:
                   options?.mcp?.readMcpResource ??
@@ -12752,6 +12767,143 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       ),
   );
 
+  it.effect.each([
+    {
+      name: "the point Claude reports over the settings",
+      report: Effect.succeed({ isAutoCompactEnabled: true, autoCompactThreshold: 367_000 }),
+      threshold: 367_000,
+      off: undefined,
+    },
+    {
+      name: "no point when Claude says auto-compact is off",
+      report: Effect.succeed({ isAutoCompactEnabled: false, autoCompactThreshold: 967_000 }),
+      threshold: undefined,
+      off: true,
+    },
+    {
+      name: "the settings' point when Claude cannot answer",
+      report: Effect.fail(
+        new ClaudeAdapterV2.ClaudeAgentSdkQueryRunnerError({
+          method: "getContextUsage",
+          cause: "unsupported",
+        }),
+      ),
+      // The model window less Claude's reserve, from settings that set no window.
+      threshold: 967_000,
+      off: undefined,
+    },
+  ])("reports where Claude compacts: $name", ({ report, threshold, off }) =>
+    Effect.gen(function* () {
+      let asks = 0;
+      const harness = yield* makeWakeHarnessWithOptions({
+        contextUsage: Effect.suspend(() => {
+          asks += 1;
+          return report;
+        }),
+      });
+      yield* harness.runtime.startTurn(
+        makeClaudeTestTurnInput({
+          threadId: harness.threadId,
+          providerThread: harness.providerThread,
+          now: yield* DateTime.now,
+          attemptId: RunAttemptId.make("attempt-reported-compact-point"),
+          text: "Continue.",
+          attachments: [],
+          modelSelection: { ...CLAUDE_TEST_MODEL_SELECTION, model: "claude-opus-5-5" },
+        }),
+      );
+      for (const frame of [
+        usageStreamFrame({
+          type: "message_start",
+          message: { id: "msg_point", usage: { ...zeroUsage, input_tokens: 1_000 } },
+        }),
+        usageSnapshotFrame("msg_point", "00000000-0000-4000-8000-000000000e01", {
+          ...zeroUsage,
+          input_tokens: 1_000,
+          output_tokens: 20,
+        }),
+        makeResultFrame({ uuid: "00000000-0000-4000-8000-000000000e02", result: "Done." }),
+      ])
+        yield* Queue.offer(harness.sdkMessages, frame);
+      assert.equal((yield* Queue.take(harness.terminalReceipts)).status, "completed");
+      const points = harness.events.flatMap((event) =>
+        event.type === "provider_turn.updated" && event.providerTurn.tokenUsage
+          ? [
+              [
+                event.providerTurn.tokenUsage.autoCompactThreshold,
+                event.providerTurn.tokenUsage.autoCompactOff,
+              ],
+            ]
+          : [],
+      );
+      assert.isAbove(points.length, 0);
+      for (const point of points) assert.deepEqual(point, [threshold, off]);
+      // Asked once, when the turn's first request reported usage.
+      assert.equal(asks, 1);
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          NodeServices.layer,
+          NodeCrypto.layer,
+        ),
+      ),
+    ),
+  );
+
+  it.effect("asks Claude where it compacts on every turn", () =>
+    Effect.gen(function* () {
+      // Claude Code can move its window between turns, as after /autocompact.
+      const reports = [367_000, 467_000];
+      const harness = yield* makeWakeHarnessWithOptions({
+        contextUsage: Effect.sync(() => ({
+          isAutoCompactEnabled: true,
+          autoCompactThreshold: reports.shift() ?? 0,
+        })),
+      });
+      for (const index of [0, 1]) {
+        yield* harness.runtime.startTurn(
+          makeClaudeTestTurnInput({
+            threadId: harness.threadId,
+            providerThread: harness.providerThread,
+            now: yield* DateTime.now,
+            attemptId: RunAttemptId.make(`attempt-compact-point-${index}`),
+            providerTurnOrdinal: index + 1,
+            text: "Continue.",
+            attachments: [],
+          }),
+        );
+        for (const frame of [
+          usageSnapshotFrame(`msg_point_${index}`, `00000000-0000-4000-8000-000000000f0${index}`, {
+            ...zeroUsage,
+            input_tokens: 1_000,
+          }),
+          makeResultFrame({ uuid: `00000000-0000-4000-8000-000000000f1${index}`, result: "Done." }),
+        ])
+          yield* Queue.offer(harness.sdkMessages, frame);
+        assert.equal((yield* Queue.take(harness.terminalReceipts)).status, "completed");
+      }
+      assert.deepEqual(
+        harness.events.flatMap((event) =>
+          event.type === "provider_turn.updated" && event.providerTurn.tokenUsage
+            ? [event.providerTurn.tokenUsage.autoCompactThreshold]
+            : [],
+        ),
+        [367_000, 467_000],
+      );
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          NodeServices.layer,
+          NodeCrypto.layer,
+        ),
+      ),
+    ),
+  );
+
   it.effect("reports an empty context when /clear resets the conversation", () =>
     Effect.gen(function* () {
       const harness = yield* makeWakeHarness;
@@ -17452,6 +17604,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
                 setPermissionMode: () => Effect.void,
                 renameSession: () => Effect.void,
                 backgroundTasks: () => Effect.succeed(false),
+                contextUsage: Effect.succeed({ isAutoCompactEnabled: true }),
                 mcpServerStatus: Effect.succeed([]),
                 readMcpResource: () => Effect.die("unexpected MCP resource read"),
                 callMcpTool: () => Effect.die("unexpected MCP tool call"),
@@ -17657,6 +17810,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
               setPermissionMode: () => Effect.void,
               renameSession: () => Effect.void,
               backgroundTasks: () => Effect.succeed(false),
+              contextUsage: Effect.succeed({ isAutoCompactEnabled: true }),
               mcpServerStatus: Effect.succeed([]),
               readMcpResource: () => Effect.die("unexpected MCP resource read"),
               callMcpTool: () => Effect.die("unexpected MCP tool call"),
@@ -17872,6 +18026,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
                   setPermissionMode: () => Effect.void,
                   renameSession: () => Effect.void,
                   backgroundTasks: () => Effect.succeed(false),
+                  contextUsage: Effect.succeed({ isAutoCompactEnabled: true }),
                   mcpServerStatus: Effect.succeed([]),
                   readMcpResource: () => Effect.die("unexpected MCP resource read"),
                   callMcpTool: () => Effect.die("unexpected MCP tool call"),
@@ -21358,6 +21513,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
                 renameSession: () => Effect.void,
                 backgroundTasks: () => Effect.succeed(false),
                 stopTask: () => Effect.void,
+                contextUsage: Effect.succeed({ isAutoCompactEnabled: true }),
                 mcpServerStatus: Effect.die("unexpected MCP server status"),
                 readMcpResource: () => Effect.die("unexpected MCP resource read"),
                 callMcpTool: () => Effect.die("unexpected MCP tool call"),
@@ -25196,6 +25352,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
                 setPermissionMode: () => Effect.void,
                 renameSession: () => Effect.void,
                 backgroundTasks: () => Effect.succeed(false),
+                contextUsage: Effect.succeed({ isAutoCompactEnabled: true }),
                 mcpServerStatus: Effect.succeed([]),
                 readMcpResource: () => Effect.die("unexpected MCP resource read"),
                 callMcpTool: () => Effect.die("unexpected MCP tool call"),
@@ -25377,6 +25534,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
                   setPermissionMode: () => Effect.void,
                   renameSession: () => Effect.void,
                   backgroundTasks: () => Effect.succeed(false),
+                  contextUsage: Effect.succeed({ isAutoCompactEnabled: true }),
                   mcpServerStatus: Effect.succeed([]),
                   readMcpResource: () => Effect.die("unexpected MCP resource read"),
                   callMcpTool: () => Effect.die("unexpected MCP tool call"),
@@ -25558,6 +25716,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
                 setPermissionMode: () => Effect.void,
                 renameSession: () => Effect.void,
                 backgroundTasks: () => Effect.succeed(false),
+                contextUsage: Effect.succeed({ isAutoCompactEnabled: true }),
                 mcpServerStatus: Effect.succeed([]),
                 readMcpResource: () => Effect.die("unexpected MCP resource read"),
                 callMcpTool: () => Effect.die("unexpected MCP tool call"),
@@ -25760,6 +25919,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
                 setPermissionMode: () => Effect.void,
                 renameSession: () => Effect.void,
                 backgroundTasks: () => Effect.succeed(false),
+                contextUsage: Effect.succeed({ isAutoCompactEnabled: true }),
                 mcpServerStatus: Effect.succeed([]),
                 readMcpResource: () => Effect.die("unexpected MCP resource read"),
                 callMcpTool: () => Effect.die("unexpected MCP tool call"),
@@ -25910,6 +26070,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
                   setPermissionMode: () => Effect.void,
                   renameSession: () => Effect.void,
                   backgroundTasks: () => Effect.succeed(false),
+                  contextUsage: Effect.succeed({ isAutoCompactEnabled: true }),
                   mcpServerStatus: Effect.succeed([]),
                   readMcpResource: () => Effect.die("unexpected MCP resource read"),
                   callMcpTool: () => Effect.die("unexpected MCP tool call"),
@@ -26035,6 +26196,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
               setPermissionMode: () => Effect.void,
               renameSession: () => Effect.void,
               backgroundTasks: () => Effect.succeed(false),
+              contextUsage: Effect.succeed({ isAutoCompactEnabled: true }),
               mcpServerStatus: Effect.succeed([]),
               readMcpResource: () => Effect.die("unexpected MCP resource read"),
               callMcpTool: () => Effect.die("unexpected MCP tool call"),

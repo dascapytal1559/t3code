@@ -850,6 +850,8 @@ function makeReplayQueryRunner(
           }).pipe(Effect.as(true)),
         // A result looks for servers that need a sign-in; the replay reports none.
         mcpServerStatus: Effect.succeed([]),
+        // Recordings hold no context usage answers, so replays report no compact point.
+        contextUsage: Effect.succeed({ isAutoCompactEnabled: true }),
         // Recorded CLIs predate MCP Apps capabilities, so replays never reach these.
         readMcpResource: () => Effect.die("unexpected MCP resource read in replay"),
         mcpAuthenticate: () => Effect.die("unexpected MCP sign-in in replay"),

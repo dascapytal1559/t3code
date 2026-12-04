@@ -12,6 +12,7 @@ export function FitSheet({
   header,
   footer,
   avoidsKeyboard,
+  fitsContent: _fitsContent,
   children,
   contentContainerClassName = "gap-2 p-2",
   contentContainerStyle,

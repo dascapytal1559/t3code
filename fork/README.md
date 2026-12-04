@@ -2770,14 +2770,23 @@ agent's project settings, and says so under the choices.
 
 A new session can only start between turns, so with New session the server
 starts one at the end of a turn that leaves the context past Claude's
-auto-compact point less a margin of 30k. Claude Code compacts 33k short of its
-window (or of `CLAUDE_CODE_AUTO_COMPACT_WINDOW` or the instance's Auto-compact
-after), so on a 400k window that is 367k and the new session starts past 337k.
-The margin is room for one more turn: on FirstMate's thread 95% of turns past
-150k grew the context by under 26k (5,692 turns, December 2026). A turn that
-still crosses the point is compacted by Claude as before. The adapter now
-reports the auto-compact point for every Claude session, and
-`autoCompactOff` when auto-compact is disabled, so the box can say so.
+auto-compact point less a margin of 30k. With Claude's default 400k window that
+point is 367k, so the new session starts past 337k. The margin is room for one
+more turn: on FirstMate's thread 95% of turns past 150k grew the context by
+under 26k (5,692 turns, December 2026). A turn that still crosses the point is
+compacted by Claude as before.
+
+The point is Claude Code's own answer. Claude Code compacts 33k short of its
+auto-compact window, and since 2.1.334 that window for the 1M models is a size
+its server tunes per model (400k on every current model, December 2026) and
+pins at a session's first request, so no settings file shows it. Upstream's
+adapter works the point out from the settings and env instead, and said 967k.
+The fork's adapter asks Claude Code (`getContextUsage`) once per turn, when the
+turn's first request reports usage, and reports its threshold, or
+`autoCompactOff` when it says auto-compact is off; a CLI that cannot answer
+keeps upstream's settings-based point. Code: `claudeReportedCompactPoint` and
+`askCompactPoint` in
+[ClaudeAdapterV2.ts](../apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts).
 
 Both new sessions send the same note as Start a new session, and start only
 when idle compaction could: the latest run completed on the current session, no
@@ -3250,7 +3259,13 @@ auto-compact threshold and a Compact context button when the provider has
 `/compact`. It shows on web and desktop with no setting. T3 Fork shows the same
 ring in the message box; tapping it opens a Context window sheet with the same
 figures and actions (`ThreadContextSheet.tsx`, rules in
-`apps/mobile/src/lib/threadContextWindow.ts`).
+`apps/mobile/src/lib/threadContextWindow.ts`). The sheet takes its content's
+height on iOS as on Android (the route's `detent: "fit"`, `FitSheet` with
+`fitsContent`), and scrolls only when the content is taller than the screen,
+as on a small phone or with a large text size. iOS can't use the native
+`fitToContents` there: each iOS sheet holds a native stack, which can't size
+itself to its content, so the sheet opened full height and empty. `FitSheet`
+instead sets the sheet's first detent from the measured content height.
 Upstream moved context fill out of the composer:
 https://github.com/pingdotgg/t3code/pull/33131 (8 Nov 2026) deleted the ring
 with the Labs toggle that hid it, "Context window indicator (legacy)", and the
@@ -3272,8 +3287,10 @@ For a Claude thread the ring's 100% is **Context meter full at** in the Claude
 instance settings, 400,000 tokens unless changed, capped at the model's window;
 upstream measures against the whole window, 1,000,000 for the 1M models. Claude
 Code compacts at about 367,000 tokens on those models when no compaction window
-is set (Claude Code 2.1.334, 2 Dec 2026), and someone who turns automatic
-compaction off and clears threads by hand wants a full ring to mean about that.
+is set (its 400,000 window less a 33,000 reserve, Claude Code 2.1.334 to
+2.1.336, December 2026; see [Agent context choices](#agent-context-choices)), and
+someone who turns automatic compaction off and clears threads by hand wants a
+full ring to mean about that.
 The adapter reports it as the turn usage's `meterTokens`, which the shared
 context-window snapshot in
 [contextWindow.ts](../packages/client-runtime/src/state/contextWindow.ts) uses

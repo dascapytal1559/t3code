@@ -113,7 +113,7 @@ export function ThreadContextSheet({ route }: StaticScreenProps<ThreadContextTar
   return (
     <FitSheet
       header={<SheetHeader title={gt("Context window")} onClose={() => navigation.goBack()} />}
-      showsVerticalScrollIndicator={false}
+      fitsContent
     >
       {usage === null ? (
         <Text className="text-sm text-foreground-muted">
