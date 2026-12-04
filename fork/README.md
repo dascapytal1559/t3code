@@ -927,6 +927,107 @@ front of it rather than reusing it. Native crashes, which kill the app before
 JavaScript runs, still reach only App Store Connect's TestFlight crash feedback.
 In a release build an unhandled promise rejection is saved too, as non-fatal.
 
+### Phone screen check
+
+Phone changes break layout where nobody looks: a button slides under another, a
+sheet cuts off its last row, a pill floats away from the box it belongs to. So
+the phone has its own check. It pictures a fixed list of screens on the iPhone
+17 simulator for two commits, against the same made-up server, outlines the
+pixels that changed, and looks for three kinds of layout fault in every picture.
+
+A phone worker runs it after its change, on the simulator T3's `device_open`
+gives it (its `agentDevice.command` and `targetArgs`):
+
+```bash
+vp run mobile:screens run --before main --out <folder> \
+  --agent-device "$agent_device_command" -- "${agent_device_target_args[@]}"
+```
+
+The after side is the checkout as it is, uncommitted edits included;
+`--after <commit>` pictures a commit instead. `--only
+workers/four-two-line,context/near-full` and `--themes light` narrow a run, and
+`vp run mobile:screens list` prints every screen and state with what it guards.
+The run takes the heavy-test lock (`~/.local/state/heavy-test.lock`) itself and
+waits up to 20 minutes for it; `--lock none` skips that when the caller holds it.
+A full run takes about 9 minutes: per side, a 40-second seed, a bundle build
+and 11 states in light and dark. It exits non-zero when a picture could not be
+taken.
+
+**The made-up phone.** Each side starts from a fresh throwaway server under
+`.t3/screens` (`--home`), never `~/.t3`, listening on 127.0.0.1 only.
+`vp run mobile:screens seed` starts one alone, to look around by hand. It holds:
+
+- Firstmate and Bosun, pinned, on a stand-in Claude CLI with three accounts
+  whose weekly, Fable and 5-hour limits show under Usage, beside Codex and Grok
+  limits from a stand-in limits hub.
+- Firstmate's long thread at about 80% of a 1M context window, and its 4
+  workers with two-line titles in every status.
+- Bosun's 12 workers in every status (held, approval, question, failed, done,
+  labelled, woken, idle), a new session started while a turn runs, so the
+  session note sits under "Working for", and one message queued behind it.
+
+Everything in it is made up; workers answer through the Replay provider. Limits
+reset a fixed time after they are read, so Usage reads the same in every run.
+At the start of each side the app's saved connections are wiped (its data and
+the simulator's keychain, which is the only reset the keychain has). Before
+launch the run writes into the app's own data: the showcase-scene file
+(`Library/Caches/T3ShowcaseScene`), which shows the mic on a simulator with no
+dictation, and the dev client's preferences that keep its menu and floating
+Tools button off the screen.
+
+**Two commits, one dev client when they can share it.** The run copies each
+side's app files (`apps/mobile` and `packages`) into the checkout, runs
+`mobile:install` on them and starts Metro. When the sides share native code, as
+a JavaScript-only change does, that install does nothing and both load into the
+same dev client. When a side's native code differs from the installed client,
+that side gets a client built from its own native code, from the cache in
+seconds or a build of several minutes, and `review.html` says so: old
+JavaScript on a newer client draws "Unimplemented component" where a removed
+native view was. When the run ends the checkout's own client goes back. The run
+backs up every file it replaces under `.t3/screens-swap/` first and puts the
+checkout back when the run ends, fails or is stopped, and the next run undoes
+one that was killed. The server always runs the checkout's own code, and
+`node_modules` stays the checkout's, so a side with its own `package.json` is
+named in `review.html`. A side that does not start leaves a picture of its
+screen in `logs/`.
+
+Some changes do not count, and show as dashed boxes: text that differs only in
+a time ("Working for 1m 12s"), anything that moved between two pictures of one
+side taken a second apart, such as a spinner, and the status bar. Nor does an
+element that landed one pixel away, as a system menu does from run to run, or a
+speck of under 10 pixels, as a glass button's rim renders. Two runs of the same
+code show no change.
+
+**Layout checks.** For every picture, and in `mobile:audit capture`, the
+screen's accessibility tree is checked for:
+
+- `overlap`: two controls drawn over each other by more than 4 points, not
+  counting a list row that scrolls under a fixed bar, a row over its own swipe
+  actions, or anything under a modal's backdrop. A disabled control, such as
+  Send in an empty box, counts where it shows past the control it overlaps; the
+  tree does not say whether one wholly behind another is drawn at all.
+- `cut-off`: something cut by its sheet, by a scroll area that cannot scroll,
+  or by the screen edge. UIKit's own views, such as a sheet's grabber, are left
+  out.
+- `placeholder`: raw `{name}` text, a translation that lost its value.
+
+**Output.** The run writes into `--out`; firstmate reads these by name and
+column:
+
+| File          | Contents                                                                                                                                                                          |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `review.html` | One section per screen, state and theme: before and after side by side, changed pixels outlined in red, layout findings in amber, new ones in bold red.                           |
+| `changes.tsv` | `screen`, `state`, `theme`, `changed_pixels`, `before_png`, `after_png`. Paths are relative to the folder; `changed_pixels` is -1 when a side could not be pictured.              |
+| `audit.json`  | The after side's layout findings, each with `screen`, `state`, `theme`, `kind`, `rect` (points), `label`, `detail` and `new_vs_main` (true when the before side did not have it). |
+| `marks.tsv`   | Empty but for its header, `screen`, `state`, `theme`, `verdict`, `note`. The worker adds a row for each changed picture, verdict `meant` or `fixed`.                              |
+
+Beside them: `shots/` (the pictures), `raw/` (the second pictures and
+accessibility trees) and `logs/` (Metro and the dev client installs).
+
+To add a screen, add a state to `scripts/mobile-screens/screens.ts`: a `go`
+from Firstmate's thread and a `leave` back to it. Data it needs goes in
+`fixture.ts` and `seed.ts` beside it.
+
 ### Pairing the phone
 
 1. On the iPhone, open TestFlight and install T3 Fork.

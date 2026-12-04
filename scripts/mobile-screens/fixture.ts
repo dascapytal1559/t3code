@@ -1,0 +1,279 @@
+// @effect-diagnostics globalDate:off - plain data shared with the stand-in CLI, which has no Effect runtime.
+/**
+ * The made-up data every phone check shares, shaped like a real fleet: three Claude accounts,
+ * Codex and Grok limits, four two-line workers, twelve in every status, a long thread, a held
+ * turn after a new session, a queued message, context near 80% of 1M. Nothing here is real.
+ */
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/** The model every agent thread uses; Opus has a fixed 1M window in the server's catalog. */
+export const AGENT_MODEL = "claude-opus-5-5";
+export const CONTEXT_WINDOW = 1_000_000;
+/** Tokens the last Firstmate turn reports, about 80% of the window. */
+export const FIRSTMATE_CONTEXT_TOKENS = 804_000;
+/**
+ * Where the stand-in Claude says it compacts. Real 1M sessions compact far lower; this sits above
+ * Firstmate's tokens so the sheet shows a nearly full window that has not compacted.
+ */
+export const AUTO_COMPACT_AT = 967_000;
+/** Tokens the held Bosun turn reports since its new session. */
+export const BOSUN_CONTEXT_TOKENS = 46_000;
+
+export interface ClaudeAccount {
+  /** Provider instance id; the first is the driver's default, so it is account 1. */
+  readonly instanceId: string;
+  readonly email: string;
+  readonly weekly: number;
+  readonly fable: number;
+  readonly session: number;
+  readonly weeklyResetsIn: number;
+  readonly sessionResetsIn: number;
+}
+
+export const CLAUDE_ACCOUNTS: ReadonlyArray<ClaudeAccount> = [
+  {
+    instanceId: "claudeAgent",
+    email: "first.account@example.com",
+    weekly: 63,
+    fable: 81,
+    session: 42,
+    weeklyResetsIn: 2 * DAY + 4 * HOUR,
+    sessionResetsIn: 2 * HOUR + 10 * MINUTE,
+  },
+  {
+    instanceId: "claudeSecond",
+    email: "second.account@example.com",
+    weekly: 38,
+    fable: 55,
+    session: 91,
+    weeklyResetsIn: 4 * DAY + 9 * HOUR,
+    sessionResetsIn: 35 * MINUTE,
+  },
+  {
+    instanceId: "claudeThird",
+    email: "third.account@example.com",
+    weekly: 12,
+    fable: 7,
+    session: 3,
+    weeklyResetsIn: 6 * DAY + 1 * HOUR,
+    sessionResetsIn: 4 * HOUR + 40 * MINUTE,
+  },
+];
+
+/** The account the agents run on: the second, so the model button carries the "2" badge. */
+export const AGENT_INSTANCE = "claudeSecond";
+
+export const CODEX_LIMITS = {
+  email: "codex.account@example.com",
+  plan: "pro",
+  session: { usedPercent: 27, resetsIn: 3 * HOUR + 20 * MINUTE, windowMins: 300 },
+  weekly: { usedPercent: 71, resetsIn: 3 * DAY + 6 * HOUR, windowMins: 7 * 24 * 60 },
+} as const;
+
+export const GROK_LIMITS = {
+  email: "grok.account@example.com",
+  usedPercent: 46,
+  periodStartedAgo: 3 * DAY,
+  periodEndsIn: 4 * DAY,
+} as const;
+
+/**
+ * Reset times count from the moment a limit is read, plus half a minute: Usage reads limits as it
+ * opens, so its pictures show the same whole minutes in every run.
+ */
+export const resetsAt = (offset: number) => Date.now() + offset + 30_000;
+
+/** Claude's `get_usage` answer for one account, as the CLI returns it (percentages 0-100). */
+export function claudeUsageResponse(account: ClaudeAccount) {
+  const at = (offset: number) => new Date(resetsAt(offset)).toISOString();
+  return {
+    rate_limits_available: true,
+    rate_limits: {
+      five_hour: { utilization: account.session, resets_at: at(account.sessionResetsIn) },
+      seven_day: { utilization: account.weekly, resets_at: at(account.weeklyResetsIn) },
+      model_scoped: [
+        {
+          display_name: "Fable",
+          utilization: account.fable,
+          resets_at: at(account.weeklyResetsIn),
+        },
+      ],
+    },
+  };
+}
+
+export const AGENTS = {
+  firstmate: { project: "fleet-deck", agentName: "Firstmate", orderKey: "a0" },
+  bosun: { project: "harbor-watch", agentName: "Bosun", orderKey: "a1" },
+} as const;
+
+/** Workers' projects carry no agent name, so their cards show their own titles. */
+export const WORKER_PROJECTS = ["tide-tables", "lantern-api"] as const;
+
+/**
+ * How a worker reaches its status. `label` is the coordinator's word on its card; the rest come
+ * from real runs: `held` stays working, `approval` and `question` wait on the user, `failed`
+ * fails, `done` finishes after a visit (an unread finish), `woke` passed a snooze's wake time.
+ */
+export type WorkerState =
+  | { readonly kind: "label"; readonly label: string }
+  | { readonly kind: "held" }
+  | { readonly kind: "approval" }
+  | { readonly kind: "question" }
+  | { readonly kind: "failed" }
+  | { readonly kind: "done" }
+  | { readonly kind: "woke" }
+  | { readonly kind: "idle" };
+
+export interface Worker {
+  readonly key: string;
+  readonly title: string;
+  readonly project: (typeof WORKER_PROJECTS)[number];
+  readonly state: WorkerState;
+}
+
+const label = (text: string): WorkerState => ({ kind: "label", label: text });
+
+/** Firstmate's crew: four two-line titles, one in each colour the mini-map draws. */
+export const FIRSTMATE_WORKERS: ReadonlyArray<Worker> = [
+  {
+    key: "fm-1",
+    title: "Reply box keeps its six buttons when the account badge and the mic both show",
+    project: "tide-tables",
+    state: label("Testing"),
+  },
+  {
+    key: "fm-2",
+    title: "Usage limits list every Claude account with its weekly and Fable bars side by side",
+    project: "lantern-api",
+    state: label("Waiting for captain"),
+  },
+  {
+    key: "fm-3",
+    title: "Workers sheet fits four two-line titles without cutting off the last status line",
+    project: "tide-tables",
+    state: label("Queued"),
+  },
+  {
+    key: "fm-4",
+    title: "Context sheet opens tall enough to show the whole window and the new-session button",
+    project: "lantern-api",
+    state: { kind: "done" },
+  },
+];
+
+/** Bosun's crew: twelve workers covering every status a worker row can show. */
+export const BOSUN_WORKERS: ReadonlyArray<Worker> = [
+  {
+    key: "bo-1",
+    title: "Nightly screen check compares main with the branch on the same dev client",
+    project: "lantern-api",
+    state: { kind: "held" },
+  },
+  {
+    key: "bo-2",
+    title: "Tide table import asks before it rewrites the harbour's saved moorings",
+    project: "tide-tables",
+    state: { kind: "approval" },
+  },
+  {
+    key: "bo-3",
+    title: "Lantern API needs to know which region the new forecast endpoint serves",
+    project: "lantern-api",
+    state: { kind: "question" },
+  },
+  {
+    key: "bo-4",
+    title: "Forecast cache warms itself before the morning rush of tide lookups starts",
+    project: "tide-tables",
+    state: { kind: "failed" },
+  },
+  {
+    key: "bo-5",
+    title: "Harbour map draws every buoy once, without the doubled outline on zoom",
+    project: "lantern-api",
+    state: { kind: "done" },
+  },
+  {
+    key: "bo-6",
+    title: "Mooring list scrolls to the newest boat when a booking lands from the web",
+    project: "tide-tables",
+    state: label("Testing"),
+  },
+  {
+    key: "bo-7",
+    title: "Storm warnings reach the phone even when the app has been closed for a day",
+    project: "lantern-api",
+    state: label("Waiting for captain"),
+  },
+  {
+    key: "bo-8",
+    title: "Booking page keeps the chosen berth when the harbour switches to winter hours",
+    project: "tide-tables",
+    state: label("Queued"),
+  },
+  {
+    key: "bo-9",
+    title: "Lantern API answers in under a second for the five busiest ports at peak time",
+    project: "lantern-api",
+    state: label("Waiting"),
+  },
+  {
+    key: "bo-10",
+    title: "Tide chart labels stay readable in dark mode on the smallest supported phone",
+    project: "tide-tables",
+    state: label("Failed"),
+  },
+  {
+    key: "bo-11",
+    title: "Weekly report mails the harbour master a summary of every late departure",
+    project: "lantern-api",
+    state: { kind: "woke" },
+  },
+  {
+    key: "bo-12",
+    title: "Ferry timetable shows the next three sailings above the fold on every screen",
+    project: "tide-tables",
+    state: { kind: "idle" },
+  },
+];
+
+/** Captain's messages for Firstmate's long thread; each gets a reply with work rows. */
+export const FIRSTMATE_TALK: ReadonlyArray<string> = [
+  "Morning. What landed overnight, and is anything waiting on me?",
+  "Send the reply box overlap to a worker, with before and after pictures on the iPhone 17.",
+  "How is the usage limits split going? I want the pace bar back on the Claude rows.",
+  "Ask the tide-tables worker why the import wants to rewrite the moorings.",
+  "Park the forecast cache task until the API answers in time.",
+  "What does the nightly screen check flag today?",
+  "Give the workers sheet four two-line titles in the test data and check it again.",
+  "Summarise where each worker is, one line each.",
+  "Queue the context sheet fix after the reply box lands.",
+  "Anything else I should look at before lunch?",
+];
+
+/** Bosun's earlier talk before its new session. */
+export const BOSUN_TALK: ReadonlyArray<string> = [
+  "Check the harbour watch for anything stuck overnight.",
+  "Start the nightly screen check against main and report what moved.",
+];
+
+/** Queued behind Bosun's running turn, the one its new session started. */
+export const BOSUN_QUEUED_MESSAGE =
+  "When that finishes, send me the three screens that changed most, light and dark.";
+
+/** Replay recordings (devReplay "models") the workers' replies come from. */
+export const REPLAY_MODELS = {
+  reply: "multi-turn",
+  approval: "approval",
+  question: "question",
+} as const;
+
+export const WORKER_PROMPT = "Pick this up and report back with what changed.";
+/** The stand-in Claude keeps a turn with this prompt running until it is interrupted. */
+export const WORKER_HOLD_PROMPT = "Run the nightly screen check and keep me posted.";
+/** The stand-in Claude fails a turn with this prompt. */
+export const WORKER_FAIL_PROMPT = "Warm the forecast cache and run its test.";

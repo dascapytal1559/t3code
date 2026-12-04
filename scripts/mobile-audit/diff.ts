@@ -47,10 +47,13 @@ const RawSnapshotNodeSchema = Schema.Struct({
   ref: Schema.optional(Schema.String),
   type: Schema.optional(Schema.String),
   role: Schema.optional(Schema.String),
+  /** agent-device's platform-neutral type, such as "button" or "scroll-area". */
+  kind: Schema.optional(Schema.String),
   label: Schema.optional(Schema.String),
   identifier: Schema.optional(Schema.String),
   contentDescription: Schema.optional(Schema.String),
   text: Schema.optional(Schema.String),
+  value: Schema.optional(Schema.String),
   rect: Schema.optional(AuditRectSchema),
   enabled: Schema.optional(Schema.Boolean),
   hittable: Schema.optional(Schema.Boolean),

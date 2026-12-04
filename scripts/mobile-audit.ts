@@ -17,6 +17,7 @@ import {
   renderBeforeAfterComparison,
   renderSingleAnnotatedImage,
 } from "./mobile-audit/annotate.ts";
+import { layoutFindings } from "./mobile-audit/layout.ts";
 import {
   AgentDeviceEnvelopeSchema,
   AuditCaptureSchema,
@@ -173,7 +174,8 @@ const runCapture = Effect.fn("mobileAudit.capture")(function* (input: {
     screen: input.screen,
     ...(viewport === undefined ? {} : { viewport }),
     pixelDensity: input.platform === "android" ? (snapData.androidSnapshot?.pixelDensity ?? 1) : 1,
-    findings: auditData.findings ?? [],
+    // agent-device's own audit, plus the layout checks it lacks: overlap, cut-off, placeholder.
+    findings: [...(auditData.findings ?? []), ...layoutFindings(snapData)],
     ...(auditData.guidance === undefined ? {} : { guidance: auditData.guidance }),
     ...(auditData.limitations === undefined ? {} : { limitations: auditData.limitations }),
   };
