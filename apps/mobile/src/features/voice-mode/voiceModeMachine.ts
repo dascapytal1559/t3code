@@ -82,8 +82,6 @@ export type VoiceModeEvent =
   | { readonly type: "readNow"; readonly message: VoiceModeMessage }
   /** The on-screen stop for the message being read. */
   | { readonly type: "skip" }
-  /** The lock screen's pause: hold the message being read until a press picks it back up. */
-  | { readonly type: "pause" }
   | { readonly type: "speechProgress"; readonly utteranceId: string; readonly offset: number }
   | { readonly type: "speechFinished"; readonly utteranceId: string }
   /** `replaced` when another utterance took the voice. */
@@ -293,6 +291,11 @@ function perform(state: VoiceModeState, action: VoiceModeAction | null): VoiceMo
         : { state, effects: [cue("nothing")] };
     case "reply":
       return startRecording({ ...state, suspended: false });
+    case "pause":
+      // Held as if the headphones had left, so new messages wait and a press resumes.
+      return state.reader.kind === "speaking"
+        ? holdReader({ ...state, suspended: true })
+        : unchanged({ ...state, suspended: true });
     case "resume":
       return read({ ...state, suspended: false });
     case "skip":
@@ -338,12 +341,6 @@ export function reduceVoiceMode(state: VoiceModeState, event: VoiceModeEvent): V
     case "skip":
       return state.reply.kind === "none" && state.reader.kind !== "idle"
         ? skip(state)
-        : unchanged(state);
-
-    case "pause":
-      // Held as if the headphones had left, so new messages wait and a press resumes.
-      return state.reply.kind === "none" && state.reader.kind === "speaking"
-        ? holdReader({ ...state, suspended: true })
         : unchanged(state);
 
     case "speechProgress":
@@ -491,6 +488,7 @@ export type VoiceModeAction =
   | "reply"
   | "keep"
   | "another"
+  | "pause"
   | "resume"
   | "skip"
   | "send"
@@ -507,21 +505,25 @@ export interface VoiceModeGestures {
 /**
  * The press map: what one, two and three presses do right now. It is the only one. Every control
  * that sends presses (the headphones' stem, the Action button) goes through it in
- * `reduceVoiceMode`, and the panel's and lock screen's buttons are labelled from it.
+ * `reduceVoiceMode`, and the shelf's and lock screen's buttons are labelled from it. While a
+ * message is read or paused, one press pauses and plays it, two reply and three skip it.
  */
 export function voiceModeGestures(state: VoiceModeState): VoiceModeGestures {
   switch (state.reply.kind) {
     case "none": {
       const reading = state.reader.kind !== "idle";
       const resumable = state.suspended && (reading || state.queue.length > 0);
+      if (reading || resumable) {
+        return {
+          press: resumable ? "resume" : "pause",
+          doublePress: "reply",
+          triplePress: reading ? "skip" : null,
+        };
+      }
       return {
-        press: resumable ? "resume" : "reply",
-        doublePress: reading ? "skip" : state.draftEmpty ? null : "send",
-        triplePress: reading
-          ? "skip"
-          : state.lastRead !== null && !state.suspended
-            ? "replay"
-            : null,
+        press: "reply",
+        doublePress: state.draftEmpty ? null : "send",
+        triplePress: state.lastRead !== null && !state.suspended ? "replay" : null,
       };
     }
     case "ready":

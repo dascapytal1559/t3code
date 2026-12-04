@@ -21,6 +21,7 @@ import {
   INLINE_EDITOR_MIN_WIDTH,
   useCompactComposerEditor,
   useComposerChrome,
+  useComposerDock,
   useComposerTextStyle,
 } from "../../components/ComposerSurface";
 import {
@@ -102,6 +103,7 @@ export function CrewReplyComposer(props: {
   const bodyText = useComposerTextRole();
   const textStyle = useComposerTextStyle(bodyText);
   const chrome = useComposerChrome();
+  const dock = useComposerDock();
   const [focused, setFocused] = useState(false);
   const compactEditor = useCompactComposerEditor(bodyText, draft, Platform.OS === "ios" && focused);
   const voiceInput = useVoiceInputController({
@@ -246,12 +248,16 @@ export function CrewReplyComposer(props: {
   return (
     <Animated.View
       onLayout={(event) => props.onHeightChange(event.nativeEvent.layout.height)}
-      className={Platform.OS === "android" ? "bg-screen px-[12px]" : "px-[12px]"}
-      style={{ paddingTop: 6, paddingBottom: props.bottomInset + COMPOSER_BOTTOM_GUTTER }}
+      className={Platform.OS === "android" ? "bg-screen" : undefined}
+      style={{
+        paddingHorizontal: dock.paddingHorizontal,
+        paddingTop: dock.paddingTop,
+        paddingBottom: props.bottomInset + COMPOSER_BOTTOM_GUTTER,
+      }}
     >
       <View
         className={
-          Platform.OS === "android"
+          Platform.OS === "android" || dock.inSlab
             ? "hidden"
             : "absolute inset-0 bg-linear-to-b from-screen/0 via-screen/60 to-screen/90"
         }
@@ -277,7 +283,8 @@ export function CrewReplyComposer(props: {
               compact
               hidden={dictating}
             >
-              <View style={{ width: EDITOR_LEADING_INSET - 8 }} />
+              {/* Fork: in the slab the mic leads, as in an agent's box. */}
+              {dock.inSlab ? dictationStart : <View style={{ width: EDITOR_LEADING_INSET - 8 }} />}
               <Animated.View
                 className="min-w-0 flex-1"
                 onLayout={compactEditor.onEditorLayout}
@@ -332,7 +339,7 @@ export function CrewReplyComposer(props: {
                 }
               >
                 {contextRing}
-                {dictationStart}
+                {dock.inSlab ? null : dictationStart}
                 {action}
               </View>
             </ComposerDictationDraftContent>

@@ -169,7 +169,7 @@ describe("VoiceModeSession", () => {
     await h.run(
       () => h.session.receive("A", A),
       () => h.speech({ type: "progress", id: "A#1", offset: 30 }),
-      () => h.remote("pause"),
+      () => h.remote("next"),
       () => h.recorder({ type: "started" }),
       () => h.remote("play"),
       () => h.recorder({ type: "transcribed", text: "Ship it." }),
@@ -200,7 +200,7 @@ describe("VoiceModeSession", () => {
     await h.run(
       () => h.session.receive("A", A),
       () => h.speech({ type: "progress", id: "A#1", offset: 30 }),
-      () => h.remote("toggle"),
+      () => h.remote("next"),
       () => h.recorder({ type: "started" }),
       () => h.remote("toggle"),
       () => h.recorder({ type: "transcribed", text: "One." }),
@@ -239,8 +239,10 @@ describe("VoiceModeSession", () => {
       await h.run(
         () => h.session.receive("A", A),
         () => h.speech({ type: "progress", id: "A#1", offset: 30 }),
-        ...(options.interrupted ? [] : [() => h.speech({ type: "finished", id: "A#1" })]),
-        () => h.remote("toggle"),
+        // Two presses reply over a message being read; one does with nothing being read.
+        ...(options.interrupted
+          ? [() => h.remote("next")]
+          : [() => h.speech({ type: "finished", id: "A#1" }), () => h.remote("toggle")]),
         () => h.recorder({ type: "started" }),
         () => h.remote("toggle"),
         () => h.recorder({ type: "transcribed", text: "Ship it." }),
@@ -282,19 +284,19 @@ describe("VoiceModeSession", () => {
   });
 
   describe("with the action sounds muted", () => {
-    /** A message read, answered by voice and sent, the next skipped, a reply dropped, then End. */
+    /** A message read, answered by voice and sent, the next skipped and read again, then End. */
     async function answerAndEnd(muted: boolean) {
       const h = await harness({ muted });
       await h.run(
         () => h.session.receive("A", A),
         () => h.speech({ type: "progress", id: "A#1", offset: 30 }),
-        () => h.remote("pause"),
+        () => h.remote("next"),
         () => h.recorder({ type: "started" }),
         () => h.remote("play"),
         () => h.recorder({ type: "transcribed", text: "Ship it." }),
         () => h.session.receive("B", "Message B."),
         () => h.remote("next"),
-        () => h.remote("next"),
+        () => h.remote("previous"),
         () => h.remote("previous"),
       );
       await h.session.stop();
@@ -333,7 +335,7 @@ describe("VoiceModeSession", () => {
     await h.run(() => h.session.receive("A", A));
     const cue = h.holdCue();
     await h.run(() => h.session.receive("B", "Message B."));
-    h.remote("next");
+    h.remote("previous");
     await cue.started;
     expect(h.log.at(-1)).toBe("cue skipped");
 
@@ -526,15 +528,17 @@ describe("the Action button", () => {
     return { [Symbol.dispose]: () => vi.useRealTimers() };
   }
 
-  it("answers a message with presses alone, as the stem does: one to reply, one to keep, two to send", async () => {
+  it("answers a message with presses alone, as the stem does: two to reply, one to keep, two to send", async () => {
     using _clock = fakeClock();
     const h = await harness();
     await h.run(
       () => h.session.receive("A", A),
       () => h.speech({ type: "progress", id: "A#1", offset: 30 }),
       () => h.actionButton(),
+      () => h.wait(600),
+      () => h.actionButton(),
     );
-    // A second press would make it a skip, so the reply waits for the window.
+    // A third press would make it a skip, so the reply waits for the window.
     expect(h.log).toEqual([`speak A#1: ${A}`]);
     await h.run(
       () => h.wait(ACTION_BUTTON_WINDOW),
@@ -570,37 +574,26 @@ describe("the Action button", () => {
     ]);
   });
 
-  it("skips the message being read with two presses once the window closes, and with three at once", async () => {
+  it("skips the message being read with three presses at once", async () => {
     using _clock = fakeClock();
     const h = await harness();
     await h.run(
       () => h.session.receive("A", A),
       () => h.session.receive("B", "Message B."),
-      () => h.session.receive("C", "Message C."),
+      () => h.actionButton(),
+      () => h.wait(600),
       () => h.actionButton(),
       () => h.wait(600),
       () => h.actionButton(),
     );
-    expect(h.log).toEqual([`speak A#1: ${A}`]);
-    await h.run(() => h.wait(ACTION_BUTTON_WINDOW));
     expect(h.log).toEqual([
       `speak A#1: ${A}`,
       "stop speech",
       "cue skipped",
       "speak B#2: Message B.",
     ]);
-
-    h.log.length = 0;
-    await h.run(
-      () => h.actionButton(),
-      () => h.wait(600),
-      () => h.actionButton(),
-      () => h.wait(600),
-      () => h.actionButton(),
-    );
-    expect(h.log).toEqual(["stop speech", "cue skipped", "speak C#3: Message C."]);
     await h.run(() => h.wait(ACTION_BUTTON_WINDOW));
-    expect(h.log).toHaveLength(3);
+    expect(h.log).toHaveLength(4);
   });
 
   it("opens the microphone at once where only one press means anything, and throws the recording away with three", async () => {
@@ -640,16 +633,21 @@ describe("the Action button", () => {
     expect(h.log).toEqual(["send: Typed.", "cue sent"]);
   });
 
-  it("picks a paused message back up with a lone press, once no second press came", async () => {
+  it("pauses the message being read with a lone press and plays it with the next, each once no second press came", async () => {
     using _clock = fakeClock();
     const h = await harness();
     await h.run(
       () => h.session.receive("A", A),
       () => h.speech({ type: "progress", id: "A#1", offset: 30 }),
-      () => h.session.pause(),
       () => h.actionButton(),
     );
+    expect(h.log).toEqual([`speak A#1: ${A}`]);
+    await h.run(() => h.wait(ACTION_BUTTON_WINDOW));
     expect(h.log).toEqual([`speak A#1: ${A}`, "stop speech"]);
+    expect(h.views.at(-1)?.status).toBe("paused");
+
+    await h.run(() => h.actionButton());
+    expect(h.log).toHaveLength(2);
     await h.run(() => h.wait(ACTION_BUTTON_WINDOW));
     expect(h.log.at(-1)).toBe("speak A#2: Second sentence of A. Third.");
   });

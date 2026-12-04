@@ -1,4 +1,3 @@
-import { useAtomValue } from "@effect/atom-react";
 import { use, useState, type ReactNode } from "react";
 import { I18nManager, Platform, type ViewStyle } from "react-native";
 import Animated, {
@@ -16,9 +15,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAdaptiveWorkspaceLayout } from "../features/layout/AdaptiveWorkspaceLayout";
 import { useSidebarWorkspaceTabs } from "../features/layout/workspace/useSystemWorkspaceTabBar";
 import {
-  BOTTOM_NAV_FALLBACK_HEIGHT,
-  BottomNavInsetContext,
-  bottomNavHeightAtom,
+  BottomNavContext,
+  bottomNavHeight,
+  SLAB_INSET,
+  SLAB_PADDING,
 } from "../features/home/bottom-nav-inset";
 import { useAndroidFloatingTabs } from "../features/settings/appearance/AppearancePreferencesProvider";
 import { compactEditorInsets } from "../features/threads/compactEditorInsets";
@@ -182,6 +182,8 @@ export function ComposerSurface(props: {
   readonly tone?: "warning";
 }) {
   const colors = useUniwindTheme();
+  // Fork: in the bottom slab the slab is the glass, and the field a plain fill set into it.
+  const inSlab = use(BottomNavContext) != null;
   const targetBorderRadius =
     typeof props.style.borderRadius === "number" ? props.style.borderRadius : 0;
   const shouldAnimate = props.animateLayout !== false && Platform.OS !== "android";
@@ -204,7 +206,9 @@ export function ComposerSurface(props: {
   return (
     <Animated.View
       className={
-        Platform.OS === "android" ? undefined : "shadow-[0_6px_28px] shadow-adaptive-black-a15-a35"
+        inSlab || Platform.OS === "android"
+          ? undefined
+          : "shadow-[0_6px_28px] shadow-adaptive-black-a15-a35"
       }
       layout={layoutTransition}
       style={[
@@ -214,21 +218,23 @@ export function ComposerSurface(props: {
         },
       ]}
     >
-      <AnimatedGlassSurface
-        chrome="none"
-        fallbackColor={colors["--color-composer-surface"]}
-        fallbackClassName="border border-composer-border"
-        glassEffectStyle="regular"
-        pointerEvents="none"
-        tintColor="transparent"
-        layout={layoutTransition}
-        style={[{ position: "absolute", inset: 0 }, animatedShapeStyle]}
-      >
-        {null}
-      </AnimatedGlassSurface>
+      {inSlab ? null : (
+        <AnimatedGlassSurface
+          chrome="none"
+          fallbackColor={colors["--color-composer-surface"]}
+          fallbackClassName="border border-composer-border"
+          glassEffectStyle="regular"
+          pointerEvents="none"
+          tintColor="transparent"
+          layout={layoutTransition}
+          style={[{ position: "absolute", inset: 0 }, animatedShapeStyle]}
+        >
+          {null}
+        </AnimatedGlassSurface>
+      )}
       <Animated.View
         collapsable={false}
-        className={props.tone === "warning" ? "bg-warning" : undefined}
+        className={props.tone === "warning" ? "bg-warning" : inSlab ? "bg-foreground/5" : undefined}
         layout={layoutTransition}
         style={[props.style, animatedShapeStyle]}
       >
@@ -240,6 +246,19 @@ export function ComposerSurface(props: {
 
 /** Space below the composer pill, inside the bottom inset it is given. */
 export const COMPOSER_BOTTOM_GUTTER = 6;
+
+/**
+ * The room around a reply box at the bottom of a page. Fork: in the iPhone's bottom slab the box
+ * sits inside the slab's glass, with no fade behind it.
+ */
+export function useComposerDock() {
+  const inSlab = use(BottomNavContext) != null;
+  return {
+    inSlab,
+    paddingHorizontal: inSlab ? SLAB_INSET + SLAB_PADDING : 12,
+    paddingTop: inSlab ? SLAB_PADDING : 6,
+  };
+}
 
 /** Control size and pill shape: larger beside a sidebar tab picker and on iPad. */
 export function useComposerChrome() {
@@ -261,19 +280,13 @@ export function useComposerChrome() {
  * changing it at keyboardDidHide makes the composer land low, then jump back above the safe area.
  */
 export function useComposerBottomInset() {
-  const insets = useSafeAreaInsets();
-  const windowMetrics = useNativeLayoutMetrics();
   const { layout } = useAdaptiveWorkspaceLayout();
   const bottomBarInset = useDuoBottomBarInset();
   const hasSidebarTabBar = useSidebarWorkspaceTabs() === "picker";
-  const bottomNav = use(BottomNavInsetContext);
-  const bottomNavHeight = useAtomValue(bottomNavHeightAtom);
-  // A pushed screen temporarily inherits the outgoing tab bar's safe area.
-  // Use the window edge so hiding that bar cannot move the composer mid-push.
-  const bottomSafeArea =
-    Platform.OS === "ios" ? (windowMetrics?.safeArea.bottom ?? insets.bottom) : insets.bottom;
+  const bottomNav = use(BottomNavContext) != null;
+  const bottomSafeArea = useWindowBottomSafeArea();
   // Fork: the iPhone's bottom nav sits under the reply box and takes the home indicator's strip.
-  if (bottomNav) return bottomNavHeight ?? BOTTOM_NAV_FALLBACK_HEIGHT + bottomSafeArea;
+  if (bottomNav) return bottomNavHeight(bottomSafeArea);
   // The pill already adds its own gutter; iPad and Duo align its edge with the native bar.
   const alignedBottomInset =
     bottomBarInset ??
@@ -287,6 +300,15 @@ export function useComposerBottomInset() {
       ? alignedBottomInset - COMPOSER_BOTTOM_GUTTER
       : Math.max(bottomSafeArea, 12)) - (hasSidebarTabBar ? 3 : 0),
   );
+}
+
+/** The window's bottom safe area, steady while a screen is pushed. */
+export function useWindowBottomSafeArea() {
+  const insets = useSafeAreaInsets();
+  const windowMetrics = useNativeLayoutMetrics();
+  // A pushed screen temporarily inherits the outgoing tab bar's safe area.
+  // Use the window edge so hiding that bar cannot move the composer mid-push.
+  return Platform.OS === "ios" ? (windowMetrics?.safeArea.bottom ?? insets.bottom) : insets.bottom;
 }
 
 /** The editor's text style: the composer's scaled role in the theme's foreground color. */

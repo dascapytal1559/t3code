@@ -461,12 +461,11 @@ export async function stopVoiceMode(): Promise<void> {
   await held.stop().catch(() => {});
 }
 
-/** The on-screen stand-ins for one, two and three presses of the headphone stem, and the lock screen's pause. */
+/** The on-screen stand-ins for one, two and three presses of the headphone stem. */
 export const voiceModeControls = {
   press: () => active?.session.press(),
   doublePress: () => active?.session.doublePress(),
   triplePress: () => active?.session.triplePress(),
-  pause: () => active?.session.pause(),
 };
 
 /** Starts voice mode on an agent's thread, or moves it there from another agent. */

@@ -79,6 +79,7 @@ import {
   ComposerSurface,
   INLINE_EDITOR_MIN_WIDTH,
   useComposerChrome,
+  useComposerDock,
   useCompactComposerEditor,
 } from "../../components/ComposerSurface";
 import { fileRoutePathSegments } from "../files/filePath";
@@ -202,8 +203,13 @@ export interface ThreadComposerProps {
   readonly canSwitchProvider: boolean;
   readonly onHeightChange?: (height: number) => void;
   readonly onEditorFocusChange?: (focused: boolean) => void;
-  /** Fork: a round control to the left of the message box, such as voice mode's. */
+  /**
+   * Fork: voice mode's control, such as its headphones: round, left of the message box, or the
+   * box's first control in the iPhone's bottom slab.
+   */
   readonly leading?: ReactNode;
+  /** Fork: voice mode's shelf above the box, while voice mode is on here. Dictation then hides. */
+  readonly voiceShelf?: ReactNode;
 }
 
 const COMPOSER_ATTACHMENT_ENTERING =
@@ -493,6 +499,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const isVoiceInputPresented = voicePresentation.statusKind === "active";
   const isExpanded = isFocused || settingsSheetPresentation.keepsComposerExpanded;
   const { usesLargeControls, paddingVertical: surfacePaddingVertical } = useComposerChrome();
+  const dock = useComposerDock();
   const [compactRowWidth, setCompactRowWidth] = useState(0);
   const compactAttachmentLimit = compactRowWidth >= 500 ? 3 : 1;
   // Animate only while typing; a thread switch or restored draft lands in place.
@@ -787,12 +794,32 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     />
   ) : null;
 
+  const attachButton = (
+    <ComposerAttachmentButton
+      size={usesLargeControls ? "large" : "regular"}
+      disabled={isSubmissionLocked}
+      supportsFiles={props.serverConfig !== null}
+      onPickMedia={props.onPickDraftMedia}
+      onPickFiles={props.onPickDraftFiles}
+    />
+  );
+  const dictationButton = props.voiceShelf ? null : (
+    <ComposerDictationStartAction
+      size={usesLargeControls ? "large" : "regular"}
+      state={voiceInput.state}
+      isAvailable={voiceInput.isAvailable}
+      disabled={isSubmissionLocked}
+      onStart={voiceInput.start}
+      onCancel={voiceInput.cancel}
+    />
+  );
+
   return (
     <Animated.View
       onLayout={(event) => props.onHeightChange?.(event.nativeEvent.layout.height)}
-      className="px-[12px]"
       style={{
-        paddingTop: 6,
+        paddingHorizontal: dock.paddingHorizontal,
+        paddingTop: dock.paddingTop,
         paddingBottom: (props.bottomInset ?? 0) + THREAD_COMPOSER_BOTTOM_GUTTER,
         backgroundColor:
           Platform.OS === "android" ? themeColorWithAlpha(composerPanel, 1) : undefined,
@@ -801,7 +828,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       {/* Use a plain View: Reanimated Animated.View drops experimental_backgroundImage on Android. */}
       <View
         className={
-          Platform.OS === "android"
+          Platform.OS === "android" || dock.inSlab
             ? "hidden"
             : "absolute inset-0 bg-linear-to-b from-screen/0 via-screen/60 to-screen/90"
         }
@@ -855,9 +882,18 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
           />
         ) : null}
 
+        {props.voiceShelf ? (
+          <View
+            className={
+              dock.inSlab ? "pb-2" : "mb-2 rounded-3xl border border-border-subtle bg-screen p-3"
+            }
+          >
+            {props.voiceShelf}
+          </View>
+        ) : null}
         {/* Fork: always a row, so the leading control coming or going never remounts the editor. */}
         <View className="flex-row items-end gap-2">
-          {props.leading}
+          {dock.inSlab ? null : props.leading}
           <View className="min-w-0 flex-1">
             <ComposerSurface
               animateLayout={false}
@@ -900,13 +936,15 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   compact
                   hidden={showsCompactDictation}
                 >
-                  <ComposerAttachmentButton
-                    size={usesLargeControls ? "large" : "regular"}
-                    disabled={isSubmissionLocked}
-                    supportsFiles={props.serverConfig !== null}
-                    onPickMedia={props.onPickDraftMedia}
-                    onPickFiles={props.onPickDraftFiles}
-                  />
+                  {/* Fork: in the slab the voice controls lead, and + leads the right group. */}
+                  {dock.inSlab ? (
+                    <>
+                      {props.leading}
+                      {dictationButton}
+                    </>
+                  ) : (
+                    attachButton
+                  )}
                   <Animated.View
                     className="min-w-0 flex-1"
                     onLayout={compactEditor.onEditorLayout}
@@ -1103,18 +1141,12 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                       className="min-w-0 shrink flex-row items-center"
                       entering={compactEditor.toolbarControlsEntering}
                     >
+                      {dock.inSlab ? attachButton : null}
                       {contextControl}
                       {compactControl}
                       {modelControl}
                     </Animated.View>
-                    <ComposerDictationStartAction
-                      size={usesLargeControls ? "large" : "regular"}
-                      state={voiceInput.state}
-                      isAvailable={voiceInput.isAvailable}
-                      disabled={isSubmissionLocked}
-                      onStart={voiceInput.start}
-                      onCancel={voiceInput.cancel}
-                    />
+                    {dock.inSlab ? null : dictationButton}
                     {showStopAction ? (
                       <ComposerActionButton
                         size={usesLargeControls ? "large" : "regular"}

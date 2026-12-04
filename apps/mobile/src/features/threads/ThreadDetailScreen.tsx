@@ -103,6 +103,7 @@ import type { FollowUpBehavior } from "../../lib/followUpBehavior";
 import type { ActiveTurnComposerAction } from "@t3tools/client-runtime/state/composer-dispatch";
 import * as Haptics from "expo-haptics";
 import {
+  use,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -219,7 +220,7 @@ import {
   ESTIMATED_KEYBOARD_HEIGHT,
   USER_INPUT_TOGGLE_DURATION_MS,
 } from "./pendingUserInputLayout";
-import { useComposerBottomInset } from "../../components/ComposerSurface";
+import { useComposerBottomInset, useComposerDock } from "../../components/ComposerSurface";
 import {
   COMPOSER_COLLAPSED_CHROME,
   ThreadComposer,
@@ -232,9 +233,11 @@ import { useThreadTurnSubagents } from "./ThreadAgentsSheet";
 import { ComposerQueuedEditBanner } from "./ComposerQueuedEdit";
 import { useThreadQueuedCount } from "./ThreadQueueControl";
 import { ThreadGuestShareBar } from "./ThreadGuestShareBar";
+import { BottomNavContext } from "../home/bottom-nav-inset";
+import { BottomSlab, ComposerSlabGlass, SLAB_KEYBOARD_LIFT } from "../home/BottomSlab";
 import { useVoiceModeHost } from "../voice-mode/useVoiceMode";
 import { voiceModeAtom } from "../voice-mode/voiceModeAtom";
-import { VoiceModeButton, VoiceModePanel } from "../voice-mode/VoiceModePanel";
+import { VoiceModeButton, VoiceModeShelf } from "../voice-mode/VoiceModeShelf";
 import { ThreadSideChatsRow } from "./ThreadSideChatsRow";
 import type { ThreadContentPresentation } from "./threadContentPresentation";
 import { resolveThreadFeedSubmissionAnchor } from "./thread-feed-scroll-position";
@@ -577,13 +580,13 @@ function ThreadDetailBody(
   // Fork: while a quote is being cited its comment box stands in for the composer.
   const pendingCitation = usePendingCitation(selectedThreadKey);
   const citing = pendingCitation !== null && !isProviderSubagent;
-  // Fork: voice mode on this agent takes the composer's place; a quote being cited still shows.
+  // Fork: voice mode on this agent adds its shelf above the composer.
   const voiceModeHere =
     useAtomValue(voiceModeAtom)?.threadKey === selectedThreadKey &&
     crewCoordinator === null &&
     !isProviderSubagent &&
     !props.draftMode;
-  const composerParked = citing || voiceModeHere;
+  const composerParked = citing;
   const editingRunId = props.queuedRunEdit?.runId ?? null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- focuses the composer editor on the next animation frame when a queued run edit starts
   useEffect(() => {
@@ -617,16 +620,6 @@ function ThreadDetailBody(
     draftComposerHeight.current = height;
     if (!composerParked) handleComposerHeightChange(height);
   };
-  const restoreDraftComposerHeight = useEffectEvent(() => {
-    if (!citing && draftComposerHeight.current !== null) {
-      handleComposerHeightChange(draftComposerHeight.current);
-    }
-  });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- voice mode starts and ends from outside this screen (the home, headphones, the lock screen); the composer it covers lets go of the keyboard and takes its height back
-  useEffect(() => {
-    if (voiceModeHere) Keyboard.dismiss();
-    else restoreDraftComposerHeight();
-  }, [voiceModeHere]);
   const leaveCiteMode = () => {
     clearPendingCite(selectedThreadKey);
     if (draftComposerHeight.current !== null)
@@ -638,7 +631,11 @@ function ThreadDetailBody(
   if (sendingWithKeyboard && !isKeyboardVisible) setSendingWithKeyboard(false);
   const hasSidebarTabBar = useSidebarWorkspaceTabs() === "picker";
   const composerBottomInset = useComposerBottomInset();
-  const composerKeyboardOffset = composerBottomInset;
+  const composerDock = useComposerDock();
+  // Fork: the seats a no-home iPhone thread draws, in one slab with its reply box.
+  const bottomNav = use(BottomNavContext);
+  const composerKeyboardOffset =
+    bottomNav != null ? composerBottomInset - SLAB_KEYBOARD_LIFT : composerBottomInset;
   const contentPresentationKind = props.contentPresentation.kind;
   const interruptThreadTurn = useAtomCommand(threadEnvironment.interruptTurn, {
     reportFailure: false,
@@ -2003,12 +2000,17 @@ function ThreadDetailBody(
                 </View>
 
                 <View style={composerSlotHidden ? { display: "none" } : undefined}>
+                  {bottomNav != null ? (
+                    <ComposerSlabGlass bottomInset={composerBottomInset} />
+                  ) : null}
                   {isProviderSubagent ? (
                     <View
-                      className="self-center px-3 pt-1.5"
+                      className="self-center"
                       style={{
                         width: "100%",
                         maxWidth: contentMaxWidth,
+                        paddingHorizontal: composerDock.paddingHorizontal,
+                        paddingTop: composerDock.paddingTop,
                         paddingBottom: composerBottomInset + 6,
                       }}
                     >
@@ -2059,18 +2061,10 @@ function ThreadDetailBody(
                           onFinalize={handleFinalizeCite}
                           onDelete={handleDeleteCite}
                         />
-                      ) : voiceModeHere ? (
-                        <VoiceModePanel
-                          threadKey={selectedThreadKey}
-                          draftKey={props.composerDraftKey}
-                          bottomInset={composerBottomInset}
-                          contentMaxWidth={contentMaxWidth}
-                          onHeightChange={handleComposerHeightChange}
-                        />
                       ) : null}
-                      {/* Fork: parked under the comment box or voice mode's panel, not unmounted,
-                        so the draft keeps its editor and takes the keyboard back without it
-                        closing. Never flattened: that would re-create the editor. */}
+                      {/* Fork: parked under the comment box, not unmounted, so the draft keeps
+                        its editor and takes the keyboard back without it closing. Never
+                        flattened: that would re-create the editor. */}
                       <View
                         collapsable={false}
                         style={composerParked ? PARKED_COMPOSER_STYLE : undefined}
@@ -2183,6 +2177,11 @@ function ThreadDetailBody(
                             canSwitchProvider={props.canSwitchThreadProvider}
                             onHeightChange={handleDraftComposerHeightChange}
                             onEditorFocusChange={handleOwnedInputFocusChange}
+                            voiceShelf={
+                              voiceModeHere ? (
+                                <VoiceModeShelf threadKey={selectedThreadKey} />
+                              ) : null
+                            }
                             leading={
                               props.selectedThread.pinnedAt != null &&
                               props.selectedThreadDetailRef !== null ? (
@@ -2202,6 +2201,9 @@ function ThreadDetailBody(
             </Animated.View>
           </ComposerPopoverHost>
         </KeyboardStickyView>
+      ) : null}
+      {bottomNav != null ? (
+        <BottomSlab glass={!showContent || composerSlotHidden}>{bottomNav}</BottomSlab>
       ) : null}
     </View>
   );

@@ -11,6 +11,7 @@ import {
   INLINE_EDITOR_MIN_WIDTH,
   useCompactComposerEditor,
   useComposerChrome,
+  useComposerDock,
   useComposerTextStyle,
 } from "../../components/ComposerSurface";
 import { ComposerActionButton, ComposerToolbarRow } from "../../components/ComposerToolbar";
@@ -74,6 +75,7 @@ export function CiteComposer(props: {
   const bodyText = useComposerTextRole();
   const textStyle = useComposerTextStyle(bodyText);
   const chrome = useComposerChrome();
+  const dock = useComposerDock();
   const { scale } = useAndroidControlSizing();
   const [focused, setFocused] = useState(false);
   const compactEditor = useCompactComposerEditor(
@@ -105,12 +107,16 @@ export function CiteComposer(props: {
   return (
     <Animated.View
       onLayout={(event) => props.onHeightChange(event.nativeEvent.layout.height)}
-      className={Platform.OS === "android" ? "bg-screen px-[12px]" : "px-[12px]"}
-      style={{ paddingTop: 6, paddingBottom: props.bottomInset + COMPOSER_BOTTOM_GUTTER }}
+      className={Platform.OS === "android" ? "bg-screen" : undefined}
+      style={{
+        paddingHorizontal: dock.paddingHorizontal,
+        paddingTop: dock.paddingTop,
+        paddingBottom: props.bottomInset + COMPOSER_BOTTOM_GUTTER,
+      }}
     >
       <View
         className={
-          Platform.OS === "android"
+          Platform.OS === "android" || dock.inSlab
             ? "hidden"
             : "absolute inset-0 bg-linear-to-b from-screen/0 via-screen/60 to-screen/90"
         }

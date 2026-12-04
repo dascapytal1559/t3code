@@ -1,12 +1,17 @@
 import { useAtomValue } from "@effect/atom-react";
+import type { MenuAction } from "@react-native-menu/menu";
 import { useNavigation } from "@react-navigation/native";
-import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { AsyncResult } from "effect/reactivity";
 import { useGT, useMessages } from "gt-react-native";
-import { useEffect, useEffectEvent } from "react";
-import { useResolveClassNames } from "uniwind";
+import { useEffect, useEffectEvent, type ReactNode } from "react";
+import { Pressable, View } from "react-native";
 
+import { useWindowBottomSafeArea } from "../../components/ComposerSurface";
 import type { AppBarMenuItem } from "../../components/ui/AppBar.types";
+import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
+import { AppText as Text } from "../../components/ui/AppText";
+import { Menu } from "../../components/ui/Menu";
+import { cn } from "../../lib/cn";
 import { projectIconColorClassNames } from "../../lib/projectIcon";
 import { dispatchRootStackReset, rootStackState } from "../../lib/root-stack-reset";
 import { showRouteInPlace } from "../../native/in-place-routes";
@@ -28,7 +33,15 @@ import {
 } from "../threads/ThreadAgentTabs";
 import { voiceModeAtom } from "../voice-mode/voiceModeAtom";
 import { readAloudSupported, requestVoiceMode, stopVoiceMode } from "../voice-mode/voiceModeStore";
+import {
+  SEAT_HEIGHT,
+  SEAT_ROW_HEIGHT,
+  SEAT_WIDTH,
+  SLAB_INSET,
+  seatRowBottom,
+} from "./bottom-nav-inset";
 import { bottomNavThreadState } from "./bottom-nav-navigation";
+import { BottomSlab } from "./BottomSlab";
 import { launchPendingAtom, threadListSettledAtom } from "./launch-pending";
 import {
   BOTTOM_NAV_AGENT_SEATS,
@@ -37,8 +50,6 @@ import {
   phoneThreadMenuItems,
   type BottomNavCurrent,
 } from "./phone-thread-menu";
-import type { SeatTab } from "./seat-tab-bar";
-import { SeatTabBar } from "./SeatTabBar";
 import { useThreadListActions } from "./useThreadListActions";
 
 // The colours of the statuses a thread row names, as the seat's dot; a quiet status shows none.
@@ -51,20 +62,6 @@ const STATUS_DOT_CLASS_NAMES: Partial<Record<AgentTabStatus, string>> = {
   failed: "bg-danger-foreground",
   done: "bg-adaptive-emerald-600-400",
 };
-
-/** The native bar takes colours, not class names: an agent seat's letter and dot colours. */
-function useSeatColors(seat: { agent: AgentTab; project: EnvironmentProject | null } | undefined) {
-  const letter = useResolveClassNames(
-    seat ? projectIconColorClassNames(agentIconColor(seat.project)).text : "",
-  ).color;
-  const dot = useResolveClassNames(
-    seat?.agent.status ? (STATUS_DOT_CLASS_NAMES[seat.agent.status] ?? "") : "",
-  ).backgroundColor;
-  return {
-    letter: typeof letter === "string" ? letter : undefined,
-    dot: typeof dot === "string" ? dot : undefined,
-  };
-}
 
 let navThreadKeys = 0;
 
@@ -194,13 +191,65 @@ export function usePhoneThreadMenuItems(
   });
 }
 
+/** One seat: its lens shows behind it while it is the page above. */
+function Seat(props: {
+  readonly accessibilityLabel: string;
+  readonly selected: boolean;
+  readonly lensClassName: string;
+  readonly onPress: () => void;
+  readonly children: ReactNode;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="tab"
+      accessibilityLabel={props.accessibilityLabel}
+      accessibilityState={{ selected: props.selected }}
+      onPress={props.onPress}
+      className={cn(
+        "items-center justify-center rounded-full",
+        props.selected && props.lensClassName,
+      )}
+      style={({ pressed }) => ({
+        width: SEAT_WIDTH,
+        height: SEAT_HEIGHT,
+        opacity: pressed ? 0.6 : 1,
+      })}
+    >
+      {props.children}
+    </Pressable>
+  );
+}
+
+function StatusDot(props: { readonly className: string | undefined }) {
+  return props.className ? (
+    <View className={cn("absolute -right-1 -top-1 size-2.5 rounded-full", props.className)} />
+  ) : null;
+}
+
+function SymbolSeat(props: {
+  readonly label: string;
+  readonly symbol: AppSymbolName;
+  readonly selected: boolean;
+  readonly onPress: () => void;
+}) {
+  return (
+    <Seat
+      accessibilityLabel={props.label}
+      selected={props.selected}
+      lensClassName="bg-foreground/7"
+      onPress={props.onPress}
+    >
+      <SymbolView name={props.symbol} size={24} tintColorClassName="accent-foreground" />
+    </Seat>
+  );
+}
+
 /**
- * Fork: the iPhone's nav without a home, drawn by upstream's own tab bar. The first two agents,
- * Usage and Settings take its seats; a thread's options menu, top right, holds the rest (see
- * `phoneThreadMenuItems`). `current` is the page above it: Usage, Settings, a thread, or none while
- * the launch finds the first agent or the Workers page shows.
+ * Fork: the iPhone's nav without a home, seats in the bottom slab: the first two agents, Usage and
+ * Settings; a thread's options menu holds the rest (`phoneThreadMenuItems`). `current` is the page
+ * above: Usage, Settings, a thread, or none while the launch finds the first agent or Workers shows.
  */
-export function BottomNav(props: { readonly current: BottomNavCurrent }) {
+export function BottomNavSeats(props: { readonly current: BottomNavCurrent }) {
   const gt = useGT();
   const m = useMessages();
   const navigation = useNavigation();
@@ -211,10 +260,8 @@ export function BottomNav(props: { readonly current: BottomNavCurrent }) {
   const voiceMode = useAtomValue(voiceModeAtom);
   const { pinningEnvironmentIds } = useAtomValue(threadListEnvironmentsAtom);
   const unpin = useUnpinAgent();
+  const bottomSafeArea = useWindowBottomSafeArea();
   const seated = agents.slice(0, BOTTOM_NAV_AGENT_SEATS);
-  const presentations = seated.map((agent) => ({ agent, ...agentHeading(agent) }));
-  // One per agent seat: hooks can't follow the seat count, so this follows BOTTOM_NAV_AGENT_SEATS.
-  const seatColors = [useSeatColors(presentations[0]), useSeatColors(presentations[1])];
   const selectedSeat = bottomNavSelectedSeat(
     props.current,
     seated.map((agent) => agent.key),
@@ -223,12 +270,11 @@ export function BottomNav(props: { readonly current: BottomNavCurrent }) {
     typeof selectedSeat === "object" ? (selectedSeat?.threadKey ?? null) : selectedSeat;
   const unpinTitle = gt("Unpin", { $context: "verb, thread action" });
   const endVoiceModeTitle = gt("End voice mode");
-  const usageLabel = gt("Usage", { $context: "navigation tab, provider usage limits" });
 
   // An agent's seat offers on a long press what its home tile did.
   const seatMenu = (agent: AgentTab) => {
     const runs = new Map<string, () => void>();
-    const entry = (id: string, action: { title: string; image: string }, run: () => void) => {
+    const entry = (id: string, action: Omit<MenuAction, "id">, run: () => void) => {
       runs.set(id, run);
       return { id, ...action };
     };
@@ -263,49 +309,6 @@ export function BottomNav(props: { readonly current: BottomNavCurrent }) {
     ];
     return { actions, runs };
   };
-  const menus = new Map(seated.map((agent) => [agent.key, seatMenu(agent)]));
-
-  const agentSeats = presentations.map(({ agent, heading }, index): SeatTab => {
-    const statusLabel =
-      agent.status === null
-        ? undefined
-        : threadRowStatusLabel(agent.status === "done" ? "ready" : agent.status, {
-            goalActive: agent.goalActive,
-            unread: agent.status === "done",
-          });
-    const statusText =
-      statusLabel === undefined
-        ? null
-        : statusLabel.label !== null
-          ? m(statusLabel.label)
-          : agent.status === "waiting"
-            ? gt("Waiting", { $context: "thread status" })
-            : gt("Working", { $context: "thread status" });
-    const colors = seatColors[index];
-    return {
-      key: agent.key,
-      accessibilityLabel: statusText ? `${heading}, ${statusText}` : heading,
-      letter: agentIconLetter(heading),
-      letterColor: colors?.letter,
-      dotColor: colors?.dot,
-      menu: menus.get(agent.key)?.actions ?? [],
-    };
-  });
-  const seats: SeatTab[] = [
-    ...agentSeats,
-    ...(bottomNavShowsWorkersSeat(seated.length)
-      ? [
-          {
-            key: "workers",
-            accessibilityLabel: gt("Workers", { $context: "thread list section" }),
-            symbol: "person.2",
-            menu: [],
-          },
-        ]
-      : []),
-    { key: "usage", accessibilityLabel: usageLabel, symbol: "chart.bar.xaxis", menu: [] },
-    { key: "settings", accessibilityLabel: gt("Settings"), symbol: "gearshape", menu: [] },
-  ];
 
   const select = (key: string) => {
     if (key === selectedKey) return;
@@ -316,11 +319,112 @@ export function BottomNav(props: { readonly current: BottomNavCurrent }) {
   };
 
   return (
-    <SeatTabBar
-      seats={seats}
-      selectedSeat={selectedKey}
-      onSelect={select}
-      onMenuAction={(seat, action) => menus.get(seat)?.runs.get(action)?.()}
-    />
+    <View
+      accessibilityRole="tablist"
+      className="flex-row items-center justify-around"
+      style={{
+        height: SEAT_ROW_HEIGHT,
+        marginBottom: seatRowBottom(bottomSafeArea),
+        marginHorizontal: SLAB_INSET,
+      }}
+    >
+      {seated.map((agent) => {
+        const { heading, project } = agentHeading(agent);
+        const selected = agent.key === selectedKey;
+        const colors = projectIconColorClassNames(agentIconColor(project));
+        const statusLabel =
+          agent.status === null
+            ? undefined
+            : threadRowStatusLabel(agent.status === "done" ? "ready" : agent.status, {
+                goalActive: agent.goalActive,
+                unread: agent.status === "done",
+              });
+        const statusText =
+          statusLabel === undefined
+            ? null
+            : statusLabel.label !== null
+              ? m(statusLabel.label)
+              : agent.status === "waiting"
+                ? gt("Waiting", { $context: "thread status" })
+                : gt("Working", { $context: "thread status" });
+        const dot = agent.status === null ? undefined : STATUS_DOT_CLASS_NAMES[agent.status];
+        const letter = agentIconLetter(heading);
+        const menu = seatMenu(agent);
+        const seat = (
+          <Seat
+            accessibilityLabel={statusText ? `${heading}, ${statusText}` : heading}
+            selected={selected}
+            lensClassName={colors.background}
+            onPress={() => select(agent.key)}
+          >
+            {selected ? (
+              <View>
+                <Text
+                  className={cn("text-[22px] font-t3-bold", colors.text)}
+                  // The bar has a fixed height, so a seat's letter keeps its size.
+                  allowFontScaling={false}
+                >
+                  {letter}
+                </Text>
+                <StatusDot className={dot} />
+              </View>
+            ) : (
+              <View
+                className={cn("size-7 items-center justify-center rounded-lg", colors.background)}
+              >
+                <Text
+                  className={cn("text-[17px] font-t3-bold", colors.text)}
+                  allowFontScaling={false}
+                >
+                  {letter}
+                </Text>
+                <StatusDot className={dot} />
+              </View>
+            )}
+          </Seat>
+        );
+        return menu.actions.length === 0 ? (
+          <View key={agent.key}>{seat}</View>
+        ) : (
+          <Menu
+            key={agent.key}
+            actions={menu.actions}
+            onPressAction={({ nativeEvent }) => menu.runs.get(nativeEvent.event)?.()}
+            shouldOpenOnLongPress
+          >
+            {seat}
+          </Menu>
+        );
+      })}
+      {bottomNavShowsWorkersSeat(seated.length) ? (
+        <SymbolSeat
+          label={gt("Workers", { $context: "thread list section" })}
+          symbol="person.2"
+          selected={selectedKey === "workers"}
+          onPress={() => select("workers")}
+        />
+      ) : null}
+      <SymbolSeat
+        label={gt("Usage", { $context: "navigation tab, provider usage limits" })}
+        symbol="chart.bar.xaxis"
+        selected={selectedKey === "usage"}
+        onPress={() => select("usage")}
+      />
+      <SymbolSeat
+        label={gt("Settings")}
+        symbol="gearshape"
+        selected={selectedKey === "settings"}
+        onPress={() => select("settings")}
+      />
+    </View>
+  );
+}
+
+/** Fork: the bottom nav on a page with no reply box: the seats in a slab of their own. */
+export function BottomNav(props: { readonly current: BottomNavCurrent }) {
+  return (
+    <BottomSlab glass>
+      <BottomNavSeats current={props.current} />
+    </BottomSlab>
   );
 }

@@ -54,8 +54,15 @@ const progress = (utteranceId: string, offset: number): VoiceModeEvent => ({
   offset,
 });
 
-/** Reading A, cut off inside its second sentence by a press, with one recording kept. */
-const repliedOnce = [message(A), progress("A#1", 30), press, recordingStarted, press, transcribed];
+/** Reading A, cut off inside its second sentence by two presses, with one recording kept. */
+const repliedOnce = [
+  message(A),
+  progress("A#1", 30),
+  doublePress,
+  recordingStarted,
+  press,
+  transcribed,
+];
 
 describe("reading", () => {
   it("reads a message when it arrives and the next when that one ends", () => {
@@ -74,17 +81,14 @@ describe("reading", () => {
     expect(held.state.reader.kind).toBe("held");
   });
 
-  it.each([{ gesture: doublePress }, { gesture: triplePress }])(
-    "drops the message being read and starts the next on $gesture.type",
-    ({ gesture }) => {
-      const skipped = play([message(A), message(B), gesture]);
-      expect(skipped.effects).toEqual(["stopSpeech", "cue:skipped", `speak:${B.text}`]);
+  it("drops the message being read and starts the next on a triple press", () => {
+    const skipped = play([message(A), message(B), triplePress]);
+    expect(skipped.effects).toEqual(["stopSpeech", "cue:skipped", `speak:${B.text}`]);
 
-      const last = play([gesture], skipped.state);
-      expect(last.effects).toEqual(["stopSpeech", "cue:skipped"]);
-      expect(last.status).toBe("waiting");
-    },
-  );
+    const last = play([triplePress], skipped.state);
+    expect(last.effects).toEqual(["stopSpeech", "cue:skipped"]);
+    expect(last.status).toBe("waiting");
+  });
 
   it("reads the last message again on a triple press with nothing else to do", () => {
     const again = play([message(B), finished("B#1"), triplePress]);
@@ -119,11 +123,12 @@ describe("the on-screen controls", () => {
 
   it.each([
     { name: "waiting", events: [], gestures: ["reply", null, null] },
-    { name: "reading", events: [message(A)], gestures: ["reply", "skip", "skip"] },
+    { name: "reading", events: [message(A)], gestures: ["pause", "reply", "skip"] },
+    { name: "paused", events: [message(A), press], gestures: ["resume", "reply", "skip"] },
     {
       name: "cut off",
       events: [message(A), { type: "outputLost" } as const],
-      gestures: ["resume", "skip", "skip"],
+      gestures: ["resume", "reply", "skip"],
     },
     { name: "opening", events: [press], gestures: [null, null, "discard"] },
     { name: "listening", events: [press, recordingStarted], gestures: ["keep", "send", "discard"] },
@@ -145,8 +150,8 @@ describe("the on-screen controls", () => {
 });
 
 describe("replying", () => {
-  it("pauses the reading and opens the microphone on a press, then keeps the recording on the next", () => {
-    const opening = play([message(A), press]);
+  it("pauses the reading and opens the microphone on two presses, then keeps the recording on a press", () => {
+    const opening = play([message(A), doublePress]);
     expect(opening.effects).toEqual(["stopSpeech", "startRecording"]);
     expect(opening.status).toBe("opening");
 
@@ -214,23 +219,23 @@ describe("replying", () => {
   });
 
   it("finishes the recording and sends it on a double press while recording", () => {
-    const closing = play([message(A), press, recordingStarted, doublePress]);
+    const closing = play([message(A), doublePress, recordingStarted, doublePress]);
     expect(closing.effects).toEqual(["finishRecording", "cue:captured"]);
     expect(play([transcribed], closing.state).effects).toEqual(["send"]);
   });
 
   it("starts another recording as soon as the one being transcribed lands", () => {
-    const queued = play([message(A), press, recordingStarted, press, press, transcribed]);
+    const queued = play([message(A), doublePress, recordingStarted, press, press, transcribed]);
     expect(queued.effects).toEqual(["startRecording"]);
     expect(queued.state.recordings).toBe(1);
   });
 
   it.each([
-    { name: "while the microphone opens", events: [message(A), press, triplePress] },
-    { name: "while recording", events: [message(A), press, recordingStarted, triplePress] },
+    { name: "while the microphone opens", events: [message(A), doublePress, triplePress] },
+    { name: "while recording", events: [message(A), doublePress, recordingStarted, triplePress] },
     {
       name: "while transcribing",
-      events: [message(A), press, recordingStarted, press, triplePress],
+      events: [message(A), doublePress, recordingStarted, press, triplePress],
     },
   ])("throws the recording away on a triple press $name and resumes reading", ({ events }) => {
     expect(play(events).effects).toEqual(["cancelRecording", "cue:discarded", `speak:${A.text}`]);
@@ -270,8 +275,11 @@ describe("replying", () => {
 
 describe("failures", () => {
   it.each([
-    { name: "a recording that would not start", events: [message(A), press] },
-    { name: "a failed transcription", events: [message(A), press, recordingStarted, press] },
+    { name: "a recording that would not start", events: [message(A), doublePress] },
+    {
+      name: "a failed transcription",
+      events: [message(A), doublePress, recordingStarted, press],
+    },
   ])("sounds the error and resumes reading after $name", ({ events }) => {
     expect(play([...events, { type: "recordingFailed" }]).effects).toEqual([
       "cue:error",
@@ -280,7 +288,7 @@ describe("failures", () => {
   });
 
   it("treats a silent recording as nothing said", () => {
-    const silent = play([message(A), press, recordingStarted, press, { type: "noSpeech" }]);
+    const silent = play([message(A), doublePress, recordingStarted, press, { type: "noSpeech" }]);
     expect(silent.effects).toEqual(["cue:nothing", `speak:${A.text}`]);
 
     const withEarlier = play([
@@ -333,49 +341,47 @@ describe("losing the headphones", () => {
   });
 
   it("closes a microphone that was still opening", () => {
-    const lost = play([message(A), press, { type: "outputLost" }]);
+    const lost = play([message(A), doublePress, { type: "outputLost" }]);
     expect(lost.effects).toEqual(["cancelRecording"]);
     expect(lost.status).toBe("paused");
     expect(play([recordingStarted], lost.state).effects).toEqual([]);
   });
 });
 
-describe("the lock screen's pause", () => {
-  const pause: VoiceModeEvent = { type: "pause" };
-
-  it("holds the message being read, keeps new ones waiting, and resumes from its sentence on a press", () => {
-    const paused = play([message(A), progress("A#1", 30), pause, message(B)]);
+describe("pausing", () => {
+  it("holds the message being read on a press, keeps new ones waiting, and plays it from its sentence on the next", () => {
+    const paused = play([message(A), progress("A#1", 30), press, message(B)]);
     expect(paused.effects).toEqual([]);
     expect(paused.all).toEqual([`speak:${A.text}`, "stopSpeech"]);
     expect(paused.status).toBe("paused");
-    expect(voiceModeGestures(paused.state)).toEqual({
-      press: "resume",
-      doublePress: "skip",
-      triplePress: "skip",
-    });
 
     const resumed = play([press], paused.state);
     expect(resumed.effects).toEqual(["speak:Second sentence of A. Third."]);
     expect(resumed.status).toBe("reading");
   });
 
-  it("does nothing unless a message is being read", () => {
-    expect(play([pause]).all).toEqual([]);
-    expect(play([press, recordingStarted, pause]).status).toBe("listening");
-    const twice = play([message(A), pause, pause]);
-    expect(twice.all).toEqual([`speak:${A.text}`, "stopSpeech"]);
+  it("stays paused when the sound that cut the message off ends", () => {
+    const cutOff = play([
+      message(A),
+      { type: "speechStopped", utteranceId: "A#1", replaced: true },
+    ]);
+    const paused = play([press, finished("preview")], cutOff.state);
+    expect(paused.all).toEqual([]);
+    expect(paused.status).toBe("paused");
   });
 });
 
 describe("the press map", () => {
-  const pause: VoiceModeEvent = { type: "pause" };
-
-  it("starts a reply over a paused message only once it is picked back up", () => {
-    const paused = play([message(A), progress("A#1", 30), pause]);
-    const resumed = play([press], paused.state);
-    expect(resumed.effects).toEqual(["speak:Second sentence of A. Third."]);
-    const replying = play([press], resumed.state);
-    expect(replying.effects).toEqual(["stopSpeech", "startRecording"]);
+  it("replies over a paused message with two presses, and reads it on once the reply is thrown away", () => {
+    const paused = play([message(A), progress("A#1", 30), press]);
+    const replying = play([doublePress], paused.state);
+    expect(replying.effects).toEqual(["startRecording"]);
+    const back = play([recordingStarted, triplePress], replying.state);
+    expect(back.effects).toEqual([
+      "cancelRecording",
+      "cue:discarded",
+      "speak:Second sentence of A. Third.",
+    ]);
   });
 
   it("does what each gesture is labelled with, in every state", () => {
@@ -384,7 +390,8 @@ describe("the press map", () => {
       initialVoiceModeState(true, B),
       play([draft(false)]).state,
       play([message(A)]).state,
-      play([message(A), pause]).state,
+      play([message(A), press]).state,
+      play([message(A), { type: "speechStopped", utteranceId: "A#1", replaced: true }]).state,
       play([press]).state,
       play([press, recordingStarted]).state,
       play([press, recordingStarted, press]).state,

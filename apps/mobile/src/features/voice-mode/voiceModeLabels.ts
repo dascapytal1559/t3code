@@ -13,12 +13,13 @@ export const VOICE_MODE_STATUS_LABEL: Record<VoiceModeStatus, string> = {
   sending: msg("Sending", { $context: "voice mode status" }),
 };
 
-/** What each gesture does, as the panel's buttons and the lock screen's name it. */
+/** What each gesture does, as the shelf's buttons and the lock screen's name it. */
 export const VOICE_MODE_ACTION_LABEL: Record<VoiceModeAction, string> = {
   reply: msg("Reply", { $context: "voice mode action" }),
   keep: msg("Done", { $context: "voice mode action" }),
   another: msg("Add more", { $context: "voice mode action" }),
-  resume: msg("Resume", { $context: "voice mode action" }),
+  pause: msg("Pause", { $context: "voice mode action" }),
+  resume: msg("Play", { $context: "voice mode action" }),
   skip: msg("Skip", { $context: "voice mode action" }),
   send: msg("Send", { $context: "voice mode action" }),
   discard: msg("Discard", { $context: "voice mode action" }),

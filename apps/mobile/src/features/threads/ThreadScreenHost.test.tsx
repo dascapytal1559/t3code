@@ -13,6 +13,9 @@ const screen = vi.hoisted(() => ({
 vi.mock("react-native", () => ({
   View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
+vi.mock("../home/BottomSlab", () => ({
+  BottomSlab: ({ children }: { children: ReactNode }) => children,
+}));
 vi.mock("../../components/ui/ScreenContent", () => ({
   ScreenContent: ({ children }: { children: ReactNode }) => children,
 }));

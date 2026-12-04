@@ -9,12 +9,13 @@ import {
 import { View } from "react-native";
 
 import { ScreenContent } from "../../components/ui/ScreenContent";
-import { BottomNavInsetContext } from "../home/bottom-nav-inset";
+import { BottomNavContext } from "../home/bottom-nav-inset";
+import { BottomSlab } from "../home/BottomSlab";
 import { ThreadDetailScreen, type ThreadDetailScreenProps } from "./ThreadDetailScreen";
 
 type ThreadScreenChrome = {
   readonly header?: ReactNode;
-  /** Fork: the iPhone's nav without a home, under the reply box. */
+  /** Fork: the iPhone's seats without a home, under the reply box. */
   readonly bottomNav?: ReactNode;
 };
 
@@ -132,12 +133,15 @@ function ThreadScreenOutlet() {
   return (
     <>
       {content.header}
-      <BottomNavInsetContext value={content.bottomNav != null}>
+      {/* Fork: the thread screen draws the seats itself, in one slab with its reply box. */}
+      <BottomNavContext value={content.bottomNav ?? null}>
         <ScreenContent surface="canvas">
           {screenProps === null ? fallback : <ThreadDetailScreen {...screenProps} />}
         </ScreenContent>
-      </BottomNavInsetContext>
-      {content.bottomNav}
+      </BottomNavContext>
+      {screenProps === null && content.bottomNav != null ? (
+        <BottomSlab glass>{content.bottomNav}</BottomSlab>
+      ) : null}
     </>
   );
 }

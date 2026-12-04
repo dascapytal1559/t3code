@@ -17,7 +17,7 @@ import {
   type ThreadGitControlsProps,
 } from "./ThreadGitControls";
 import { ThreadAgentTabs, useAgentTabHeading, useAgentTabs } from "./ThreadAgentTabs";
-import { BottomNav, usePhoneThreadMenuItems } from "../home/BottomNav";
+import { BottomNavSeats, usePhoneThreadMenuItems } from "../home/BottomNav";
 import { useNoHome } from "../home/use-phone-home";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { WorkersDropDown } from "./WorkersDropDown";
@@ -77,9 +77,9 @@ function phoneThreadActions(
   ];
 }
 
-/** Fork: the nav under an iPhone thread without a home. */
+/** Fork: the seats under an iPhone thread without a home, in one slab with its reply box. */
 export function ThreadBottomNav(props: { readonly threadKey: string }) {
-  return <BottomNav current={{ threadKey: props.threadKey }} />;
+  return <BottomNavSeats current={{ threadKey: props.threadKey }} />;
 }
 
 /**

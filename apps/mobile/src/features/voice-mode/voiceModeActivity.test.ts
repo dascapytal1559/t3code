@@ -41,11 +41,11 @@ const recording = viewAfter([press, recordingStarted]);
 
 describe("the lock screen's buttons", () => {
   it.each([
-    { state: "reading", view: reading, actions: ["pause", "reply", "skip"] },
+    { state: "reading", view: reading, actions: ["skip", "pause", "reply"] },
     {
       state: "paused",
-      view: viewAfter([{ type: "message", message: A }, { type: "pause" }]),
-      actions: ["resume", "skip"],
+      view: viewAfter([{ type: "message", message: A }, press]),
+      actions: ["skip", "resume", "reply"],
     },
     { state: "waiting", view: viewAfter([]), actions: ["replay", "reply"] },
     {
@@ -64,11 +64,11 @@ describe("the lock screen's buttons", () => {
       view: viewAfter([press, recordingStarted, { type: "doublePress" }, { type: "transcribed" }]),
       actions: [],
     },
-  ])("offers what $state allows, in the panel's order", ({ view, actions }) => {
+  ])("offers what $state allows, in the shelf's order", ({ view, actions }) => {
     expect(voiceModeActivityActions(view)).toEqual(actions);
   });
 
-  it("labels each button as the panel does and marks the one press", () => {
+  it("labels each button as the shelf does and marks the one press", () => {
     const props = voiceModeActivityProps({ title: "Albert", view: recording, deepLink: null }, m);
     expect(props.status).toBe("Listening");
     expect(
@@ -86,12 +86,13 @@ describe("a pressed button", () => {
     expect(voiceModeActivityCommand("keep", recording)).toBe("press");
     expect(voiceModeActivityCommand("send", recording)).toBe("doublePress");
     expect(voiceModeActivityCommand("discard", recording)).toBe("triplePress");
-    expect(voiceModeActivityCommand("reply", reading)).toBe("press");
-    expect(voiceModeActivityCommand("pause", reading)).toBe("pause");
+    expect(voiceModeActivityCommand("pause", reading)).toBe("press");
+    expect(voiceModeActivityCommand("reply", reading)).toBe("doublePress");
+    expect(voiceModeActivityCommand("skip", reading)).toBe("triplePress");
   });
 
   it("does nothing when the lock screen showed a state that has passed", () => {
-    // Two presses while reading skip; a stale Send must not skip instead.
+    // Two presses while reading reply; a stale Send must not reply instead.
     expect(voiceModeActivityCommand("send", reading)).toBeNull();
     expect(voiceModeActivityCommand("pause", recording)).toBeNull();
     expect(voiceModeActivityCommand("keep", null)).toBeNull();

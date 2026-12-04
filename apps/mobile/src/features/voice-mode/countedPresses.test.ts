@@ -25,7 +25,7 @@ const transcribed: VoiceModeEvent = { type: "transcribed" };
 
 const states = {
   reading: after([{ type: "message", message: A }]),
-  paused: after([{ type: "message", message: A }, { type: "pause" }]),
+  paused: after([{ type: "message", message: A }, press]),
   waiting: after([]),
   "waiting, a message to read again": initialVoiceModeState(true, A),
   "waiting, words typed": initialVoiceModeState(false),

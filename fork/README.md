@@ -90,7 +90,7 @@ the App Store app keeps that scheme on the phone. A pairing QR code scanned with
 the Camera app therefore opens the App Store app; scan it inside T3 Fork.
 
 Only T3 Fork carries the fork's phone-side changes, such as opening on an
-agent's thread with the agents, Usage and More in a bar at the bottom
+agent's thread with the agents, Usage and Settings under the reply box
 ([Phone without a home](#phone-without-a-home)), or, when picked, a home of agent
 tiles over a Workers section ([Phone home](#phone-home)) and agent tabs in a
 thread's bar ([Phone thread bar](#phone-thread-bar)), a quote that takes over
@@ -104,43 +104,54 @@ and screens whose parts share their edges ([Shared edges on the phone](#shared-e
 
 ### Phone without a home
 
-T3 Fork has no home by default. It opens on the first agent's thread, and a bar
-at the bottom carries the first two agents, Usage and More.
+T3 Fork has no home by default. It opens on the first agent's thread, and one
+glass slab at the bottom holds the reply box and, under it, seats for the first
+two agents, Usage and Settings.
 
-<img src="media/phone-no-home.png" width="300" alt="Firstmate's thread on an iPhone: Firstmate as the title with no Back, the thread, then two rows at the bottom: the reply box with a round headphones button to its left, and a bar with Firstmate (marked, its letter icon with an orange dot), Albert, Usage and More"> <img src="media/phone-no-home-dark.png" width="300" alt="The same thread in dark mode">
+<img src="media/phone-no-home.png" width="300" alt="Firstmate's thread on an iPhone: Firstmate as the title with no Back, the thread, then one glass slab at the bottom: the reply box, with headphones first inside it and +, model and send at its right, and under it the seats: Firstmate's letter in a soft orange lens, Albert's letter tile with a green dot, Usage and Settings"> <img src="media/phone-no-home-dark.png" width="300" alt="The same thread in dark mode">
 
-<img src="media/phone-no-home-more.png" width="300" alt="Albert's thread with More open, a menu rising from the bottom right: Settings; Unpin, Terminal with a submenu, Files; Quill, Workers"> <img src="media/phone-no-home-more-dark.png" width="300" alt="The same menu in dark mode">
+<img src="media/phone-no-home-seat-menu.png" width="300" alt="The same thread with Albert's seat held: a menu over the slab with Unpin, Voice and Voice mode"> <img src="media/phone-no-home-seat-menu-dark.png" width="300" alt="The same menu in dark mode">
 
 The captain asked (3 Dec) for no home screen: the app opens on FirstMate's
-thread; a nav at the bottom holds FirstMate, Albert, Usage and More; the reply
-box, with the voice mode button at its left, sits above it in two clean rows;
-More opens the less-used things such as Terminal, Settings and the file
-explorer; and nothing floats at the top.
+thread, the agents and Usage sit in a nav at the bottom under the reply box,
+and nothing floats at the top. On 4 Dec the reply box and the nav became one
+glass slab, Settings took More's seat, and the rest of More moved to the
+thread's options menu.
 
 - **Launch:** the app opens on the first agent's thread (agents are the pinned
   threads, in pin order, as the tiles were), once per launch, as soon as the
   thread list knows it. A link or notification that opened a thread first wins.
   Until then the page under the thread stays blank, so the Workers list never
   flashes.
-- **Nav:** the first two agents as seats, Usage and More. A seat is the agent's
-  letter icon, with a dot in its status's colour while it has one (an unread
-  finish counts). The page's own item is marked: an agent's seat on its thread,
-  Usage on Usage, and More on any page reached from More. A seat shows its
-  agent's thread in place, without the push slide, as a tab bar switches. A
-  long press on a seat offers what a tile's did: Voice mode (or End voice
-  mode), Voice and Unpin.
-- **Agent's thread:** the bar holds only the agent's name, with no Back, tabs or
-  ••• button. The reply box, with voice mode's round button at its left, sits
-  above the nav; with voice mode on, its panel takes that place. Usage shows the
-  nav and no reply box.
-- **More**, listed upward from the button: Workers, the agents past the first
-  two, the open thread's Files, Terminal and Unpin, then Settings. End voice
-  mode tops the menu while voice mode is on.
+- **The slab:** one glass slab, 8 pt in from the screen's sides and bottom, its
+  lower corners following the phone's. On a thread it holds the reply box and
+  the seats under it (and voice mode's shelf over the box while it is on); on
+  Usage, Settings and Workers, the seats alone. With the keyboard up the seats
+  fade and the slab ends just above the keyboard.
+- **Seats:** the first two agents, then Usage and Settings; with fewer than two
+  agents, Workers takes the empty seat. An agent's seat is its letter on a
+  small tile in its project's colour, with a dot in its status's colour while
+  it has one (an unread finish counts). The page's own seat sits in a lens: an
+  agent's tile grows into a lens of its colour, and Usage, Settings and Workers
+  get a plain one. A seat shows its agent's thread in place, without the push
+  slide, as a tab bar switches. A long press on an agent's seat offers what a
+  tile's did: Voice mode (or End voice mode), Voice and Unpin.
+- **Drawn by the app, not iOS's tab bar.** On iOS 27 a `UITabBar` always draws
+  its own floating glass capsule and one neutral selection lens, whatever its
+  appearance says, so it can neither sit inside the slab nor tint a lens in an
+  agent's colour.
+- **Agent's thread:** the bar holds the agent's name and the options menu, with
+  no Back or tabs. The reply box reads headphones and the mic on its left; +,
+  context, model and send on its right.
+- **The options menu**, top right on a thread: the open thread's Files,
+  Terminal and Unpin, then Workers and the agents past the first two. End voice
+  mode tops it while voice mode is on.
 - **Workers** is the home's list as a page of its own: the threads the Workers
   section held, open, under a Workers title with search, and no agents. A
-  worker opens over it with Back, and More stays marked. It sits behind More
-  rather than in the nav because the captain named only two agents, Usage and
-  More for the bar, and the list already has search and the crew labels.
+  worker opens over it with Back. It opens from a thread's options menu rather
+  than a seat (unless fewer than two agents leave one free) because the seats
+  hold the two agents, Usage and Settings, and the list already has search and
+  the crew labels.
 - **A home instead:** Settings → Appearance → Home → Tiles, Sea chart or
   Command deck brings back that home, with its Chats, Usage and Settings bar and
   the agent tabs in a thread's bar ([Phone home](#phone-home),
@@ -151,19 +162,24 @@ explorer; and nothing floats at the top.
   no single bottom bar to carry the nav.
 
 Not covered: a new thread's draft shows no nav (Back leaves it); unpinning from
-the nav shows no Undo notice, which only a home draws; More → Workers from a
-thread slides back to the list as Back would; and a worker's page slides in
-with its own copy of the nav.
+the nav shows no Undo notice, which only a home draws; Workers from a thread's
+options menu slides back to the list as Back would; and a worker's page slides
+in with its own copy of the nav.
 
 Code: [BottomNav.tsx](../apps/mobile/src/features/home/BottomNav.tsx) for the
-nav, its menus and the launch, with [launch-pending.ts](../apps/mobile/src/features/home/launch-pending.ts);
+seats, their menus and the launch, with [launch-pending.ts](../apps/mobile/src/features/home/launch-pending.ts);
+[BottomSlab.tsx](../apps/mobile/src/features/home/BottomSlab.tsx) and
+[bottom-nav-inset.ts](../apps/mobile/src/features/home/bottom-nav-inset.ts) for
+the slab;
 `bottomNavThreadState` in [bottom-nav-navigation.ts](../apps/mobile/src/features/home/bottom-nav-navigation.ts)
 and [in-place-routes.ts](../apps/mobile/src/native/in-place-routes.ts) for
 switching in place; `ThreadBottomNav` and `PhoneThreadHeader` in
 [ThreadHeader.tsx](../apps/mobile/src/features/threads/ThreadHeader.tsx); the
 nav under a thread in [ThreadRouteScreen.tsx](../apps/mobile/src/features/threads/ThreadRouteScreen.tsx)
-and [ThreadScreenHost.tsx](../apps/mobile/src/features/threads/ThreadScreenHost.tsx);
-the reply box's lift in `useComposerBottomInset` in
+and [ThreadScreenHost.tsx](../apps/mobile/src/features/threads/ThreadScreenHost.tsx),
+with the slab's glass behind the reply box in `ThreadDetailScreen.tsx`;
+the reply box's lift, padding and plain field in `useComposerBottomInset`,
+`useComposerDock` and `ComposerSurface` in
 [ComposerSurface.tsx](../apps/mobile/src/components/ComposerSurface.tsx); the nav
 under Usage, Settings and Workers in [WorkspaceNativeTabs.ios.tsx](../apps/mobile/src/features/layout/workspace/WorkspaceNativeTabs.ios.tsx);
 and `useNoHome` in [use-phone-home.ts](../apps/mobile/src/features/home/use-phone-home.ts)
@@ -311,9 +327,9 @@ enough."
 - **Options:** the git menu is gone. Files and Terminal (its scripts and Open
   new terminal) sit behind one ••• button on every thread.
 - **Without a home** ([Phone without a home](#phone-without-a-home)) an agent's
-  thread shows only its name, with no Back, tabs or •••, and Files and
-  Terminal move to the nav's More. A worker's thread keeps Back, its title and
-  its project line.
+  thread shows its name and •••, with no Back or tabs; its ••• also holds
+  Unpin, Workers and the agents past the first two. A worker's thread keeps
+  Back, its title and its project line.
 - **Back** stays the system Back. Hiding it for a quieter one of our own turns
   off iOS's edge swipe, and the system Back ignores the bar's tint, so a
   quieter Back needs a change to the bundled react-native-screens.
@@ -464,24 +480,25 @@ so a thread can be followed and answered with the phone locked and only
 headphones to hand. The voice is made on the computer the thread runs on and
 played on the phone.
 
-<img src="media/voice-mode-button.png" width="300" alt="An agent's message box with a round headphones button to its left">
-<img src="media/voice-mode-phone.png" width="300" alt="With voice mode on, a panel stands where the message box was: Waiting for the next message, with End; under it Speaker and a This phone's voice button; then three buttons, a dash under 3 presses, Reply under 1 press and a dash under 2 presses">
+<img src="media/voice-mode-button.png" width="300" alt="The bottom slab of an agent's thread: the message box with headphones as its first control, and the seats under it">
+<img src="media/voice-mode-phone.png" width="300" alt="With voice mode on, its shelf sits over the message box in the slab: Reading, Speaker, a settings arrow and End; then Skip under 3 presses, Pause under 1 press and Reply under 2 presses; the box, with blue headphones, and the seats below">
 <img src="media/voice-mode-home.png" width="300" alt="The phone's home with a bar above the agents: Albert, Voice mode, Waiting for the next message, with End">
 
 - **Read aloud:** every message of yours, and every answer of the agent's, has
   a speaker button beside Copy. It reads that one message; a second tap stops
   it. Other apps' audio is lowered while it reads, not stopped.
-- **Voice mode:** the round headphones button left of the message box in an
-  agent's thread (a pinned thread, the ones a home shows as tiles or the nav
+- **Voice mode:** the headphones at the left of the message box in an
+  agent's thread (the box's first control in the iPhone's slab, a round button
+  beside it elsewhere) (a pinned thread, the ones a home shows as tiles or the nav
   as seats), or Voice mode in a tile's or seat's long-press menu. While it is on, each new message of that
   agent is read once it has finished arriving, in order, also with the phone
   locked. Nothing already on screen is read unasked, and nothing is read
   unasked while it is off. It takes the phone's audio, so music stops while it
   is on. The button is not in the header: a fourth header button cut the
   thread's title to five letters.
-- **It stays on until ended:** End on the panel, End on the home's voice mode
-  bar, End voice mode in the agent's long-press menu, or, without a home, End
-  voice mode in More. Leaving the thread leaves it on: from any other page the
+- **It stays on until ended:** End on the shelf, the headphones pressed again,
+  End on the home's voice mode bar, End voice mode in the agent's long-press
+  menu, or, without a home, End voice mode in the thread's options menu. Leaving the thread leaves it on: from any other page the
   agent is still read and the headphone
   gestures still work, and a reply goes out queued behind a turn still
   running. A reply holding files waits for the thread to be opened, since only
@@ -500,21 +517,21 @@ played on the phone.
   finished is not read; only an answer to a message of yours is. Settings →
   Voice → Read replies to automatic wake-ups reads those too.
 - **One press map for every control.** The AirPods stem, the iPhone's Action
-  button and the panel's buttons follow one table, kept in one place
-  (`voiceModeGestures` in
+  button, the shelf's buttons and the lock screen's follow one table, kept in
+  one place (`voiceModeGestures` in
   [voiceModeMachine.ts](../apps/mobile/src/features/voice-mode/voiceModeMachine.ts));
-  the panel's and the lock screen's buttons are labelled from it, so screen,
+  the shelf's and the lock screen's buttons are labelled from it, so screen,
   stem and button always agree. Press-and-hold never reaches an app (iOS keeps
   it for Siri or noise control), so three presses stand where a hold was asked
   for.
 
-  | While                                                       | 1 press                     | 2 presses                     | 3 presses                     |
-  | ----------------------------------------------------------- | --------------------------- | ----------------------------- | ----------------------------- |
-  | Reading                                                     | Stop reading, start a reply | Skip to the next message      | Skip to the next message      |
-  | Waiting, nothing to read                                    | Start a new message         | Send what is in the reply box | Read the last message again   |
-  | Recording                                                   | Keep the recording          | Keep it and send              | Throw the recording away      |
-  | A reply is ready                                            | Record more                 | Send                          | Take the newest recording out |
-  | Paused: headphones left, a call, or the lock screen's Pause | Pick the reading back up    | Skip                          | Skip                          |
+  | While                                      | 1 press                | 2 presses                     | 3 presses                     |
+  | ------------------------------------------ | ---------------------- | ----------------------------- | ----------------------------- |
+  | Reading                                    | Pause                  | Stop reading, start a reply   | Skip to the next message      |
+  | Paused: one press, headphones left, a call | Play from its sentence | Start a reply                 | Skip to the next message      |
+  | Waiting, nothing to read                   | Start a new message    | Send what is in the reply box | Read the last message again   |
+  | Recording                                  | Keep the recording     | Keep it and send              | Throw the recording away      |
+  | A reply is ready                           | Record more            | Send                          | Take the newest recording out |
 
   A recording still being written down takes presses as a ready reply would,
   except that three throw it away. While the microphone opens only three
@@ -535,12 +552,12 @@ played on the phone.
     with no further press, or at once on reaching the most presses that mean
     anything right now. A first press also acts at once where every longer run
     would end the same way, which today means keeping a recording (sending
-    and throwing away both start by closing the microphone). So one press
-    while reading starts the reply only once that time has passed, since a
-    second would make it a skip. Recording cannot start with the app in the
+    and throwing away both start by closing the microphone). So while reading,
+    one press pauses and two start the reply only once that time has passed,
+    since another press would make each something else. Recording cannot start with the app in the
     background, so the app has to be on screen: voice mode keeps the screen
     awake, and turns it off while the proximity sensor is covered, as in a
-    call, so a pocket cannot press the panel. Voice Reply returns whether
+    call, so a pocket cannot press the shelf. Voice Reply returns whether
     voice mode took the press, so a shortcut can keep the button's Silent mode
     for when voice mode is off: Voice Reply, then If the result is false, Set
     Silent Mode to Toggle. That runs T3 Fork in the background on every press,
@@ -552,7 +569,7 @@ played on the phone.
   so listening and speaking both go through it: at full quality where iOS 26
   can (certain AirPods models), otherwise over the headset's call link. On
   that link iOS keeps every headphone press from the app, so while it records
-  the stem does nothing, the sound drops to call quality, and the panel says
+  the stem does nothing, the sound drops to call quality, and the shelf says
   to use its buttons or the lock screen's. **Phone microphone** records from
   the phone, which keeps the headset on its music link, so every press works
   while recording. With no Bluetooth headset connected, both record from the
@@ -574,32 +591,36 @@ played on the phone.
 - **Every action has its own sound:** on, off, microphone open, recording
   kept, sent, thrown away, skipped, nothing to act on, and failed. They are a
   few struck notes synthesised in the app, so they need no sound files.
-- **The panel takes the message box's place** while voice mode is on, as
-  both are ways to reply. It shows what voice mode is doing, the agent's
-  voice (a tap changes it), End, the reply so far in a small scrolling box
-  (read out whole to VoiceOver), and the three gestures as buttons, each
-  labelled with what it would do right now, so everything works without
-  headphones too. It also names the last control the headphones sent, which
+- **The shelf sits over the message box** while voice mode is on, in the same
+  slab: voice is an add-on to the box, not a stand-in for it. The shelf shows
+  what voice mode is doing, the device and how many messages wait, a menu with
+  the agent's voice and the action sounds switch, End, and the three gestures
+  as buttons, each labelled with what it would do right now, so everything
+  works without headphones too. What you say lands in the message box as text
+  you can edit, add to by typing (the keyboard stays up while it reads) and
+  send with the box's own Send. The box's mic (dictation) leaves while voice
+  mode is on, so the headphones are its one voice control; nothing else in the
+  box moves. The shelf also names the last control the headphones sent, which
   shows what a given pair really sends. While `VOICE_MODE_DIAGNOSTICS` in
   [voiceModeDiagnostics.ts](../apps/mobile/src/features/voice-mode/voiceModeDiagnostics.ts)
   is on (it was for the AirPods recording test build; it is off now), that line instead shows iOS's port
   type for the microphone recording and the last three controls and mute
   changes received, numbered; it also opts into iOS's AirPods mute gesture,
-  which is the only way to see a mute press. To type or edit the reply, end voice
-  mode: the message box comes back holding it. A quote being made shows in
-  its place, and a question waiting for an answer hides it, as each does the
-  message box.
+  which is the only way to see a mute press. A quote being made shows in the
+  message box's place under the shelf, and a question waiting for an answer
+  hides both, as it does the message box.
 
 - **On the lock screen and in the Dynamic Island** while voice mode is on, a
   Live Activity shows the agent, what voice mode is doing, End, and buttons
-  for what can be done now, in the panel's order and words: Pause, Reply and
-  Skip while reading; Discard, Done and Send while recording; and so on. They
+  for what can be done now, in the shelf's order and words: Skip, Pause and
+  Reply while reading; Skip, Play and Reply while paused; Discard, Done and
+  Send while recording; and so on. They
   work with the phone locked, since they never go through the headphones. A
   button that no longer fits what voice mode is doing does nothing. The app
   starts and updates it itself, with no relay, and ends it when voice mode
-  ends; swiped away, it stays away until voice mode is next started. Pause is
-  the lock screen's own: it holds the message as headphones leaving would, and
-  Resume (or one press) picks it up from its sentence.
+  ends; swiped away, it stays away until voice mode is next started. Pause
+  holds the message as headphones leaving would, and Play (or one press) picks
+  it up from its sentence.
 
 #### The voice
 
@@ -614,8 +635,8 @@ played on the phone.
   American and character voices), each with a preview. The choice is kept on
   the phone and sent with each request, so two phones can differ.
 - **Each agent can have its own,** so FirstMate and Albert sound different.
-  Voice in an agent's long-press menu, or the voice's name on the voice mode
-  panel, opens the same list for that agent alone, with Same as Settings on
+  Voice in an agent's long-press menu, or in the voice mode shelf's menu,
+  opens the same list for that agent alone, with Same as Settings on
   top, plus a list of the phone's own voices for when the computer can't read.
   Each is a separate choice: one left on Same as Settings follows Settings →
   Voice. The speaker button reads in the agent's voice too, the user's own
@@ -732,9 +753,9 @@ with it and routes its buttons, which use expo-widgets' own Live Activity
 button intent, through
 [voiceModeActivity.ts](../apps/mobile/src/features/voice-mode/voiceModeActivity.ts)
 (installed in `App.tsx`); the calls into it from
-`ThreadFeed.tsx`, `ThreadDetailScreen.tsx` (the button beside the message box
-through `ThreadComposer.tsx`'s `leading`, and the panel in the message box's
-place), `home-agent.tsx`, `HomeScreen.tsx`, `ThreadNavigationSidebar.tsx`,
+`ThreadFeed.tsx`, `ThreadDetailScreen.tsx` (the headphones in the message box
+through `ThreadComposer.tsx`'s `leading`, and the shelf over it through its
+`voiceShelf`), `home-agent.tsx`, `HomeScreen.tsx`, `ThreadNavigationSidebar.tsx`,
 `SettingsVoiceRouteScreen.tsx` and the `ThreadVoice` route in `Stack.tsx`; the
 `listening` mark added in `threadOutboxDelivery.ts`; and the `readAloud*` phone
 preferences.

@@ -62,6 +62,7 @@ vi.mock("../../components/ComposerSurface", () => ({
     onEditorLayout: () => {},
   }),
   useComposerChrome: () => ({ controlSize: "regular", borderRadius: 27, paddingVertical: 2 }),
+  useComposerDock: () => ({ inSlab: false, paddingHorizontal: 12, paddingTop: 6 }),
   useComposerTextStyle: () => ({}),
 }));
 vi.mock("../../components/ComposerToolbar", () => ({
