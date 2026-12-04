@@ -41,7 +41,8 @@ it("reuses a large thread list across tab renders and updates when its inputs ch
     shelfPreferencesLoaded: true,
     workingShelfEnabled: true,
     workingShelfExpanded: false,
-    snoozedShelfExpanded: false,
+    scheduledShelfExpanded: false,
+    parkedShelfExpanded: false,
     selectedThreadKey: null,
     workersExpanded: true,
     noHome: false,
@@ -126,10 +127,10 @@ it("reuses a large thread list across tab renders and updates when its inputs ch
   const clockThreads = threads.map((thread) =>
     thread.id === "thread-0" ? { ...thread, snoozedUntil: "2026-01-02T00:00:30.000Z" } : thread,
   );
-  const clockInput = { ...input, threads: clockThreads, snoozedShelfExpanded: true };
+  const clockInput = { ...input, threads: clockThreads, scheduledShelfExpanded: true };
   await act(async () => root.render(<Probe input={clockInput} tab="chats" />));
   const beforeClock = seen.at(-1)!;
-  expect(beforeClock.layout.snoozedCount).toBe(1);
+  expect(beforeClock.layout.scheduledCount).toBe(1);
   expect(beforeClock.layout.items.find((item) => item.thread.id === "thread-0")?.snoozed).toBe(
     true,
   );
@@ -140,14 +141,14 @@ it("reuses a large thread list across tab renders and updates when its inputs ch
     root.render(<Probe input={{ ...clockInput, now: "2026-01-02T00:00:10.000Z" }} tab="chats" />),
   );
   expect(seen.at(-1)!.layout).toBe(beforeClock.layout);
-  expect(seen.at(-1)!.layout.snoozedCount).toBe(1);
+  expect(seen.at(-1)!.layout.scheduledCount).toBe(1);
 
   await act(async () =>
     root.render(<Probe input={{ ...clockInput, now: "2026-01-02T00:01:00.000Z" }} tab="chats" />),
   );
   const afterClock = seen.at(-1)!;
   expect(afterClock.items).not.toBe(beforeClock.items);
-  expect(afterClock.layout.snoozedCount).toBe(0);
+  expect(afterClock.layout.scheduledCount).toBe(0);
   expect(afterClock.layout.items.find((item) => item.thread.id === "thread-0")?.snoozed).toBe(
     false,
   );
@@ -160,7 +161,7 @@ it("reuses a large thread list across tab renders and updates when its inputs ch
   await act(async () =>
     root.render(<Probe input={{ ...clockInput, now: "2026-01-02T00:00:20.000Z" }} tab="chats" />),
   );
-  expect(seen.at(-1)!.layout.snoozedCount).toBe(1);
+  expect(seen.at(-1)!.layout.scheduledCount).toBe(1);
   expect(seen.at(-1)!.layout.items.find((item) => item.thread.id === "thread-0")?.snoozed).toBe(
     true,
   );

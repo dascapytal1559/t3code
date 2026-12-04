@@ -11,6 +11,7 @@ import {
 import { canSnooze, effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import {
   AuthOrchestrationOperateScope,
+  isIndefiniteSnooze,
   type ScopedThreadRef,
   type ThreadId,
   type ContextMenuSource,
@@ -133,6 +134,7 @@ export function useThreadActionMenu(input: {
       projectFilter: null,
       isPinned: thread.pinnedAt != null,
       isSnoozed: supports.snooze && effectiveSnoozed(thread, { now: now.toISOString() }),
+      isParked: isIndefiniteSnooze(thread.snoozedUntil),
       canSnoozeNow: canSnooze(thread, { now: now.toISOString() }),
       isRegeneratingTitle,
       isRunning: !threadRuntimeCanArchive(thread.runtime),
@@ -172,7 +174,12 @@ export function useThreadActionMenu(input: {
         if (!preset) return;
         const result = await snoozeThread(threadRef, preset.snoozedUntil);
         if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-          failureToast(m(msg("Failed to snooze thread")), squashAtomCommandFailure(result));
+          failureToast(
+            isIndefiniteSnooze(preset.snoozedUntil)
+              ? m(msg("Failed to park thread"))
+              : m(msg("Failed to snooze thread")),
+            squashAtomCommandFailure(result),
+          );
         }
         return;
       }
@@ -219,7 +226,12 @@ export function useThreadActionMenu(input: {
           return;
         }
         case "unsnooze":
-          await reportFailure(m(msg("Failed to wake thread")), () => unsnoozeThread(threadRef));
+          await reportFailure(
+            isIndefiniteSnooze(thread.snoozedUntil)
+              ? m(msg("Failed to unpark thread"))
+              : m(msg("Failed to wake thread")),
+            () => unsnoozeThread(threadRef),
+          );
           return;
         case "pin":
           await reportFailure(m(msg("Failed to pin thread")), () => pinThread(threadRef));

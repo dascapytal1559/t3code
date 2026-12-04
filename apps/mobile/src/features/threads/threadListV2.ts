@@ -47,7 +47,12 @@ import {
   resolveThreadActivityTimestamp,
   sortPinnedThreadsByOrderKey,
 } from "@t3tools/client-runtime/state/thread-sort";
-import { isListedThreadLineage, type EnvironmentId, type ProjectId } from "@t3tools/contracts";
+import {
+  isIndefiniteSnooze,
+  isListedThreadLineage,
+  type EnvironmentId,
+  type ProjectId,
+} from "@t3tools/contracts";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import type { MenuAction } from "@react-native-menu/menu";
 
@@ -498,8 +503,12 @@ export interface ThreadListV2Layout {
   readonly listedCount: number;
   readonly workingCount: number;
   readonly workingShelfHeaderIndex: number | null;
-  readonly snoozedCount: number;
-  readonly snoozedShelfHeaderIndex: number | null;
+  /** Fork: snoozed until a time. */
+  readonly scheduledCount: number;
+  readonly scheduledShelfHeaderIndex: number | null;
+  /** Fork: snoozed with no wake time. */
+  readonly parkedCount: number;
+  readonly parkedShelfHeaderIndex: number | null;
   /** Arm a timeout here to repartition at snooze expiry rather than the next minute tick. */
   readonly nextSnoozeWakeAt: string | null;
   /** Threads listed only because their messages match the search. */
@@ -577,14 +586,19 @@ export interface ThreadListV2WorkingShelfListItem {
   readonly disabled: boolean;
 }
 
-export interface ThreadListV2SnoozedShelfListItem {
-  readonly type: "v2-snoozed-shelf";
-  readonly key: "v2-snoozed-shelf";
+interface SnoozeShelfListItem<Shelf extends "scheduled" | "parked"> {
+  readonly type: `v2-${Shelf}-shelf`;
+  readonly key: `v2-${Shelf}-shelf`;
   readonly count: number;
   readonly expanded: boolean;
   /** Include disabled state in item equality; recycled cells ignore render-closure updates. */
   readonly disabled: boolean;
 }
+
+/** Fork: Scheduled (snoozed until a time) and Parked (snoozed with no wake time). */
+export type ThreadListV2SnoozeShelfListItem =
+  | SnoozeShelfListItem<"scheduled">
+  | SnoozeShelfListItem<"parked">;
 
 export type ThreadListV2ListItem =
   | ThreadListV2ThreadListItem
@@ -592,7 +606,7 @@ export type ThreadListV2ListItem =
   | ThreadListV2WorkersShelfListItem
   | ThreadListV2PendingListItem
   | ThreadListV2WorkingShelfListItem
-  | ThreadListV2SnoozedShelfListItem;
+  | ThreadListV2SnoozeShelfListItem;
 
 /** Compare rebuilt items by content so minute ticks and partition runs do not re-render every mounted row. */
 export function threadListV2ListItemsAreEqual(
@@ -657,9 +671,10 @@ export function threadListV2ListItemsAreEqual(
         previous.expanded === item.expanded &&
         previous.disabled === item.disabled
       );
-    case "v2-snoozed-shelf":
+    case "v2-scheduled-shelf":
+    case "v2-parked-shelf":
       return (
-        previous.type === "v2-snoozed-shelf" &&
+        previous.type === item.type &&
         previous.count === item.count &&
         previous.expanded === item.expanded &&
         previous.disabled === item.disabled
@@ -712,9 +727,12 @@ export function buildThreadListV2ListItems(input: {
   readonly workingCount?: number;
   readonly workingShelfExpanded?: boolean;
   readonly workingShelfHeaderIndex?: number | null;
-  readonly snoozedCount?: number;
-  readonly snoozedShelfExpanded?: boolean;
-  readonly snoozedShelfHeaderIndex?: number | null;
+  readonly scheduledCount?: number;
+  readonly scheduledShelfExpanded?: boolean;
+  readonly scheduledShelfHeaderIndex?: number | null;
+  readonly parkedCount?: number;
+  readonly parkedShelfExpanded?: boolean;
+  readonly parkedShelfHeaderIndex?: number | null;
   readonly snoozeLabelNow?: string;
   readonly snoozeEnvironmentIds?: ReadonlySet<EnvironmentId>;
   readonly queuedThreadKeys?: ReadonlySet<string>;
@@ -764,9 +782,12 @@ export function buildThreadListV2ListItems(input: {
   }));
   const workingCount = input.workingCount ?? 0;
   const workingShelfHeaderIndex = input.workingShelfHeaderIndex ?? null;
-  const snoozedCount = input.snoozedCount ?? 0;
-  const snoozedShelfHeaderIndex = input.snoozedShelfHeaderIndex ?? null;
-  const workingEnd = snoozedShelfHeaderIndex ?? threadItems.length;
+  const scheduledCount = input.scheduledCount ?? 0;
+  const scheduledShelfHeaderIndex = input.scheduledShelfHeaderIndex ?? null;
+  const parkedCount = input.parkedCount ?? 0;
+  const parkedShelfHeaderIndex = input.parkedShelfHeaderIndex ?? null;
+  const scheduledEnd = parkedShelfHeaderIndex ?? threadItems.length;
+  const workingEnd = scheduledShelfHeaderIndex ?? scheduledEnd;
   const activeEnd = workingShelfHeaderIndex ?? workingEnd;
   const result: ThreadListV2ListItem[] = [...pendingItems, ...threadItems.slice(0, activeEnd)];
   const shelfDisabled = input.shelfPreferencesLoading === true;
@@ -780,15 +801,25 @@ export function buildThreadListV2ListItems(input: {
     });
     result.push(...threadItems.slice(workingShelfHeaderIndex, workingEnd));
   }
-  if (snoozedShelfHeaderIndex !== null && snoozedCount > 0) {
+  if (scheduledShelfHeaderIndex !== null && scheduledCount > 0) {
     result.push({
-      type: "v2-snoozed-shelf",
-      key: "v2-snoozed-shelf",
-      count: snoozedCount,
-      expanded: input.snoozedShelfExpanded === true,
+      type: "v2-scheduled-shelf",
+      key: "v2-scheduled-shelf",
+      count: scheduledCount,
+      expanded: input.scheduledShelfExpanded === true,
       disabled: shelfDisabled,
     });
-    result.push(...threadItems.slice(snoozedShelfHeaderIndex));
+    result.push(...threadItems.slice(scheduledShelfHeaderIndex, scheduledEnd));
+  }
+  if (parkedShelfHeaderIndex !== null && parkedCount > 0) {
+    result.push({
+      type: "v2-parked-shelf",
+      key: "v2-parked-shelf",
+      count: parkedCount,
+      expanded: input.parkedShelfExpanded === true,
+      disabled: shelfDisabled,
+    });
+    result.push(...threadItems.slice(parkedShelfHeaderIndex));
   }
   // Fork: the agent tiles lead, then the Workers section holds the list as upstream lays it out.
   // Closed, it still lists the open thread, as the shelves do.
@@ -852,13 +883,15 @@ export function buildThreadListV2Items(input: {
   readonly workingShelfExpanded?: boolean;
   readonly isWorking?: (thread: EnvironmentThreadShell) => boolean;
   readonly inboxReturnAt?: (thread: EnvironmentThreadShell) => number | undefined;
-  readonly snoozedShelfExpanded?: boolean;
+  readonly scheduledShelfExpanded?: boolean;
+  readonly parkedShelfExpanded?: boolean;
   readonly selectedThreadKey?: string | null;
   /** Fork: the agent tiles, which the layout leaves out. */
   readonly agents?: ReadonlySet<EnvironmentThreadShell>;
   /**
    * Fork: the Workers page orders by what each thread is doing (`resolveThreadListV2WorkerRank`)
-   * instead of a Working shelf; within a rank the list keeps its own order. Snoozed stays last.
+   * instead of a Working shelf; within a rank the list keeps its own order. Scheduled and Parked
+   * stay last.
    */
   readonly ranked?: boolean;
   /**
@@ -889,7 +922,8 @@ export function buildThreadListV2Items(input: {
   const pinned: EnvironmentThreadShell[] = [];
   const active: EnvironmentThreadShell[] = [];
   const working: EnvironmentThreadShell[] = [];
-  const snoozed: EnvironmentThreadShell[] = [];
+  const scheduled: EnvironmentThreadShell[] = [];
+  const parked: EnvironmentThreadShell[] = [];
   let nextSnoozeWakeAt: string | null = null;
   const listedThreads = input.threads.filter(
     (thread) =>
@@ -932,7 +966,11 @@ export function buildThreadListV2Items(input: {
     }
     const supportsSnooze = input.snoozeEnvironmentIds?.has(thread.environmentId) ?? true;
     if (supportsSnooze && effectiveSnoozed(thread, { now })) {
-      snoozed.push(thread);
+      if (isIndefiniteSnooze(thread.snoozedUntil)) {
+        parked.push(thread);
+        continue;
+      }
+      scheduled.push(thread);
       if (
         thread.snoozedUntil != null &&
         (nextSnoozeWakeAt === null ||
@@ -955,7 +993,7 @@ export function buildThreadListV2Items(input: {
     // Searching lists every match by rank across shelves, as the palette and
     // the web sidebar do, then threads listed for their messages in the
     // server's order. Each row keeps its shelf's look.
-    const snoozedThreads = new Set(snoozed);
+    const snoozedThreads = new Set([...scheduled, ...parked]);
     const pinnedThreads = new Set(pinned);
     const threadByKey = new Map(
       listedThreads.map((thread) => [
@@ -981,8 +1019,10 @@ export function buildThreadListV2Items(input: {
       listedCount: results.length,
       workingCount: 0,
       workingShelfHeaderIndex: null,
-      snoozedCount: 0,
-      snoozedShelfHeaderIndex: null,
+      scheduledCount: 0,
+      scheduledShelfHeaderIndex: null,
+      parkedCount: 0,
+      parkedShelfHeaderIndex: null,
       nextSnoozeWakeAt,
       contentOnlyThreadKeys,
     };
@@ -992,9 +1032,14 @@ export function buildThreadListV2Items(input: {
     ? sortInboxThreadsByReturn(active, input.inboxReturnAt)
     : applyPendingThreadOrder(sortThreadsForListV2(active), "active", pending);
   const orderedWorking = sortWorkingThreadsBySend(working);
-  const orderedSnoozed = [...snoozed].sort(
+  const orderedScheduled = [...scheduled].sort(
     (left, right) =>
       parseTimestampMs(left.snoozedUntil ?? "") - parseTimestampMs(right.snoozedUntil ?? ""),
+  );
+  // Parked threads share one wake marker, so the latest parked comes first.
+  const orderedParked = [...parked].sort(
+    (left, right) =>
+      parseTimestampMs(right.snoozedAt ?? "") - parseTimestampMs(left.snoozedAt ?? ""),
   );
   const selectedThreadKey = input.selectedThreadKey ?? null;
   const visibleWorking =
@@ -1003,12 +1048,10 @@ export function buildThreadListV2Items(input: {
       : orderedWorking.filter(
           (thread) => `${thread.environmentId}:${thread.id}` === selectedThreadKey,
         );
-  const visibleSnoozed =
-    input.snoozedShelfExpanded === true
-      ? orderedSnoozed
-      : orderedSnoozed.filter(
-          (thread) => `${thread.environmentId}:${thread.id}` === selectedThreadKey,
-        );
+  const shelfRows = (ordered: EnvironmentThreadShell[], expanded: boolean | undefined) =>
+    expanded === true
+      ? ordered
+      : ordered.filter((thread) => `${thread.environmentId}:${thread.id}` === selectedThreadKey);
 
   const items: ThreadListV2Item[] = [];
   const orderedPinned = applyPendingThreadOrder(
@@ -1045,17 +1088,22 @@ export function buildThreadListV2Items(input: {
       isLast: false,
     });
   }
-  const snoozedShelfHeaderIndex = orderedSnoozed.length > 0 ? items.length : null;
-  for (const thread of visibleSnoozed) {
-    items.push({
-      thread,
-      variant: "slim",
-      snoozed: true,
-      pinned: false,
-      wokeAt: null,
-      isLast: false,
-    });
-  }
+  const pushSnoozedRows = (rows: EnvironmentThreadShell[]) => {
+    for (const thread of rows) {
+      items.push({
+        thread,
+        variant: "slim",
+        snoozed: true,
+        pinned: false,
+        wokeAt: null,
+        isLast: false,
+      });
+    }
+  };
+  const scheduledShelfHeaderIndex = orderedScheduled.length > 0 ? items.length : null;
+  pushSnoozedRows(shelfRows(orderedScheduled, input.scheduledShelfExpanded));
+  const parkedShelfHeaderIndex = orderedParked.length > 0 ? items.length : null;
+  pushSnoozedRows(shelfRows(orderedParked, input.parkedShelfExpanded));
   const last = items.at(-1);
   if (last) {
     items[items.length - 1] = { ...last, isLast: true };
@@ -1066,11 +1114,13 @@ export function buildThreadListV2Items(input: {
       : items.map((item) => (crew.has(item.thread) ? { ...item, crew: true } : item));
   return {
     items: crewItems,
-    listedCount: pinned.length + active.length + working.length + snoozed.length,
+    listedCount: pinned.length + active.length + working.length + scheduled.length + parked.length,
     workingCount: orderedWorking.length,
     workingShelfHeaderIndex,
-    snoozedCount: orderedSnoozed.length,
-    snoozedShelfHeaderIndex,
+    scheduledCount: orderedScheduled.length,
+    scheduledShelfHeaderIndex,
+    parkedCount: orderedParked.length,
+    parkedShelfHeaderIndex,
     nextSnoozeWakeAt,
     contentOnlyThreadKeys,
   };

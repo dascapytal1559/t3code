@@ -25,8 +25,8 @@ Threads don't require a project. Pick **No project** (or press `mod+alt+n` on we
 
 - **Resize or hide** (web/desktop): Drag the sidebar's right edge past its minimum width to hide it; hover the left window edge and click or drag the handle to bring it back.
 - **Drop files onto a thread** (web/desktop): Drag files from your computer onto any thread row to open it and attach them to its composer.
-- **Pin and reorder**: Pin a thread from its menu or drag threads between **Pinned** and **Active** (or drag out of **Snoozed** to wake). On mobile, use **Arrange threads** or **Move up / Move down** in the thread menu. Custom order syncs across devices (requires an up-to-date server).
-- **Undo** (web/desktop): Unpinning, snoozing, or discarding a draft shows a 5-second **Undo** toast (`mod+z`).
+- **Pin and reorder**: Pin a thread from its menu or drag threads between **Pinned** and **Active** (or drag out of **Scheduled** or **Parked** to bring a thread back). On mobile, use **Arrange threads** or **Move up / Move down** in the thread menu. Custom order syncs across devices (requires an up-to-date server).
+- **Undo** (web/desktop): Unpinning, snoozing, parking, or discarding a draft shows a 5-second **Undo** toast (`mod+z`).
 - **Titles**: Choose **Regenerate title** from a thread's menu, or customize title style in **Settings → Threads → Text generation → Thread title instructions** (global or per-project).
 
 ### Working section (beta)
@@ -37,7 +37,7 @@ While enabled, Active is sorted by most recent return (manual reordering is paus
 
 ### Group threads by project (beta)
 
-Enable **Settings → Labs → Boring sidebar (group by project)** on web/desktop (per device) to group active threads into collapsible project folders. Pinned threads stay above; Snoozed stays below. In this mode, the Working section and sidebar drag-reordering are disabled (dragging a thread onto the composer still works).
+Enable **Settings → Labs → Boring sidebar (group by project)** on web/desktop (per device) to group active threads into collapsible project folders. Pinned threads stay above; Scheduled and Parked stay below. In this mode, the Working section and sidebar drag-reordering are disabled (dragging a thread onto the composer still works).
 
 ## Snooze and archive
 
@@ -46,6 +46,7 @@ Threads stay in the list until they are archived.
 | Action      | When to use       | Effect                                                                                                                                         |
 | ----------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Snooze**  | Defer until later | Hides until wake time (thread keeps working in the background). Wakes early on approvals, questions, errors, or new messages.                  |
+| **Park**    | Defer, no time    | A snooze with no wake time: hides until you unpark it, or until it wakes early as a snooze does.                                               |
 | **Archive** | Out of the way    | Leaves sidebar and search; lives in **Settings → Archive**. Refuses new messages (including from agents and scheduled tasks) until unarchived. |
 
 - **Who archives**: An agent archives a thread with T3's tools, as FirstMate does when it cleans up a finished worker. On mobile, you can also choose **Archive** under **More** in a thread's menu. Restore a thread from **Settings → Archive**.
@@ -54,7 +55,7 @@ Threads stay in the list until they are archived.
 
 ### Snooze options
 
-Customize presets in **Settings → Threads → Snooze options** (durations like `3 hours` or times like `9:00 PM tomorrow`), or pick **Snooze → Custom…** for an exact date/time or duration. **Snooze → Indefinitely**, the first choice in every snooze menu, keeps a thread snoozed until you wake it (it still wakes early on approvals, questions, errors, or new messages). Choose **Wake thread** to bring a thread back early.
+Customize presets in **Settings → Threads → Snooze options** (durations like `3 hours` or times like `9:00 PM tomorrow`), or pick **Snooze → Custom…** for an exact date/time or duration. **Snooze → Park**, the first choice in every snooze menu, keeps a thread parked until you unpark it (it still wakes early on approvals, questions, errors, or new messages). The sidebar lists snoozed threads in **Scheduled** (soonest wake first) and parked ones in **Parked**. Choose **Wake thread** or **Unpark thread** to bring a thread back early.
 
 ## Link a pull request
 

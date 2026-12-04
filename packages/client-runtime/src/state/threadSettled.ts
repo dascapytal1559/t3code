@@ -346,15 +346,15 @@ export function resolveSnoozePreset(
   };
 }
 
-/** Fork: leads every snooze menu, ahead of the configurable presets. */
+/** Fork: Park, a snooze with no wake time, leads every snooze menu ahead of the presets. */
 const indefiniteSnoozePreset = (resolve: MFunctionType): SnoozePreset => ({
   id: "indefinite",
-  label: resolve(msg("Indefinitely", { $context: "snooze until woken by hand" })),
+  label: resolve(msg("Park", { $context: "verb, snooze the thread until woken by hand" })),
   whenLabel: "",
   snoozedUntil: INDEFINITE_SNOOZE_UNTIL,
 });
 
-/** The snooze menu: Indefinitely, then the presets soonest first, one row per wake minute. */
+/** The snooze menu: Park, then the presets soonest first, one row per wake minute. */
 export function resolveSnoozePresets(
   now: Date,
   options: SnoozePresetOptions = {},

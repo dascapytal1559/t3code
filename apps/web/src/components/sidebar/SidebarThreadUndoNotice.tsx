@@ -15,6 +15,7 @@ import { SidebarMenuItem } from "../ui/sidebar";
 
 const SHORT_SUMMARY = {
   Snoozed: msg("{count, plural, =1 {Snoozed,} other {Snoozed {count},}}"),
+  Parked: msg("{count, plural, =1 {Parked,} other {Parked {count},}}"),
   Unpinned: msg("{count, plural, =1 {Unpinned,} other {Unpinned {count},}}"),
   Archived: msg("{count, plural, =1 {Archived,} other {Archived {count},}}"),
   Discarded: msg("{count, plural, =1 {Discarded,} other {Discarded {count},}}"),

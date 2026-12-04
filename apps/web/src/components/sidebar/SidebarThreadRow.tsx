@@ -29,6 +29,7 @@ import {
   type ContextMenuSource,
   type EnvironmentId,
   type EnvironmentMachineKind,
+  isIndefiniteSnooze,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 
@@ -633,6 +634,12 @@ const dropVerbBadge: Record<SidebarDropVerb, ReactNode> = {
       <T>Wake</T>
     </>
   ),
+  unpark: (
+    <>
+      <AlarmClockOffIcon aria-hidden className="size-3" />
+      <T>Unpark</T>
+    </>
+  ),
 };
 
 const TOP_STATUS_ICONS = {
@@ -1196,10 +1203,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         ...sortable.listeners,
       }
     : { style: undefined };
+  const parked = isIndefiniteSnooze(thread.snoozedUntil);
   const destinationVerb = sortable?.isDragging
     ? props.dropVerb
     : props.sweepAction === "unsnooze"
-      ? "wake"
+      ? parked
+        ? "unpark"
+        : "wake"
       : props.sweepAction;
   const dragDestination =
     destinationVerb !== null ? (
@@ -1919,7 +1929,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   !props.snoozeSupported ? null : (
                     <button
                       type="button"
-                      aria-label={gt("Wake thread now")}
+                      aria-label={parked ? gt("Unpark thread") : gt("Wake thread now")}
                       onClick={handleUnsnoozeClick}
                       onPointerDown={handleActionPointerDown}
                       className={cn(

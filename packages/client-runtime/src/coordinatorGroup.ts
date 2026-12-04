@@ -49,16 +49,16 @@ export function resolveCoordinatorGroup<T extends GroupThread>(
 }
 
 /**
- * Where a thread a list would otherwise put in `section` goes instead, if anywhere. It runs
- * before the Working split, so neither ever reaches Working. Snoozing is the way out of the group;
- * pinning changes nothing because the group already sits above Pinned.
+ * Where a thread goes instead of its own section, if anywhere. It runs before the Working split,
+ * so neither ever reaches Working. Snoozing is the way out of the group; pinning changes nothing
+ * because the group already sits above Pinned.
  */
 export function coordinatorGroupSlot<T>(
   group: CoordinatorGroup<T>,
   thread: T,
-  section: string,
+  snoozed: boolean,
 ): "coordinator" | "crew" | null {
-  if (section === "snoozed") return null;
+  if (snoozed) return null;
   if (group.coordinators.has(thread)) return "coordinator";
   return group.crew.has(thread) ? "crew" : null;
 }

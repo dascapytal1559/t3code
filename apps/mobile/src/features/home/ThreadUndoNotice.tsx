@@ -98,7 +98,13 @@ export function ThreadUndoNotice(props: {
         <HostPressurePill onOpenThread={props.onOpenThread} />
       ) : (
         <Toast
-          message={notice.action === "Snoozed" ? gt("Snoozed thread") : gt("Unpinned thread")}
+          message={
+            notice.action === "Snoozed"
+              ? gt("Snoozed thread")
+              : notice.action === "Parked"
+                ? gt("Parked thread")
+                : gt("Unpinned thread")
+          }
           action={{
             label: gt("Undo"),
             onPress: () => {

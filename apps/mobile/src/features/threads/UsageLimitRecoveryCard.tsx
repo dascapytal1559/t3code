@@ -80,7 +80,7 @@ export function UsageLimitRecoveryCard({
     !displayAt || resetDate === null
       ? null
       : resumesUpcoming && isIndefiniteSnooze(displayAt)
-        ? gt("Resumes when you wake it.")
+        ? gt("Resumes when you unpark it.")
         : resumesUpcoming
           ? gt("Resumes {date}.", { date: resetDate })
           : resetPassed
@@ -178,7 +178,7 @@ export function UsageLimitRecoveryCard({
             : chatGptLimit
               ? (resetText ?? gt("Review your usage settings in ChatGPT."))
               : resumesUpcoming && displayAt && isIndefiniteSnooze(displayAt)
-                ? gt("Usage limit reached. Resumes when you wake it.")
+                ? gt("Usage limit reached. Resumes when you unpark it.")
                 : resetDate !== null
                   ? resumesUpcoming
                     ? gt("Usage limit reached. Resumes {date}.", { date: resetDate })

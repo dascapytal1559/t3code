@@ -198,8 +198,9 @@ each with 2 lines, you know, their usual styling, unmodified", and of the bar:
   among the workers. A snoozed agent stays a tile.
 - **Workers:** upstream's own section header ("Workers (7)", a rule, a
   chevron), closed by default, over the whole list exactly as upstream lays it
-  out: pending tasks, pinned crew, threads, then the Working and Snoozed
-  shelves, each as upstream's two-line card. Closed, it still lists the open
+  out: pending tasks, pinned crew, threads, then the Working, Scheduled and
+  Parked shelves (see [Parked and Scheduled](#parked-and-scheduled)), each as
+  upstream's two-line card. Closed, it still lists the open
   thread; the phone remembers whether it is open (`threadListWorkersExpanded`).
   FirstMate's workers keep their crew labels ("Testing", "Waiting for captain")
   but no longer hang under FirstMate.
@@ -2205,10 +2206,10 @@ Upstream: none.
 ## No Settle; Archive is FirstMate's
 
 The captain has no Settle: threads stay in the list until FirstMate archives a
-finished worker's. Snoozed stays pinned at the bottom of the sidebar, and
-snoozing a worker tells FirstMate.
+finished worker's. Scheduled and Parked stay pinned at the bottom of the
+sidebar, and snoozing or parking a worker tells FirstMate.
 
-<img src="media/snoozed-pinned.jpg" width="256" alt="The sidebar: the threads, then the Snoozed row pinned at the bottom above the usage readout, opened on its one snoozed thread, with no Settled section">
+<img src="media/scheduled-parked-sidebar.jpg" width="256" alt="The sidebar: the threads, then the Scheduled and Parked rows pinned at the bottom above the usage readout, each opened on three threads, with no Settled section">
 <img src="media/thread-menu.jpg" width="330" alt="A thread card's right-click menu: Pin thread, Snooze, Rename thread and the rest down to Delete, with no Settle or Archive">
 
 Upstream T3 Code puts a thread away by settling it into a Settled section at
@@ -2225,7 +2226,8 @@ no web or desktop menu offers Archive thread. There
 is no Settled section, shelf or settle undo notice, the chat shows no
 "Settled · Un-settle" line, and the `thread.settle` shortcut (`Mod+Shift+S`)
 is gone. A phone row whose thread can be snoozed swipes to Snooze, which opens
-the snooze times, and a full swipe does nothing; a snoozed row swipes to Wake.
+the snooze times, and a full swipe does nothing; a scheduled row swipes to
+Wake and a parked one to Unpark.
 FirstMate archives a worker's thread through MCP (`t3_thread_organize`) when it
 cleans the worker up; Settings › Archived threads still lists and restores
 archived threads. One exception remains from before: the phone still offers
@@ -2242,7 +2244,7 @@ auto-settle, which settles a thread when its pull request closes, and on merge
 or after inactivity when Settings › Auto-settle has those on (his are off; that
 section stays as the switch for the server's behavior). No client of ours shows
 the mark: a settled thread lists wherever it would otherwise go (pinned, the
-inbox, Working, Snoozed or the crew tree), opens from search and the command
+inbox, Working, Scheduled, Parked or the crew tree), opens from search and the command
 palette like any other, drags and moves within Active (the client un-settles it
 first, keeping its place, since the server refuses to reorder a settled thread:
 `reorderActiveThread` in `useThreadActions.ts` and `moveThread` in the phone's
@@ -2257,12 +2259,13 @@ unarchived thread; with it, clients that opt in leave older settled threads out
 of the list, to page them into a Settled shelf that no longer exists. Upstream's
 older-settled search and reads stay and go quiet.
 
-The Snoozed row, with its count and chevron, is pinned to the bottom of the
-thread list, just above the usage readout, so a long list scrolls under it
-instead of pushing it out of sight. Opening it scrolls its rows into view.
+The Scheduled and Parked rows, each with its count and chevron, are pinned to
+the bottom of the thread list, just above the usage readout, Parked lowest, so
+a long list scrolls under them instead of pushing them out of sight. Opening
+one scrolls its rows into view.
 
 The sidebar's shift guard, which drops a press on a row that just moved or
-appeared without the user's input, leaves the pinned header alone: it never
+appeared without the user's input, leaves the pinned headers alone: they never
 slides under the pointer, and its position as the guard reads it follows the
 scroll, so a press on it after a scroll was dropped.
 
@@ -2297,9 +2300,9 @@ the Snooze half (`variantAction === null` where upstream checks `"settle"`), and
 `shellOlderSettled` in `ServerEnvironment.ts` and `ws.ts`. The fork's own parts:
 no Archive thread in the web menus (`threadActionMenu.logic.ts`, with its
 handler gone from `useThreadActionMenu.ts` and the Archive confirmation setting
-from `SettingsPanels.tsx`); the Snoozed header's sticky classes and
-`toggleSnoozedShelfAndReveal` in `Sidebar.tsx`; the drag projection in
-`Sidebar.drag.ts`, which leaves the pinned header where the browser put it;
+from `SettingsPanels.tsx`); the Scheduled and Parked headers' sticky classes
+and `toggleShelfAndReveal` in `Sidebar.tsx`; the drag projection in
+`Sidebar.drag.ts`, which leaves the pinned headers where the browser put them;
 and `readTops` in `Sidebar.shiftGuard.ts`, which skips sticky rows.
 
 ### Snoozing a worker tells FirstMate
@@ -2322,7 +2325,7 @@ sends `**Un-snoozed · …**` with `unsnoozed`. Every client command sends it,
 from any client, the phone's included: snooze and wake, and a pin, which wakes
 the thread it promotes. So the menus, a multi-selection (one message per
 thread, as FirstMate's reader takes one worker per message), the chat's Wake
-now, dragging a thread out of Snoozed, and Undo all send it. Only client
+now, dragging a thread out of Scheduled or Parked, and Undo all send it. Only client
 commands send it, so a snooze or archive made over MCP (FirstMate's own) or by
 the server's sweeps (a snooze waking on time or on new activity) never echoes
 back, and neither does waking a snooze that usage-limit recovery set, whose
@@ -2342,30 +2345,39 @@ Upstream: partly. Settle, Un-settle and the Settled section are upstream's
 ([#4026](https://github.com/pingdotgg/t3code/pull/4026)), and the fork takes
 them out.
 
-## Indefinite snooze
+## Parked and Scheduled
 
-Every snooze menu starts with Indefinitely: the thread stays snoozed until you
-wake it or something new happens on it.
+Every snooze menu starts with Park: the thread waits with no return time until
+you unpark it or something new happens on it. A snooze with a time is
+scheduled. The sidebar and the phone list them apart: Scheduled, soonest wake
+first, above Parked, where Snoozed used to be.
 
-<img src="media/indefinite-snooze-menu.jpg" width="512" alt="A thread's right-click Snooze submenu with Indefinitely first, above upstream's timed options and Custom…">
+<img src="media/park-menu.jpg" width="420" alt="A thread's right-click Snooze submenu with Park first, above upstream's timed options and Custom…">
 
 The captain wants to snooze a thread without picking a return time ("I want
-the default snooze to be indefinite snooze"). Upstream added the same choice in
-its 0.1.14 nightly, stored the same way, as a wake time no clock reaches
-(`9999-12-31T23:59:59.000Z`), but lists it last. The fork keeps it first in
-every snooze menu (the card's context menu, a multi-selection's menu, the hover
-button upstream shows and the mobile app's swipe menu), above upstream's
-presets and Custom…, which all stay (`indefiniteSnoozePreset` in
-`resolveSnoozePresets`, `packages/client-runtime/src/state/threadSettled.ts`).
-Settings › Snooze options still edits only the timed presets.
+the default snooze to be indefinite snooze"), and later named it: "parked =
+indefinitely snoozed, park is just more natural for me to say. snoozed with a
+time should be treated as 'scheduled'". Upstream added the same choice in its
+0.1.14 nightly, stored the same way, as a wake time no clock reaches
+(`9999-12-31T23:59:59.000Z`), but lists it last as Indefinitely. The fork
+calls it Park and keeps it first in every snooze menu (the card's context
+menu, a multi-selection's menu, the hover button upstream shows and the mobile
+app's swipe menu), above upstream's presets and Custom…, which all stay
+(`indefiniteSnoozePreset` in `resolveSnoozePresets`,
+`packages/client-runtime/src/state/threadSettled.ts`). Settings › Snooze
+options still edits only the timed presets.
 
-An indefinitely snoozed thread stays in Snoozed until someone wakes it, or
-until whatever already wakes a snoozed thread wakes it: a new message, a
-question or approval it raises, a failure, or pinning. Its row shows upstream's
-`∞` countdown; its chat says "Snoozed until you wake it", and a usage-limit
-resume armed on it says it resumes when you wake it (checked before upstream's
+Only the words change for a parked thread; the data stays a snooze
+(`snoozedUntil`). A parked thread offers Unpark where a scheduled one offers
+Wake: its row, menus and swipe offer Unpark, its chat says "Parked ·
+Unpark", its failure toasts and Undo notice say park, and a usage-limit resume
+armed on it says it resumes when you unpark it (checked before upstream's
 past-tense "Reset" copy, in `UsageLimitRecoveryBanner.tsx` and the mobile
-`UsageLimitRecoveryCard.tsx`).
+`UsageLimitRecoveryCard.tsx`). Its row keeps upstream's `∞` countdown. It stays
+in Parked until someone unparks it, or until whatever already wakes a snoozed
+thread wakes it: a new message, a question or approval it raises, a failure,
+or pinning. Parked lists the latest parked first, as its threads share one
+wake time.
 
 The marker and its check live in `packages/contracts/src/indefiniteSnooze.ts`
 (`INDEFINITE_SNOOZE_UNTIL`, `isIndefiniteSnooze`), where the server can use
@@ -2373,14 +2385,21 @@ them too; upstream keeps its copy in `threadSettled.ts`, which the fork removes
 in favour of the contracts one. MCP's `t3_thread_organize` with
 `action: "snooze"` and no `snoozedUntil` snoozes indefinitely (upstream refuses
 it), and thread reads report an indefinite snooze as
-`snoozed: true, snoozedUntil: null`.
+`snoozed: true, snoozedUntil: null`. The note to FirstMate keeps its
+`snoozed` action line, which FirstMate reads.
 
-For syncs: keep Indefinitely first in `resolveSnoozePresets`, one definition of
-the marker (the contracts one), and the MCP default and read in
+For syncs: keep Park first in `resolveSnoozePresets`, one definition of the
+marker (the contracts one), and the MCP default and read in
 `toolkits/thread/handlers.ts` and `threadSnooze` in `OrchestratorMcpService.ts`.
+The split is `resolveSidebarThreadSection` in `Sidebar.logic.ts` and
+`buildThreadListV2Items` in the phone's `threadListV2.ts`. Scheduled keeps
+upstream's Snoozed open state (`t3code:sidebar:snoozed-expanded`, the phone's
+`threadListSnoozedShelfExpanded`); Parked has its own
+(`t3code:sidebar:parked-expanded`, `threadListParkedShelfExpanded`).
 
 Upstream: partly. Since its 0.1.14 nightly it offers Indefinitely last in the
-menu, with the same stored value; it has no MCP default or `null` read.
+menu, with the same stored value, and lists every snooze in one Snoozed
+section; it has no MCP default or `null` read.
 
 ## Quiet workers, quiet wakes
 

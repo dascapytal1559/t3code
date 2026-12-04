@@ -293,16 +293,18 @@ export function threadDropLifecycle(
   };
 }
 
-export type ThreadDragSection = "pinned" | "active" | "snoozed";
+// Fork: upstream's Snoozed splits into Scheduled (a wake time) and Parked (none).
+export type ThreadDragSection = "pinned" | "active" | "scheduled" | "parked";
 
 export function threadDragAction(
   source: ThreadDragSection,
   destination: ThreadDragSection,
   resolve: MessageResolver = m,
 ) {
-  if (destination === "snoozed") return null;
+  if (destination === "scheduled" || destination === "parked") return null;
   if (source === destination) return resolve(msg("Reorder", { $context: "verb, thread action" }));
   if (destination === "pinned") return resolve(msg("Pin", { $context: "verb, thread action" }));
   if (source === "pinned") return resolve(msg("Unpin", { $context: "verb, thread action" }));
+  if (source === "parked") return resolve(msg("Unpark", { $context: "verb, thread action" }));
   return resolve(msg("Unsnooze", { $context: "verb, thread action" }));
 }

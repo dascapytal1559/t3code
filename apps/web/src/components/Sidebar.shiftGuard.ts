@@ -20,8 +20,8 @@ function editsText(event: KeyboardEvent) {
   return editable && event.key !== "Enter" && !event.ctrlKey && !event.metaKey && !event.altKey;
 }
 
-// Fork: a sticky row, the pinned Snoozed header, holds its place on screen while rows move, and
-// its offsetTop follows the scroll, so it is never guarded.
+// Fork: a sticky row, a pinned Scheduled or Parked header, holds its place on screen while rows
+// move, and its offsetTop follows the scroll, so it is never guarded.
 function readTops(list: HTMLElement) {
   const view = list.ownerDocument.defaultView;
   const tops = new Map<HTMLElement, number>();

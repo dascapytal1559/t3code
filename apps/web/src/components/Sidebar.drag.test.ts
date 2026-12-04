@@ -23,7 +23,8 @@ const thread = (key: string, section: SidebarSection): SidebarListItem => ({
 const marker = (marker: SidebarListMarker): SidebarListItem => ({ kind: "marker", marker });
 const pinnedHeader = marker("pinned-header");
 const divider = marker("pinned-divider");
-const snoozedHeader = marker("snoozed-header");
+const scheduledHeader = marker("scheduled-header");
+const parkedHeader = marker("parked-header");
 const stationary = { x: 0, y: 0, scaleX: 1, scaleY: 1 };
 
 function layout(
@@ -75,7 +76,7 @@ describe("sidebar collision detection", () => {
       pinnedHeader,
       divider,
       ...(blockedAboveSource ? rows.toReversed() : rows),
-      snoozedHeader,
+      scheduledHeader,
     ];
     const { rects, activeIndex, overIndex } = layout(items, "source", "blocked");
     const collisionRect = rects[overIndex]!;
@@ -100,7 +101,7 @@ describe("sidebar collision detection", () => {
   }
 
   it.each([
-    [false, sidebarMarkerId("snoozed-header")],
+    [false, sidebarMarkerId("scheduled-header")],
     [true, sidebarMarkerId("pinned-divider")],
   ] as const)(
     "rejects unsupported Active instead of selecting %s / %s",
@@ -122,7 +123,7 @@ describe("sidebar collision detection", () => {
     { sourceSection: "active", pins: 0 },
     { sourceSection: "active", pins: 1 },
     { sourceSection: "pinned", pins: 1 },
-    { sourceSection: "snoozed", pins: 1 },
+    { sourceSection: "scheduled", pins: 1 },
   ] as const)(
     "switches on crossing the divider row from $sourceSection with $pins pins",
     ({ sourceSection, pins }) => {
@@ -133,8 +134,8 @@ describe("sidebar collision detection", () => {
         divider,
         thread("a", "active"),
         ...(sourceSection === "active" ? [thread("source", "active")] : []),
-        snoozedHeader,
-        ...(sourceSection === "snoozed" ? [thread("source", "snoozed")] : []),
+        scheduledHeader,
+        ...(sourceSection === "scheduled" ? [thread("source", "scheduled")] : []),
       ];
       const { rects, activeIndex } = layout(items, "source", "a");
       const sourceRect = rects[activeIndex]!;
@@ -180,7 +181,7 @@ describe("sidebar collision detection", () => {
               current:
                 item === divider
                   ? boundaryNode
-                  : item === snoozedHeader
+                  : item === scheduledHeader
                     ? ({ getBoundingClientRect: () => ({ top: 600 }) } as unknown as HTMLElement)
                     : null,
             },
@@ -232,13 +233,13 @@ describe("sidebar drag projection", () => {
       marker("active-placeholder"),
       thread("a1", "active"),
       thread("a2", "active"),
-      snoozedHeader,
-      thread("z", "snoozed"),
+      scheduledHeader,
+      thread("z", "scheduled"),
     ];
     const input = {
       items,
       boundaryLabelHeight: 24,
-      snoozedThreadCount: 1,
+      snoozedThreadCounts: { scheduled: 1, parked: 0 },
     };
     const reordered = preview(input, active, over);
     expect([...reordered.values()].some((transform) => transform?.y !== 0)).toBe(true);
@@ -258,13 +259,13 @@ describe("sidebar drag projection", () => {
       divider,
       thread("a1", "active"),
       thread("a2", "active"),
-      snoozedHeader,
-      thread("z", "snoozed"),
+      scheduledHeader,
+      thread("z", "scheduled"),
     ];
     const strategy = createSidebarSortingStrategy({
       items,
       boundaryLabelHeight: 24,
-      snoozedThreadCount: 1,
+      snoozedThreadCounts: { scheduled: 1, parked: 0 },
     });
     const args = layout(items, active, over);
     for (const rect of args.rects.slice(4)) {
@@ -362,8 +363,8 @@ describe("sidebar drag projection", () => {
         divider,
         thread("a1", "active"),
         thread("a2", "active"),
-        snoozedHeader,
-        thread("z", "snoozed"),
+        scheduledHeader,
+        thread("z", "scheduled"),
       ];
       const result = preview({ items }, "z", over);
       expect(result.get("a1")?.y).toBe(firstOffset);
@@ -371,17 +372,17 @@ describe("sidebar drag projection", () => {
     },
   );
 
-  it("removes the snoozed header when its last row leaves", () => {
+  it("removes the Scheduled header when its last row leaves", () => {
     const items = [
       pinnedHeader,
       thread("p", "pinned"),
       divider,
       thread("a", "active"),
-      snoozedHeader,
-      thread("z", "snoozed"),
+      scheduledHeader,
+      thread("z", "scheduled"),
     ];
     const result = preview({ items }, "z", "a");
-    expect(result.get(sidebarMarkerId("snoozed-header"))?.scaleY).toBe(0);
+    expect(result.get(sidebarMarkerId("scheduled-header"))?.scaleY).toBe(0);
   });
 
   it("previews a time-ordered inbox drop at its time slot, above the Working shelf", () => {
@@ -429,18 +430,33 @@ describe("sidebar drag projection", () => {
     expect(returning.get(placeholderId)?.scaleY).toBe(0);
   });
 
-  it("preserves hidden snoozed membership when the only rendered route row leaves", () => {
+  it("preserves hidden Scheduled membership when the only rendered route row leaves", () => {
     const items = [
       pinnedHeader,
       thread("p", "pinned"),
       divider,
       thread("a", "active"),
-      snoozedHeader,
-      thread("z", "snoozed"),
+      scheduledHeader,
+      thread("z", "scheduled"),
     ];
-    const result = preview({ items, snoozedThreadCount: 2 }, "z", "a");
-    // Fork: the sticky Snoozed header stays where the browser pinned it.
-    expect(result.get(sidebarMarkerId("snoozed-header"))).toEqual(stationary);
+    const result = preview({ items, snoozedThreadCounts: { scheduled: 2, parked: 0 } }, "z", "a");
+    // Fork: the sticky Scheduled header stays where the browser pinned it.
+    expect(result.get(sidebarMarkerId("scheduled-header"))).toEqual(stationary);
+  });
+
+  it("drops only the Parked header when its last row leaves, keeping Scheduled", () => {
+    const items = [
+      pinnedHeader,
+      divider,
+      thread("a", "active"),
+      scheduledHeader,
+      thread("s", "scheduled"),
+      parkedHeader,
+      thread("z", "parked"),
+    ];
+    const result = preview({ items, snoozedThreadCounts: { scheduled: 1, parked: 1 } }, "z", "a");
+    expect(result.get(sidebarMarkerId("parked-header"))?.scaleY).toBe(0);
+    expect(result.get(sidebarMarkerId("scheduled-header"))).toEqual(stationary);
   });
 });
 

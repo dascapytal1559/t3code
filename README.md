@@ -30,8 +30,8 @@ Every difference from upstream, in the order [fork/README.md](fork/README.md) de
 - [Crew in the sidebar](fork/README.md#crew-in-the-sidebar): FirstMate and its workers as one tree, each card saying what the worker is doing.
 - [The branching animation](fork/README.md#the-branching-animation): a worker's branch draws into the crew tree and folds back when it is cleaned up.
 - [Reply box goes to FirstMate](fork/README.md#reply-box-goes-to-firstmate): typing on a worker's thread reaches FirstMate, not the worker.
-- [No Settle; Archive is FirstMate's](fork/README.md#no-settle-archive-is-firstmates): no Settle or Archive in the captain's menus, Snoozed stays pinned, and snoozing a worker tells FirstMate.
-- [Indefinite snooze](fork/README.md#indefinite-snooze): snooze with no return time, first in every snooze menu.
+- [No Settle; Archive is FirstMate's](fork/README.md#no-settle-archive-is-firstmates): no Settle or Archive in the captain's menus, Scheduled and Parked stay pinned, and snoozing a worker tells FirstMate.
+- [Parked and Scheduled](fork/README.md#parked-and-scheduled): Park, a snooze with no return time, leads every snooze menu; the sidebar splits Snoozed into Scheduled and Parked.
 - [Quiet workers, quiet wakes](fork/README.md#quiet-workers-quiet-wakes): only your own threads alert, and FirstMate's only when it needs you.
 - [Tidy instruction line](fork/README.md#tidy-instruction-line): FirstMate's instruction line shows as "FirstMate · New instruction".
 - [A fresh start really ends the old one](fork/README.md#a-fresh-start-really-ends-the-old-one): `/clear` on FirstMate stops the old session even when busy.

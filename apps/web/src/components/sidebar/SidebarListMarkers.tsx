@@ -9,6 +9,7 @@ import {
   animateSidebarLayoutChanges,
   sidebarMarkerId,
   type SidebarListMarker,
+  type SidebarShelfHeader,
 } from "../Sidebar.logic";
 import { CREW_TREE_GUTTER_WIDTH_CLASS_NAME, CREW_TREE_TRUNK_CLASS_NAME } from "./SidebarCrewTree";
 import { SIDEBAR_SORTABLE_DRAG_DISABLED } from "./SidebarThreadRow";
@@ -153,7 +154,7 @@ export function SidebarCrewToggle(props: {
 }
 
 export function SidebarSectionHeader(props: {
-  marker: "working-header" | "snoozed-header";
+  marker: SidebarShelfHeader;
   label: string;
   /** A muted trailing count. */
   count: number;

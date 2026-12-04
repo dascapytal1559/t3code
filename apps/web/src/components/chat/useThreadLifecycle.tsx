@@ -277,7 +277,9 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
       toastManager.add(
         stackedThreadToast({
           type: "error",
-          title: m(msg("Failed to wake thread")),
+          title: isIndefiniteSnooze(activeThreadShell?.snoozedUntil)
+            ? m(msg("Failed to unpark thread"))
+            : m(msg("Failed to wake thread")),
           description: thrownErrorMessage(error, m) ?? m(msg("An error occurred.")),
         }),
       );
@@ -625,19 +627,28 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     Date.parse(snoozedUntil) > Date.parse(snoozeNow)
       ? snoozeWakeLabel(snoozedUntil, { now: snoozeNow }, messages)
       : null;
+  const parked = isIndefiniteSnooze(snoozedUntil);
   const threadStatusLine = activeThreadSnoozed ? (
     limitRecoveryHoldsSnooze ? null : (
       <ThreadStatusLine
         icon={<AlarmClockIcon />}
         label={
-          isIndefiniteSnooze(snoozedUntil)
-            ? gt("Snoozed until you wake it")
+          parked
+            ? gt("Parked", { $context: "thread status" })
             : snoozeWake
               ? gt("Snoozed, {remaining} left", { remaining: snoozeWake })
               : gt("Snoozed", { $context: "thread status" })
         }
         clockMinute={nowMinute}
-        actionLabel={isUnsnoozing ? gt("Waking...") : gt("Wake now")}
+        actionLabel={
+          parked
+            ? isUnsnoozing
+              ? gt("Unparking...")
+              : gt("Unpark", { $context: "verb, unpark the thread" })
+            : isUnsnoozing
+              ? gt("Waking...")
+              : gt("Wake now")
+        }
         actionDisabled={!canTriageThread || isUnsnoozing}
         onAction={() => void handleUnsnoozeActiveThreadStable()}
       />

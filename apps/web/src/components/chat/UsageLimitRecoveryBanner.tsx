@@ -106,7 +106,7 @@ export function usageLimitRecoveryBannerItem(
     : null;
   const resetDescription =
     resumesUpcoming && displayAt && isIndefiniteSnooze(displayAt)
-      ? resolve(msg("Resumes when you wake it"))
+      ? resolve(msg("Resumes when you unpark it"))
       : formattedTime !== null
         ? resumesUpcoming
           ? resolve(msg("Resumes {time}", { time: formattedTime }))

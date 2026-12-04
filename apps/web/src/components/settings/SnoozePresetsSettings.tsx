@@ -203,7 +203,7 @@ export function SnoozePresetsRow() {
       settingKeys={["snoozePresets"]}
       {...searchableSetting("snooze-options")}
       description={gt(
-        "Choices in every snooze menu after Indefinitely, listed soonest first. Weekdays mean the next one after today.",
+        "Choices in every snooze menu after Park, listed soonest first. Weekdays mean the next one after today.",
       )}
       resetAction={
         !mixed && sameSnoozePresets(presets, DEFAULT_SNOOZE_PRESETS) ? null : (

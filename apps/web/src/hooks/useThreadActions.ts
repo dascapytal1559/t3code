@@ -12,6 +12,7 @@ import {
   AuthSourceControlWriteScope,
   EnvironmentAuthorizationError,
   EnvironmentId,
+  isIndefiniteSnooze,
   type ScopedThreadRef,
   ThreadId,
   sessionGrantsScope,
@@ -803,11 +804,12 @@ export function useThreadActions() {
       action.finish();
       return result;
     }
+    const parked = isIndefiniteSnooze(snoozedUntil);
     showThreadUndoNotice({
-      action: "Snoozed",
+      action: parked ? "Parked" : "Snoozed",
       claim: action,
       undo: () => runUndoPlan(target, ThreadUndo.planThreadUndo("snooze")),
-      failureTitle: m(msg("Failed to wake thread")),
+      failureTitle: parked ? m(msg("Failed to unpark thread")) : m(msg("Failed to wake thread")),
     });
     return result;
   };

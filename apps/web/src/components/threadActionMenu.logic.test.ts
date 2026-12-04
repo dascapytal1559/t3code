@@ -8,6 +8,7 @@ const baseState: ThreadActionMenuState = {
   projectFilter: null,
   isPinned: false,
   isSnoozed: false,
+  isParked: false,
   canSnoozeNow: true,
   isRegeneratingTitle: false,
   isRunning: false,
@@ -42,6 +43,15 @@ describe("buildThreadActionMenuItems", () => {
       ).toBe(true);
     },
   );
+
+  // Fork: a thread snoozed with no wake time is parked, and its way out reads Unpark.
+  it.each([
+    [false, "Wake thread"],
+    [true, "Unpark thread"],
+  ] as const)("labels the snoozed thread's way out (parked: %s) %s", (isParked, label) => {
+    const items = buildThreadActionMenuItems({ ...baseState, isSnoozed: true, isParked });
+    expect(items.find((item) => item.id === "unsnooze")?.label).toBe(label);
+  });
 
   // Fork: the captain has no way to settle, un-settle or archive a thread (fork/README.md).
   it("offers no Settle, Un-settle, Auto-settle or Archive", () => {

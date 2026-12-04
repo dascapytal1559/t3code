@@ -225,7 +225,10 @@ export interface Preferences {
     readonly provider: ProviderInstanceId;
     readonly model: string;
   }>;
+  /** Fork: upstream's Snoozed shelf preference holds the Scheduled shelf. */
   readonly threadListSnoozedShelfExpanded?: boolean;
+  /** Fork: whether the thread list's Parked shelf is open. */
+  readonly threadListParkedShelfExpanded?: boolean;
   readonly threadListWorkingShelfExpanded?: boolean;
   /** Fork: whether the thread list's Workers section is open. */
   readonly threadListWorkersExpanded?: boolean;
@@ -334,6 +337,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     lastThreadProject?: typeof ThreadProject.Type;
     modelFavorites?: Preferences["modelFavorites"];
     threadListSnoozedShelfExpanded?: boolean;
+    threadListParkedShelfExpanded?: boolean;
     threadListWorkingShelfExpanded?: boolean;
     threadListWorkersExpanded?: boolean;
     phoneHome?: PhoneHome;
@@ -555,6 +559,9 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   }
   if (typeof parsed.threadListSnoozedShelfExpanded === "boolean") {
     preferences.threadListSnoozedShelfExpanded = parsed.threadListSnoozedShelfExpanded;
+  }
+  if (typeof parsed.threadListParkedShelfExpanded === "boolean") {
+    preferences.threadListParkedShelfExpanded = parsed.threadListParkedShelfExpanded;
   }
   if (typeof parsed.threadListWorkingShelfExpanded === "boolean") {
     preferences.threadListWorkingShelfExpanded = parsed.threadListWorkingShelfExpanded;

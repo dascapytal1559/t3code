@@ -25,7 +25,11 @@ import {
   formatWorkingDurationLabel,
   resolveThreadWorkingStartedAt,
 } from "@t3tools/client-runtime/state/models";
-import { type EnvironmentId, type EnvironmentMachineKind } from "@t3tools/contracts";
+import {
+  type EnvironmentId,
+  type EnvironmentMachineKind,
+  isIndefiniteSnooze,
+} from "@t3tools/contracts";
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import { canSnooze, type SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
@@ -355,8 +359,15 @@ export function ThreadRowStatus(props: {
   );
 }
 
+const WAKE_MENU_ACTION: MenuAction = { id: "unsnooze", title: msg("Wake thread"), image: "clock" };
+// Fork: a parked thread (snoozed with no wake time) unparks instead of waking.
+const UNPARK_MENU_ACTION: MenuAction = {
+  id: "unsnooze",
+  title: msg("Unpark thread"),
+  image: "clock",
+};
 const SNOOZED_MENU_ACTIONS: MenuAction[] = [
-  { id: "unsnooze", title: msg("Wake thread"), image: "clock" },
+  WAKE_MENU_ACTION,
   {
     id: "delete",
     title: msg("Delete", { $context: "verb, thread action" }),
@@ -485,11 +496,18 @@ const SHELF_COPY = {
     collapse: msg("Collapses the working threads."),
     expand: msg("Expands the working threads."),
   },
-  snoozed: {
-    label: msg("Snoozed", { $context: "thread list section" }),
-    count: msg("{count, plural, one {{count} snoozed thread} other {{count} snoozed threads}}"),
-    collapse: msg("Collapses the snoozed threads."),
-    expand: msg("Expands the snoozed threads."),
+  // Fork: upstream's Snoozed shelf splits into Scheduled (a wake time) and Parked (none).
+  scheduled: {
+    label: msg("Scheduled", { $context: "thread list section" }),
+    count: msg("{count, plural, one {{count} scheduled thread} other {{count} scheduled threads}}"),
+    collapse: msg("Collapses the scheduled threads."),
+    expand: msg("Expands the scheduled threads."),
+  },
+  parked: {
+    label: msg("Parked", { $context: "thread list section" }),
+    count: msg("{count, plural, one {{count} parked thread} other {{count} parked threads}}"),
+    collapse: msg("Collapses the parked threads."),
+    expand: msg("Expands the parked threads."),
   },
   // Fork: every thread but the agent tiles sits in one Workers section, right after the tiles.
   workers: {
@@ -511,7 +529,7 @@ function ThreadListV2ShelfHeader(
     <ThreadListV2Section
       label={props.expanded ? label : gt("{label} ({count})", { label, count: props.count })}
       pane={props.pane}
-      tone={props.kind === "snoozed" ? "snoozed" : "default"}
+      tone={props.kind === "scheduled" || props.kind === "parked" ? "snoozed" : "default"}
       disclosure={{
         expanded: props.expanded,
         disabled: props.disabled,
@@ -529,10 +547,11 @@ export const ThreadListV2WorkingShelfHeader = memo(function ThreadListV2WorkingS
   return <ThreadListV2ShelfHeader {...props} kind="working" />;
 });
 
-export const ThreadListV2SnoozedShelfHeader = memo(function ThreadListV2SnoozedShelfHeader(
-  props: ThreadListV2ShelfHeaderProps,
+export const ThreadListV2SnoozeShelfHeader = memo(function ThreadListV2SnoozeShelfHeader(
+  props: ThreadListV2ShelfHeaderProps & { readonly shelf: "scheduled" | "parked" },
 ) {
-  return <ThreadListV2ShelfHeader {...props} kind="snoozed" />;
+  const { shelf, ...rest } = props;
+  return <ThreadListV2ShelfHeader {...rest} kind={shelf} />;
 });
 
 /** Fork: the Workers section, which holds every thread but the agent tiles. */
@@ -933,6 +952,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     onMoveThread,
   } = props;
   const snoozedRow = props.snoozed === true;
+  const parkedRow = snoozedRow && isIndefiniteSnooze(thread.snoozedUntil);
   const pinnedRow = props.pinned === true;
   const dormant = useSwipeRowDormant(props.activationKey);
 
@@ -1225,7 +1245,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       return layoutThreadListV2RowMenuActions(
         {
           nested,
-          direct: [...direct, localized(SNOOZED_MENU_ACTIONS[0]!)],
+          direct: [...direct, localized(parkedRow ? UNPARK_MENU_ACTION : WAKE_MENU_ACTION)],
           reorder: [],
           pin: [],
           secondary: [
@@ -1272,6 +1292,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     reorderMenuItems,
     snoozePresetActions,
     snoozedRow,
+    parkedRow,
     gt,
     m,
     thread.branch,
@@ -1366,13 +1387,21 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   );
   const primaryAction = useMemo((): ThreadListV2SwipePrimaryAction | null => {
     if (swipeAction === "unsnooze") {
-      return {
-        accessibilityLabel: gt("Wake {title} now", { title: thread.title }),
-        icon: "clock" as const,
-        label: gt("Wake", { $context: "verb, thread action" }),
-        swipeHint: gt("Opens the thread. Swipe left to wake."),
-        onPress: handleUnsnooze,
-      };
+      return parkedRow
+        ? {
+            accessibilityLabel: gt("Unpark {title}", { title: thread.title }),
+            icon: "clock" as const,
+            label: gt("Unpark", { $context: "verb, thread action" }),
+            swipeHint: gt("Opens the thread. Swipe left to unpark."),
+            onPress: handleUnsnooze,
+          }
+        : {
+            accessibilityLabel: gt("Wake {title} now", { title: thread.title }),
+            icon: "clock" as const,
+            label: gt("Wake", { $context: "verb, thread action" }),
+            swipeHint: gt("Opens the thread. Swipe left to wake."),
+            onPress: handleUnsnooze,
+          };
     }
     if (swipeAction === "snooze") {
       return {
@@ -1389,7 +1418,15 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       };
     }
     return null;
-  }, [gt, handleMenuAction, handleUnsnooze, snoozePresetActions, swipeAction, thread.title]);
+  }, [
+    gt,
+    handleMenuAction,
+    handleUnsnooze,
+    parkedRow,
+    snoozePresetActions,
+    swipeAction,
+    thread.title,
+  ]);
   const canAct = canOperateThread || (triageOnly && swipeAction !== null);
   const swipeAccessibilityHint =
     canAct && primaryAction !== null ? primaryAction.swipeHint : gt("Opens the thread");

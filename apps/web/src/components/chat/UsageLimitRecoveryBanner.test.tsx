@@ -46,11 +46,11 @@ describe("usageLimitRecoveryBannerItem", () => {
     expect(bannerItem(new Date(2026, 9, 21, 17, 30)).description).toBe("Resets tomorrow at 17:30");
   });
 
-  it("resumes an indefinitely snoozed thread when it is woken, not on a date", () => {
+  it("resumes a parked thread when it is unparked, not on a date", () => {
     using _now = vi.spyOn(Date, "now").mockReturnValue(stoppedAt.getTime());
     expect(
       bannerItem(new Date(2026, 9, 20, 17, 30), "24-hour", INDEFINITE_SNOOZE_UNTIL).description,
-    ).toBe("Resumes when you wake it");
+    ).toBe("Resumes when you unpark it");
   });
 
   it("uses past-tense copy after the reset time has passed", () => {

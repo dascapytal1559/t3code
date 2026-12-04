@@ -102,6 +102,8 @@ export interface ThreadActionMenuState {
   } | null;
   readonly isPinned: boolean;
   readonly isSnoozed: boolean;
+  /** Snoozed with no wake time, so its way out reads Unpark rather than Wake. */
+  readonly isParked: boolean;
   readonly canSnoozeNow: boolean;
   readonly isRegeneratingTitle: boolean;
   /** Archive rejects attached providers, so disable it while running. */
@@ -180,7 +182,11 @@ export function buildThreadActionMenuItems(
     ...(state.supports.snooze
       ? [
           state.isSnoozed
-            ? { id: "unsnooze" as const, label: resolve(msg("Wake thread")), icon: "clock" }
+            ? {
+                id: "unsnooze" as const,
+                label: state.isParked ? resolve(msg("Unpark thread")) : resolve(msg("Wake thread")),
+                icon: "clock",
+              }
             : {
                 id: "snooze" as const,
                 label: resolve(msg("Snooze", { $context: "verb, snooze the thread" })),

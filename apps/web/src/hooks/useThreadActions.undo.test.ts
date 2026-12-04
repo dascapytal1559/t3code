@@ -1,4 +1,4 @@
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, INDEFINITE_SNOOZE_UNTIL, ThreadId } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -235,6 +235,14 @@ describe("snooze Undo", () => {
       environmentId: target.environmentId,
       input: { threadId: target.threadId, reason: "user" },
     });
+  });
+
+  // Fork: a snooze with no wake time is a park, and its notice says so.
+  it("names a snooze with no wake time a park, and undoes it", async () => {
+    await useThreadActions().snoozeThread(target, INDEFINITE_SNOOZE_UNTIL);
+    expect(useThreadUndoNotice.getState().notice).toMatchObject({ action: "Parked", count: 1 });
+    await currentUndo()();
+    expect(commands.unsnooze).toHaveBeenCalledOnce();
   });
 });
 

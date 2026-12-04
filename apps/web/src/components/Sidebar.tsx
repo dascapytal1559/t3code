@@ -27,11 +27,7 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext } from "@dnd-kit/sortable";
 import { restrictToFirstScrollableAncestor, restrictToVerticalAxis } from "@dnd-kit/modifiers";
-import {
-  canSnooze,
-  effectiveSnoozed,
-  threadWokeAt,
-} from "@t3tools/client-runtime/state/thread-settled";
+import { canSnooze, threadWokeAt } from "@t3tools/client-runtime/state/thread-settled";
 import {
   asLaunchingThread,
   createInboxReturnTracker,
@@ -59,6 +55,7 @@ import {
 import {
   AuthOrchestrationOperateScope,
   type ContextMenuSource,
+  isIndefiniteSnooze,
   type ScopedThreadRef,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -203,6 +200,7 @@ import {
   resolveSidebarDropVerb,
   resolveSidebarThreadSection,
   resolveSidebarReorderableThreadKeys,
+  isSnoozedSidebarSection,
   searchSidebarThreads,
   shouldCreateNewThreadInCurrentProject,
   resolveScopedNewThreadProjectRef,
@@ -355,7 +353,9 @@ const EMPTY_DRAFT_IDS: readonly DraftId[] = [];
 const FOLDER_PREVIEW_COUNT = 6;
 const REVEAL_ROW_CLASS_NAME =
   "flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-left text-sm text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground aria-disabled:cursor-default";
-const SNOOZED_SHELF_EXPANDED_KEY = "t3code:sidebar:snoozed-expanded";
+// Fork: upstream's Snoozed shelf key holds the Scheduled shelf; Parked is the fork's own.
+const SCHEDULED_SHELF_EXPANDED_KEY = "t3code:sidebar:snoozed-expanded";
+const PARKED_SHELF_EXPANDED_KEY = "t3code:sidebar:parked-expanded";
 const WORKING_SHELF_EXPANDED_KEY = "t3code:sidebar:working-expanded";
 const CREW_SHELF_EXPANDED_KEY = "t3code:sidebar:crew-expanded";
 
@@ -461,8 +461,13 @@ function useSidebarThreads(input: {
   const nowMinute = useNowMinute();
   // Minute-quantized clocks would delay second-precise snooze wakes by up to a minute.
   const snoozeWakeClock = useSnoozeWakeClock(threads);
-  const [snoozedShelfExpanded, setSnoozedShelfExpanded] = useLocalStorage(
-    SNOOZED_SHELF_EXPANDED_KEY,
+  const [scheduledShelfExpanded, setScheduledShelfExpanded] = useLocalStorage(
+    SCHEDULED_SHELF_EXPANDED_KEY,
+    false,
+    Schema.Boolean,
+  );
+  const [parkedShelfExpanded, setParkedShelfExpanded] = useLocalStorage(
+    PARKED_SHELF_EXPANDED_KEY,
     false,
     Schema.Boolean,
   );
@@ -501,11 +506,15 @@ function useSidebarThreads(input: {
     pinnedThreads,
     activeThreads,
     workingThreads,
-    snoozedThreads,
+    scheduledThreads,
+    parkedThreads,
   } = partition;
-  const visibleSnoozedThreads = snoozedShelfExpanded
-    ? snoozedThreads
-    : routeThreadOnly(snoozedThreads, shelfRouteThreadKey);
+  const visibleScheduledThreads = scheduledShelfExpanded
+    ? scheduledThreads
+    : routeThreadOnly(scheduledThreads, shelfRouteThreadKey);
+  const visibleParkedThreads = parkedShelfExpanded
+    ? parkedThreads
+    : routeThreadOnly(parkedThreads, shelfRouteThreadKey);
   const visibleWorkingThreads = workingShelfExpanded
     ? workingThreads
     : routeThreadOnly(workingThreads, routeRowThreadKey);
@@ -547,7 +556,8 @@ function useSidebarThreads(input: {
       ? activeThreads
       : projectFolders.flatMap((folder) => folder.threads)),
     ...visibleWorkingThreads,
-    ...visibleSnoozedThreads,
+    ...visibleScheduledThreads,
+    ...visibleParkedThreads,
   ];
   const sectionByThreadKey = new Map<string, SidebarSection>();
   for (const [list, section] of [
@@ -556,7 +566,8 @@ function useSidebarThreads(input: {
     [pinnedThreads, "pinned"],
     [activeThreads, "active"],
     [workingThreads, "working"],
-    [snoozedThreads, "snoozed"],
+    [scheduledThreads, "scheduled"],
+    [parkedThreads, "parked"],
   ] as const) {
     for (const thread of list) sectionByThreadKey.set(threadShellKey(thread), section);
   }
@@ -571,10 +582,13 @@ function useSidebarThreads(input: {
       ...pinnedThreads,
       ...activeThreads,
       ...workingThreads,
-      ...snoozedThreads,
+      ...scheduledThreads,
+      ...parkedThreads,
     ],
-    snoozedShelfExpanded,
-    toggleSnoozedShelf: () => setSnoozedShelfExpanded((value) => !value),
+    scheduledShelfExpanded,
+    toggleScheduledShelf: () => setScheduledShelfExpanded((value) => !value),
+    parkedShelfExpanded,
+    toggleParkedShelf: () => setParkedShelfExpanded((value) => !value),
     workingShelfExpanded,
     toggleWorkingShelf: () => setWorkingShelfExpanded((value) => !value),
     crewShelfExpanded,
@@ -591,11 +605,12 @@ function useSidebarThreads(input: {
         if (!next.delete(projectKey)) next.add(projectKey);
         return next;
       }),
-    visibleSnoozedThreads,
+    visibleScheduledThreads,
+    visibleParkedThreads,
     visibleWorkingThreads,
     orderedThreadKeys: orderedThreads.map(threadShellKey),
     threadByKey: new Map(orderedThreads.map((thread) => [threadShellKey(thread), thread] as const)),
-    snoozedThreadKeys: new Set(snoozedThreads.map(threadShellKey)),
+    snoozedThreadKeys: new Set([...scheduledThreads, ...parkedThreads].map(threadShellKey)),
     sectionByThreadKey,
     pinnedKeys: pinnedThreads.map(threadShellKey),
     activeKeys: activeThreads.map(threadShellKey),
@@ -636,11 +651,12 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     (manuallyMoved ? isThreadWorking(thread) : inboxObservation.isWorking(thread))
       ? working
       : active;
-  const snoozed: EnvironmentThreadShell[] = [];
+  const scheduled: EnvironmentThreadShell[] = [];
+  const parked: EnvironmentThreadShell[] = [];
   const coordinators: EnvironmentThreadShell[] = [];
   const crew: EnvironmentThreadShell[] = [];
   const crewList = (thread: EnvironmentThreadShell, section: SidebarSection) => {
-    const slot = coordinatorGroupSlot(coordinatorGroup, thread, section);
+    const slot = coordinatorGroupSlot(coordinatorGroup, thread, isSnoozedSidebarSection(section));
     return slot === "coordinator" ? coordinators : slot === "crew" ? crew : null;
   };
   const { draggableThreadKeys, activeReorderableThreadKeys } = resolveSidebarReorderableThreadKeys({
@@ -668,12 +684,19 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
       );
     } else {
       const section = resolveSidebarThreadSection({
-        snoozed: configLoaded && effectiveSnoozed(thread, { now: preciseNow }),
-        pinned: thread.pinnedAt != null,
+        thread,
+        snoozeKnown: configLoaded,
+        now: preciseNow,
       });
       (
         crewList(thread, section) ??
-        (section === "snoozed" ? snoozed : section === "pinned" ? pinned : inbox(thread))
+        (section === "scheduled"
+          ? scheduled
+          : section === "parked"
+            ? parked
+            : section === "pinned"
+              ? pinned
+              : inbox(thread))
       ).push(thread);
     }
   }
@@ -706,10 +729,16 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
             getId: (thread) => scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
           }),
     workingThreads: sortWorkingThreadsBySend(working),
-    snoozedThreads: snoozed.toSorted(
+    scheduledThreads: scheduled.toSorted(
       (left, right) =>
         firstValidTimestampMs(left.snoozedUntil ?? null) -
         firstValidTimestampMs(right.snoozedUntil ?? null),
+    ),
+    // Parked threads share one wake marker, so the latest parked comes first.
+    parkedThreads: parked.toSorted(
+      (left, right) =>
+        firstValidTimestampMs(right.snoozedAt ?? null) -
+        firstValidTimestampMs(left.snoozedAt ?? null),
     ),
     snoozeNow: preciseNow,
   };
@@ -733,11 +762,7 @@ function isOptimisticDropReleased(input: {
   if (thread === undefined || thread.archivedAt !== null) {
     return true;
   }
-  const canonicalSection = effectiveSnoozed(thread, { now })
-    ? "snoozed"
-    : thread.pinnedAt != null
-      ? "pinned"
-      : "active";
+  const canonicalSection = resolveSidebarThreadSection({ thread, snoozeKnown: true, now });
   if (
     canonicalSection !== optimisticDrop.sourceSection &&
     canonicalSection !== optimisticDrop.section
@@ -1303,17 +1328,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     activeReorderableThreadKeys,
     activeThreads,
     workingThreads,
-    snoozedThreads,
+    scheduledThreads,
+    parkedThreads,
     snoozeNow,
     searchableThreads,
-    snoozedShelfExpanded,
-    toggleSnoozedShelf,
+    scheduledShelfExpanded,
+    toggleScheduledShelf,
+    parkedShelfExpanded,
+    toggleParkedShelf,
     workingShelfExpanded,
     toggleWorkingShelf,
     projectFolders,
     toggleProjectFolder,
     toggleProjectFolderShowAll,
-    visibleSnoozedThreads,
+    visibleScheduledThreads,
+    visibleParkedThreads,
     visibleWorkingThreads,
     orderedThreadKeys,
     threadByKey,
@@ -1342,12 +1371,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
   });
   const toggleCrewTree = useStableCallback(toggleCrewShelf);
-  // Fork: the Snoozed header is pinned to the bottom, so opening it scrolls its rows into view.
-  const toggleSnoozedShelfAndReveal = () => {
-    if (snoozedShelfExpanded) return toggleSnoozedShelf();
-    flushSync(toggleSnoozedShelf);
+  // Fork: the Scheduled and Parked headers are pinned to the bottom, so opening one scrolls its
+  // rows into view.
+  const toggleShelfAndReveal = (
+    shelf: "scheduled" | "parked",
+    expanded: boolean,
+    toggle: () => void,
+  ) => {
+    if (expanded) return toggle();
+    flushSync(toggle);
     const rows = sidebarContentRef.current?.querySelectorAll(
-      '[data-sidebar-parent="shelf:snoozed"]',
+      `[data-sidebar-parent="shelf:${shelf}"]`,
     );
     rows?.[rows.length - 1]?.scrollIntoView({ block: "nearest" });
   };
@@ -1630,6 +1664,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
 
   const attemptUnsnooze = (threadRef: ScopedThreadRef) => {
+    const parked = sectionByThreadKeyRef.current.get(scopedThreadKey(threadRef)) === "parked";
     void (async () => {
       const result = await unsnoozeThread(threadRef);
       if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
@@ -1637,7 +1672,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         toastManager.add(
           stackedThreadToast({
             type: "error",
-            title: gt("Failed to wake thread"),
+            title: parked ? gt("Failed to unpark thread") : gt("Failed to wake thread"),
             description: thrownErrorMessage(error, m) ?? gt("An error occurred."),
           }),
         );
@@ -1902,7 +1937,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         pinnedThreads.length +
         activeThreads.length +
         workingThreads.length +
-        snoozedThreads.length ===
+        scheduledThreads.length +
+        parkedThreads.length ===
         0
     ) {
       return [];
@@ -1923,9 +1959,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       items.push({ kind: "marker", marker: "working-header" });
       items.push(...rowsOf(visibleWorkingThreads, "working"));
     }
-    if (snoozedThreads.length > 0) {
-      items.push({ kind: "marker", marker: "snoozed-header" });
-      items.push(...rowsOf(visibleSnoozedThreads, "snoozed"));
+    if (scheduledThreads.length > 0) {
+      items.push({ kind: "marker", marker: "scheduled-header" });
+      items.push(...rowsOf(visibleScheduledThreads, "scheduled"));
+    }
+    if (parkedThreads.length > 0) {
+      items.push({ kind: "marker", marker: "parked-header" });
+      items.push(...rowsOf(visibleParkedThreads, "parked"));
     }
     return items;
   })();
@@ -1967,7 +2007,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     dragState === null && sidebarListItems.length + visibleDraftSessionCount > 0;
   // Cache on both fields so layout-key changes trigger the effect even when animate is unchanged.
   const listMotionPass = { layoutKey: listMotionLayoutKey, animate: listMotionAnimate };
-  const shelfExpansionKey = [workingShelfExpanded, snoozedShelfExpanded].join(":");
+  const shelfExpansionKey = [
+    workingShelfExpanded,
+    scheduledShelfExpanded,
+    parkedShelfExpanded,
+  ].join(":");
   const previousShelfExpansionKeyRef = useRef(shelfExpansionKey);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records moved rows and updates list motion after each layout-affecting commit
   useLayoutEffect(() => {
@@ -2005,7 +2049,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     enabled: !isContextDrag,
     boundaryLabelHeight: SIDEBAR_DRAG_LABEL_HEIGHT,
     ...(draggedActiveOrder === undefined ? {} : { activeOrder: draggedActiveOrder }),
-    snoozedThreadCount: snoozedThreads.length,
+    snoozedThreadCounts: {
+      scheduled: scheduledThreads.length,
+      parked: parkedThreads.length,
+    },
   });
   const draggedThreadKey = dragState?.activeKey;
   const draggedFromSection = dragState?.activeSection;
@@ -2121,7 +2168,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         case "move-active":
           if (plan.unpin && !(await run(unpinThread(threadRef), gt("Failed to unpin thread"))))
             return;
-          if (plan.unsnooze && !(await run(unsnoozeThread(threadRef), gt("Failed to wake thread"))))
+          if (
+            plan.unsnooze &&
+            !(await run(
+              unsnoozeThread(threadRef),
+              activeSection === "parked"
+                ? gt("Failed to unpark thread")
+                : gt("Failed to wake thread"),
+            ))
+          )
             return;
           break;
         case "pin":
@@ -2201,7 +2256,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           toastManager.add(
             stackedThreadToast({
               type: "error",
-              title: gt("Failed to snooze thread"),
+              title: isIndefiniteSnooze(preset.snoozedUntil)
+                ? gt("Failed to park thread")
+                : gt("Failed to snooze thread"),
               description: thrownErrorMessage(outcome.error, m) ?? gt("An error occurred."),
             }),
           );
@@ -2361,8 +2418,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             toastManager.add(
               stackedThreadToast({
                 type: "error",
-                title:
-                  snoozedThreadRefs.length > 0
+                title: isIndefiniteSnooze(preset.snoozedUntil)
+                  ? snoozedThreadRefs.length > 0
+                    ? gt(
+                        "{count, plural, one {Failed to park {count} thread} other {Failed to park {count} threads}}",
+                        { count: failures.length },
+                      )
+                    : gt("Failed to park threads")
+                  : snoozedThreadRefs.length > 0
                     ? gt(
                         "{count, plural, one {Failed to snooze {count} thread} other {Failed to snooze {count} threads}}",
                         { count: failures.length },
@@ -2542,6 +2605,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         const configLoaded = serverConfigs.has(thread.environmentId);
         const isRegeneratingTitle = thread.titleRegeneration != null;
         const isSnoozed = snoozedThreadKeysRef.current.has(threadKey);
+        const isParked = sectionByThreadKeyRef.current.get(threadKey) === "parked";
         const isPinned = thread.pinnedAt != null;
         const snoozePresets = resolveSnoozePresets(
           new Date(),
@@ -2575,6 +2639,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   : null,
               isPinned,
               isSnoozed,
+              isParked,
               canSnoozeNow: canSnooze(thread, { now: new Date().toISOString() }),
               isRegeneratingTitle,
               isRunning: !threadRuntimeCanArchive(thread.runtime),
@@ -3239,7 +3304,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           pinnedThreads.length +
             activeThreads.length +
             workingThreads.length +
-            snoozedThreads.length ===
+            scheduledThreads.length +
+            parkedThreads.length ===
             0 ? (
             <div className="flex flex-col items-center gap-2 px-2 py-6 text-center text-xs text-muted-foreground/60">
               {projects.length === 0 ? (
@@ -3298,6 +3364,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     "relative flex flex-col gap-px",
                     sidebarListItems.length > 0 && "flex-1",
                     actionSweep !== null && "**:pointer-events-none",
+                    // Fork: revealing Scheduled rows keeps them clear of the sticky Parked header.
+                    parkedThreads.length > 0 &&
+                      "[&_[data-sidebar-parent='shelf:scheduled']]:scroll-mb-8",
                     // Projected rows (two boundary labels, two hints) extend the scroll range; a range that
                     // shrinks as the target changes clamps scrollTop and flips the target under a still pointer.
                     dragState !== null &&
@@ -3357,12 +3426,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           navigationParent={
                             folderRow ??
                             (section === "working" ||
-                            section === "snoozed" ||
+                            isSnoozedSidebarSection(section) ||
                             (section === "crew" && !isCoordinator)
                               ? `shelf:${section}`
                               : undefined)
                           }
-                          variantAction={section === "snoozed" ? "unsnooze" : null}
+                          variantAction={isSnoozedSidebarSection(section) ? "unsnooze" : null}
                           snoozeSupported={serverConfigs.has(thread.environmentId)}
                           pinningSupported={serverConfigs.has(thread.environmentId)}
                           isPinned={thread.pinnedAt != null}
@@ -3376,7 +3445,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           }
                           sweepAction={actionSweep?.keys.has(threadKey) ? actionSweep.action : null}
                           snoozeWakeLabelText={
-                            section === "snoozed" && thread.snoozedUntil != null
+                            isSnoozedSidebarSection(section) && thread.snoozedUntil != null
                               ? snoozeWakeLabel(
                                   thread.snoozedUntil,
                                   { now: new Date().toISOString() },
@@ -3566,21 +3635,53 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             />,
                           );
                           break;
-                        case "snoozed-header":
+                        case "scheduled-header":
                           items.push(
                             <SidebarSectionHeader
-                              key="snoozed-shelf-header"
-                              marker="snoozed-header"
-                              // Fork: pinned above the usage readout however long the list grows.
+                              key="scheduled-shelf-header"
+                              marker="scheduled-header"
+                              // Fork: pinned above the usage readout however long the list grows,
+                              // and above the Parked header when both show.
                               className={cn(
-                                "sticky bottom-0 z-[15] mx-0 bg-sidebar px-0.5 surface-grain",
+                                "sticky z-[15] mx-0 bg-sidebar px-0.5 surface-grain",
+                                parkedThreads.length > 0 ? "bottom-8" : "bottom-0",
                                 workingThreads.length === 0 && "mt-auto",
                               )}
-                              label={gt("Snoozed", { $context: "sidebar section" })}
-                              count={snoozedThreads.length}
+                              label={gt("Scheduled", { $context: "sidebar section" })}
+                              count={scheduledThreads.length}
                               toggle={{
-                                expanded: snoozedShelfExpanded,
-                                onToggle: toggleSnoozedShelfAndReveal,
+                                expanded: scheduledShelfExpanded,
+                                onToggle: () =>
+                                  toggleShelfAndReveal(
+                                    "scheduled",
+                                    scheduledShelfExpanded,
+                                    toggleScheduledShelf,
+                                  ),
+                              }}
+                            />,
+                          );
+                          break;
+                        case "parked-header":
+                          items.push(
+                            <SidebarSectionHeader
+                              key="parked-shelf-header"
+                              marker="parked-header"
+                              className={cn(
+                                "sticky bottom-0 z-[15] mx-0 bg-sidebar px-0.5 surface-grain",
+                                workingThreads.length === 0 &&
+                                  scheduledThreads.length === 0 &&
+                                  "mt-auto",
+                              )}
+                              label={gt("Parked", { $context: "sidebar section" })}
+                              count={parkedThreads.length}
+                              toggle={{
+                                expanded: parkedShelfExpanded,
+                                onToggle: () =>
+                                  toggleShelfAndReveal(
+                                    "parked",
+                                    parkedShelfExpanded,
+                                    toggleParkedShelf,
+                                  ),
                               }}
                             />,
                           );

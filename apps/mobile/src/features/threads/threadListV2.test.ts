@@ -126,7 +126,7 @@ describe("resolveThreadListV2SnoozePresetsByEnvironment", () => {
 
     const presets = resolveThreadListV2SnoozePresetsByEnvironment(settings, NOW, m, "en");
     expect(presets.get(environmentId)).toBe(presets.get(otherDefault));
-    // Fork: Indefinitely leads every snooze menu.
+    // Fork: Park leads every snooze menu.
     expect(presets.get(custom)?.map(({ id }) => id)).toEqual(["indefinite", "after:360"]);
     expect(presets.get(custom)?.[1]?.snoozedUntil).toBe("2026-06-02T06:00:00.000Z");
   });
@@ -439,10 +439,10 @@ describe("resolveThreadListV2SwipeAction", () => {
       environmentId: null,
       searchQuery: "",
       now: NOW,
-      snoozedShelfExpanded: true,
+      scheduledShelfExpanded: true,
       snoozeEnvironmentIds: new Set([environmentId]),
     });
-    expect(layout.snoozedCount).toBe(1);
+    expect(layout.scheduledCount).toBe(1);
   });
 
   it("offers Wake on a snoozed row and nothing on a row that cannot snooze", () => {
@@ -553,7 +553,7 @@ describe("buildThreadListV2Items", () => {
     });
 
     expect(layout.items.map((item) => item.thread.id)).toEqual(["active", "woken"]);
-    expect(layout.snoozedCount).toBe(1);
+    expect(layout.scheduledCount).toBe(1);
   });
 
   it("keeps a settled pinned thread in the pinned block", () => {
@@ -595,12 +595,12 @@ describe("buildThreadListV2Items", () => {
 
     const whileSnoozed = buildThreadListV2Items({ ...snoozedInput, now: NOW });
     expect(whileSnoozed.items.map((item) => item.thread.id)).toEqual(["active"]);
-    expect(whileSnoozed.snoozedCount).toBe(1);
+    expect(whileSnoozed.scheduledCount).toBe(1);
 
     const afterWake = buildThreadListV2Items({ ...snoozedInput, now: "2026-06-03T10:00:00.000Z" });
     expect(afterWake.items.map((item) => item.thread.id)).toEqual(["pinned-snoozed", "active"]);
     expect(afterWake.items[0]?.pinned).toBe(true);
-    expect(afterWake.snoozedCount).toBe(0);
+    expect(afterWake.scheduledCount).toBe(0);
   });
 
   it("builds snoozed rows after active ones, settled among them, when the shelf is expanded", () => {
@@ -629,7 +629,7 @@ describe("buildThreadListV2Items", () => {
       environmentId: null,
       searchQuery: "",
       now: NOW,
-      snoozedShelfExpanded: true,
+      scheduledShelfExpanded: true,
     });
 
     expect(layout.items.map((item) => item.thread.id)).toEqual([
@@ -639,8 +639,78 @@ describe("buildThreadListV2Items", () => {
       "later",
     ]);
     expect(layout.items.map((item) => item.snoozed)).toEqual([false, false, true, true]);
-    expect(layout.snoozedShelfHeaderIndex).toBe(2);
-    expect(layout.snoozedCount).toBe(2);
+    expect(layout.scheduledShelfHeaderIndex).toBe(2);
+    expect(layout.scheduledCount).toBe(2);
+  });
+
+  // Fork: a snooze with no wake time is Parked; one with a wake time is Scheduled.
+  it("splits snoozed threads into Scheduled, soonest wake first, then Parked", () => {
+    const layout = buildThreadListV2Items({
+      threads: [
+        makeThread({ id: ThreadId.make("active"), title: "Active" }),
+        makeThread({
+          id: ThreadId.make("parked"),
+          title: "Parked",
+          snoozedUntil: INDEFINITE_SNOOZE_UNTIL,
+          snoozedAt: "2026-06-01T12:00:00.000Z",
+        }),
+        makeThread({
+          id: ThreadId.make("later"),
+          title: "Wakes later",
+          snoozedUntil: "2026-06-03T09:00:00.000Z",
+          snoozedAt: "2026-06-01T12:00:00.000Z",
+        }),
+        makeThread({
+          id: ThreadId.make("sooner"),
+          title: "Wakes sooner",
+          snoozedUntil: "2026-06-02T09:00:00.000Z",
+          snoozedAt: "2026-06-01T12:00:00.000Z",
+        }),
+        makeThread({
+          id: ThreadId.make("woken"),
+          title: "Woken",
+          snoozedUntil: "2026-06-01T18:00:00.000Z",
+          snoozedAt: "2026-06-01T12:00:00.000Z",
+        }),
+      ],
+      environmentId: null,
+      searchQuery: "",
+      now: NOW,
+      scheduledShelfExpanded: true,
+      parkedShelfExpanded: true,
+    });
+
+    expect(layout.items.map((item) => item.thread.id)).toEqual([
+      "active",
+      "woken",
+      "sooner",
+      "later",
+      "parked",
+    ]);
+    expect(layout.scheduledShelfHeaderIndex).toBe(2);
+    expect(layout.scheduledCount).toBe(2);
+    expect(layout.parkedShelfHeaderIndex).toBe(4);
+    expect(layout.parkedCount).toBe(1);
+    expect(
+      buildThreadListV2ListItems({
+        items: layout.items,
+        pendingTasks: [],
+        scheduledCount: layout.scheduledCount,
+        scheduledShelfExpanded: true,
+        scheduledShelfHeaderIndex: layout.scheduledShelfHeaderIndex,
+        parkedCount: layout.parkedCount,
+        parkedShelfExpanded: true,
+        parkedShelfHeaderIndex: layout.parkedShelfHeaderIndex,
+      }).map((item) => (item.type === "v2-thread" ? item.item.thread.id : item.type)),
+    ).toEqual([
+      "active",
+      "woken",
+      "v2-scheduled-shelf",
+      "sooner",
+      "later",
+      "v2-parked-shelf",
+      "parked",
+    ]);
   });
 
   it("keeps the selected thread on a collapsed shelf", () => {
@@ -667,7 +737,7 @@ describe("buildThreadListV2Items", () => {
 
     expect(layout.items.map((item) => item.thread.id)).toEqual(["open"]);
     expect(layout.items[0]?.snoozed).toBe(true);
-    expect(layout.snoozedCount).toBe(2);
+    expect(layout.scheduledCount).toBe(2);
   });
 
   it("keeps snoozed threads visible on environments without the snooze capability", () => {
@@ -687,7 +757,7 @@ describe("buildThreadListV2Items", () => {
     });
 
     expect(layout.items.map((item) => item.thread.id)).toEqual(["snoozed"]);
-    expect(layout.snoozedCount).toBe(0);
+    expect(layout.scheduledCount).toBe(0);
   });
 
   it("lists threads with a settled mark as ordinary cards, with no Settled section", () => {
@@ -719,7 +789,7 @@ describe("buildThreadListV2Items", () => {
     ]);
     expect(layout.items.map((item) => item.isLast)).toEqual([false, false, true]);
     expect(layout.items.map((item) => item.snoozed)).toEqual([false, false, false]);
-    expect(layout.snoozedShelfHeaderIndex).toBeNull();
+    expect(layout.scheduledShelfHeaderIndex).toBeNull();
     expect(
       buildThreadListV2ListItems({ items: layout.items, pendingTasks: [] }).map(
         (item) => item.type,
@@ -908,16 +978,16 @@ describe("buildThreadListV2ListItems", () => {
     const items = buildThreadListV2ListItems({
       items: snoozedLayout.items,
       pendingTasks: [makePendingTask("queued")],
-      snoozedCount: snoozedLayout.snoozedCount,
-      snoozedShelfExpanded: false,
-      snoozedShelfHeaderIndex: snoozedLayout.snoozedShelfHeaderIndex,
+      scheduledCount: snoozedLayout.scheduledCount,
+      scheduledShelfExpanded: false,
+      scheduledShelfHeaderIndex: snoozedLayout.scheduledShelfHeaderIndex,
     });
 
     expect(items.map((item) => item.type)).toEqual([
       "v2-pending",
       "v2-thread",
       "v2-thread",
-      "v2-snoozed-shelf",
+      "v2-scheduled-shelf",
     ]);
     expect(threadJumpTarget(items, "thread.jump.1")).toMatchObject({
       type: "v2-pending",
@@ -1364,14 +1434,14 @@ function buildTickList(
     environmentId: null,
     searchQuery: "",
     now,
-    snoozedShelfExpanded: true,
+    scheduledShelfExpanded: true,
   });
   return buildThreadListV2ListItems({
     items: layout.items,
     pendingTasks,
-    snoozedCount: layout.snoozedCount,
-    snoozedShelfExpanded: true,
-    snoozedShelfHeaderIndex: layout.snoozedShelfHeaderIndex,
+    scheduledCount: layout.scheduledCount,
+    scheduledShelfExpanded: true,
+    scheduledShelfHeaderIndex: layout.scheduledShelfHeaderIndex,
     snoozeLabelNow: now,
     ...(options?.snoozeEnvironmentIds
       ? { snoozeEnvironmentIds: options.snoozeEnvironmentIds }
@@ -1433,18 +1503,18 @@ describe("threadListV2ListItemsAreEqual", () => {
       environmentId: null,
       searchQuery: "",
       now: NOW,
-      snoozedShelfExpanded: true,
+      scheduledShelfExpanded: true,
     });
     const earlier = buildThreadListV2ListItems({
       items: snoozedLayout.items,
       pendingTasks: [],
-      snoozedShelfExpanded: true,
+      scheduledShelfExpanded: true,
       snoozeLabelNow: NOW,
     });
     const later = buildThreadListV2ListItems({
       items: snoozedLayout.items,
       pendingTasks: [],
-      snoozedShelfExpanded: true,
+      scheduledShelfExpanded: true,
       snoozeLabelNow: isoAt(BASE_MS + MINUTE_MS),
     });
     const rows = (items: ThreadListV2ListItem[]) => {
@@ -1471,12 +1541,12 @@ describe("threadListV2ListItemsAreEqual", () => {
       environmentId: null,
       searchQuery: "",
       now: NOW,
-      snoozedShelfExpanded: true,
+      parkedShelfExpanded: true,
     });
     const row = buildThreadListV2ListItems({
       items: snoozedLayout.items,
       pendingTasks: [],
-      snoozedShelfExpanded: true,
+      parkedShelfExpanded: true,
       snoozeLabelNow: NOW,
     }).find((item) => item.key === `v2-thread:${environmentId}:wake`);
     if (row?.type !== "v2-thread") throw new Error("missing snoozed row");
@@ -1521,12 +1591,12 @@ describe("threadListV2ListItemsAreEqual", () => {
         environmentId: null,
         searchQuery: "",
         now: NOW,
-        snoozedShelfExpanded: true,
+        scheduledShelfExpanded: true,
       }).items,
       pendingTasks: [],
-      snoozedCount: 1,
-      snoozedShelfExpanded: true,
-      snoozedShelfHeaderIndex: 1,
+      scheduledCount: 1,
+      scheduledShelfExpanded: true,
+      scheduledShelfHeaderIndex: 1,
       snoozeLabelNow: NOW,
     });
     const firstA = bare[0]!;
@@ -1860,7 +1930,7 @@ describe("Working section beta", () => {
       now: NOW,
       workingShelfEnabled: true,
       workingShelfExpanded: true,
-      snoozedShelfExpanded: true,
+      scheduledShelfExpanded: true,
     });
     const items = buildThreadListV2ListItems({
       items: layout.items,
@@ -1868,9 +1938,9 @@ describe("Working section beta", () => {
       workingCount: layout.workingCount,
       workingShelfExpanded: true,
       workingShelfHeaderIndex: layout.workingShelfHeaderIndex,
-      snoozedCount: layout.snoozedCount,
-      snoozedShelfExpanded: true,
-      snoozedShelfHeaderIndex: layout.snoozedShelfHeaderIndex,
+      scheduledCount: layout.scheduledCount,
+      scheduledShelfExpanded: true,
+      scheduledShelfHeaderIndex: layout.scheduledShelfHeaderIndex,
     });
     expect(
       items.map((item) =>
@@ -1886,7 +1956,7 @@ describe("Working section beta", () => {
       "settled",
       "v2-working-shelf",
       "working",
-      "v2-snoozed-shelf",
+      "v2-scheduled-shelf",
       "snoozed",
     ]);
   });
@@ -2279,7 +2349,7 @@ describe("ranked Workers page", () => {
       now: NOW,
       // The setting stays on, but a ranked list draws no Working shelf.
       workingShelfEnabled: false,
-      snoozedShelfExpanded: true,
+      parkedShelfExpanded: true,
       agents: new Set([firstmate]),
       ranked: true,
     });
@@ -2293,7 +2363,7 @@ describe("ranked Workers page", () => {
       "snoozed",
     ]);
     expect(layout.workingShelfHeaderIndex).toBeNull();
-    expect(layout.snoozedShelfHeaderIndex).toBe(5);
+    expect(layout.parkedShelfHeaderIndex).toBe(5);
     expect(layout.items.map((item) => item.pinned)).toEqual([
       true,
       false,

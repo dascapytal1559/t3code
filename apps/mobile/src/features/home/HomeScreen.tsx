@@ -78,7 +78,7 @@ import { useThreadRowLayout } from "../threads/thread-row-layout";
 import {
   ThreadListV2PendingRow,
   ThreadListV2Row,
-  ThreadListV2SnoozedShelfHeader,
+  ThreadListV2SnoozeShelfHeader,
   ThreadListV2WorkersShelfHeader,
   ThreadListV2WorkingShelfHeader,
 } from "../threads/thread-list-v2-items";
@@ -381,10 +381,12 @@ export function HomeScreen(props: HomeScreenProps) {
   const handleDeleteThread = props.onDeleteThread;
   const {
     loaded: shelfPreferencesLoaded,
-    snoozedShelfExpanded,
+    scheduledShelfExpanded,
+    parkedShelfExpanded,
     workingShelfEnabled,
     workingShelfExpanded,
-    toggleSnoozedShelf,
+    toggleScheduledShelf,
+    toggleParkedShelf,
     toggleWorkingShelf,
     workersExpanded,
     toggleWorkers,
@@ -428,7 +430,8 @@ export function HomeScreen(props: HomeScreenProps) {
     shelfPreferencesLoaded,
     workingShelfEnabled,
     workingShelfExpanded,
-    snoozedShelfExpanded,
+    scheduledShelfExpanded,
+    parkedShelfExpanded,
     selectedThreadKey,
     workersExpanded,
     noHome,
@@ -554,13 +557,15 @@ export function HomeScreen(props: HomeScreenProps) {
         />
       );
     }
-    if (item.type === "v2-snoozed-shelf") {
+    if (item.type === "v2-scheduled-shelf" || item.type === "v2-parked-shelf") {
+      const parked = item.type === "v2-parked-shelf";
       return (
-        <ThreadListV2SnoozedShelfHeader
+        <ThreadListV2SnoozeShelfHeader
+          shelf={parked ? "parked" : "scheduled"}
           count={item.count}
           disabled={item.disabled}
           expanded={item.expanded}
-          onToggle={toggleSnoozedShelf}
+          onToggle={parked ? toggleParkedShelf : toggleScheduledShelf}
         />
       );
     }

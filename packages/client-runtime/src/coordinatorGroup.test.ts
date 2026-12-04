@@ -111,16 +111,13 @@ describe("coordinatorGroupSlot", () => {
   );
 
   it.each([
-    ["the coordinator", lead, "active", "coordinator"],
-    ["a pinned coordinator", lead, "pinned", "coordinator"],
-    // Running threads are "active" here; the sidebar splits Working out of them afterwards.
-    ["a crewmate", worker, "active", "crew"],
-    ["a pinned crewmate", worker, "pinned", "crew"],
-    ["a snoozed coordinator", lead, "snoozed", null],
-    ["a snoozed crewmate", worker, "snoozed", null],
-    ["any other thread", other, "active", null],
-  ] as const)("places %s", (_name, subject, section, slot) => {
-    expect(coordinatorGroupSlot(group, subject, section)).toBe(slot);
+    ["the coordinator", lead, false, "coordinator"],
+    ["a crewmate", worker, false, "crew"],
+    ["a snoozed coordinator", lead, true, null],
+    ["a snoozed crewmate", worker, true, null],
+    ["any other thread", other, false, null],
+  ] as const)("places %s", (_name, subject, snoozed, slot) => {
+    expect(coordinatorGroupSlot(group, subject, snoozed)).toBe(slot);
   });
 });
 

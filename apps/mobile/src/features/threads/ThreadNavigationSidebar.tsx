@@ -69,7 +69,7 @@ import { useThreadRowLayout } from "./thread-row-layout";
 import {
   ThreadListV2PendingRow,
   ThreadListV2Row,
-  ThreadListV2SnoozedShelfHeader,
+  ThreadListV2SnoozeShelfHeader,
   ThreadListV2WorkersShelfHeader,
   ThreadListV2WorkingShelfHeader,
 } from "./thread-list-v2-items";
@@ -231,10 +231,12 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
 
   const {
     loaded: shelfPreferencesLoaded,
-    snoozedShelfExpanded,
+    scheduledShelfExpanded,
+    parkedShelfExpanded,
     workingShelfEnabled,
     workingShelfExpanded,
-    toggleSnoozedShelf,
+    toggleScheduledShelf,
+    toggleParkedShelf,
     toggleWorkingShelf,
     workersExpanded,
     toggleWorkers,
@@ -272,7 +274,8 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     shelfPreferencesLoaded,
     workingShelfEnabled,
     workingShelfExpanded,
-    snoozedShelfExpanded,
+    scheduledShelfExpanded,
+    parkedShelfExpanded,
     selectedThreadKey,
     workersExpanded,
     noHome: false,
@@ -493,16 +496,20 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             pane="sidebar"
           />
         );
-      case "v2-snoozed-shelf":
+      case "v2-scheduled-shelf":
+      case "v2-parked-shelf": {
+        const parked = item.type === "v2-parked-shelf";
         return (
-          <ThreadListV2SnoozedShelfHeader
+          <ThreadListV2SnoozeShelfHeader
+            shelf={parked ? "parked" : "scheduled"}
             count={item.count}
             disabled={item.disabled}
             expanded={item.expanded}
-            onToggle={toggleSnoozedShelf}
+            onToggle={parked ? toggleParkedShelf : toggleScheduledShelf}
             pane="sidebar"
           />
         );
+      }
     }
   };
   const header = (

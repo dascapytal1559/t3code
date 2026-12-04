@@ -82,7 +82,8 @@ export function useThreadListV2(input: {
   readonly shelfPreferencesLoaded: boolean;
   readonly workingShelfEnabled: boolean;
   readonly workingShelfExpanded: boolean;
-  readonly snoozedShelfExpanded: boolean;
+  readonly scheduledShelfExpanded: boolean;
+  readonly parkedShelfExpanded: boolean;
   readonly selectedThreadKey: string | null;
   readonly workersExpanded: boolean;
   /**
@@ -166,7 +167,8 @@ export function useThreadListV2(input: {
         workingShelfExpanded: input.workingShelfExpanded,
         inboxReturnAt: inbox.returnedAt,
         isWorking: inbox.isWorking,
-        snoozedShelfExpanded: input.snoozedShelfExpanded,
+        scheduledShelfExpanded: input.scheduledShelfExpanded,
+        parkedShelfExpanded: input.parkedShelfExpanded,
         selectedThreadKey: input.selectedThreadKey,
         agents: agentThreads,
         ranked,
@@ -185,7 +187,8 @@ export function useThreadListV2(input: {
       input.workingShelfExpanded,
       inbox.returnedAt,
       inbox.isWorking,
-      input.snoozedShelfExpanded,
+      input.scheduledShelfExpanded,
+      input.parkedShelfExpanded,
       input.selectedThreadKey,
       agentThreads,
       ranked,
@@ -225,9 +228,12 @@ export function useThreadListV2(input: {
         workingCount: layout.workingCount,
         workingShelfExpanded: input.workingShelfExpanded,
         workingShelfHeaderIndex: layout.workingShelfHeaderIndex,
-        snoozedCount: layout.snoozedCount,
-        snoozedShelfExpanded: input.snoozedShelfExpanded,
-        snoozedShelfHeaderIndex: layout.snoozedShelfHeaderIndex,
+        scheduledCount: layout.scheduledCount,
+        scheduledShelfExpanded: input.scheduledShelfExpanded,
+        scheduledShelfHeaderIndex: layout.scheduledShelfHeaderIndex,
+        parkedCount: layout.parkedCount,
+        parkedShelfExpanded: input.parkedShelfExpanded,
+        parkedShelfHeaderIndex: layout.parkedShelfHeaderIndex,
         snoozeLabelNow: threadListMinute(input.now),
         snoozeEnvironmentIds: input.snoozeEnvironmentIds,
         queuedThreadKeys: input.queuedThreadKeys,
@@ -239,7 +245,8 @@ export function useThreadListV2(input: {
       layout,
       pendingTasks,
       input.workingShelfExpanded,
-      input.snoozedShelfExpanded,
+      input.scheduledShelfExpanded,
+      input.parkedShelfExpanded,
       input.now,
       input.snoozeEnvironmentIds,
       input.queuedThreadKeys,

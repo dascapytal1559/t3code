@@ -858,7 +858,12 @@ function ThreadDetailBody(
   })();
   const lifecycleLine = ((): ThreadStatusLineModel | null => {
     if (contentPresentationKind !== "ready" || !(lifecycleSnoozed || woke)) return null;
-    const actionLabel = lifecycleSnoozed ? gt("Wake now") : gt("Dismiss");
+    const parked = lifecycleSnoozed && snoozedUntil !== null && isIndefiniteSnooze(snoozedUntil);
+    const actionLabel = parked
+      ? gt("Unpark", { $context: "verb, thread action" })
+      : lifecycleSnoozed
+        ? gt("Wake now")
+        : gt("Dismiss");
     const wake =
       lifecycleSnoozed &&
       snoozedUntil !== null &&
@@ -870,17 +875,19 @@ function ThreadDetailBody(
       key: "lifecycle",
       icon: "alarm",
       label: lifecycleSnoozed
-        ? snoozedUntil !== null && isIndefiniteSnooze(snoozedUntil)
-          ? gt("Snoozed until you wake it")
+        ? parked
+          ? gt("Parked", { $context: "thread state" })
           : wake === null
             ? gt("Snoozed", { $context: "thread state" })
             : gt("Snoozed, {time} left", { time: wake })
         : gt("Woke from snooze"),
       action: {
         label: statusPending
-          ? lifecycleSnoozed
-            ? gt("Waking...")
-            : gt("Dismissing...")
+          ? parked
+            ? gt("Unparking...")
+            : lifecycleSnoozed
+              ? gt("Waking...")
+              : gt("Dismissing...")
           : actionLabel,
         accessibilityLabel: actionLabel,
         disabled: !(lifecycleSnoozed ? canTriageThread : props.canOperateThread) || statusPending,

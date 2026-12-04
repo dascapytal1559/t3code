@@ -4,7 +4,7 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
 import { showThreadUndoNotice } from "./thread-undo-notice";
 import { canSnooze } from "@t3tools/client-runtime/state/thread-settled";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope, isIndefiniteSnooze } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Haptics from "expo-haptics";
 import { msg } from "gt-react-native";
@@ -228,7 +228,7 @@ export function useThreadListActions(): {
   const archiveThread = (thread: EnvironmentThreadShell) => executeAction("archive", thread);
   const offerUndo = (
     thread: EnvironmentThreadShell,
-    action: "Snoozed" | "Unpinned",
+    action: "Snoozed" | "Parked" | "Unpinned",
     claim: ReturnType<typeof ThreadUndo.begin>,
     plan: ThreadUndo.ThreadUndoPlan,
   ) =>
@@ -279,7 +279,11 @@ export function useThreadListActions(): {
       },
     });
   const snoozeThread = async (thread: EnvironmentThreadShell, snoozedUntil: string) => {
-    if (!checkThreadOperationPermission(thread, m(msg("Could not snooze thread")), true)) {
+    const parked = isIndefiniteSnooze(snoozedUntil);
+    const failureTitle = parked
+      ? m(msg("Could not park thread"))
+      : m(msg("Could not snooze thread"));
+    if (!checkThreadOperationPermission(thread, failureTitle, true)) {
       return false;
     }
     const key = scopedThreadKey(thread.environmentId, thread.id);
@@ -290,7 +294,7 @@ export function useThreadListActions(): {
     const succeeded = await (async () => {
       if (!environmentConfigLoaded(thread.environmentId)) {
         Dialog.alert(
-          m(msg("Could not snooze thread")),
+          failureTitle,
           m(
             msg(
               "This environment's server does not support snoozing yet. Update the server to use Snooze.",
@@ -301,7 +305,7 @@ export function useThreadListActions(): {
       }
       if (!canSnooze(thread, { now: new Date().toISOString() })) {
         Dialog.alert(
-          m(msg("Could not snooze thread")),
+          failureTitle,
           thread.hasPendingApprovals || thread.pendingSubagentRequest != null
             ? m(
                 msg(
@@ -331,21 +335,24 @@ export function useThreadListActions(): {
         claim.finish();
         const error = Cause.squash(result.cause);
         Dialog.alert(
-          m(msg("Could not snooze thread")),
+          failureTitle,
           error instanceof Error && errorDisplayMessage(error, m) !== null
             ? (errorDisplayMessage(error, m) ?? error.message)
             : m(msg("The thread could not be snoozed.")),
         );
         return false;
       }
-      offerUndo(thread, "Snoozed", claim, ThreadUndo.planThreadUndo("snooze"));
+      offerUndo(thread, parked ? "Parked" : "Snoozed", claim, ThreadUndo.planThreadUndo("snooze"));
       return true;
     })();
     snoozeInFlightThreadKeys.current.delete(key);
     return succeeded;
   };
   const unsnoozeThread = async (thread: EnvironmentThreadShell) => {
-    if (!checkThreadOperationPermission(thread, m(msg("Could not wake thread")), true)) {
+    const failureTitle = isIndefiniteSnooze(thread.snoozedUntil)
+      ? m(msg("Could not unpark thread"))
+      : m(msg("Could not wake thread"));
+    if (!checkThreadOperationPermission(thread, failureTitle, true)) {
       return false;
     }
     const key = scopedThreadKey(thread.environmentId, thread.id);
@@ -356,7 +363,7 @@ export function useThreadListActions(): {
     const succeeded = await (async () => {
       if (!environmentConfigLoaded(thread.environmentId)) {
         Dialog.alert(
-          m(msg("Could not wake thread")),
+          failureTitle,
           m(
             msg(
               "This environment's server does not support snoozing yet. Update the server to wake this thread.",
@@ -380,7 +387,7 @@ export function useThreadListActions(): {
       if (result._tag === "Failure") {
         const error = Cause.squash(result.cause);
         Dialog.alert(
-          m(msg("Could not wake thread")),
+          failureTitle,
           error instanceof Error && errorDisplayMessage(error, m) !== null
             ? (errorDisplayMessage(error, m) ?? error.message)
             : m(msg("The thread could not be woken.")),

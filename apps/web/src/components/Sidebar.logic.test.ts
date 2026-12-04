@@ -33,6 +33,7 @@ import {
   sortScopedProjectsForSidebar,
   sortSidebarV2ProjectGroups,
   shouldNavigateAfterThreadPark,
+  resolveSidebarThreadSection,
   type SidebarListItem,
   type SidebarListMarker,
   type SidebarSection,
@@ -50,7 +51,14 @@ import {
 } from "@t3tools/client-runtime/state/thread-sort";
 import { resolveProjectExpanded } from "../uiStateStore";
 import { threadSearchMatchKey } from "@t3tools/client-runtime/state/thread-search";
-import { EnvironmentId, ProjectId, ProviderInstanceId, RunId, ThreadId } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  INDEFINITE_SNOOZE_UNTIL,
+  ProjectId,
+  ProviderInstanceId,
+  RunId,
+  ThreadId,
+} from "@t3tools/contracts";
 
 import {
   DEFAULT_INTERACTION_MODE,
@@ -1043,6 +1051,69 @@ describe("resolveSidebarSweepKeys", () => {
   it("leaves out rows that cannot wake and rows that left the list", () => {
     expect(resolveSidebarSweepKeys(ordered, "c", "blocked", canWake)).toEqual(["c", "d"]);
     expect(resolveSidebarSweepKeys(ordered, "gone", "a", canWake)).toEqual([]);
+  });
+});
+
+// Fork: a snooze with no wake time is Parked; one with a wake time is Scheduled.
+describe("resolveSidebarThreadSection", () => {
+  const now = "2026-09-12T10:00:00.000Z";
+  const shell = (overrides: {
+    readonly snoozedUntil: string | null;
+    readonly pinnedAt?: string | null;
+    readonly hasPendingApprovals?: boolean;
+  }) => ({
+    snoozedAt: "2026-09-12T09:00:00.000Z",
+    session: null,
+    latestTurn: null,
+    hasPendingApprovals: false,
+    hasPendingUserInput: false,
+    ...overrides,
+  });
+
+  it.each([
+    ["no wake time", INDEFINITE_SNOOZE_UNTIL, "parked"],
+    ["a wake time", "2026-09-12T11:00:00.000Z", "scheduled"],
+    ["a wake time that passed", "2026-09-12T09:30:00.000Z", "active"],
+    ["no snooze", null, "active"],
+  ] as const)("lists a thread snoozed with %s as %s", (_case, snoozedUntil, section) => {
+    expect(
+      resolveSidebarThreadSection({ thread: shell({ snoozedUntil }), snoozeKnown: true, now }),
+    ).toBe(section);
+  });
+
+  it.each([INDEFINITE_SNOOZE_UNTIL, "2026-09-12T11:00:00.000Z"])(
+    "lists a thread woken early from a snooze until %s back in its own section",
+    (snoozedUntil) => {
+      const woken = shell({ snoozedUntil, hasPendingApprovals: true });
+      expect(resolveSidebarThreadSection({ thread: woken, snoozeKnown: true, now })).toBe("active");
+      expect(
+        resolveSidebarThreadSection({
+          thread: { ...woken, pinnedAt: "2026-09-01T00:00:00.000Z" },
+          snoozeKnown: true,
+          now,
+        }),
+      ).toBe("pinned");
+    },
+  );
+
+  it("lists a snoozed thread as unsnoozed until its environment's config loads", () => {
+    expect(
+      resolveSidebarThreadSection({
+        thread: shell({ snoozedUntil: INDEFINITE_SNOOZE_UNTIL }),
+        snoozeKnown: false,
+        now,
+      }),
+    ).toBe("active");
+  });
+
+  it.each([
+    ["parked", "active", "unpark"],
+    ["scheduled", "active", "wake"],
+    ["parked", "pinned", "pin"],
+    ["active", "parked", null],
+    ["active", "scheduled", null],
+  ] as const)("names a drop from %s to %s: %s", (from, to, verb) => {
+    expect(resolveSidebarDropVerb(from, to)).toBe(verb);
   });
 });
 

@@ -414,7 +414,7 @@ describe("resolveSnoozePresets", () => {
     expect(presets).toEqual([
       {
         id: "indefinite",
-        label: "Indefinitely",
+        label: "Park",
         whenLabel: "",
         snoozedUntil: INDEFINITE_SNOOZE_UNTIL,
       },
@@ -528,7 +528,7 @@ describe("pickSnoozePreset", () => {
     expect(picked?.snoozedUntil).toBe(localDate(2026, 8, 31, 9).toISOString());
   });
 
-  it("picks Indefinitely as a snooze that holds until a wake, shown as ∞", () => {
+  it("picks Park as a snooze that holds until a wake, shown as ∞", () => {
     const now = localDate(2026, 4, 8, 15);
     const picked = pickSnoozePreset({
       shown: resolveSnoozePresets(now),

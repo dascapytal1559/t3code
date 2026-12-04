@@ -148,7 +148,7 @@ describe("UsageLimitRecoveryCard", () => {
         <UsageLimitRecoveryCard thread={thread} environmentId={"env-1" as EnvironmentId} />,
       ),
     );
-    expect(container.textContent).toContain("Resumes when you wake it.");
+    expect(container.textContent).toContain("Resumes when you unpark it.");
   });
 
   it("disables Snooze once a reset more than 24.8 days away passes", () => {

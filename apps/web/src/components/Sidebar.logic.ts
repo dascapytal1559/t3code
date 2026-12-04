@@ -28,6 +28,7 @@ import {
   type ResolvedKeybindingsConfig,
   type ScopedThreadRef,
   type ThreadId,
+  isIndefiniteSnooze,
 } from "@t3tools/contracts";
 import type { SidebarProjectSortOrder, SidebarThreadSortOrder } from "@t3tools/contracts/settings";
 import type { AsyncResult } from "effect/reactivity";
@@ -199,15 +200,24 @@ export const animateSidebarLayoutChanges: AnimateLayoutChanges = (args) =>
 
 // Snoozed rows cannot accept drops without a wake time. Working and crew rows only drag out as
 // chat context. Crew rows are coordinators and their crew, listed above Pinned.
+// Fork: a snooze with a wake time is Scheduled; one with none (an indefinite snooze) is Parked.
 
-export type SidebarSection = "crew" | "pinned" | "active" | "working" | "snoozed";
+export type SidebarSection = "crew" | "pinned" | "active" | "working" | "scheduled" | "parked";
+
+export const isSnoozedSidebarSection = (section: SidebarSection) =>
+  section === "scheduled" || section === "parked";
 
 export function resolveSidebarThreadSection(input: {
-  readonly snoozed: boolean;
-  readonly pinned: boolean;
+  readonly thread: ThreadSnoozeShell & { readonly pinnedAt?: string | null };
+  /** Snooze is unknown until the thread's environment config loads; the row lists as unsnoozed. */
+  readonly snoozeKnown: boolean;
+  readonly now: string;
 }): SidebarSection {
-  if (input.snoozed) return "snoozed";
-  if (input.pinned) return "pinned";
+  const { thread } = input;
+  if (input.snoozeKnown && effectiveSnoozed(thread, { now: input.now })) {
+    return isIndefiniteSnooze(thread.snoozedUntil) ? "parked" : "scheduled";
+  }
+  if (thread.pinnedAt != null) return "pinned";
   return "active";
 }
 
@@ -219,7 +229,19 @@ export type SidebarListMarker =
   | "active-placeholder"
   | "pinned-divider"
   | "working-header"
-  | "snoozed-header";
+  | "scheduled-header"
+  | "parked-header";
+
+/** The collapsible shelves below Active, in list order. */
+export const SIDEBAR_SHELF_HEADERS = [
+  "working-header",
+  "scheduled-header",
+  "parked-header",
+] as const;
+export type SidebarShelfHeader = (typeof SIDEBAR_SHELF_HEADERS)[number];
+
+export const isShelfHeaderMarker = (marker: SidebarListMarker): marker is SidebarShelfHeader =>
+  (SIDEBAR_SHELF_HEADERS as readonly string[]).includes(marker);
 
 export function sidebarMarkerId(marker: SidebarListMarker): string {
   return `${SIDEBAR_MARKER_PREFIX}${marker}`;
@@ -250,7 +272,8 @@ function sectionAtSidebarSlot(items: readonly SidebarListItem[], index: number):
     if (item.marker === "pinned-header") section = "pinned";
     else if (item.marker === "pinned-divider") section = "active";
     else if (item.marker === "working-header") section = "working";
-    else if (item.marker === "snoozed-header") section = "snoozed";
+    else if (item.marker === "scheduled-header") section = "scheduled";
+    else if (item.marker === "parked-header") section = "parked";
   }
   return section;
 }
@@ -272,7 +295,7 @@ export function resolveSidebarDropTarget(
   const moved = items.filter((_, index) => index !== activeIndex);
   moved.splice(overIndex, 0, items[activeIndex]!);
   const section = sectionAtSidebarSlot(moved, overIndex);
-  if (section === "crew" || section === "working" || section === "snoozed") return null;
+  if (section === "crew" || section === "working" || isSnoozedSidebarSection(section)) return null;
   const pinnedOrder: string[] = [];
   const activeOrder: string[] = [];
   let currentSection = leadingSidebarSection(moved);
@@ -280,7 +303,7 @@ export function resolveSidebarDropTarget(
     if (item.kind === "marker") {
       if (item.marker === "pinned-header") currentSection = "pinned";
       else if (item.marker === "pinned-divider") currentSection = "active";
-      else if (item.marker === "working-header" || item.marker === "snoozed-header") break;
+      else if (isShelfHeaderMarker(item.marker)) break;
     } else if (currentSection === "crew") continue;
     else if (currentSection === "pinned") pinnedOrder.push(item.key);
     else activeOrder.push(item.key);
@@ -309,18 +332,24 @@ type SidebarThreadDropPlan =
       readonly unsnooze: boolean;
     };
 
-export type SidebarDropVerb = "pin" | "unpin" | "wake";
+export type SidebarDropVerb = "pin" | "unpin" | "wake" | "unpark";
 
 export function resolveSidebarDropVerb(
   from: SidebarSection,
   to: SidebarSection | null,
 ): SidebarDropVerb | null {
-  if (to === null || to === from || to === "crew" || to === "working" || to === "snoozed") {
+  if (
+    to === null ||
+    to === from ||
+    to === "crew" ||
+    to === "working" ||
+    isSnoozedSidebarSection(to)
+  ) {
     return null;
   }
   if (to === "pinned") return "pin";
   if (from === "pinned") return "unpin";
-  return "wake";
+  return from === "parked" ? "unpark" : "wake";
 }
 
 export function resolveSidebarSweepKeys(
@@ -443,7 +472,7 @@ export function planSidebarThreadDrop(input: {
               order: null,
               assignments: [],
               unpin: activePinned,
-              unsnooze: activeSection === "snoozed",
+              unsnooze: isSnoozedSidebarSection(activeSection),
             };
       }
       const order = target.activeOrder;
@@ -461,7 +490,7 @@ export function planSidebarThreadDrop(input: {
         order,
         assignments,
         unpin: activePinned,
-        unsnooze: activeSection === "snoozed",
+        unsnooze: isSnoozedSidebarSection(activeSection),
       };
     }
     case "pinned": {
