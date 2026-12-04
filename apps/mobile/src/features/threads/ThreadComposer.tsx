@@ -111,7 +111,7 @@ import {
   resolveComposerSendPresentation,
   type ComposerSendPresentation,
 } from "./composerSendPresentation";
-import { fitCompactAttachmentStrip } from "./compactAttachmentStrip";
+import { fitCompactAttachmentStrip, STRIP_EDITOR_MIN_WIDTH } from "./compactAttachmentStrip";
 import { useSubmitAfterNativeImages } from "./useSubmitAfterNativeImages";
 import { ComposerCommandPopover } from "./ComposerCommandPopover";
 import { ComposerPopoverAnchor } from "./ComposerPopoverAnchor";
@@ -970,7 +970,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                       {
                         minWidth:
                           showsCompactAttachments && !compactEditor.isExpanded
-                            ? compactStrip.editorMinWidth
+                            ? STRIP_EDITOR_MIN_WIDTH
                             : 0,
                       },
                       compactEditor.containerStyle,
