@@ -48,6 +48,16 @@ public final class T3NativeControlsModule: Module {
       Prop("appearance") { (view: T3SidebarTabBarView, value: String) in view.appearance = value }
     }
 
+    // Fork: the iPhone's bottom nav without a home.
+    View(T3SeatTabBarView.self) {
+      ViewName("SeatTabBar")
+      Events("onSelect", "onMenuAction", "onBarLayout")
+      Prop("seats") { (view: T3SeatTabBarView, value: [SeatTab]) in view.seats = value }
+      Prop("selectedSeat") { (view: T3SeatTabBarView, value: String?) in view.selectedSeat = value }
+      Prop("selectedColor") { (view: T3SeatTabBarView, value: UIColor) in view.selectedColor = value }
+      Prop("appearance") { (view: T3SeatTabBarView, value: String) in view.appearance = value }
+    }
+
     View(T3LayoutMetricsView.self) {
       ViewName("LayoutMetrics")
       Events("onMetricsChange")

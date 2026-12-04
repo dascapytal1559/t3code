@@ -79,7 +79,7 @@ function phoneThreadActions(
 
 /** Fork: the nav under an iPhone thread without a home. */
 export function ThreadBottomNav(props: { readonly threadKey: string }) {
-  return <BottomNav current={{ threadKey: props.threadKey }} canvas />;
+  return <BottomNav current={{ threadKey: props.threadKey }} />;
 }
 
 /**
