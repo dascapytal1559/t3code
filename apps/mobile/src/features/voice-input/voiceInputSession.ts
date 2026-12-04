@@ -1,4 +1,5 @@
 import {
+  mapDraftSelection,
   VOICE_RECORDING_LIMIT_SECONDS,
   VoiceInputController,
   voiceInputBlocksSubmission,
@@ -58,11 +59,19 @@ export function createVoiceInputTarget(
   commitDraft: VoiceInputTarget["commitDraft"],
   selection: VoiceDraftSnapshot["selection"],
 ): VoiceInputTarget {
+  // The composer's selection is read once, so a draft changed since (an attachment finishing)
+  // carries it over instead of pairing the new text with a stale range.
+  const startText = readText();
   return {
     ownerKey,
     readDraft: () => {
       const text = readText();
-      return text === null ? null : { ownerKey, text, selection };
+      if (text === null) return null;
+      return {
+        ownerKey,
+        text,
+        selection: startText === null ? selection : mapDraftSelection(startText, text, selection),
+      };
     },
     commitDraft,
   };
@@ -76,7 +85,6 @@ export class VoiceInputSession {
   readonly controller: VoiceInputController;
   private readonly dependencies: VoiceInputSessionDependencies;
   private target: VoiceInputTarget | null = null;
-  private startText: string | null = null;
   private snapshot: VoiceInputSnapshot = {
     state: IDLE_STATE,
     ownerKey: null,
@@ -95,11 +103,7 @@ export class VoiceInputSession {
       resolve: m,
       ...dependencies,
       onStateChange: (state) => this.handleStateChange(state),
-      // The target's selection is fixed at start, so a draft changed since refuses the transcript.
-      readDraft: () => {
-        const draft = this.target?.readDraft() ?? null;
-        return draft?.text === this.startText ? draft : null;
-      },
+      readDraft: () => this.target?.readDraft() ?? null,
       commitDraft: (text, selection) => this.target?.commitDraft(text, selection),
     });
   }
@@ -144,7 +148,6 @@ export class VoiceInputSession {
   start(target: VoiceInputTarget): Promise<void> {
     if (voiceInputBlocksSubmission(this.controller.currentState)) return Promise.resolve();
     this.target = target;
-    this.startText = target.readDraft()?.text ?? null;
     return this.controller.start();
   }
 

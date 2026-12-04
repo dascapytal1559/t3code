@@ -1043,7 +1043,7 @@
   "823b054fac9f7974": "L’enregistrement vocal a été interrompu.",
   "378dac5eae59ad4a": "La saisie vocale s’est arrêtée quand l’app est passée en arrière-plan.",
   "ae7d23ee8b5997f5": "Impossible de terminer l’enregistrement vocal.",
-  "a86dd79861a8d4b1": "Le brouillon a changé pendant la saisie vocale. La transcription n’a pas été ajoutée.",
+  "43383e0a276f838d": "Le brouillon a été fermé avant la fin de la saisie vocale, la transcription a donc été conservée. Relancez la saisie vocale dans ce brouillon pour l’ajouter.",
   "b6e6c93abb35a98e": "Aucune parole détectée.",
   "00b2c3aa27c55993": "La transcription en direct ne répond plus.",
   "5d79508ce4a8ff68": "La transcription vocale a été annulée.",

@@ -1043,7 +1043,7 @@
   "823b054fac9f7974": "Die Sprachaufnahme wurde unterbrochen.",
   "378dac5eae59ad4a": "Die Spracheingabe wurde beendet, als die App in den Hintergrund wechselte.",
   "ae7d23ee8b5997f5": "Die Sprachaufnahme konnte nicht abgeschlossen werden.",
-  "a86dd79861a8d4b1": "Der Entwurf hat sich während der Spracheingabe geändert. Das Transkript wurde nicht eingefügt.",
+  "43383e0a276f838d": "Der Entwurf wurde geschlossen, bevor die Spracheingabe fertig war, daher wurde das Transkript aufbewahrt. Starte die Spracheingabe in diesem Entwurf erneut, um es einzufügen.",
   "b6e6c93abb35a98e": "Es wurde keine Sprache erkannt.",
   "00b2c3aa27c55993": "Die Live-Transkription reagiert nicht mehr.",
   "5d79508ce4a8ff68": "Die Sprachtranskription wurde abgebrochen.",

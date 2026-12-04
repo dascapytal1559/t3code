@@ -21,6 +21,7 @@ In **Settings → Voice → Transcription**, filter by language, download a mode
 - Press the microphone button or `mod+shift+d` to start/stop (`Esc` discards; max recording length: **5 minutes**).
 - Configure tap vs. hold behavior in **Settings → Voice → Dictation shortcut** (**Auto**, **Hold**, or **Toggle**), or remap the chord in [Keybindings](./keybindings.md).
 - Pressing **Send** (or Save/Comment/Submit) while recording finishes transcription and submits automatically.
+- Anything that reaches the draft while you dictate, such as a photo that finishes attaching or a citation, is kept, and your words go after it. If the draft closes before the transcript is ready, the transcript is kept until you start voice input on that draft again.
 
 ## Improve recognition and cleanup
 

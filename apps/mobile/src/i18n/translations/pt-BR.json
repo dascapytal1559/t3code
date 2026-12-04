@@ -1043,7 +1043,7 @@
   "823b054fac9f7974": "A gravação de voz foi interrompida.",
   "378dac5eae59ad4a": "A entrada de voz parou quando o app foi para segundo plano.",
   "ae7d23ee8b5997f5": "Não foi possível concluir a gravação de voz.",
-  "a86dd79861a8d4b1": "O rascunho mudou durante a entrada de voz. A transcrição não foi adicionada.",
+  "43383e0a276f838d": "O rascunho foi fechado antes de a entrada de voz terminar, então a transcrição foi mantida. Inicie a entrada de voz neste rascunho de novo para adicioná-la.",
   "b6e6c93abb35a98e": "Nenhuma fala detectada.",
   "00b2c3aa27c55993": "A transcrição ao vivo parou de responder.",
   "5d79508ce4a8ff68": "A transcrição de voz foi cancelada.",

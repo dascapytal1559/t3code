@@ -47,7 +47,7 @@ export type VoiceInputErrorCode =
   | "interrupted"
   | "finish-failed"
   | "transcription-failed"
-  | "draft-changed"
+  | "transcript-kept"
   | "no-speech"
   | "microphone-failed"
   | "microphone-disconnected";
@@ -158,32 +158,41 @@ function mapPosition(before: string, text: string, position: number, suffixFirst
   return text.length - suffix;
 }
 
+/**
+ * Carries a selection made in `before` onto `after`. An edit since is never replaced: its
+ * position is ambiguous over repeated text, so the selection collapses to after it under both
+ * extreme alignments.
+ */
+export function mapDraftSelection(
+  before: string,
+  after: string,
+  selection: { readonly start: number; readonly end: number },
+): { readonly start: number; readonly end: number } {
+  if (before === after) return selection;
+  const end = Math.max(
+    mapPosition(before, after, selection.end, false),
+    mapPosition(before, after, selection.end, true),
+  );
+  return { start: end, end };
+}
+
 export function resolveTranscriptCommit(
   captured: VoiceDraftSnapshot,
   current: VoiceDraftSnapshot | null,
   transcript: string,
   locale: string,
 ): TranscriptCommitResult {
-  if (!current || current.ownerKey !== captured.ownerKey) {
-    return { kind: "stale" };
-  }
-
   const replacement = transcript.trim();
   if (replacement.length === 0) {
     return { kind: "empty" };
   }
+  if (!current || current.ownerKey !== captured.ownerKey) {
+    return { kind: "stale" };
+  }
 
   const { text } = current;
-  // An edit made while recording (a citation, a paste) is never replaced. The edit's position is
-  // ambiguous over repeated text, so insert after the selection under both extreme alignments.
-  const unchanged = text === captured.text;
-  const end = unchanged
-    ? captured.selection.end
-    : Math.max(
-        mapPosition(captured.text, text, captured.selection.end, false),
-        mapPosition(captured.text, text, captured.selection.end, true),
-      );
-  const start = unchanged ? captured.selection.start : end;
+  // An edit made while recording (an attachment, a citation, a paste) is kept, never replaced.
+  const { start, end } = mapDraftSelection(captured.text, text, captured.selection);
   const isEmptySelection = start === end;
   const language = locale.split(/[-_]/)[0]!.toLowerCase();
   let insertion = replacement;
@@ -313,6 +322,8 @@ export class VoiceInputController {
     ownerKey: string;
     transcription: PreparedVoiceTranscription;
   } | null = null;
+  /** A finished transcript whose draft was gone; the next start on that draft inserts it. */
+  private keptTranscript: { ownerKey: string; text: string; locale: string } | null = null;
 
   constructor(dependencies: VoiceInputControllerDependencies) {
     this.dependencies = dependencies;
@@ -339,6 +350,19 @@ export class VoiceInputController {
         "retry",
         "draft-unavailable",
       );
+      return;
+    }
+    const kept = this.keptTranscript;
+    this.keptTranscript = null;
+    if (kept?.ownerKey === initiatingDraft.ownerKey) {
+      const result = resolveTranscriptCommit(
+        initiatingDraft,
+        initiatingDraft,
+        kept.text,
+        kept.locale,
+      );
+      if (result.kind === "commit") this.dependencies.commitDraft(result.text, result.selection);
+      this.setState(IDLE_STATE);
       return;
     }
     let sessionToken: VoiceInputSession | null = null;
@@ -474,6 +498,7 @@ export class VoiceInputController {
         return;
       case "error":
         this.retryRecording = null;
+        this.keptTranscript = null;
         this.deleteOwnedRecordings();
         this.setState(IDLE_STATE);
         return;
@@ -670,12 +695,19 @@ export class VoiceInputController {
         transcription.locale,
       );
       if (result.kind === "stale") {
+        this.keptTranscript = {
+          ownerKey: capturedDraft.ownerKey,
+          text: transcript.trim(),
+          locale: transcription.locale,
+        };
         this.setError(
           this.text(
-            msg("The draft changed while voice input was running. The transcript was not added."),
+            msg(
+              "The draft closed before voice input finished, so the transcript was kept. Start voice input on this draft again to add it.",
+            ),
           ),
           "retry",
-          "draft-changed",
+          "transcript-kept",
         );
         return;
       }

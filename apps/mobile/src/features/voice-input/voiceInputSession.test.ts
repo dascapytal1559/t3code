@@ -261,21 +261,61 @@ describe("global voice input", () => {
     },
   );
 
-  it.each(["changed", "removed"] as const)(
-    "does not overwrite a %s starting draft",
-    async (change) => {
-      const { session } = createSession();
-      let text: string | null = "first";
+  it.each(["preparing", "recording"] as const)(
+    "adds the transcript after photos that finish attaching while voice input is %s",
+    async (phase) => {
+      const { session, prepare, recorder } = createSession();
+      const preparation = Promise.withResolvers<PreparedVoiceTranscription>();
+      const preparationEntered = Promise.withResolvers<void>();
+      prepare.mockImplementationOnce(() => {
+        preparationEntered.resolve();
+        return preparation.promise;
+      });
+      let text = "";
       const commit = vi.fn();
-      await session.start(
-        createVoiceInputTarget("first", () => text, commit, { start: 5, end: 5 }),
+      const starting = session.start(
+        createVoiceInputTarget("thread", () => text, commit, { start: 0, end: 0 }),
       );
-      text = change === "removed" ? null : "edited prompt";
+      await preparationEntered.promise;
+      const photos = "![IMG_0001.jpg](t3-context://image/a) ![IMG_0002.jpg](t3-context://image/b) ";
+      if (phase === "preparing") text = photos;
+      preparation.resolve({ locale: "en-US", transcribe: async () => "spoken text" });
+      await starting;
+      expect(session.controller.currentState.phase).toBe("recording");
+      if (phase === "recording") text = photos;
       await session.controller.stop();
-      expect(commit).not.toHaveBeenCalled();
-      expect(session.controller.currentState.error).toContain("draft changed");
+
+      expect(recorder.record).toHaveBeenCalledOnce();
+      expect(commit).toHaveBeenCalledWith(`${photos}spoken text`, {
+        start: photos.length + 11,
+        end: photos.length + 11,
+      });
+      expect(session.controller.currentState.phase).toBe("idle");
     },
   );
+
+  it("keeps the transcript when its draft closes and adds it when the draft returns", async () => {
+    const { session, recorder } = createSession();
+    let text: string | null = "first";
+    const commit = vi.fn();
+    await session.start(createVoiceInputTarget("first", () => text, commit, { start: 5, end: 5 }));
+    text = null;
+    await session.controller.stop();
+    expect(commit).not.toHaveBeenCalled();
+    expect(session.controller.currentState).toMatchObject({
+      phase: "error",
+      errorAction: "retry",
+      errorCode: "transcript-kept",
+    });
+
+    await session.retry();
+    expect(session.controller.currentState.errorCode).toBe("draft-unavailable");
+    text = "first";
+    await session.retry();
+    expect(commit).toHaveBeenCalledWith("first spoken text", { start: 17, end: 17 });
+    expect(recorder.record).toHaveBeenCalledOnce();
+    expect(session.controller.currentState.phase).toBe("idle");
+  });
 
   it("retries a failed start against the draft as edited since", async () => {
     const { session, prepare } = createSession();
@@ -288,7 +328,7 @@ describe("global voice input", () => {
     await session.retry();
     await session.controller.stop();
     expect(prepare).toHaveBeenCalledTimes(2);
-    expect(commit).toHaveBeenCalledWith("first spoken text draft", { start: 17, end: 17 });
+    expect(commit).toHaveBeenCalledWith("first draft spoken text", { start: 23, end: 23 });
   });
 
   it("finishes the original draft at the recording limit while it is off screen", async () => {

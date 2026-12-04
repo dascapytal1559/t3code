@@ -434,6 +434,21 @@ it("retries a failed transcription on the same chosen environment", async () => 
   expect(mocks.committed).toHaveBeenCalledExactlyOnceWith("second try", expect.anything());
 });
 
+it("adds the transcript after an image that finishes attaching while recording", async () => {
+  setup({ destination: "env-a" });
+  await using _screen = await render(<Probe />);
+  await act(() => mocks.voice.start());
+  expect(mocks.voice.state.phase).toBe("recording");
+  const image = "![IMG_0001.jpg](t3-context://image/a) ";
+  mocks.draft = image;
+  await act(() => mocks.voice.stop());
+  expect(mocks.committed).toHaveBeenCalledExactlyOnceWith(`${image}dictated`, {
+    start: image.length + 8,
+    end: image.length + 8,
+  });
+  expect(mocks.voice.state.phase).toBe("idle");
+});
+
 it.each([
   ["a stored thread draft keeps recording into it", true, false],
   ["an editor-only draft is abandoned", false, false],

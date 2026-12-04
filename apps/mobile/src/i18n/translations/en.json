@@ -1043,7 +1043,7 @@
   "823b054fac9f7974": "Voice recording was interrupted.",
   "378dac5eae59ad4a": "Voice input stopped when the app moved to the background.",
   "ae7d23ee8b5997f5": "Could not finish voice recording.",
-  "a86dd79861a8d4b1": "The draft changed while voice input was running. The transcript was not added.",
+  "43383e0a276f838d": "The draft closed before voice input finished, so the transcript was kept. Start voice input on this draft again to add it.",
   "b6e6c93abb35a98e": "No speech was detected.",
   "00b2c3aa27c55993": "Live transcription stopped responding.",
   "5d79508ce4a8ff68": "Voice transcription was cancelled.",

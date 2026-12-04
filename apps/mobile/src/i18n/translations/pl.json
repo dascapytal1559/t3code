@@ -1043,7 +1043,7 @@
   "823b054fac9f7974": "Nagrywanie głosu zostało przerwane.",
   "378dac5eae59ad4a": "Wprowadzanie głosowe zatrzymało się, gdy aplikacja przeszła w tło.",
   "ae7d23ee8b5997f5": "Nie udało się zakończyć nagrywania głosu.",
-  "a86dd79861a8d4b1": "Szkic zmienił się podczas działania wprowadzania głosowego. Transkrypt nie został dodany.",
+  "43383e0a276f838d": "Wersja robocza została zamknięta przed zakończeniem wprowadzania głosowego, więc transkrypt został zachowany. Uruchom ponownie wprowadzanie głosowe w tej wersji roboczej, aby go dodać.",
   "b6e6c93abb35a98e": "Nie wykryto mowy.",
   "00b2c3aa27c55993": "Transkrypcja na żywo przestała odpowiadać.",
   "5d79508ce4a8ff68": "Transkrypcja głosowa została anulowana.",

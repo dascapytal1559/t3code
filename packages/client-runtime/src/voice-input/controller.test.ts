@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import {
   resetVoiceInputGlobalsForTests,
+  mapDraftSelection,
   resolveTranscriptCommit,
   VoiceInputController,
   VOICE_RECORDING_LIMIT_SECONDS,
@@ -349,6 +350,23 @@ describe("resolveTranscriptCommit", () => {
     ).toEqual({
       kind: "stale",
     });
+    expect(resolveTranscriptCommit(captured, null, "  ", "en-US")).toEqual({ kind: "empty" });
+  });
+
+  it("carries a selection past an attachment inserted at it", () => {
+    const photo = "![IMG_0001.jpg](t3-context://image/a) ";
+    expect(mapDraftSelection("hello ", "hello ", { start: 0, end: 6 })).toEqual({
+      start: 0,
+      end: 6,
+    });
+    expect(mapDraftSelection("hello ", `hello ${photo}`, { start: 6, end: 6 })).toEqual({
+      start: 6 + photo.length,
+      end: 6 + photo.length,
+    });
+    expect(mapDraftSelection("hello world", `${photo}hello world`, { start: 6, end: 11 })).toEqual({
+      start: photo.length + 11,
+      end: photo.length + 11,
+    });
   });
 });
 
@@ -680,7 +698,7 @@ describe("VoiceInputController", () => {
     await next.controller.interruptRecording();
   });
 
-  it("ignores a late transcript after the draft owner changes", async () => {
+  it("keeps a late transcript after the draft owner changes and adds it when its draft returns", async () => {
     const transcription = deferred<string>();
     const transcriptionEntered = deferred<void>();
     const harness = createHarness({
@@ -700,8 +718,45 @@ describe("VoiceInputController", () => {
     await stopping;
 
     expect(harness.commits).toEqual([]);
-    expect(harness.controller.currentState.error).toContain("draft changed");
+    expect(harness.controller.currentState).toMatchObject({
+      phase: "error",
+      errorAction: "retry",
+      errorCode: "transcript-kept",
+    });
+
+    harness.setDraft(draft({ text: "hello ", selection: { start: 6, end: 6 } }));
+    await harness.controller.start();
+    expect(harness.commits).toEqual([
+      { text: "hello late text", selection: { start: 15, end: 15 } },
+    ]);
+    expect(harness.recorder.record).toHaveBeenCalledOnce();
+    expect(harness.controller.currentState.phase).toBe("idle");
   });
+
+  it.each(["dismissed", "started on another draft"] as const)(
+    "drops a kept transcript once it is %s",
+    async (action) => {
+      const harness = createHarness();
+      await harness.controller.start();
+      harness.setDraft(null);
+      await harness.controller.stop();
+      expect(harness.controller.currentState.errorCode).toBe("transcript-kept");
+
+      if (action === "dismissed") {
+        harness.controller.cancel();
+      } else {
+        harness.setDraft(draft({ ownerKey: "environment:other-thread" }));
+        await harness.controller.start();
+        expect(harness.controller.currentState.phase).toBe("recording");
+        harness.controller.cancel();
+      }
+      harness.setDraft(draft());
+      await harness.controller.start();
+      expect(harness.controller.currentState.phase).toBe("recording");
+      expect(harness.commits).toEqual([]);
+      harness.controller.cancel();
+    },
+  );
 
   it("queues the next recording until canceled preparation settles", async () => {
     const preparation = deferred<PreparedVoiceTranscription>();

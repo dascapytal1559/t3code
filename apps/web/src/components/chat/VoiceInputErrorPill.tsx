@@ -18,7 +18,7 @@ const VOICE_ERROR_LABELS: Readonly<Record<VoiceInputErrorCode, string>> = {
   interrupted: msg("Recording interrupted"),
   "finish-failed": msg("Couldn’t finish"),
   "transcription-failed": msg("Transcription failed"),
-  "draft-changed": msg("Draft changed"),
+  "transcript-kept": msg("Transcript kept"),
   "no-speech": msg("No speech heard"),
   "microphone-failed": msg("Mic failed"),
   "microphone-disconnected": msg("Mic disconnected"),
@@ -48,7 +48,9 @@ export function VoiceInputErrorPill(props: {
           label: gt("Retry transcription"),
           text: gt("Retry", { $context: "verb, retries transcription" }),
         }
-      : { label: gt("Record again"), text: gt("Record again") };
+      : props.errorCode === "transcript-kept"
+        ? { label: gt("Add transcript"), text: gt("Add transcript") }
+        : { label: gt("Record again"), text: gt("Record again") };
   return (
     <VoiceInputPill tone="error" size={props.size}>
       <SharedTooltipTrigger
