@@ -7,8 +7,10 @@ import * as Ref from "effect/Ref";
 
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { buildSpokenRewritePrompt } from "../textGeneration/SpokenRewrite.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import * as SpokenRewrite from "./SpokenRewrite.ts";
+import catalog from "./voiceCatalog.json" with { type: "json" };
 
 const textGenerationSelection = {
   instanceId: ProviderInstanceId.make("fakeapi"),
@@ -87,15 +89,36 @@ it.effect("only a voice that performs cues is told it may have them", () =>
   Effect.gen(function* () {
     const plain = yield* rewriteWith("Logged.", "Logged.", "YyKcxPG7iIgS3jsK");
     assert.notInclude(plain.calls[0]!.prompt, "[laughs]");
-    assert.notInclude(plain.calls[0]!.prompt, "At most one cue");
+    assert.notInclude(plain.calls[0]!.prompt, "capitals");
 
     const performed = yield* rewriteWith("[laughs] Splendid.", "Splendid.", "W9jn8ZGU7y0dumvEsxPL");
     assert.strictEqual(performed.result.text, "[laughs] Splendid.");
     const prompt = performed.calls[0]!.prompt;
     assert.include(prompt, "[softly], [sighs], [laughs]");
-    assert.include(prompt, "At most one cue in the whole message");
-    assert.include(prompt, "Capitals on at most one word");
-    assert.include(prompt, "At most one ellipsis");
-    assert.isBelow(prompt.indexOf("At most one cue"), prompt.indexOf("<message>"));
+    assert.include(prompt, "- [sighs] for mock-weary dry humour.");
+    assert.include(prompt, "never at the end of a sentence or line");
+    assert.isBelow(prompt.indexOf("[softly], [sighs]"), prompt.indexOf("<message>"));
   }),
 );
+
+it.effect("a voice's performance follows the description it was designed from, not a count", () =>
+  Effect.gen(function* () {
+    const warmLondon = catalog.elevenlabs.voices.find((voice) => voice.name === "Warm London")!;
+    assert.strictEqual(
+      warmLondon.direction,
+      "A warm, gravelly Englishman in his late sixties with a working-class London lilt, unhurried and dry, speaking softly and kindly, close to the microphone.",
+    );
+    const { calls } = yield* rewriteWith("Splendid.", "Splendid.", warmLondon.id);
+    const prompt = calls[0]!.prompt;
+    assert.include(prompt, `description of its speaker: "${warmLondon.direction}"`);
+    assert.include(prompt, "Read the message as that speaker would say it");
+    assert.notMatch(prompt, /at most one|most messages get none/i);
+  }),
+);
+
+it("a voice without a direction gets none", () => {
+  const prompt = buildSpokenRewritePrompt("Splendid.", { cues: ["laughs"] });
+  assert.include(prompt, "[laughs]");
+  assert.notInclude(prompt, "description of its speaker");
+  assert.notInclude(prompt, "[softly]");
+});

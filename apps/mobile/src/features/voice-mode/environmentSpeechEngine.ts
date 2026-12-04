@@ -16,22 +16,28 @@ const PIECE_MAX_LENGTH = 600;
 /** Clips held ready behind the one playing: enough to never wait, without voicing a reply nobody hears out. */
 const CLIPS_AHEAD = 3;
 
+/** A whole run of sentence-ending punctuation, or a line break. */
+const BOUNDARY = /(?<![.!?…])[.!?…]+["')\]]*\s+|\n+/g;
+const CUE_AT_END = /\[[a-z][a-z ]{0,30}\][ \t]*$/;
+const ELLIPSIS_AT_END = /(?:…|\.{3})["')\]]*\s+$/;
+
 /**
  * Cuts text into the pieces an environment voices one at a time. The first is a single sentence,
  * so speech starts as soon as possible; later ones gather sentences up to a comfortable length.
  * Every piece starts at a sentence start, which is where an interrupted reading picks up again.
+ * Each piece is voiced alone, so none ends on a cue, which would then shape nothing.
  */
 export function splitForSpeech(text: string): ReadonlyArray<SpokenPiece> {
   const sentences: SpokenPiece[] = [];
-  // A line break right after a cue is no boundary: a cue ending a piece would shape nothing.
-  const boundary = /[.!?…]+["')\]]*\s+|(?<!\[[a-z ]{1,31}\][ \t]*)\n+/g;
+  const cueBefore = (end: number) => CUE_AT_END.test(text.slice(Math.max(0, end - 64), end));
   let start = 0;
   const push = (end: number) => {
     let from = start;
     while (from < end) {
       let to = end;
       if (to - from > PIECE_MAX_LENGTH) {
-        const space = text.lastIndexOf(" ", from + PIECE_MAX_LENGTH);
+        let space = text.lastIndexOf(" ", from + PIECE_MAX_LENGTH);
+        while (space > from && cueBefore(space + 1)) space = text.lastIndexOf(" ", space - 1);
         to = space > from ? space + 1 : from + PIECE_MAX_LENGTH;
       }
       if (text.slice(from, to).trim().length > 0) {
@@ -41,7 +47,13 @@ export function splitForSpeech(text: string): ReadonlyArray<SpokenPiece> {
     }
     start = end;
   };
-  for (const match of text.matchAll(boundary)) push(match.index + match[0].length);
+  for (const match of text.matchAll(BOUNDARY)) {
+    const end = match.index + match[0].length;
+    if (cueBefore(match.index)) continue;
+    // "Well... the build failed" pauses inside one sentence rather than ending it.
+    if (ELLIPSIS_AT_END.test(match[0]) && /^[a-z]/.test(text.slice(end, end + 1))) continue;
+    push(end);
+  }
   push(text.length);
 
   const pieces: SpokenPiece[] = [];

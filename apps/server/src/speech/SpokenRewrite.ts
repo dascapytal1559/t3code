@@ -38,10 +38,7 @@ const make = Effect.gen(function* () {
         // Rewording is the cleanup operation with another prompt: one text in, one text out.
         const generated = yield* textGeneration.generateTranscriptionPostProcessing({
           cwd,
-          prompt: buildSpokenRewritePrompt(
-            input.markdown,
-            findElevenLabsVoice(input.voiceId)?.cues,
-          ),
+          prompt: buildSpokenRewritePrompt(input.markdown, findElevenLabsVoice(input.voiceId)),
           modelSelection: resolveSpeechPostProcessingModelSelection(settings, providers),
         });
         const text = generated.transcription.trim();

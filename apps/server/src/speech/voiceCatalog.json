@@ -366,6 +366,7 @@
         "locale": "en-gb",
         "gender": "male",
         "description": "An older Londoner, warm, gravelly and unhurried. ElevenLabs, from your own account.",
+        "direction": "A warm, gravelly Englishman in his late sixties with a working-class London lilt, unhurried and dry, speaking softly and kindly, close to the microphone.",
         "cues": ["softly", "sighs", "laughs"],
         "durations": true,
         "respellings": {},

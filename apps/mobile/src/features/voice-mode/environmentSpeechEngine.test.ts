@@ -48,10 +48,24 @@ describe("splitForSpeech", () => {
   });
 
   it("never ends a piece on a cue, which would then shape nothing", () => {
-    expect(splitForSpeech("Logged. [softly]\nNow rest.").map((piece) => piece.text)).toEqual([
-      "Logged. ",
-      "[softly]\nNow rest.",
+    const texts = (text: string) => splitForSpeech(text).map((piece) => piece.text);
+    expect(texts("Logged. [softly]\nNow rest.")).toEqual(["Logged. ", "[softly]\nNow rest."]);
+    expect(texts("[sighs]... Tests failed. Again.")).toEqual([
+      "[sighs]... Tests failed. ",
+      "Again.",
     ]);
+    expect(texts("[laughs]! Right. And then.")).toEqual(["[laughs]! Right. ", "And then."]);
+    // The 600-character cut would land on the space right after the cue.
+    const run = `${"word ".repeat(118)}[softly] ${"x".repeat(40)} end.`;
+    for (const piece of splitForSpeech(run)) expect(piece.text).not.toMatch(/\]\s*$/);
+  });
+
+  it("keeps a pause before a lowercase word inside its sentence", () => {
+    expect(splitForSpeech("Well... the build failed. Sorry.").map((piece) => piece.text)).toEqual([
+      "Well... the build failed. ",
+      "Sorry.",
+    ]);
+    expect(splitForSpeech("Hmm… No.").map((piece) => piece.text)).toEqual(["Hmm… ", "No."]);
   });
 });
 
