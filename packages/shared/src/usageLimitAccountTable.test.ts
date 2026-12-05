@@ -9,6 +9,7 @@ import {
   collectLimitPools,
   type LimitAccount,
   type LimitPool,
+  limitAccountCard,
   limitAccountTables,
 } from "./usageLimits.ts";
 import { limitColumnLabel, limitSpokenColumnLabel } from "./usageLimitsCopy.ts";
@@ -283,6 +284,83 @@ describe("limitAccountTables", () => {
       "Weekly",
       "5-hour",
     ]);
+  });
+});
+
+describe("limitAccountCard", () => {
+  const antigravity = (
+    id: string,
+    kind: "session" | "weekly",
+    label: string,
+    usedPercent: number,
+  ) =>
+    ({
+      id,
+      kind,
+      label,
+      usedPercent,
+      resetsAt,
+      windowDurationMins: kind === "session" ? 300 : 7 * 24 * 60,
+    }) as const satisfies ServerProviderUsageWindow;
+
+  it("lists each allowance as rows of its own under the limits they share by name", () => {
+    const [pool] = collectLimitPools(
+      [
+        account(
+          "Antigravity",
+          1,
+          [
+            antigravity("gemini-weekly", "weekly", "Gemini Models · Weekly", 40),
+            antigravity("gemini-5h", "session", "Gemini Models · 5-hour", 10),
+            antigravity("3p-5h", "session", "Claude and GPT models · 5-hour", 0),
+            antigravity("3p-weekly", "weekly", "Claude and GPT models · Weekly", 0),
+          ],
+          "antigravity",
+        ),
+        account(
+          "Antigravity2",
+          2,
+          [antigravity("gemini-weekly", "weekly", "Gemini Models · Weekly", 70)],
+          "antigravity",
+        ),
+      ],
+      now,
+    );
+    const card = limitAccountCard(pool!)!;
+
+    expect(card.columns.map((column) => limitColumnLabel(pool!, column))).toEqual(["Weekly", "5h"]);
+    expect(
+      card.rows.map((row) => [
+        row.group,
+        row.account.key,
+        row.cells.map((cell) => cell && [cell.column.id, cell.member.window.usedPercent]),
+      ]),
+    ).toEqual([
+      [
+        "Gemini Models",
+        "Antigravity",
+        [
+          ["gemini-weekly", 40],
+          ["gemini-5h", 10],
+        ],
+      ],
+      ["Gemini Models", "Antigravity2", [["gemini-weekly", 70], null]],
+      [
+        "Claude and GPT models",
+        "Antigravity",
+        [
+          ["3p-weekly", 0],
+          ["3p-5h", 0],
+        ],
+      ],
+      ["Claude and GPT models", "Antigravity2", [null, null]],
+    ]);
+  });
+
+  it("is a provider's one table when it meters everything together", () => {
+    const [pool] = collectLimitPools([account("Claude", 1, [session, weekly, fable])], now);
+
+    expect(limitAccountCard(pool!)).toEqual(onlyTable(pool!));
   });
 });
 

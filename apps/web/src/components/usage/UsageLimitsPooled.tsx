@@ -7,7 +7,7 @@ import {
   type LimitAccount,
   type LimitAccountRow,
   type LimitAccountTable,
-  limitAccountTables,
+  limitAccountCard,
   type LimitPool,
   type LimitPoolMember,
   type LimitPoolWindow,
@@ -402,14 +402,13 @@ function SideWidth({ heading }: { readonly heading: string | null }) {
 }
 
 /**
- * Fork: a provider's limits as a row per account, as the phone draws them. The lead limit (the
- * weekly, or the provider's first) stretches with its figure at the right; every other limit is a
- * narrow, quieter side column with its figure centred. Headings sit on the card's title line. A
+ * Fork: a row per account (and per allowance metered apart, such as Antigravity's Gemini models,
+ * named in another colour). The lead limit stretches; the rest are quieter side columns. A
  * provider's only account shows no name, only when its lead limit resets.
  */
 function ProviderLimitsCard({
   pool,
-  table: { group, columns, columnResets, rows },
+  table: { columns, columnResets, rows },
   now,
 }: {
   readonly pool: LimitPool;
@@ -420,11 +419,12 @@ function ProviderLimitsCard({
   const label = useAccountLabel();
   const headings = columns.map((column) => limitColumnLabel(pool, column, m));
   const color = barColor(pool.driver);
+  const named = pool.accounts.length > 1;
   return (
     <section className={CARD}>
       <div className="flex items-center gap-3">
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          <ProviderLimitsTitle pool={pool} group={group} />
+          <ProviderLimitsTitle pool={pool} />
           {headings[0] ? <span className={HEADING}>{headings[0]}</span> : null}
         </div>
         {columns.slice(1).map((column, index) => {
@@ -445,11 +445,17 @@ function ProviderLimitsCard({
       <div className="flex flex-col gap-3">
         {rows.map((row) => (
           <AccountLimitRow
-            key={row.account.key}
+            key={`${row.group ?? ""}:${row.account.key}`}
             row={row}
             pool={pool}
-            name={rows.length === 1 ? null : label(row.account)}
-            spokenName={label(row.account)}
+            name={named ? label(row.account) : null}
+            spokenName={
+              row.group
+                ? named
+                  ? `${label(row.account)} ${row.group}`
+                  : row.group
+                : label(row.account)
+            }
             columns={columns}
             columnResets={columnResets}
             headings={headings}
@@ -462,28 +468,19 @@ function ProviderLimitsCard({
   );
 }
 
-/** Fork: a card per allowance the provider meters apart; most providers have one. */
-function ProviderLimitCards({ pool, now }: { readonly pool: LimitPool; readonly now: number }) {
-  const tables = limitAccountTables(pool);
-  if (tables.length === 0) {
+function ProviderLimitCard({ pool, now }: { readonly pool: LimitPool; readonly now: number }) {
+  const table = limitAccountCard(pool);
+  if (!table) {
     return (
       <section className={CARD}>
-        <ProviderLimitsTitle pool={pool} group={null} />
+        <ProviderLimitsTitle pool={pool} />
       </section>
     );
   }
-  return tables.map((table) => (
-    <ProviderLimitsCard key={table.group ?? ""} pool={pool} table={table} now={now} />
-  ));
+  return <ProviderLimitsCard pool={pool} table={table} now={now} />;
 }
 
-function ProviderLimitsTitle({
-  pool,
-  group,
-}: {
-  readonly pool: LimitPool;
-  readonly group: string | null;
-}) {
+function ProviderLimitsTitle({ pool }: { readonly pool: LimitPool }) {
   const driverLabel = limitsDriverLabel(pool.driver);
   return (
     <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -494,10 +491,7 @@ function ProviderLimitsTitle({
         className="size-4 shrink-0"
         iconClassName="size-4 text-foreground/80"
       />
-      <h2 className="flex min-w-0 gap-2 text-sm font-medium text-foreground">
-        <span className={group ? "shrink-0" : "truncate"}>{driverLabel}</span>
-        {group ? <span className="truncate font-normal text-muted-foreground">{group}</span> : null}
-      </h2>
+      <h2 className="truncate text-sm font-medium text-foreground">{driverLabel}</h2>
     </div>
   );
 }
@@ -569,7 +563,7 @@ function AccountLimitCells({
   return (
     <div className="flex gap-3">
       {row.cells.map((cell, index) => {
-        const column = columns[index]!;
+        const column = cell?.column ?? columns[index]!;
         const heading = headings[index] ?? null;
         const lead = index === 0;
         const window = cell?.member.window ?? null;
@@ -585,18 +579,18 @@ function AccountLimitCells({
                   {name}
                 </span>
               ) : null}
+              {row.group ? (
+                <span className="min-w-0 shrink truncate text-sm font-medium text-info-foreground">
+                  {row.group}
+                </span>
+              ) : null}
               {resetsIn ? (
                 <span className="min-w-0 shrink truncate text-xs text-muted-foreground/70 tabular-nums">
                   {resetsIn}
                 </span>
               ) : null}
-              {resets > 0 ? <ResetBadge count={resets} className="ms-auto" /> : null}
-              <span
-                className={cn(
-                  "text-base leading-6 font-semibold text-foreground tabular-nums",
-                  resets > 0 ? null : "ms-auto",
-                )}
-              >
+              {resets > 0 ? <ResetBadge count={resets} className="shrink-0" /> : null}
+              <span className="ms-auto text-base leading-6 font-semibold text-foreground tabular-nums">
                 {figure}
               </span>
             </span>
@@ -614,7 +608,7 @@ function AccountLimitCells({
             </span>
           </>
         );
-        const key = `${column.kind}:${column.id}`;
+        const key = `${columns[index]!.kind}:${columns[index]!.id}`;
         const className = lead ? "flex min-w-0 flex-1 flex-col gap-1.75" : "flex gap-0.75";
         if (!cell || !window || percent === null) {
           return (
@@ -708,8 +702,9 @@ export function UsageLimitsPooled({
           <T>No provider on the selected environments reports subscription limits.</T>
         </p>
       ) : null}
-      {/* Fork: the phone's cards, side by side where the page has room for two. */}
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,24rem),1fr))] items-start gap-3">
+      {/* Fork: the phone's cards, in as many 24rem columns as fit, each card packed under the one
+          above it so a short card leaves no gap beside a tall one. */}
+      <div className="columns-[24rem] gap-3 *:mb-3 *:break-inside-avoid">
         {quotaSources.map((source) => (
           <section key={source.key} className={CARD}>
             <h2 className="text-sm font-medium text-foreground">{source.label}</h2>
@@ -737,7 +732,7 @@ export function UsageLimitsPooled({
         ))}
         <SegmentPopoverContext value={segmentPopover}>
           {pools.map((pool) => (
-            <ProviderLimitCards key={pool.driver} pool={pool} now={now} />
+            <ProviderLimitCard key={pool.driver} pool={pool} now={now} />
           ))}
         </SegmentPopoverContext>
         {externalLinks.map((link) => (

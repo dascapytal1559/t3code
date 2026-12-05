@@ -688,6 +688,9 @@ export function displayLimitWindows(pool: LimitPool) {
 
 /** Fork: one account's reading of one limit in its provider's table. */
 export interface LimitAccountCell {
+  /** The limit this reading belongs to; in a provider's card, a column stands for every allowance's
+   * limit of that name, so the cell keeps its own. */
+  readonly column: LimitPoolWindow;
   readonly member: LimitPoolMember;
   /** Reset credits banked that refill this limit; 0 without any. */
   readonly resets: number;
@@ -695,6 +698,8 @@ export interface LimitAccountCell {
 
 export interface LimitAccountRow {
   readonly account: LimitAccount;
+  /** The allowance this row meters, as its table's `group`. */
+  readonly group: string | null;
   /** One per column; null where the account does not report that limit. */
   readonly cells: ReadonlyArray<LimitAccountCell | null>;
 }
@@ -733,10 +738,51 @@ export function limitAccountTables(pool: LimitPool): readonly LimitAccountTable[
 }
 
 /**
+ * Fork: a provider's tables as one card: each allowance it meters apart lists as rows of its own
+ * under the columns their limits share by name (Antigravity's Gemini and Claude/GPT allowances each
+ * meter a weekly and a 5h). Null for a provider without limits.
+ */
+export function limitAccountCard(pool: LimitPool): LimitAccountTable | null {
+  const tables = limitAccountTables(pool);
+  if (tables.length <= 1) return tables[0] ?? null;
+  const columns: LimitPoolWindow[] = [];
+  const names: string[] = [];
+  for (const column of tables.flatMap((table) => table.columns)) {
+    if (names.includes(columnName(column))) continue;
+    columns.push(column);
+    names.push(columnName(column));
+  }
+  const rows = tables.flatMap((table) => {
+    const own = table.columns.map(columnName);
+    return table.rows.map((row) => ({
+      ...row,
+      cells: names.map((name) => {
+        const at = own.indexOf(name);
+        return at === -1 ? null : (row.cells[at] ?? null);
+      }),
+    }));
+  });
+  return { group: null, columns, columnResets: mostResets(columns, rows), rows };
+}
+
+/** A limit's name within its allowance: "Gemini Models · Weekly" is a weekly named "Weekly". */
+function columnName(window: LimitPoolWindow): string {
+  return `${window.kind}:${window.label.split(" · ").at(-1)}`;
+}
+
+function mostResets(columns: readonly unknown[], rows: readonly LimitAccountRow[]) {
+  return columns.map((_, index) =>
+    Math.max(0, ...rows.map((row) => row.cells[index]?.resets ?? 0)),
+  );
+}
+
+/**
  * Antigravity meters Gemini and Claude/GPT apart and names each window "<allowance> · <window>".
  * A model's share of the weekly (Claude's "Weekly · Fable") belongs to its account's weekly instead.
  */
-function meteringGroup(window: LimitPoolWindow): string | null {
+export function meteringGroup(
+  window: Pick<LimitPoolWindow, "id" | "kind" | "label">,
+): string | null {
   if (isModelScopedWindow(window)) return null;
   const at = window.label.lastIndexOf(" · ");
   return at === -1 ? null : window.label.slice(0, at);
@@ -757,21 +803,15 @@ function accountTable(
   ];
   const rows = pool.accounts.map((account) => ({
     account,
+    group,
     cells: columns.map((column) => {
       const member = column.members.find((candidate) => candidate.account.key === account.key);
       if (!member) return null;
       const credits = resetCreditsForWindow(account.limits.resetCredits, member.window);
-      return { member, resets: credits?.availableCount ?? 0 };
+      return { column, member, resets: credits?.availableCount ?? 0 };
     }),
   }));
-  return {
-    group,
-    columns,
-    columnResets: columns.map((_, index) =>
-      Math.max(0, ...rows.map((row) => row.cells[index]?.resets ?? 0)),
-    ),
-    rows,
-  };
+  return { group, columns, columnResets: mostResets(columns, rows), rows };
 }
 
 function isAccountWeekly(window: Pick<LimitPoolWindow, "id" | "kind">): boolean {

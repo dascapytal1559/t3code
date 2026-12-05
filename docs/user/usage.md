@@ -319,10 +319,11 @@ A provider with one account shows only the reset. The short, paler bars to the r
 limits, such as Fable's share of the weekly or the 5-hour session, each under its own heading. A
 gap means the account does not report that limit. The line across a bar marks even pace: how much
 would be left now if you spread the limit evenly over its window. Claude's monthly spend is not
-shown. Antigravity counts Gemini models apart from Claude and GPT models, so it has a card for each.
+shown. Antigravity counts Gemini models apart from Claude and GPT models: on web and desktop its
+card lists each as a row of its own, and on a phone each has its own card.
 
-A ticket with a number beside a limit counts the account's banked reset credits that refill that
-limit. Tap a bar, or on web and desktop hover or click it, for that limit's reset time, the
+A ticket with a number counts the account's banked reset credits that refill the limit it sits with;
+on web and desktop, the main limit's ticket follows its reset time. Tap a bar, or on web and desktop hover or click it, for that limit's reset time, the
 account's plan, where it is signed in, and its reset credits, with **Use reset** to spend one.
 Claude resets are not available when the server runs on macOS, where Claude keeps its login in the
 Keychain.

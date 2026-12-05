@@ -5,7 +5,9 @@ import {
   collectLimitPools,
   displayLimitWindows,
   type LimitAccount,
+  type LimitPoolWindow,
   type LimitPresentations,
+  meteringGroup,
   paceRemainingPercent,
   remainingPercent,
 } from "@t3tools/shared/usageLimits";
@@ -35,6 +37,15 @@ interface UsageRow {
 }
 
 /**
+ * Fork: Antigravity's bar follows its Gemini models allowance; the captain uses Claude and GPT
+ * models directly, not through Antigravity. The Limits page still lists every allowance.
+ */
+function minimapWindows(windows: readonly LimitPoolWindow[]): readonly LimitPoolWindow[] {
+  const gemini = windows.filter((window) => /gemini/i.test(meteringGroup(window) ?? ""));
+  return gemini.length > 0 ? gemini : windows;
+}
+
+/**
  * One row per account the Limits view shows, in its order: the account's own weekly window, or its
  * first one without a weekly. Accounts reset on their own clocks.
  */
@@ -44,7 +55,7 @@ function usageRows(presentations: LimitPresentations, now: number): readonly Usa
     return pool.accounts.flatMap((account) => {
       // A pool of one applies the page's per-driver window filtering and ordering to this account.
       const own = collectLimitPools([account], now)[0];
-      const windows = own ? displayLimitWindows(own) : [];
+      const windows = own ? minimapWindows(displayLimitWindows(own)) : [];
       const window = (windows.find((entry) => entry.kind === "weekly") ?? windows[0])?.members[0]
         ?.window;
       if (!window) return [];

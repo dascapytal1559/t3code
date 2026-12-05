@@ -44,7 +44,7 @@ function window(id: string, label: string, usedPercent: number): ServerProviderU
 
 function provider(
   instanceId: string,
-  driver: "codex" | "claudeAgent" | "acpRegistry",
+  driver: "codex" | "claudeAgent" | "acpRegistry" | "antigravity",
   email: string,
   windows: ServerProviderUsageWindow[],
 ): ServerProvider {
@@ -268,6 +268,38 @@ describe("SidebarUsageMini", () => {
       expect.stringContaining("43%"),
       expect.stringContaining("57%"),
     ]);
+  });
+
+  it("follows Antigravity's Gemini models allowance, not its Claude and GPT one", async () => {
+    using _now = vi.spyOn(Date, "now").mockReturnValue(now);
+    using _bar = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(0, 0, 100, 6));
+    // An untouched Claude and GPT allowance reports no reset clock, so it has no pace to mark.
+    const { resetsAt: _resetsAt, ...untouched } = window(
+      "3p-weekly",
+      "Claude and GPT models · Weekly",
+      0,
+    );
+    setup([
+      provider("Antigravity", "antigravity", "a@example.com", [
+        untouched,
+        window("gemini-weekly", "Gemini Models · Weekly", 60),
+        { ...window("gemini-5h", "Gemini Models · 5-hour", 10), kind: "session" },
+      ]),
+    ]);
+    await using screen = await render(ui());
+    await expect
+      .element(
+        screen.getByRole("button", {
+          name: "Usage: Antigravity 40% left, 43% of the window left",
+        }),
+      )
+      .toBeVisible();
+    expect(screen.container.querySelectorAll("[data-usage-segment]")).toHaveLength(1);
+    expect(screen.container.querySelector<HTMLElement>("[data-usage-pace]")?.style.left).toContain(
+      "43%",
+    );
   });
 
   it("draws no mark for a window without a reset clock", async () => {
