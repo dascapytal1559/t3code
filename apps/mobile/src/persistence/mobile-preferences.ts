@@ -24,6 +24,10 @@ import {
 } from "@t3tools/contracts";
 import { ToolCallVisibility } from "@t3tools/contracts/settings";
 import { ACTION_BUTTON_WINDOW } from "../features/voice-mode/actionButtonWindow";
+import {
+  type MicrophoneChipPlace,
+  readMicrophoneChipPlace,
+} from "../features/voice-input/microphoneChipPlace";
 import { type AgentVoices, sanitizeAgentVoices } from "../features/voice-mode/agentVoice";
 import type { AndroidNavigationStyle } from "../lib/androidNavigationStyle";
 import type { MobileFontId, MobileMonoFontId } from "../lib/fontFamilies";
@@ -211,6 +215,8 @@ export interface Preferences {
   readonly voiceModeCuesMuted?: boolean;
   /** Fork: how long voice mode waits for the next Action button press, in milliseconds. */
   readonly voiceModeActionButtonWindow?: number;
+  /** Fork: where the microphone chip was last dragged to. Unset is its first place. */
+  readonly microphoneChipPlace?: MicrophoneChipPlace;
   readonly projectGroupingEnabled?: boolean;
   readonly projectGroupingMode?: SidebarProjectGroupingMode;
   readonly toolCallVisibility?: ToolCallVisibility;
@@ -327,6 +333,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     voiceModeMicrophone?: VoiceModeMicrophone;
     voiceModeCuesMuted?: boolean;
     voiceModeActionButtonWindow?: number;
+    microphoneChipPlace?: MicrophoneChipPlace;
     projectGroupingEnabled?: boolean;
     projectGroupingMode?: SidebarProjectGroupingMode;
     toolCallVisibility?: ToolCallVisibility;
@@ -534,6 +541,8 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   ) {
     preferences.voiceModeActionButtonWindow = parsed.voiceModeActionButtonWindow;
   }
+  const microphoneChipPlace = readMicrophoneChipPlace(parsed.microphoneChipPlace);
+  if (microphoneChipPlace) preferences.microphoneChipPlace = microphoneChipPlace;
   if (typeof parsed.workingShelfEnabled === "boolean") {
     preferences.workingShelfEnabled = parsed.workingShelfEnabled;
   }

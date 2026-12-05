@@ -625,6 +625,20 @@ played on the phone.
   message box's place under the shelf, and a question waiting for an answer
   hides both, as it does the message box.
 
+- **The microphone chip** shows on every screen while voice mode's microphone
+  is open or a recording is being written down, so a headphone or Action
+  button press never opens it unseen. It is dictation's half-round chip on
+  the screen's side edge, shared by both: a red dot means listening (with the
+  time for dictation, headphones for voice mode), a spinner means opening or
+  writing down. Tap it for the agent, what voice mode is doing and Done. Drag
+  it to either side and any height; it stays there across launches, kept as a
+  side and a share of the height so it is never off screen after rotation.
+  Upstream's dictation chip sits fixed on the right and shows only for
+  dictation. Code:
+  [GlobalVoiceInputControl.tsx](../apps/mobile/src/features/voice-input/GlobalVoiceInputControl.tsx),
+  [microphoneChip.ts](../apps/mobile/src/features/voice-input/microphoneChip.ts),
+  [microphoneChipPlace.ts](../apps/mobile/src/features/voice-input/microphoneChipPlace.ts).
+
 - **On the lock screen and in the Dynamic Island** while voice mode is on, a
   Live Activity shows the agent, what voice mode is doing, End, and buttons
   for what can be done now, in the shelf's order and words: Skip, Pause and

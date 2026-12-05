@@ -62,3 +62,26 @@ describe("voice mode Action button window preference", () => {
     }),
   );
 });
+
+describe("microphone chip place preference", () => {
+  it.effect("is unset until the chip is first moved, then remembered across launches", () =>
+    Effect.gen(function* () {
+      expect((yield* (yield* launch).load).microphoneChipPlace).toBeUndefined();
+
+      yield* (yield* launch).savePatch({ microphoneChipPlace: { side: "left", height: 0.3 } });
+      expect((yield* (yield* launch).load).microphoneChipPlace).toEqual({
+        side: "left",
+        height: 0.3,
+      });
+    }),
+  );
+
+  it.effect("drops a saved place that is not one", () =>
+    Effect.gen(function* () {
+      yield* (yield* launch).savePatch({
+        microphoneChipPlace: { side: "middle", height: 0.3 } as never,
+      });
+      expect((yield* (yield* launch).load).microphoneChipPlace).toBeUndefined();
+    }),
+  );
+});
