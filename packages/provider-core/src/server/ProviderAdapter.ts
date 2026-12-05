@@ -80,6 +80,11 @@ export const ProviderAdapterV2RuntimePolicy = Schema.Struct({
    * delegation and pull-request guidance. No other thread carries it.
    */
   leanT3Instructions: Schema.optional(Schema.Boolean),
+  /**
+   * Fork: a pinned agent that starts a new session when its context fills, so Claude gives it more
+   * room before compacting on its own; other adapters ignore it.
+   */
+  newSessionWhenContextFull: Schema.optional(Schema.Boolean),
   /** Fork: the project's idle compaction, read by Claude's resume dialog; other adapters ignore it. */
   idleCompaction: Schema.optional(IdleCompactionMode),
   /**

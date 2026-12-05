@@ -6078,6 +6078,7 @@
   "e9425ec49c42b470": "Razonamiento",
   "7e2c9d593ebbeb07": [["path"], " y ", ["count"], " más"],
   "9984de35ff560eee": "New session · cache expired",
+  "8a34cb22e4cc0e5d": "Sesión nueva · contexto lleno",
   "173bb3a942561a0e": "Sesión nueva",
   "571efb12978c1c17": ["Contexto compactado tras ", ["age"], " de inactividad"],
   "c2c58c0234355f79": "Subagente",

@@ -106,13 +106,24 @@ export const make = Effect.gen(function* () {
           yield* Effect.sleep(Duration.millis(due.atMs - nowMs));
           continue;
         }
-        yield* orchestrator.dispatch({
-          type: "thread.session.rotate",
-          // One rotation per idle spell, even across restarts and duplicate events.
-          commandId: CommandId.make(`server:session-rotation:${threadId}:${due.runId}`),
-          threadId,
-          whenIdle: true,
-        });
+        yield* orchestrator
+          .dispatch({
+            type: "thread.session.rotate",
+            // One rotation per idle spell, even across restarts and duplicate events.
+            commandId: CommandId.make(`server:session-rotation:${threadId}:${due.runId}`),
+            threadId,
+            whenIdleAfterRunId: due.runId,
+          })
+          .pipe(
+            Effect.catchTags({
+              OrchestratorIdleWorkLandedError: (error) =>
+                Effect.logInfo("session rotation dropped: work landed first", {
+                  threadId,
+                  reason: due.reason,
+                  commandId: error.commandId,
+                }),
+            }),
+          );
         return;
       }
     },

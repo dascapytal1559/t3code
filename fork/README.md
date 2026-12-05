@@ -2794,7 +2794,9 @@ conversation, unlike a fresh-session schedule's side conversation. The divider
 reads "New session · cache expired" or "New session · quiet 10 min", above a
 message or the restart note. The quiet mark travels in its own field,
 `freshContextQuietMinutes`, because clients reject a turn item whose
-`freshContextReason` holds a value they do not know. The stock phone app drops
+`freshContextReason` holds a value they do not know; a pinned agent's start
+past its new-session point (see [Agent context choices](#agent-context-choices))
+is `freshContextFull`, "New session · context full". The stock phone app drops
 both marks, and the fork's phone app shows a plain "New session" for a quiet
 clear. If Compact idle threads is turned on, its "When you return" compaction
 runs first, reloads the session and leaves it warm, so a cache clear does not
@@ -2809,13 +2811,14 @@ note makes this turn FirstMate's real session start: if its startup summary
 shows anything waiting under WAKE QUEUE, it runs `bin/fm-wake-drain.sh`, handles
 what that shows and acknowledges it. It is refused while
 the agent is busy (a run, a queued message, a question, a fork or merge-back, or
-a pending restart). The note's run counts as supervision on any pinned agent, so
+a pending restart); a turn that has ended but whose checkpoint is still being
+saved is not busy, and the note queues behind the save. The note's run counts as supervision on any pinned agent, so
 its end makes no sound, notification, toast or badge in any notification mode,
 and the relay does not push it. **Compact context** steps back to a link below
 it there. Other threads keep their popover.
 
-Code: `coldClearRule` and `startsFreshWhenCold` in
-`apps/server/src/orchestration-v2/ColdClear.ts`, called where
+Code: `coldClearRule` in `apps/server/src/orchestration-v2/ColdClear.ts` and
+`startsFreshSession` in `SessionRotation.ts`, called where
 `startNextQueuedRun` and `message.dispatch` start a run in `Orchestrator.ts`;
 `dispatchSessionRotate` in `Orchestrator.ts`;
 `freshContextReason` and `freshContextQuietMinutes` on user-message and
@@ -2897,8 +2900,21 @@ starts one at the end of a turn that leaves the context past Claude's
 auto-compact point less a margin of 30k. With Claude's default 400k window that
 point is 367k, so the new session starts past 337k. The margin is room for one
 more turn: on FirstMate's thread 95% of turns past 150k grew the context by
-under 26k (5,692 turns, December 2026). A turn that still crosses the point is
-compacted by Claude as before.
+under 26k (5,692 turns, December 2026). A turn T3 itself starts on a session
+already past that point (a message, the restart note, a scheduled task) starts
+fresh too, through the same check (`sessionRotationReason`) as the turn end and
+the cold clear; the agent's own wakes begin inside Claude, so only their end is
+caught.
+
+The 5% of turns that grow more than 30k used to cross Claude's point, so New
+session also moves Claude's point out: the runtime policy carries
+`newSessionWhenContextFull`, and the Claude adapter sets
+`CLAUDE_CODE_AUTO_COMPACT_WINDOW` to 467k for that agent, so Claude compacts at
+434k, 97k past the new-session point (p99 turn growth is 64k). It does so only
+where Claude would pick its own window: a window set on the instance, in a
+settings file or in the env stays the user's. The new-session point stays at
+337k under T3's window rather than following Claude's point out. Agents set to
+Compact keep Claude's default.
 
 The point is Claude Code's own answer. Claude Code compacts 33k short of its
 auto-compact window, and since 2.1.334 that window for the 1M models is a size
@@ -2916,8 +2932,15 @@ settings-based point. Code: `claudeReportedCompactPoint` and
 Both new sessions send the same note as Start a new session, and start only
 when idle compaction could: the latest run completed on the current session, no
 question, approval, merge-back or background work it started is pending, no
-message is queued, and the orchestrator drops the request (`whenIdle`) if a run
-or delegated result landed first. One rotation's note never starts another. The
+message is queued, and the orchestrator drops the request if a run or delegated
+result landed first. The request names the run it was decided on
+(`whenIdleAfterRunId`): a run counts as complete before its turn-end checkpoint
+capture commits, and commands see it as still working until then, so that run's
+own capture is not work that landed, and the note queues behind it. A drop is
+not recorded as the command's receipt, so the same command id can try again
+(`OrchestratorIdleWorkLandedError`; idle compaction drops the same way).
+Before both, every context-full new session was dropped this way and its retry
+only replayed the drop. One rotation's note never starts another. The
 cold-cache one fires when the cache expires, or after the quiet time, like the
 at-message cold clear; when Compact idle threads also applies, compaction comes
 first and the box shows Compact.

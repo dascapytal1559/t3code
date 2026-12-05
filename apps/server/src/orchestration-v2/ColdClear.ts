@@ -1,24 +1,17 @@
 import {
   type CommandId,
   isDelegatedAppThread,
-  parseGoalCommand,
-  type ChatAttachment,
   type OrchestrationV2AppThread,
   MessageId,
   type OrchestrationV2ContextTransfer,
-  type OrchestrationV2Notification,
   type OrchestrationV2ProviderThread,
   type OrchestrationV2ProviderTurn,
   type OrchestrationV2Run,
   type OrchestrationV2RuntimeRequest,
   type ProjectClearAfterQuiet,
-  type ProviderInstanceId,
-  type RunId,
 } from "@t3tools/contracts";
 
 import * as DateTime from "effect/DateTime";
-
-import { isActiveRun, isNativeMaintenanceCommand } from "./CommandPolicy.ts";
 
 // Claude's longest prompt cache lifetime. A request served fully from cache
 // writes no cache entry, so its usage reports no expiry.
@@ -69,78 +62,6 @@ export interface ColdClearRecords {
   >;
 }
 
-/** The input about to start a run, with the markers of a run it would continue. */
-export interface ColdClearInput {
-  readonly text: string;
-  readonly attachments: ReadonlyArray<ChatAttachment>;
-  readonly providerInstanceId: ProviderInstanceId;
-  readonly freshContext?: boolean | undefined;
-  readonly notification?: OrchestrationV2Notification | undefined;
-  readonly delegatedCompletion?: unknown;
-  readonly restartContinuationOfRunId?: RunId | undefined;
-  readonly usageLimitContinuationOfRunId?: RunId | undefined;
-  readonly manualContinuationOfRunId?: RunId | undefined;
-  readonly steerFollowUpOfRunId?: RunId | undefined;
-}
-
-/**
- * Fork: whether a run about to start should start a fresh session because the session it would
- * resume is cold under `rule` (see `coldClearRule`). Only an input that begins a new exchange
- * qualifies; one that continues work the old session started stays in it.
- */
-export function startsFreshWhenCold(
-  { thread, runs, providerTurns, runtimeRequests, contextTransfers }: ColdClearRecords,
-  providerThread:
-    | Pick<
-        OrchestrationV2ProviderThread,
-        "id" | "driver" | "providerInstanceId" | "nativeThreadRef"
-      >
-    | undefined,
-  input: ColdClearInput,
-  { nowMs, rule }: { readonly nowMs: number; readonly rule: ColdClearRule | undefined },
-): boolean {
-  if (rule === undefined || input.freshContext === true) return false;
-  if (
-    isNativeMaintenanceCommand(input) ||
-    // Goal controls act on the old session's goal.
-    parseGoalCommand(input) !== null ||
-    input.delegatedCompletion !== undefined ||
-    // T3's restart note is the only wake that begins an exchange; the rest report on old work,
-    // and a provider-buffered wake's lives in the old session.
-    (input.notification !== undefined && input.notification.source.kind !== "system") ||
-    input.restartContinuationOfRunId !== undefined ||
-    input.usageLimitContinuationOfRunId !== undefined ||
-    input.manualContinuationOfRunId !== undefined ||
-    input.steerFollowUpOfRunId !== undefined
-  ) {
-    return false;
-  }
-  if (coldClearWaits({ thread, runs, runtimeRequests, contextTransfers })) return false;
-  // A provider switch re-reads no cache and hands the old context over on purpose.
-  if (providerThread?.providerInstanceId !== input.providerInstanceId) return false;
-  const coldAt = coldAtMs({ runs, providerTurns }, providerThread, rule);
-  return coldAt !== undefined && nowMs >= coldAt;
-}
-
-/** Fork: work that keeps the thread's session as it is: a live run, a question, a fork or merge. */
-function coldClearWaits({
-  thread,
-  runs,
-  runtimeRequests,
-  contextTransfers,
-}: Pick<ColdClearRecords, "thread" | "runs" | "runtimeRequests" | "contextTransfers">): boolean {
-  return (
-    runs.some(isActiveRun) ||
-    runtimeRequests.some((request) => request.status === "pending") ||
-    contextTransfers.some(
-      (transfer) =>
-        (transfer.type === "fork" || transfer.type === "merge_back") &&
-        transfer.targetThreadId === thread.id &&
-        transfer.status === "pending",
-    )
-  );
-}
-
 /**
  * Fork: when `providerThread`'s session turns cold under `rule`, or undefined if it never does
  * on these records: no session yet, no usage, or a provider that reports no cache lifetime.
@@ -164,16 +85,24 @@ export function coldAtMs(
   }
   // Only Claude reports cache expiry.
   if (providerThread.driver !== "claudeAgent") return undefined;
-  const usage = providerTurns
-    .filter((turn) => turn.providerThreadId === providerThread.id && turn.tokenUsage !== undefined)
-    .map((turn) => turn.tokenUsage!)
-    .toSorted((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt))[0];
+  const usage = latestSessionUsage(providerTurns, providerThread);
   if (usage === undefined || usage.usedTokens <= 0) return undefined;
   const expiresMs =
     usage.promptCacheExpiresAt === undefined
       ? Date.parse(usage.updatedAt) + MAX_PROMPT_CACHE_TTL_MS
       : Date.parse(usage.promptCacheExpiresAt);
   return Number.isFinite(expiresMs) ? expiresMs : undefined;
+}
+
+/** The latest usage `providerThread`'s session reported, or undefined before its first. */
+export function latestSessionUsage(
+  providerTurns: ColdClearRecords["providerTurns"],
+  providerThread: Pick<OrchestrationV2ProviderThread, "id">,
+) {
+  return providerTurns
+    .filter((turn) => turn.providerThreadId === providerThread.id && turn.tokenUsage !== undefined)
+    .map((turn) => turn.tokenUsage!)
+    .toSorted((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt))[0];
 }
 
 export const SESSION_ROTATION_MESSAGE_PREFIX = "message:session-rotation:";

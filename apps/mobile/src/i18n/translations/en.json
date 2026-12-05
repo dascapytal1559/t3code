@@ -5954,6 +5954,7 @@
   "e9425ec49c42b470": "Thought",
   "7e2c9d593ebbeb07": [["path"], " +", ["count"], " more"],
   "9984de35ff560eee": "New session · cache expired",
+  "8a34cb22e4cc0e5d": "New session · context full",
   "173bb3a942561a0e": "New session",
   "571efb12978c1c17": ["Context compacted after ", ["age"], " idle"],
   "c2c58c0234355f79": "Subagent",

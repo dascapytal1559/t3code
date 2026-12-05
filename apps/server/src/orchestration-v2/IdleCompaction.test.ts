@@ -28,9 +28,9 @@ import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 
-import { coldClearRule, startsFreshWhenCold } from "./ColdClear.ts";
+import { coldClearRule } from "./ColdClear.ts";
 import { idleCompactionWindow, type IdleCompactionRecords } from "./IdleCompaction.ts";
-import { sessionRotationDue } from "./SessionRotation.ts";
+import { sessionRotationDue, startsFreshSession } from "./SessionRotation.ts";
 import * as SessionRotationService from "./SessionRotationService.ts";
 
 const NOW_MS = Date.parse("2026-10-19T12:00:00.000Z");
@@ -437,7 +437,7 @@ describe("SessionRotationService", () => {
                 type: "thread.session.rotate",
                 commandId: `server:session-rotation:${threadId}:${runId}`,
                 threadId,
-                whenIdle: true,
+                whenIdleAfterRunId: runId,
               },
             ]
           : [],
@@ -771,21 +771,30 @@ describe("a project that compacts before the cache expires", () => {
     expect(idleCompactionWindow(compacted(10 * MINUTE_MS), NOW_MS)).toBeNull();
     const rule = coldClearRule(after.thread, { clearAfterQuiet: null });
     expect(rule).toBeUndefined();
-    expect(startsFreshWhenCold(after, providerThread, nextMessage, { nowMs: NOW_MS, rule })).toBe(
-      false,
-    );
+    expect(
+      startsFreshSession(after, providerThread, nextMessage, {
+        nowMs: NOW_MS,
+        rule: { contextFull: false, coldRule: rule },
+      }),
+    ).toBeNull();
   });
 
   it("still starts fresh when the project also clears on cache expiry and the compacted cache expires", () => {
     const after = compacted(-MINUTE_MS);
     const rule = coldClearRule(after.thread, { clearAfterQuiet: "cache" });
-    expect(startsFreshWhenCold(after, providerThread, nextMessage, { nowMs: NOW_MS, rule })).toBe(
-      true,
-    );
+    expect(
+      startsFreshSession(after, providerThread, nextMessage, {
+        nowMs: NOW_MS,
+        rule: { contextFull: false, coldRule: rule },
+      }),
+    ).toBe("cold");
     // While the compacted session's cache is warm, the next message continues it.
     const warm = compacted(10 * MINUTE_MS);
-    expect(startsFreshWhenCold(warm, providerThread, nextMessage, { nowMs: NOW_MS, rule })).toBe(
-      false,
-    );
+    expect(
+      startsFreshSession(warm, providerThread, nextMessage, {
+        nowMs: NOW_MS,
+        rule: { contextFull: false, coldRule: rule },
+      }),
+    ).toBeNull();
   });
 });

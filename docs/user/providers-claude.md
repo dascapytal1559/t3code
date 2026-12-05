@@ -20,6 +20,7 @@ Add a second Claude instance in **Settings → Providers** (or **Add Claude acco
 ## Compact long conversations
 
 - **Auto-compact threshold**: Set **Auto-compact after** (`100000`–`1000000` tokens) in the Claude instance settings to trigger summarization earlier without changing the model's context window.
+  A pinned agent set to start a **New session** when its context fills gets more room instead: Claude compacts at about 434k on a 1M model, well past the ~337k where T3 starts the new session, so compaction only catches an unusually long turn. A window you set yourself still wins.
 - **Context meter**: The context ring shows the window Claude reports as 100%, so a full ring means Claude is about to compact (or, with auto-compact off, the model's whole window is used). If Claude reports no window, the ring uses **Context meter fallback** (`400000` tokens unless you change it, up to the model's window). It only changes the meter, not when Claude compacts.
 - **Manual compaction**: Send `/compact` in chat.
 - **Idle compaction (>200k tokens)**: Configure **Settings → Providers → Advanced → Compact idle threads** (overridable per instance, and per project in **Settings → Projects**, which wins over both):

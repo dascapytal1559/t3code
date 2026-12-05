@@ -1,4 +1,5 @@
 import {
+  isPinnedAgentThread,
   isPrimaryCoordinator,
   isRuntimeModeAbove,
   managedRuntimeModeCeilingMessage,
@@ -9,6 +10,7 @@ import {
   RuntimeMode,
   ThreadId,
 } from "@t3tools/contracts";
+import { agentContextFullChoice } from "@t3tools/shared/agentContextPolicy";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -243,6 +245,9 @@ export const layerFromProjectStore: Layer.Layer<
           // Workers, crew and other threads keep the full set; only the project's coordinator never edits code.
           ...(project?.leanT3Instructions === true && isPrimaryCoordinator(input.thread)
             ? { leanT3Instructions: true }
+            : {}),
+          ...(isPinnedAgentThread(input.thread) && agentContextFullChoice(project) === "newSession"
+            ? { newSessionWhenContextFull: true }
             : {}),
           ...(project?.idleCompaction === undefined || project.idleCompaction === "default"
             ? {}

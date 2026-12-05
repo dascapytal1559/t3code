@@ -109,19 +109,29 @@ export const make = Effect.gen(function* () {
           yield* Effect.sleep(Duration.millis(window.startMs - nowMs));
           continue;
         }
-        yield* orchestrator.dispatch({
-          type: "message.dispatch",
-          // One compaction per completed run, even across duplicate events.
-          commandId: CommandId.make(`server:idle-compact:${threadId}:${runId}`),
-          messageId: MessageId.make(`idle-compact:${threadId}:${runId}`),
-          threadId,
-          text: IDLE_COMPACTION_TEXT,
-          attachments: [],
-          createdBy: "agent",
-          creationSource: "server",
-          idleCompaction: "beforeCacheExpires",
-          dispatchMode: { type: "start_immediately" },
-        });
+        yield* orchestrator
+          .dispatch({
+            type: "message.dispatch",
+            // One compaction per completed run, even across duplicate events.
+            commandId: CommandId.make(`server:idle-compact:${threadId}:${runId}`),
+            messageId: MessageId.make(`idle-compact:${threadId}:${runId}`),
+            threadId,
+            text: IDLE_COMPACTION_TEXT,
+            attachments: [],
+            createdBy: "agent",
+            creationSource: "server",
+            idleCompaction: "beforeCacheExpires",
+            dispatchMode: { type: "start_immediately" },
+          })
+          .pipe(
+            Effect.catchTags({
+              OrchestratorIdleWorkLandedError: (error) =>
+                Effect.logInfo("idle compaction dropped: work landed first", {
+                  threadId,
+                  commandId: error.commandId,
+                }),
+            }),
+          );
         return;
       }
     },

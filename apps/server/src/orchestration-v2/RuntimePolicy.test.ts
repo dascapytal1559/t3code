@@ -254,6 +254,37 @@ it.layer(layerTest)("RuntimePolicyV2", (it) => {
     }),
   );
 
+  it.effect(
+    "tells a pinned agent's Claude that it starts a new session when its context fills",
+    () =>
+      Effect.gen(function* () {
+        const now = yield* DateTime.now;
+        const resolve = (clearBeforeAutoCompact: boolean, coordinator: boolean | undefined) =>
+          RuntimePolicy.RuntimePolicyV2.use((policy) =>
+            policy.resolve({
+              thread: makeThread({ now, worktreePath: null, coordinator }),
+              modelSelection: { instanceId: providerInstanceId, model: "test-model" },
+            }),
+          ).pipe(
+            Effect.provide(
+              // Fresh: the suite's own policy layer is memoized with the default project.
+              Layer.fresh(
+                layerWithPolicy(undefined, layerWorkspaceFoldersTest, () =>
+                  Effect.succeedSome({
+                    projectId,
+                    workspaceRoot: "/project-root",
+                    clearBeforeAutoCompact,
+                  } as ProjectStore.ProjectRow),
+                ),
+              ),
+            ),
+          );
+        assert.isTrue((yield* resolve(true, true)).newSessionWhenContextFull);
+        assert.isUndefined((yield* resolve(false, true)).newSessionWhenContextFull);
+        assert.isUndefined((yield* resolve(true, undefined)).newSessionWhenContextFull);
+      }),
+  );
+
   it.effect("runs a mode the provider does not offer in Supervised", () =>
     Effect.gen(function* () {
       const policy = yield* RuntimePolicy.RuntimePolicyV2;

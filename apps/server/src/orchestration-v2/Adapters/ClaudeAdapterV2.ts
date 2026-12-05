@@ -88,7 +88,10 @@ import {
   mcpAppToolResourceUri,
 } from "@t3tools/shared/mcpApp";
 import { AgentScope } from "@t3tools/shared/AgentScope";
-import { CLAUDE_AUTO_COMPACT_RESERVE_TOKENS } from "@t3tools/shared/agentContextPolicy";
+import {
+  CLAUDE_AUTO_COMPACT_RESERVE_TOKENS,
+  NEW_SESSION_AGENT_COMPACT_WINDOW_TOKENS,
+} from "@t3tools/shared/agentContextPolicy";
 import * as LaunchedChild from "../../process/launchedChild.ts";
 import * as ProviderProcesses from "../../process/providerProcesses.ts";
 import * as SpawnWorker from "../../process/SpawnWorker.ts";
@@ -2751,6 +2754,8 @@ export function makeClaudeQueryOptions(input: {
   readonly leanStartup?: { readonly mcpConfigPath?: string };
   /** Fork: no folder list, device, delegation or PR-linking guidance; see the runtime policy. */
   readonly leanT3Instructions?: boolean;
+  /** Fork: the window T3 sets for this agent where Claude would pick its own. */
+  readonly agentAutoCompactWindow?: string;
 }): ClaudeAgentSdkQueryOptions {
   const compiledSelection = compileClaudeModelSelection(input.modelSelection, input.modelCatalog);
   const {
@@ -2806,7 +2811,7 @@ export function makeClaudeQueryOptions(input: {
         : selectionSettings;
   const autoCompactWindow =
     input.settings?.autoCompactWindow === undefined || input.settings.autoCompactWindow.length === 0
-      ? undefined
+      ? input.agentAutoCompactWindow
       : input.settings.autoCompactWindow;
   const compactQuerySettings =
     autoCompactWindow === undefined
@@ -4393,6 +4398,8 @@ export function claudeEffectiveQueryPolicyKey(
   leanStartup?: Parameters<typeof makeClaudeQueryOptions>[0]["leanStartup"],
   // Fork: so is the system prompt that lean T3 instructions shorten.
   leanT3Instructions?: boolean,
+  // Fork: and Claude's compaction window, which T3 sets for an agent that starts a new session.
+  newSessionWhenContextFull?: boolean,
 ): string {
   return JSON.stringify({
     workspace,
@@ -4405,6 +4412,7 @@ export function claudeEffectiveQueryPolicyKey(
     mcpServers: mcpOverrides.mcpServers,
     ...(leanStartup === undefined ? {} : { leanStartup }),
     ...(leanT3Instructions === true ? { leanT3Instructions } : {}),
+    ...(newSessionWhenContextFull === true ? { newSessionWhenContextFull } : {}),
     // Skill switches load at process start, so a change reopens the query.
     sdkSettings: mcpOverrides.sdkSettings,
   });
@@ -6081,6 +6089,8 @@ interface ClaudeLiveQueryContext {
   readonly nativeThreadId: string;
   readonly settingsCwd: string | null;
   readonly launchArgSettings: ClaudeSdkSettings | undefined;
+  /** Fork: the compaction window T3 set when the process started, if any. */
+  readonly agentAutoCompactWindow: string | undefined;
   readonly query: ClaudeAgentSdkQuerySession;
   readonly queryPolicyKey: string;
   selection: CompiledClaudeModelSelection;
@@ -6840,6 +6850,24 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
     }
     return "";
   });
+
+  // Fork: an agent that starts a new session when its context fills gets T3's window, but only
+  // where Claude would pick its own: a window the user set anywhere stays theirs.
+  const resolveAgentAutoCompactWindow = Effect.fn("ClaudeAdapterV2.resolveAgentAutoCompactWindow")(
+    function* (
+      runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
+      modelSelection: ModelSelection,
+      launchArgSettings: ClaudeSdkSettings | undefined,
+    ) {
+      if (runtimePolicy.newSessionWhenContextFull !== true) return undefined;
+      const window = yield* resolveAutoCompactWindow(
+        runtimePolicy.cwd,
+        modelSelection,
+        launchArgSettings,
+      );
+      return window === "" ? String(NEW_SESSION_AGENT_COMPACT_WINDOW_TOKENS) : undefined;
+    },
+  );
 
   const userInvocableSkills = (cwd: string | null) =>
     discoverClaudeSkills(
@@ -14690,6 +14718,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             turnInput.runtimePolicy.workspace,
             leanStartup,
             turnInput.runtimePolicy.leanT3Instructions,
+            turnInput.runtimePolicy.newSessionWhenContextFull,
           );
           const resumeSessionAt = yield* getNativeConversationHeadId(turnInput.providerThread);
           const existing = yield* Ref.get(queryContext);
@@ -14848,18 +14877,24 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           }
 
           // Read before closing the live process so a bad path leaves it running.
-          const [appendSystemPromptFileText, toolSearchOverride] = yield* Effect.all(
-            [
-              readClaudeAppendSystemPromptFile({
-                settings: adapterOptions.settings,
-                cwd: turnInput.runtimePolicy.cwd,
-                fileSystem,
-                path,
-              }),
-              resolveToolSearchOverride(turnInput.runtimePolicy.cwd, launchArgSettings),
-            ],
-            { concurrency: "unbounded" },
-          );
+          const [appendSystemPromptFileText, toolSearchOverride, agentAutoCompactWindow] =
+            yield* Effect.all(
+              [
+                readClaudeAppendSystemPromptFile({
+                  settings: adapterOptions.settings,
+                  cwd: turnInput.runtimePolicy.cwd,
+                  fileSystem,
+                  path,
+                }),
+                resolveToolSearchOverride(turnInput.runtimePolicy.cwd, launchArgSettings),
+                resolveAgentAutoCompactWindow(
+                  turnInput.runtimePolicy,
+                  turnInput.modelSelection,
+                  launchArgSettings,
+                ),
+              ],
+              { concurrency: "unbounded" },
+            );
           const closingExisting =
             existing !== null && (yield* Ref.get(queryContext)) === existing ? existing : null;
           const closedExistingNativeThreadId =
@@ -14948,6 +14983,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             ...(turnInput.runtimePolicy.leanT3Instructions === true
               ? { leanT3Instructions: true }
               : {}),
+            ...(agentAutoCompactWindow === undefined ? {} : { agentAutoCompactWindow }),
           });
           const resolvedTurnCwd = yield* fileSystem
             .realPath(turnInput.runtimePolicy.cwd ?? ".")
@@ -15001,6 +15037,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             nativeThreadId,
             settingsCwd: turnInput.runtimePolicy.cwd,
             launchArgSettings,
+            agentAutoCompactWindow,
             query: querySession,
             queryPolicyKey,
             selection: compiledSelection,
@@ -15349,11 +15386,13 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                     );
             const querySession = yield* openQuery(turnInput, nativeThreadId, queryPolicy);
             yield* applySessionTitle(querySession.query, nativeThreadId, turnInput.appThread.title);
-            const autoCompactWindow = yield* resolveAutoCompactWindow(
-              querySession.settingsCwd,
-              turnInput.modelSelection,
-              querySession.launchArgSettings,
-            );
+            const autoCompactWindow =
+              querySession.agentAutoCompactWindow ??
+              (yield* resolveAutoCompactWindow(
+                querySession.settingsCwd,
+                turnInput.modelSelection,
+                querySession.launchArgSettings,
+              ));
             const context: ActiveClaudeTurnContext = {
               input: turnInput,
               autoCompactWindow,

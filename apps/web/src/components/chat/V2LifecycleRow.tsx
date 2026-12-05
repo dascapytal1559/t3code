@@ -669,6 +669,7 @@ function EnvironmentHandoffRow({
 export function FreshSessionRow(props: {
   readonly freshContextReason?: "cache_expired" | undefined;
   readonly freshContextQuietMinutes?: number | undefined;
+  readonly freshContextFull?: true | undefined;
 }) {
   const gt = useGT();
   return (
@@ -679,7 +680,9 @@ export function FreshSessionRow(props: {
           ? gt`cache expired`
           : props.freshContextQuietMinutes !== undefined
             ? gt`quiet ${{ minutes: props.freshContextQuietMinutes }} min`
-            : null
+            : props.freshContextFull === true
+              ? gt`context full`
+              : null
       }
       icon={EraserIcon}
     />

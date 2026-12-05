@@ -16,11 +16,10 @@ import * as DateTime from "effect/DateTime";
 import {
   coldClearRule,
   SESSION_ROTATION_NOTE,
-  startsFreshWhenCold,
-  type ColdClearInput,
   type ColdClearRecords,
   type ColdClearRule,
 } from "./ColdClear.ts";
+import { type FreshSessionInput, startsFreshSession } from "./SessionRotation.ts";
 
 const NOW_MS = Date.parse("2026-11-15T06:00:00.000Z");
 const MINUTE_MS = 60_000;
@@ -73,7 +72,7 @@ const COLD: ColdClearRecords = {
   runtimeRequests: [],
   contextTransfers: [],
 };
-const INPUT: ColdClearInput = {
+const INPUT: FreshSessionInput = {
   text: "What's next?",
   attachments: [],
   providerInstanceId: instanceId,
@@ -88,9 +87,19 @@ const notification = (
 ): OrchestrationV2Notification => ({ source, outcome: "updated", summary: "Woke" });
 const CACHE_RULE: ColdClearRule = { kind: "cache" };
 const QUIET_RULE: ColdClearRule = { kind: "quiet", minutes: 10 };
-type Case = readonly [string, ColdClearRecords, Partial<ColdClearInput>];
-const decide = (records: ColdClearRecords, input: Partial<ColdClearInput>) =>
-  startsFreshWhenCold(
+type Case = readonly [string, ColdClearRecords, Partial<FreshSessionInput>];
+const freshWhenCold = (
+  records: ColdClearRecords,
+  providerThread: Parameters<typeof startsFreshSession>[1],
+  input: FreshSessionInput,
+  { nowMs, rule }: { readonly nowMs: number; readonly rule: ColdClearRule | undefined },
+) =>
+  startsFreshSession(records, providerThread, input, {
+    nowMs,
+    rule: { contextFull: false, coldRule: rule },
+  }) === "cold";
+const decide = (records: ColdClearRecords, input: Partial<FreshSessionInput>) =>
+  freshWhenCold(
     records,
     PROVIDER_THREAD,
     { ...INPUT, ...input },
@@ -164,12 +173,12 @@ describe("coldClearRule", () => {
   });
 });
 
-describe("startsFreshWhenCold", () => {
+describe("startsFreshSession under the cold rule", () => {
   const withRule = (
     rule: ColdClearRule | undefined,
     records: ColdClearRecords = COLD,
-    providerThread: Parameters<typeof startsFreshWhenCold>[1] = PROVIDER_THREAD,
-  ) => startsFreshWhenCold(records, providerThread, INPUT, { nowMs: NOW_MS, rule });
+    providerThread: Parameters<typeof startsFreshSession>[1] = PROVIDER_THREAD,
+  ) => freshWhenCold(records, providerThread, INPUT, { nowMs: NOW_MS, rule });
   const endedAgo = (minutes: number) => ({
     ...COLD,
     runs: [{ ...RUN, completedAt: DateTime.makeUnsafe(NOW_MS - minutes * MINUTE_MS) }],
@@ -242,12 +251,12 @@ describe("startsFreshWhenCold", () => {
     expect(decide(records, input)).toBe(true);
   });
 
-  it.each<readonly [string, Parameters<typeof startsFreshWhenCold>[1]]>([
+  it.each<readonly [string, Parameters<typeof startsFreshSession>[1]]>([
     ["a thread with no earlier session", undefined],
     ["a session the provider never opened", { ...PROVIDER_THREAD, nativeThreadRef: null }],
   ])("keeps the old session when it would resume %s", (_name, providerThread) => {
     for (const rule of [CACHE_RULE, QUIET_RULE]) {
-      expect(startsFreshWhenCold(COLD, providerThread, INPUT, { nowMs: NOW_MS, rule })).toBe(false);
+      expect(freshWhenCold(COLD, providerThread, INPUT, { nowMs: NOW_MS, rule })).toBe(false);
     }
   });
 
@@ -322,7 +331,7 @@ describe("startsFreshWhenCold", () => {
   ])("keeps the old session for %s, under either rule", (_name, records, input) => {
     expect(decide(records, input)).toBe(false);
     expect(
-      startsFreshWhenCold(
+      freshWhenCold(
         records,
         PROVIDER_THREAD,
         { ...INPUT, ...input },

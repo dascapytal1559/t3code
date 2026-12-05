@@ -310,6 +310,7 @@ export const SimpleWorkEntryRow = memo(function SimpleWorkEntryRow(props: WorkEn
           <FreshSessionRow
             freshContextReason={item.freshContextReason}
             freshContextQuietMinutes={item.freshContextQuietMinutes}
+            freshContextFull={item.freshContextFull}
           />
         ) : null}
         <WorkEntryLogRow {...props} />

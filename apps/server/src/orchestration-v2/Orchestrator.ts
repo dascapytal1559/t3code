@@ -100,6 +100,7 @@ import {
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { threadToolOverridesEqual } from "@t3tools/shared/agentTools";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
+import { agentContextFullChoice } from "@t3tools/shared/agentContextPolicy";
 import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
 import { modelSwitchSince } from "./modelSwitch.ts";
 import {
@@ -152,9 +153,9 @@ import {
   coldClearRule,
   SESSION_ROTATION_NOTE,
   sessionRotationMessageId,
-  startsFreshWhenCold,
   type ColdClearRule,
 } from "./ColdClear.ts";
+import { type SessionRotationRule, startsFreshSession } from "./SessionRotation.ts";
 import {
   CommandPolicyV2,
   followUpOwnerRun,
@@ -388,6 +389,19 @@ export class OrchestratorProviderSelectionBusyError extends Schema.TaggedError<O
   }
 }
 
+/**
+ * Fork: a server service found the thread idle, but work landed before its command did. Not
+ * recorded, so the same command id can be sent again once the thread is idle.
+ */
+export class OrchestratorIdleWorkLandedError extends Schema.TaggedError<OrchestratorIdleWorkLandedError>()(
+  "OrchestratorIdleWorkLandedError",
+  { commandId: CommandId, threadId: ThreadId, commandType: Schema.String },
+) {
+  override get message(): string {
+    return `Thread ${this.threadId} took on work before ${this.commandType} ${this.commandId} landed.`;
+  }
+}
+
 const isOrchestratorDispatchError = Schema.is(OrchestratorDispatchError);
 
 /** The ceiling refusal under however many dispatch errors wrapped it on the way out. */
@@ -455,6 +469,7 @@ export const OrchestratorV2Error = Schema.Union([
   OrchestratorThreadAboveModeLimitError,
   OrchestratorProviderSelectionBusyError,
   OrchestratorRuntimeModeAboveCeilingError,
+  OrchestratorIdleWorkLandedError,
 ]);
 export type OrchestratorV2Error = typeof OrchestratorV2Error.Type;
 
@@ -1028,11 +1043,13 @@ function isLiveRun(run: OrchestrationV2Run): boolean {
  */
 function idleWorkLanded(
   projection: Pick<OrchestrationV2ThreadProjection, "runs" | "messages">,
+  /** The run the service decided on, while it only awaits its own turn-end checkpoint capture. */
+  capturingRunId?: RunId,
 ): boolean {
   return projection.runs.some(
     (run) =>
       run.status === "queued" ||
-      isActiveRun(run) ||
+      (isActiveRun(run) && run.id !== capturingRunId) ||
       (run.delegatedCompletion?.disposition === "open" &&
         run.delegatedCompletion.delivery !== null &&
         !projection.messages.some(
@@ -1688,10 +1705,14 @@ function appendContextHandoffId(
   return handoffId === null ? handoffIds : Array.from(new Set([...handoffIds, handoffId]));
 }
 
-/** Fork: how a turn item marks the fresh session a cold clear started. */
-function coldClearMark(rule: ColdClearRule | undefined) {
-  return rule?.kind === "quiet"
-    ? { freshContextQuietMinutes: rule.minutes }
+/** Fork: how a turn item marks the fresh session T3 started in place of the old one. */
+function freshSessionMark(
+  reason: "context_full" | "cold" | null,
+  { coldRule }: { readonly coldRule: ColdClearRule | undefined },
+) {
+  if (reason === "context_full") return { freshContextFull: true as const };
+  return coldRule?.kind === "quiet"
+    ? { freshContextQuietMinutes: coldRule.minutes }
     : { freshContextReason: "cache_expired" as const };
 }
 
@@ -2080,10 +2101,20 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   });
 
   // Fork: a project the store can't read opts nothing in, so a message never fails on it.
-  const threadColdClearRule = (thread: OrchestrationV2AppThread) =>
+  const threadSessionRotationRule = (thread: OrchestrationV2AppThread) =>
     projects.get(thread.projectId).pipe(
-      Effect.map((project) => coldClearRule(thread, Option.getOrUndefined(project))),
-      Effect.orElseSucceed(() => undefined),
+      Effect.map((read): SessionRotationRule => {
+        const project = Option.getOrUndefined(read);
+        return {
+          contextFull:
+            isPinnedAgentThread(thread) && agentContextFullChoice(project) === "newSession",
+          coldRule: coldClearRule(thread, project),
+        };
+      }),
+      Effect.orElseSucceed((): SessionRotationRule => ({
+        contextFull: false,
+        coldRule: undefined,
+      })),
     );
 
   const freshContextEndsBackgroundWork = Effect.fn("Orchestrator.freshContextEndsBackgroundWork")(
@@ -3063,24 +3094,26 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         queuedMessage,
         queuedRun.freshContext === true,
       );
-      // Fork: a new exchange on a cold FirstMate or opted-in thread starts fresh, like an armed /clear.
-      const coldRule = yield* threadColdClearRule(projection.thread);
-      const coldClear =
-        startsFreshWhenCold(
-          projection,
-          activeProviderThread,
-          {
-            ...queuedMessage,
-            providerInstanceId: queuedRun.providerInstanceId,
-            freshContext: queuedRun.freshContext,
-            restartContinuationOfRunId: queuedRun.restartContinuationOfRunId,
-            usageLimitContinuationOfRunId: queuedRun.usageLimitContinuationOfRunId,
-            manualContinuationOfRunId: queuedRun.manualContinuationOfRunId,
-            steerFollowUpOfRunId: queuedRun.steerFollowUpOfRunId ?? queuedRun.steerWhenReadyRunId,
-          },
-          { nowMs: DateTime.toEpochMillis(now), rule: coldRule },
-        ) && !(yield* freshContextEndsBackgroundWork(projection, activeProviderThread));
-      const freshContext = queuedRun.freshContext === true || coldClear;
+      // Fork: a new exchange on a session that should give way starts fresh, like an armed /clear.
+      const rotationRule = yield* threadSessionRotationRule(projection.thread);
+      const freshSession = startsFreshSession(
+        projection,
+        activeProviderThread,
+        {
+          ...queuedMessage,
+          providerInstanceId: queuedRun.providerInstanceId,
+          freshContext: queuedRun.freshContext,
+          restartContinuationOfRunId: queuedRun.restartContinuationOfRunId,
+          usageLimitContinuationOfRunId: queuedRun.usageLimitContinuationOfRunId,
+          manualContinuationOfRunId: queuedRun.manualContinuationOfRunId,
+          steerFollowUpOfRunId: queuedRun.steerFollowUpOfRunId ?? queuedRun.steerWhenReadyRunId,
+        },
+        { nowMs: DateTime.toEpochMillis(now), rule: rotationRule },
+      );
+      const t3FreshSession =
+        freshSession !== null &&
+        !(yield* freshContextEndsBackgroundWork(projection, activeProviderThread));
+      const freshContext = queuedRun.freshContext === true || t3FreshSession;
       // A scheduled fresh run is a side conversation, so it must not drop the fork's context.
       const supersededForkTransfer =
         freshContext && queuedMessage.scheduledTaskId === undefined
@@ -3465,7 +3498,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           : "automatic-queue";
       const startingRun: OrchestrationV2Run = {
         ...queuedRun,
-        ...(coldClear ? { freshContext: true } : {}),
+        ...(t3FreshSession ? { freshContext: true } : {}),
         providerThreadId: queuedProviderThread.id,
         ordinal,
         status: "starting",
@@ -3520,7 +3553,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             : { idleCompaction: queuedMessage.idleCompaction }),
         }),
         ...(freshContext ? { freshContext: true } : {}),
-        ...(coldClear ? coldClearMark(coldRule) : {}),
+        ...(t3FreshSession ? freshSessionMark(freshSession, rotationRule) : {}),
         providerThreadId: queuedProviderThread.id,
         inputIntent: "queued_turn",
         status: "completed",
@@ -4042,15 +4075,22 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   // completed, and one Stop dropped cancelled. It runs next, in its place among waiting messages.
   // A run completes before its turn-end checkpoint capture. Steers and queued turns advance when
   // the capture commits and repeats the update, after the deliveries ahead of it on the lane.
+  const checkpointCaptureUnsettled = (runId: RunId) =>
+    effectOutbox.get(`effect:checkpoint.capture:${runId}`).pipe(
+      Effect.map(
+        Option.exists((effect) => effect.status === "pending" || effect.status === "running"),
+      ),
+      Effect.orElseSucceed(() => false),
+    );
   const awaitsCheckpointCapture = (run: OrchestrationV2Run) =>
     run.status !== "completed" || run.checkpointId !== null
       ? Effect.succeed(false)
-      : effectOutbox.get(`effect:checkpoint.capture:${run.id}`).pipe(
-          Effect.map(
-            Option.exists((effect) => effect.status === "pending" || effect.status === "running"),
-          ),
-          Effect.orElseSucceed(() => false),
-        );
+      : checkpointCaptureUnsettled(run.id);
+  // A command projection's latest run that `holdRunAwaitingCapture` shows as still `waiting`.
+  const heldForCheckpointCapture = (run: OrchestrationV2Run) =>
+    run.status !== "waiting" || run.checkpointId !== null || run.completedAt !== null
+      ? Effect.succeed(false)
+      : checkpointCaptureUnsettled(run.id);
 
   const hasUnsettledCheckpointCapture = Effect.fn("Orchestrator.hasUnsettledCheckpointCapture")(
     (threadId: ThreadId) =>
@@ -8068,18 +8108,22 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         cause: "Only a pinned agent's thread starts a new session this way.",
       });
     }
+    // A finished turn's checkpoint capture is not other work: the note queues behind it. For the
+    // agent's own settings, only the capture of the run they decided on.
+    const latest = latestStartedRun(projection.runs);
+    const capturingRunId =
+      latest !== undefined &&
+      (command.whenIdleAfterRunId === undefined || latest.id === command.whenIdleAfterRunId) &&
+      (yield* heldForCheckpointCapture(latest))
+        ? latest.id
+        : undefined;
     // The agent's settings asked while it was idle; work that landed since keeps the session.
-    if (command.whenIdle === true && idleWorkLanded(projection)) {
-      yield* emit(
-        events,
-        command,
-      )({
-        type: "thread.metadata-updated",
+    if (command.whenIdleAfterRunId !== undefined && idleWorkLanded(projection, capturingRunId)) {
+      return yield* new OrchestratorIdleWorkLandedError({
+        commandId: command.commandId,
         threadId: command.threadId,
-        occurredAt: yield* DateTime.now,
-        payload: thread,
+        commandType: command.type,
       });
-      return;
     }
     return yield* dispatchMessage(
       {
@@ -8102,7 +8146,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       },
       events,
       effects,
-      true,
+      { capturingRunId },
     );
   });
 
@@ -8125,7 +8169,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
     effects: Ref.Ref<Array<PendingOrchestrationEffectV2>>,
     /** Fork: the message is a session rotation's note (see `dispatchSessionRotate`). */
-    rotatesSession = false,
+    rotatesSession?: { readonly capturingRunId: RunId | undefined },
   ) {
     yield* ensureWithinTurnInputLimit(command, command.text);
     const keepRunIds = [
@@ -8307,16 +8351,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     // The service checked idleness before this command; a run or a delegated result that landed
     // since makes the thread busy, and that turn refreshes the cache anyway.
     if (command.idleCompaction === "beforeCacheExpires" && idleWorkLanded(projection)) {
-      yield* emit(
-        events,
-        command,
-      )({
-        type: "thread.metadata-updated",
+      return yield* new OrchestratorIdleWorkLandedError({
+        commandId: command.commandId,
         threadId: command.threadId,
-        occurredAt: yield* DateTime.now,
-        payload: projection.thread,
+        commandType: command.type,
       });
-      return;
     }
 
     if (projection.thread.lastVisitedAt === null && !isNativeMaintenanceCommand(command)) {
@@ -8975,10 +9014,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       });
     }
     const shouldQueue = (queueBehindRun !== undefined && startsOrQueuesRun) || queuesForRestart;
-    // Fork: a requested new session never waits behind other work.
+    // Fork: a requested new session never waits behind other work, only a finished turn's capture.
     if (
-      rotatesSession &&
-      (shouldQueue ||
+      rotatesSession !== undefined &&
+      ((shouldQueue &&
+        (queuesForRestart ||
+          queueBehindRun === undefined ||
+          queueBehindRun.id !== rotatesSession.capturingRunId)) ||
         projection.runs.some((run) => run.status === "queued") ||
         projection.runtimeRequests.some((request) => request.status === "pending") ||
         pendingForkTransferForThread(projection) !== undefined ||
@@ -9497,16 +9539,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         },
       });
     }
-    // Fork: a new exchange on a cold FirstMate or opted-in thread starts fresh, like an armed /clear.
-    const coldRule = yield* threadColdClearRule(projection.thread);
-    const coldClear =
-      startsFreshWhenCold(
-        projection,
-        activeProviderThread,
-        { ...command, delegatedCompletion, providerInstanceId: modelSelection.instanceId },
-        { nowMs: DateTime.toEpochMillis(now), rule: coldRule },
-      ) && !(yield* freshContextEndsBackgroundWork(projection, activeProviderThread));
-    if (coldClear) freshContext = true;
+    // Fork: a new exchange on a session that should give way starts fresh, like an armed /clear.
+    const rotationRule = yield* threadSessionRotationRule(projection.thread);
+    const freshSession = startsFreshSession(
+      projection,
+      activeProviderThread,
+      { ...command, delegatedCompletion, providerInstanceId: modelSelection.instanceId },
+      { nowMs: DateTime.toEpochMillis(now), rule: rotationRule },
+    );
+    const t3FreshSession =
+      freshSession !== null &&
+      !(yield* freshContextEndsBackgroundWork(projection, activeProviderThread));
+    if (t3FreshSession) freshContext = true;
     if (
       freshContext &&
       (pendingForkTransfer !== undefined || pendingMergeBackTransfer !== undefined)
@@ -9811,7 +9855,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...(command.context ? { context: command.context } : {}),
         attachments: command.attachments,
         ...(freshContext ? { freshContext: true } : {}),
-        ...(coldClear ? coldClearMark(coldRule) : {}),
+        ...(t3FreshSession ? freshSessionMark(freshSession, rotationRule) : {}),
         ...(run.contextHandoffId === null ? modelSwitchSince(projection, modelSelection) : {}),
       };
       const preparationTurnItem: OrchestrationV2TurnItem | null =
@@ -18149,7 +18193,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           // Refusals depend on modes the user can change; a recorded rejection would block the retry.
           if (
             cause._tag === "OrchestratorThreadAboveModeLimitError" ||
-            cause._tag === "OrchestratorRuntimeModeAboveCeilingError"
+            cause._tag === "OrchestratorRuntimeModeAboveCeilingError" ||
+            cause._tag === "OrchestratorIdleWorkLandedError"
           ) {
             return yield* cause;
           }

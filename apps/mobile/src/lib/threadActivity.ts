@@ -411,7 +411,9 @@ export function freshSessionDividerLabel(
   if (item?.type !== "notification" || !item.freshContext) return undefined;
   return item.freshContextReason === "cache_expired"
     ? resolve(msg("New session · cache expired"))
-    : resolve(msg("New session"));
+    : item.freshContextFull === true
+      ? resolve(msg("New session · context full"))
+      : resolve(msg("New session"));
 }
 
 export function isContextCompactionActivityGroup(entry: ThreadFeedActivityGroup): boolean {

@@ -317,7 +317,9 @@ export function layerWithRegistry<Error>(
   | EventSink.EventSinkV2
   | ProviderSessionManager.ProviderSessionManagerV2
   | CommandOutputRecorder.CommandOutputRecorder
-  | ThreadCommandExecutor.ThreadCommandExecutor,
+  | ThreadCommandExecutor.ThreadCommandExecutor
+  | ProjectionStore.ProjectionStoreV2
+  | ProjectStore.ProjectStoreV2,
   Error | MigrationError | PlatformError.PlatformError | SqlError
 > {
   const layerServerConfig =
@@ -650,8 +652,10 @@ export function layerWithRegistry<Error>(
     Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
   );
 
+  // The stores too, so a test can run a server service against the same state.
+  const layerRuntimeWithStores = Layer.merge(layerReplayRuntime, layerStores);
   if (options.runEffectWorker === false) {
-    return layerReplayRuntime;
+    return layerRuntimeWithStores;
   }
   // Build recovery before runtime so it commits before the effect worker claims work.
   const layerStartupRecovery: Layer.Layer<
@@ -683,5 +687,5 @@ export function layerWithRegistry<Error>(
       yield* EffectWorker.runDaemon.pipe(Effect.forkScoped);
       return orchestrator;
     }),
-  ).pipe(Layer.provideMerge(layerReplayRuntime), Layer.provide(layerStartupRecovery));
+  ).pipe(Layer.provideMerge(layerRuntimeWithStores), Layer.provide(layerStartupRecovery));
 }

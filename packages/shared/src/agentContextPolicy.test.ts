@@ -5,6 +5,7 @@ import {
   agentCacheCold,
   agentCacheColdPatch,
   claudeContextFullTokens,
+  NEW_SESSION_AGENT_COMPACT_WINDOW_TOKENS,
   newSessionThresholdTokens,
   resolveAgentContextPolicy,
   threadIdleCompaction,
@@ -33,6 +34,11 @@ describe("threshold maths", () => {
   it("starts a new session one typical turn below that point", () => {
     expect(newSessionThresholdTokens(367_000)).toBe(337_000);
     expect(newSessionThresholdTokens(10_000)).toBe(0);
+  });
+
+  it("keeps the new-session point where it was once T3 moves Claude's point out", () => {
+    expect(NEW_SESSION_AGENT_COMPACT_WINDOW_TOKENS - 33_000).toBe(434_000);
+    expect(newSessionThresholdTokens(434_000)).toBe(337_000);
   });
 });
 
@@ -157,6 +163,19 @@ describe("resolveAgentContextPolicy", () => {
         compactLeadMinutes: 2,
         compactMinTokens: 200_000,
       },
+    });
+    // T3's window for a new-session agent: Claude compacts later, the new session stays put.
+    const moved = resolveAgentContextPolicy({
+      thread: firstmate,
+      project: { clearBeforeAutoCompact: true },
+      settings: off,
+      usage: { maxTokens: 1_000_000, autoCompactThreshold: 434_000 },
+    });
+    expect(moved?.contextFull).toEqual({
+      choice: "newSession",
+      compactAtTokens: 434_000,
+      autoCompactOff: false,
+      newSessionAtTokens: 337_000,
     });
     const autoCompactOff = resolveAgentContextPolicy({
       thread: firstmate,

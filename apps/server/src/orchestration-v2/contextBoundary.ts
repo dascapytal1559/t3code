@@ -22,9 +22,10 @@ export function isScheduledFreshRun(
   return (
     prompt?.type === "user_message" &&
     prompt.scheduledTaskId !== undefined &&
-    // Fork: a cold thread's scheduled task replaces the conversation instead.
+    // Fork: a scheduled task that T3 started a new session for replaces the conversation instead.
     prompt.freshContextReason === undefined &&
-    prompt.freshContextQuietMinutes === undefined
+    prompt.freshContextQuietMinutes === undefined &&
+    prompt.freshContextFull === undefined
   );
 }
 

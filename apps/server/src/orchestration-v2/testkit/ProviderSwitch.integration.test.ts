@@ -4,6 +4,7 @@ import { assert, describe, it } from "@effect/vitest";
 import {
   CommandId,
   type ChatAttachment,
+  DEFAULT_SERVER_SETTINGS,
   EventId,
   MessageId,
   type ModelSelection,
@@ -35,6 +36,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
@@ -60,6 +62,9 @@ import * as LegacyV1ThreadImporter from "../legacy/LegacyV1ThreadImporter.ts";
 import * as Orchestrator from "../Orchestrator.ts";
 import * as EffectWorker from "../EffectWorker.ts";
 import * as EffectOutbox from "../EffectOutbox.ts";
+import { isSessionRotationMessage } from "../ColdClear.ts";
+import * as SessionRotationService from "../SessionRotationService.ts";
+import * as ServerSettings from "../../serverSettings.ts";
 import * as ProjectionReplay from "./ProjectionReplay.ts";
 import * as ProjectionStore from "../ProjectionStore.ts";
 import type { UnsequencedProjectEvent } from "../../persistence/OrchestrationEventStore.ts";
@@ -5425,6 +5430,7 @@ describe("orchestration v2 provider switching", () => {
     cwd: string,
     {
       cacheExpiresAt,
+      firstTurnUsage,
       ...adapter
     }: {
       readonly cacheExpiresAt: string;
@@ -5435,6 +5441,8 @@ describe("orchestration v2 provider switching", () => {
       readonly releaseFirstTurn?: Deferred.Deferred<void>;
       readonly backgroundWork?: Ref.Ref<boolean>;
       readonly interruptedRunOrdinals?: ReadonlySet<number>;
+      /** The first run's usage, in place of a large session with no window. */
+      readonly firstTurnUsage?: Omit<OrchestrationV2ProviderTurnTokenUsage, "updatedAt">;
     },
   ) =>
     ProviderReplayHarness.layerWithRegistry(
@@ -5456,7 +5464,7 @@ describe("orchestration v2 provider switching", () => {
           responseByRunOrdinal: {},
           // The first run leaves a large session; only its usage reports a cache expiry.
           tokenUsageByRunOrdinal: {
-            1: { usedTokens: 250_000, promptCacheExpiresAt: cacheExpiresAt },
+            1: firstTurnUsage ?? { usedTokens: 250_000, promptCacheExpiresAt: cacheExpiresAt },
           },
         }),
       ]),
@@ -5617,11 +5625,15 @@ describe("orchestration v2 provider switching", () => {
       }),
   );
 
-  const rotateSession = (key: string, name: string, whenIdle?: true): OrchestrationV2Command => ({
+  const rotateSession = (
+    key: string,
+    name: string,
+    whenIdleAfterRunId?: RunId,
+  ): OrchestrationV2Command => ({
     type: "thread.session.rotate",
     commandId: CommandId.make(`command:${key}:${name}`),
     threadId: ThreadId.make(`thread:${key}`),
-    ...(whenIdle ? { whenIdle } : {}),
+    ...(whenIdleAfterRunId === undefined ? {} : { whenIdleAfterRunId }),
   });
   const rotationRun = (projection: OrchestrationV2ThreadProjection, key: string, name: string) =>
     projection.runs.find(
@@ -5712,13 +5724,23 @@ describe("orchestration v2 provider switching", () => {
         yield* orchestrator.dispatch(coldCacheMessage(key, "alpha", "web"));
         yield* Deferred.await(started);
         yield* worker.drain();
-        // Accepted without a run, so the server's own request never fails or retries.
-        yield* orchestrator.dispatch(rotateSession(key, "rotate", true));
+        // Decided on an earlier idle spell; the running turn landed since.
+        const decidedOn = RunId.make(`run:${key}:earlier`);
+        const dropped = yield* orchestrator
+          .dispatch(rotateSession(key, "rotate", decidedOn))
+          .pipe(Effect.flip);
+        assert.equal(dropped._tag, "OrchestratorIdleWorkLandedError");
         yield* Deferred.succeed(release, undefined);
         yield* worker.drain();
         const projection = yield* waitForIdle(threadId);
         assert.isUndefined(rotationRun(projection, key, "rotate"));
         assert.equal(projection.runs.length, 1);
+        // A drop is not recorded, so the same command still rotates once the thread is idle.
+        yield* worker.drain();
+        yield* orchestrator.dispatch(rotateSession(key, "rotate", projection.runs[0]!.id));
+        yield* worker.drain();
+        const rotated = yield* waitForIdle(threadId);
+        assert.equal(rotationRun(rotated, key, "rotate")?.status, "completed");
       }).pipe(Effect.provide(harness));
     }),
   );
@@ -5797,6 +5819,7 @@ describe("orchestration v2 provider switching", () => {
     key: string,
     cwd: string,
     setting: ProjectClearAfterQuiet | null,
+    agent?: { readonly clearBeforeAutoCompact: boolean },
   ) =>
     Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;
@@ -5839,7 +5862,12 @@ describe("orchestration v2 provider switching", () => {
       yield* commit("setting", {
         ...envelope("setting"),
         type: "project.meta-updated",
-        payload: { projectId: loggerProjectId, clearAfterQuiet: setting, updatedAt: occurredAt },
+        payload: {
+          projectId: loggerProjectId,
+          clearAfterQuiet: setting,
+          ...(agent === undefined ? {} : { clearBeforeAutoCompact: agent.clearBeforeAutoCompact }),
+          updatedAt: occurredAt,
+        },
       });
       yield* orchestrator.dispatch({
         type: "thread.create",
@@ -5855,7 +5883,162 @@ describe("orchestration v2 provider switching", () => {
         branch: null,
         worktreePath: cwd,
       });
+      if (agent === undefined) return;
+      yield* orchestrator.dispatch({
+        type: "thread.metadata.update",
+        commandId: CommandId.make(`command:${key}:pin`),
+        threadId: ThreadId.make(`thread:${key}`),
+        coordinator: true,
+      });
     });
+
+  // Claude's 400k window on a 1M model: it compacts at 367k, so a new session starts past 337k.
+  const pastNewSessionPoint = {
+    usedTokens: 340_000,
+    maxTokens: 400_000,
+    autoCompactThreshold: 367_000,
+    promptCacheExpiresAt: "2999-01-01T00:00:00.000Z",
+  } as const;
+
+  it.live("starts a pinned agent's new session after a real turn ends past its point", () =>
+    Effect.gen(function* () {
+      const key = "context-full-turn-end";
+      const cwd = yield* checkpointWorkspace(key);
+      const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+      const harness = coldCacheHarness(key, cwd, {
+        cacheExpiresAt: COLD_CACHE_EXPIRY,
+        capturedTurns,
+        closedSessions: yield* Ref.make<ReadonlyArray<string>>([]),
+        nativeThreadGeneration: yield* Ref.make(0),
+        firstTurnUsage: pastNewSessionPoint,
+      });
+      const threadId = ThreadId.make(`thread:${key}`);
+      yield* Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+        yield* createColdCacheProjectThread(key, cwd, null, { clearBeforeAutoCompact: true });
+        // regression: the service decided as the run completed, while its checkpoint capture was
+        // still pending, and the orchestrator dropped the rotation as busy work.
+        const refusals: Array<string> = [];
+        const service = yield* SessionRotationService.make.pipe(
+          Effect.provideService(Orchestrator.OrchestratorV2, {
+            ...orchestrator,
+            dispatch: (command) =>
+              orchestrator
+                .dispatch(command)
+                .pipe(Effect.tapError((error) => Effect.sync(() => refusals.push(error._tag)))),
+          }),
+          Effect.provide(
+            Layer.mock(ServerSettings.ServerSettingsService)({
+              getSettings: Effect.succeed({ ...DEFAULT_SERVER_SETTINGS, idleCompaction: "off" }),
+            }),
+          ),
+        );
+        yield* service.start();
+        const rotationEnded = yield* orchestrator.streamDomainEvents.pipe(
+          Stream.filter(
+            (event) =>
+              event.type === "run.updated" &&
+              event.payload.status === "completed" &&
+              isSessionRotationMessage(event.payload.userMessageId),
+          ),
+          Stream.runHead,
+          Effect.timeout("10 seconds"),
+          Effect.forkScoped,
+        );
+        yield* orchestrator.dispatch(coldCacheMessage(key, "alpha", "web"));
+        yield* worker.drain();
+        assert.isTrue(Option.isSome(yield* Fiber.join(rotationEnded)));
+        // The rotation lined up behind the capture rather than waiting for a second try.
+        assert.deepEqual(refusals, []);
+        const projection = yield* waitForIdle(threadId);
+        const rotation = projection.runs.find((run) => isSessionRotationMessage(run.userMessageId));
+        assert.equal(rotation?.freshContext, true);
+        assert.equal(projection.runs.length, 2);
+        const turns = yield* Ref.get(capturedTurns);
+        const noteTurn = turns.find((turn) => turn.text.includes("T3 started a new session"));
+        const alphaTurn = turns.find((turn) => turn.text.endsWith("Prompt alpha"));
+        assert.notEqual(noteTurn?.providerThreadId, alphaTurn?.providerThreadId);
+      }).pipe(Effect.provide(harness), Effect.scoped);
+    }),
+  );
+
+  it.live.each<
+    readonly [
+      string,
+      {
+        readonly kind: Parameters<typeof coldCacheMessage>[2];
+        readonly fresh: boolean;
+        readonly usedTokens?: number;
+        readonly compacts?: true;
+      },
+    ]
+  >([
+    ["a message from the web starts fresh", { kind: "web", fresh: true }],
+    ["T3's restart note starts fresh", { kind: "restart-note", fresh: true }],
+    ["a scheduled task starts fresh", { kind: "scheduled", fresh: true }],
+    ["a background wake stays in the old session", { kind: "wake", fresh: false }],
+    [
+      "a message below the point stays in the old session",
+      { kind: "web", fresh: false, usedTokens: 330_000 },
+    ],
+    [
+      "a message to an agent set to compact stays in the old session",
+      { kind: "web", fresh: false, compacts: true },
+    ],
+  ])(
+    "on a pinned agent past its new-session point, %s",
+    ([, { kind, fresh, usedTokens, compacts }]) =>
+      Effect.gen(function* () {
+        const key = `context-full-turn-start-${kind}-${usedTokens ?? "past"}${compacts ? "-compacts" : ""}`;
+        const cwd = yield* checkpointWorkspace(key);
+        const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+        const harness = coldCacheHarness(key, cwd, {
+          cacheExpiresAt: COLD_CACHE_EXPIRY,
+          capturedTurns,
+          closedSessions: yield* Ref.make<ReadonlyArray<string>>([]),
+          nativeThreadGeneration: yield* Ref.make(0),
+          firstTurnUsage: { ...pastNewSessionPoint, usedTokens: usedTokens ?? 340_000 },
+        });
+        const threadId = ThreadId.make(`thread:${key}`);
+        yield* Effect.gen(function* () {
+          const orchestrator = yield* Orchestrator.OrchestratorV2;
+          const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+          yield* createColdCacheProjectThread(key, cwd, null, {
+            clearBeforeAutoCompact: compacts !== true,
+          });
+          yield* orchestrator.dispatch(coldCacheMessage(key, "alpha", "web"));
+          yield* worker.drain();
+          yield* waitForIdle(threadId);
+          yield* orchestrator.dispatch(coldCacheMessage(key, "beta", kind));
+          yield* worker.drain();
+          const projection = yield* waitForIdle(threadId);
+          const run = projection.runs.find(
+            (candidate) => candidate.userMessageId === `message:${key}:beta`,
+          )!;
+          const item = projection.turnItems.find(
+            (candidate) =>
+              (candidate.type === "user_message" || candidate.type === "notification") &&
+              candidate.runId === run.id,
+          );
+          assert.equal(run.status, "completed");
+          assert.equal(run.freshContext === true, fresh);
+          assert.deepEqual(
+            item?.type === "user_message" || item?.type === "notification"
+              ? [item.freshContext === true, item.freshContextFull]
+              : "missing",
+            [fresh, fresh ? true : undefined],
+          );
+          const turns = yield* Ref.get(capturedTurns);
+          const turnFor = (name: string) =>
+            turns.find((turn) => turn.text.endsWith(`Prompt ${name}`))!;
+          assert.equal(
+            turnFor("beta").providerThreadId !== turnFor("alpha").providerThreadId,
+            fresh,
+          );
+        }).pipe(Effect.provide(harness));
+      }),
+  );
 
   it.live.each<
     readonly [string, ProjectClearAfterQuiet | null, number, Record<string, unknown> | null]

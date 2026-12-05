@@ -26,6 +26,20 @@ export const CLAUDE_AUTO_COMPACT_RESERVE_TOKENS = 33_000;
 const NEW_SESSION_MARGIN_TOKENS = 30_000;
 
 /**
+ * Fork: the compaction window T3 gives Claude for a pinned agent set to start a new session when
+ * its context fills, where Claude would otherwise pick its own (400k on a 1M model). Claude then
+ * compacts at 434k, 97k past the new-session point below, so a turn that grows mid-turn (p99 64k)
+ * still ends first and compaction stays a rare backstop.
+ */
+export const NEW_SESSION_AGENT_COMPACT_WINDOW_TOKENS = 467_000;
+
+/**
+ * Fork: where such an agent starts its new session under T3's window: 30k short of the 367k point
+ * Claude picks on its own window, as before T3 moved Claude's point out.
+ */
+const NEW_SESSION_AGENT_THRESHOLD_TOKENS = 337_000;
+
+/**
  * Idle compaction starts this long before the cache expires: enough for the session to resume and
  * send the compaction while the cache is still warm.
  */
@@ -58,9 +72,12 @@ export function claudeContextFullTokens(
     : usage.maxTokens - CLAUDE_AUTO_COMPACT_RESERVE_TOKENS;
 }
 
-/** Fork: the context past which a pinned agent's finished turn starts a new session. */
+/** Fork: the context past which a pinned agent's session gives way to a new one. */
 export function newSessionThresholdTokens(contextFullTokens: number): number {
-  return Math.max(0, contextFullTokens - NEW_SESSION_MARGIN_TOKENS);
+  return contextFullTokens ===
+    NEW_SESSION_AGENT_COMPACT_WINDOW_TOKENS - CLAUDE_AUTO_COMPACT_RESERVE_TOKENS
+    ? NEW_SESSION_AGENT_THRESHOLD_TOKENS
+    : Math.max(0, contextFullTokens - NEW_SESSION_MARGIN_TOKENS);
 }
 
 interface AgentContextProject {

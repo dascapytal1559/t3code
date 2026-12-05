@@ -588,6 +588,22 @@ describe("ClaudeAdapterV2 runtime query policy", () => {
     );
   });
 
+  it("sends T3's window for a new-session agent, unless the instance sets one", () => {
+    const window = (settings: typeof DEFAULT_CLAUDE_SETTINGS) =>
+      (
+        ClaudeAdapterV2.makeClaudeQueryOptions({
+          modelSelection: CLAUDE_TEST_MODEL_SELECTION,
+          nativeThreadId: "native-agent-compact",
+          resume: false,
+          cwd: "/workspace",
+          settings,
+          agentAutoCompactWindow: "467000",
+        }).settings as { env?: Record<string, string> }
+      ).env?.CLAUDE_CODE_AUTO_COMPACT_WINDOW;
+    assert.equal(window(DEFAULT_CLAUDE_SETTINGS), "467000");
+    assert.equal(window({ ...DEFAULT_CLAUDE_SETTINGS, autoCompactWindow: "400000" }), "400000");
+  });
+
   it("sends a custom model named like a Claude Code alias to the API unchanged", () => {
     const options = ClaudeAdapterV2.makeClaudeQueryOptions({
       modelSelection: { instanceId: CLAUDE_TEST_MODEL_SELECTION.instanceId, model: "opus" },
@@ -12735,6 +12751,18 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       environment: { DISABLE_AUTO_COMPACT: "1" },
       threshold: undefined,
     },
+    // Fork: an agent that starts a new session when its context fills gets T3's 467k window,
+    // only where Claude would pick its own.
+    { autoCompactWindow: "", model: "claude-opus-5-5", newSession: true, threshold: 434_000 },
+    { autoCompactWindow: "", model: "claude-sonnet-4-6", newSession: true, threshold: 167_000 },
+    { autoCompactWindow: "300000", model: "claude-opus-5-5", newSession: true, threshold: 267_000 },
+    {
+      autoCompactWindow: "",
+      model: "claude-opus-5-5",
+      userSettings: '{"autoCompactWindow":500000}',
+      newSession: true,
+      threshold: 467_000,
+    },
   ])(
     "ignores stale snapshots after compaction and reports threshold $autoCompactWindow for $model",
     ({
@@ -12745,6 +12773,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       projectSettings,
       launchArgs,
       environment,
+      newSession,
     }) =>
       Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;
@@ -12782,6 +12811,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
               ...CLAUDE_TEST_RUNTIME_POLICY,
               cwd: project,
+              ...(newSession === true ? { newSessionWhenContextFull: true } : {}),
             }),
           }),
         );

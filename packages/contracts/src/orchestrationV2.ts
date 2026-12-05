@@ -2196,13 +2196,14 @@ const OrchestrationV2HandoffRequestFields = {
 } as const;
 
 /**
- * Fork: T3 started the new session itself, because the old one's prompt cache had expired or the
- * thread had been quiet this many minutes. Older clients reject an unknown reason, so a new one
- * gets its own field.
+ * Fork: T3 started the new session itself, because the old one's prompt cache had expired, the
+ * thread had been quiet this many minutes, or the old session's context was past its new-session
+ * point. Older clients reject an unknown reason, so a new one gets its own field.
  */
 const OrchestrationV2ColdClearFields = {
   freshContextReason: Schema.optional(Schema.Literal("cache_expired")),
   freshContextQuietMinutes: Schema.optional(PositiveInt),
+  freshContextFull: Schema.optional(Schema.Literal(true)),
 };
 
 /**
@@ -4090,8 +4091,11 @@ export const OrchestrationV2Command = Schema.Union([
     type: Schema.Literal("thread.session.rotate"),
     commandId: CommandId,
     threadId: ThreadId,
-    /** Set by the agent's own settings: a run or queued message that landed since drops it. */
-    whenIdle: Schema.optional(Schema.Boolean),
+    /**
+     * Set by the agent's own settings: the run whose end it was decided on. That run's own
+     * checkpoint capture holds the note back; any other run or queued message drops it.
+     */
+    whenIdleAfterRunId: Schema.optional(RunId),
   }),
   Schema.Struct({
     type: Schema.Literal("prepared-run.release"),
