@@ -1234,6 +1234,8 @@ reset time, the reset credits and, for Grok Build, which models an allowance
 covers. Upstream instead draws one pooled bar per limit window with a segment
 per account.
 
+<img src="media/phone-limits.png" width="300" alt="The phone's Limits page with made-up data: the Codex card with Weekly and 5h headings and two account rows, each with resets in after the name, a bold weekly figure over a long thin bar and a muted 5h figure over a short one; the Claude card with Weekly, Fable and 5h columns over three account rows; the Grok card's lone row showing only resets in 6d 17h and 100%"> <img src="media/phone-limits-dark.png" width="300" alt="The same page in dark mode">
+
 For syncs, that is `AccountLimitRows`, `AccountLimitRow`, `ThinBar`,
 `SideWidth` and the section in `UsageLimitsPooled.tsx`, with the row table and
 headings in `usageLimitAccountRows.ts`. The fork deleted upstream's
