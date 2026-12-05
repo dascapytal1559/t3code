@@ -12,11 +12,12 @@ import {
   resolveAgentContextPolicy,
 } from "@t3tools/shared/agentContextPolicy";
 import { formatTokens } from "@t3tools/shared/usageFormat";
-import { T, useGT } from "gt-react-native";
-import { View } from "react-native";
+import { useGT } from "gt-react-native";
+import { Pressable, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
-import { SegmentedControl } from "../../components/ui/SegmentedControl";
+import { Chip } from "../../components/ui/Chip";
+import { Menu } from "../../components/ui/Menu";
 import { environmentProjects, projectEnvironment } from "../../state/projects";
 import { useAtomCommand } from "../../state/use-atom-command";
 
@@ -89,23 +90,20 @@ export function AgentContextPolicySection(props: {
           : gt`A new session starts after ${{ minutes: cacheCold.after }} min quiet.`
         : gt`Nothing happens; the next turn re-reads the context uncached.`;
 
+  const compactLabel = gt({ context: "choice: compact the agent's context" })`Compact`;
+  const newSessionLabel = gt({ context: "choice: start the agent's new session" })`New session`;
+  const contextFillsLabel = gt`When context fills`;
+  const cacheColdLabel = gt`When the cache goes cold`;
+
   return (
     <View className="gap-3 pt-1">
       <View className="gap-1.5">
-        <Text className="text-sm font-t3-medium text-foreground">
-          <T>When context fills</T>
-        </Text>
-        <SegmentedControl<AgentContextFullChoice>
-          size="compact"
+        <Text className="text-sm font-t3-medium text-foreground">{contextFillsLabel}</Text>
+        <ChoiceMenu<AgentContextFullChoice>
+          label={contextFillsLabel}
           options={[
-            {
-              value: "compact",
-              label: gt({ context: "choice: compact the agent's context" })`Compact`,
-            },
-            {
-              value: "newSession",
-              label: gt({ context: "choice: start the agent's new session" })`New session`,
-            },
+            { value: "compact", label: compactLabel },
+            { value: "newSession", label: newSessionLabel },
           ]}
           selected={contextFull.choice}
           onSelect={chooseContextFull}
@@ -113,20 +111,12 @@ export function AgentContextPolicySection(props: {
         <Text className="text-xs text-foreground-muted">{contextFullDetail}</Text>
       </View>
       <View className="gap-1.5">
-        <Text className="text-sm font-t3-medium text-foreground">
-          <T>When the cache goes cold</T>
-        </Text>
-        <SegmentedControl<AgentCacheColdChoice>
-          size="compact"
+        <Text className="text-sm font-t3-medium text-foreground">{cacheColdLabel}</Text>
+        <ChoiceMenu<AgentCacheColdChoice>
+          label={cacheColdLabel}
           options={[
-            {
-              value: "compact",
-              label: gt({ context: "choice: compact the agent's context" })`Compact`,
-            },
-            {
-              value: "newSession",
-              label: gt({ context: "choice: start the agent's new session" })`New session`,
-            },
+            { value: "compact", label: compactLabel },
+            { value: "newSession", label: newSessionLabel },
             {
               value: "nothing",
               label: gt({ context: "choice: do nothing when the cache goes cold" })`Nothing`,
@@ -141,6 +131,41 @@ export function AgentContextPolicySection(props: {
         {props.cannotChangeReason ??
           gt`Saved in the ${{ project: project.title }} project's settings.`}
       </Text>
+    </View>
+  );
+}
+
+function ChoiceMenu<Value extends string>(props: {
+  readonly label: string;
+  readonly options: ReadonlyArray<{ readonly value: Value; readonly label: string }>;
+  readonly selected: Value;
+  readonly onSelect: (value: Value) => void;
+}) {
+  const gt = useGT();
+  const selectedLabel =
+    props.options.find((option) => option.value === props.selected)?.label ?? "";
+  return (
+    <View className="flex-row">
+      <Menu
+        title={props.label}
+        actions={props.options.map((option) => ({
+          id: option.value,
+          title: option.label,
+          state: option.value === props.selected ? ("on" as const) : ("off" as const),
+        }))}
+        onPressAction={({ nativeEvent }) => {
+          const option = props.options.find((item) => item.value === nativeEvent.event);
+          if (option) props.onSelect(option.value);
+        }}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={gt`${{ label: props.label }}, ${{ value: selectedLabel }}`}
+          hitSlop={6}
+        >
+          <Chip label={selectedLabel} trailingIcon="chevron.down" />
+        </Pressable>
+      </Menu>
     </View>
   );
 }

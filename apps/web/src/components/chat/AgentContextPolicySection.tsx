@@ -4,9 +4,10 @@ import type {
   AgentContextPolicy,
 } from "@t3tools/shared/agentContextPolicy";
 import { T, useGT } from "gt-react";
+import type { ReactNode } from "react";
 
 import { formatContextWindowTokens } from "~/lib/contextWindow";
-import { Toggle, ToggleGroup } from "../ui/toggle-group";
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 
 /** Fork: a pinned agent's two context events, as its project settings resolve them. */
 export interface AgentContextPolicyControl {
@@ -17,10 +18,8 @@ export interface AgentContextPolicyControl {
   readonly onCacheColdChange: (choice: AgentCacheColdChoice) => void;
 }
 
-const isContextFullChoice = (value: unknown): value is AgentContextFullChoice =>
-  value === "compact" || value === "newSession";
-const isCacheColdChoice = (value: unknown): value is AgentCacheColdChoice =>
-  value === "compact" || value === "newSession" || value === "nothing";
+const CONTEXT_FULL_CHOICES: readonly AgentContextFullChoice[] = ["compact", "newSession"];
+const CACHE_COLD_CHOICES: readonly AgentCacheColdChoice[] = ["compact", "newSession", "nothing"];
 
 /** Fork: what a pinned agent does when its context fills or its cache goes cold, and the choice. */
 export function AgentContextPolicySection({ control }: { control: AgentContextPolicyControl }) {
@@ -47,57 +46,66 @@ export function AgentContextPolicySection({ control }: { control: AgentContextPo
           : gt`A new session starts after ${{ minutes: cacheCold.after }} min quiet.`
         : gt`Nothing happens; the next turn re-reads the context uncached.`;
 
+  const compactLabel = <T context="choice: compact the agent's context">Compact</T>;
+  const newSessionLabel = <T context="choice: start the agent's new session">New session</T>;
+  const contextFullLabels: Record<AgentContextFullChoice, ReactNode> = {
+    compact: compactLabel,
+    newSession: newSessionLabel,
+  };
+  const cacheColdLabels: Record<AgentCacheColdChoice, ReactNode> = {
+    compact: compactLabel,
+    newSession: newSessionLabel,
+    nothing: <T context="choice: do nothing when the cache goes cold">Nothing</T>,
+  };
+
   return (
     <div className="mt-1 flex flex-col gap-2" data-testid="agent-context-policy">
       <div className="flex flex-col gap-1">
         <div className="font-medium text-muted-foreground text-xs">
           <T>When context fills</T>
         </div>
-        <ToggleGroup
-          aria-label={gt`When context fills`}
-          className="w-full *:flex-1"
+        <Select
           disabled={disabled}
-          value={[contextFull.choice]}
-          onValueChange={(next) => {
-            const value = next[0];
-            if (isContextFullChoice(value) && value !== contextFull.choice)
-              control.onContextFullChange(value);
+          value={contextFull.choice}
+          onValueChange={(value) => {
+            if (value !== null && value !== contextFull.choice) control.onContextFullChange(value);
           }}
         >
-          <Toggle value="compact">
-            <T context="choice: compact the agent's context">Compact</T>
-          </Toggle>
-          <Toggle value="newSession">
-            <T context="choice: start the agent's new session">New session</T>
-          </Toggle>
-        </ToggleGroup>
+          <SelectTrigger size="sm" aria-label={gt`When context fills`}>
+            <SelectValue>{contextFullLabels[contextFull.choice]}</SelectValue>
+          </SelectTrigger>
+          <SelectPopup alignItemWithTrigger={false}>
+            {CONTEXT_FULL_CHOICES.map((choice) => (
+              <SelectItem key={choice} value={choice}>
+                {contextFullLabels[choice]}
+              </SelectItem>
+            ))}
+          </SelectPopup>
+        </Select>
         <div className="text-pretty text-secondary-label text-2xs">{contextFullDetail}</div>
       </div>
       <div className="flex flex-col gap-1">
         <div className="font-medium text-muted-foreground text-xs">
           <T>When the cache goes cold</T>
         </div>
-        <ToggleGroup
-          aria-label={gt`When the cache goes cold`}
-          className="w-full *:flex-1"
+        <Select
           disabled={disabled}
-          value={[cacheCold.choice]}
-          onValueChange={(next) => {
-            const value = next[0];
-            if (isCacheColdChoice(value) && value !== cacheCold.choice)
-              control.onCacheColdChange(value);
+          value={cacheCold.choice}
+          onValueChange={(value) => {
+            if (value !== null && value !== cacheCold.choice) control.onCacheColdChange(value);
           }}
         >
-          <Toggle value="compact">
-            <T context="choice: compact the agent's context">Compact</T>
-          </Toggle>
-          <Toggle value="newSession">
-            <T context="choice: start the agent's new session">New session</T>
-          </Toggle>
-          <Toggle value="nothing">
-            <T context="choice: do nothing when the cache goes cold">Nothing</T>
-          </Toggle>
-        </ToggleGroup>
+          <SelectTrigger size="sm" aria-label={gt`When the cache goes cold`}>
+            <SelectValue>{cacheColdLabels[cacheCold.choice]}</SelectValue>
+          </SelectTrigger>
+          <SelectPopup alignItemWithTrigger={false}>
+            {CACHE_COLD_CHOICES.map((choice) => (
+              <SelectItem key={choice} value={choice}>
+                {cacheColdLabels[choice]}
+              </SelectItem>
+            ))}
+          </SelectPopup>
+        </Select>
         <div className="text-pretty text-secondary-label text-2xs">{cacheColdDetail}</div>
       </div>
       <div className="text-pretty text-secondary-label text-2xs">
