@@ -33,15 +33,15 @@ export const PROVIDER_PRESENTATION = {
     color: "#8b8b8b",
     driverKind: ProviderDriverKind.make("cursor"),
   },
-  opencode: {
-    label: "OpenCode",
-    color: "#5b9bbd",
-    driverKind: ProviderDriverKind.make("opencode"),
-  },
   antigravity: {
     label: "Antigravity",
     color: "#8c7bd1",
     driverKind: ProviderDriverKind.make("antigravity"),
+  },
+  opencode: {
+    label: "OpenCode",
+    color: "#5b9bbd",
+    driverKind: ProviderDriverKind.make("opencode"),
   },
   pi: {
     label: "Pi",

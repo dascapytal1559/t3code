@@ -692,8 +692,6 @@ export interface LimitAccountCell {
    * limit of that name, so the cell keeps its own. */
   readonly column: LimitPoolWindow;
   readonly member: LimitPoolMember;
-  /** Reset credits banked that refill this limit; 0 without any. */
-  readonly resets: number;
 }
 
 export interface LimitAccountRow {
@@ -709,8 +707,6 @@ export interface LimitAccountTable {
    * "Gemini Models"; null for a provider that meters everything together. */
   readonly group: string | null;
   readonly columns: readonly LimitPoolWindow[];
-  /** The most resets any account banks on each column; a column without any keeps no room for them. */
-  readonly columnResets: readonly number[];
   readonly rows: readonly LimitAccountRow[];
 }
 
@@ -762,18 +758,12 @@ export function limitAccountCard(pool: LimitPool): LimitAccountTable | null {
       }),
     }));
   });
-  return { group: null, columns, columnResets: mostResets(columns, rows), rows };
+  return { group: null, columns, rows };
 }
 
 /** A limit's name within its allowance: "Gemini Models · Weekly" is a weekly named "Weekly". */
 function columnName(window: LimitPoolWindow): string {
   return `${window.kind}:${window.label.split(" · ").at(-1)}`;
-}
-
-function mostResets(columns: readonly unknown[], rows: readonly LimitAccountRow[]) {
-  return columns.map((_, index) =>
-    Math.max(0, ...rows.map((row) => row.cells[index]?.resets ?? 0)),
-  );
 }
 
 /**
@@ -806,12 +796,10 @@ function accountTable(
     group,
     cells: columns.map((column) => {
       const member = column.members.find((candidate) => candidate.account.key === account.key);
-      if (!member) return null;
-      const credits = resetCreditsForWindow(account.limits.resetCredits, member.window);
-      return { column, member, resets: credits?.availableCount ?? 0 };
+      return member ? { column, member } : null;
     }),
   }));
-  return { group, columns, columnResets: mostResets(columns, rows), rows };
+  return { group, columns, rows };
 }
 
 function isAccountWeekly(window: Pick<LimitPoolWindow, "id" | "kind">): boolean {

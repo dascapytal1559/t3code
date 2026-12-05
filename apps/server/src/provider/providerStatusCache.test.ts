@@ -8,7 +8,11 @@ import {
 import { createModelCapabilities } from "@t3tools/shared/model";
 import { assert, it } from "@effect/vitest";
 
-import { hydrateCachedProvider, isCachedProviderCorrelated } from "./providerStatusCache.ts";
+import {
+  hydrateCachedProvider,
+  isCachedProviderCorrelated,
+  orderProviderSnapshots,
+} from "./providerStatusCache.ts";
 
 const emptyCapabilities = createModelCapabilities({ optionDescriptors: [] });
 const CODEX_DRIVER = ProviderDriverKind.make("codex");
@@ -206,6 +210,16 @@ it.layer(NodeServices.layer)("providerStatusCache", (it) => {
         fallbackProvider: fallbackCodex,
       }),
       fallbackCodex,
+    );
+  });
+
+  it("lists Antigravity right after Grok Build", () => {
+    const drivers = ["kiro", "fx", "opencode", "antigravity", "cursor", "claudeAgent", "codex"];
+    assert.deepStrictEqual(
+      orderProviderSnapshots(
+        drivers.map((driver) => makeProvider(ProviderDriverKind.make(driver))),
+      ).map((provider) => provider.driver),
+      ["codex", "claudeAgent", "cursor", "antigravity", "opencode", "fx", "kiro"],
     );
   });
 });

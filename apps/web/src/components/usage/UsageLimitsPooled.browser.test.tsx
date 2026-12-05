@@ -132,7 +132,7 @@ describe("UsageLimitsPooled account rows", () => {
     await expect.element(screen.getByText("Account 1", { exact: true })).not.toBeInTheDocument();
   });
 
-  it("counts an account's resets on every limit they refill, and no others", async () => {
+  it("keeps banked resets off the card and shows them when a limit is clicked", async () => {
     await using screen = await render(
       <UsageLimitsPooled
         presentations={presentationsOf([codex("Work", 81, 2), codex("Personal", 46)])}
@@ -140,49 +140,18 @@ describe("UsageLimitsPooled account rows", () => {
       />,
     );
 
-    await expect
-      .element(
-        screen.getByRole("button", {
-          name: "Account 2, Weekly: 81% left, resets in 2d 0h, 2 reset credits banked",
-        }),
-      )
-      .toBeVisible();
-    await expect
-      .element(
-        screen.getByRole("button", {
-          name: /^Account 2, Session: 60% left.*, 2 reset credits banked$/,
-        }),
-      )
-      .toBeVisible();
-    await expect
-      .element(screen.getByRole("button", { name: /^Account 1, Weekly: 46% left/ }))
-      .not.toHaveAccessibleName(/reset credits? banked/);
-  });
+    const row = screen.getByRole("button", {
+      name: "Account 2, Weekly: 81% left, resets in 2d 0h",
+    });
+    await expect.element(row).toHaveTextContent("Account 2resets in 2d 0h81%");
+    expect((await row.element()).querySelector("svg")).toBeNull();
+    const session = screen.getByRole("button", { name: /^Account 2, Session: 60% left/ });
+    await expect.element(session).not.toHaveTextContent("2");
+    await expect.element(screen.getByText("2 banked", { exact: true })).not.toBeInTheDocument();
 
-  it("puts an account's reset ticket right after when its lead limit resets", async () => {
-    await using screen = await render(
-      <UsageLimitsPooled
-        presentations={presentationsOf([codex("Work", 81, 2), codex("Personal", 46)])}
-        now={Date.parse(checkedAt)}
-      />,
-    );
-
-    const row = screen.getByRole("button", { name: /^Account 2, Weekly: 81% left/ });
-    await expect.element(row).toHaveTextContent("Account 2resets in 2d 0h281%");
-    const label = screen.getByText("resets in 2d 0h", { exact: true }).nth(1);
-    const ticket = (await label.element()).nextElementSibling;
-    expect(ticket?.querySelector("svg")).not.toBeNull();
-    expect(ticket?.textContent).toBe("2");
-    const labelBox = (await label.element()).getBoundingClientRect();
-    const ticketBox = ticket!.getBoundingClientRect();
-    const figureBox = (
-      await screen.getByText("81%", { exact: true }).element()
-    ).getBoundingClientRect();
-    expect(ticketBox.left - labelBox.right).toBeLessThan(12);
-    expect(figureBox.left - ticketBox.right).toBeGreaterThan(40);
-    await expect
-      .element(screen.getByRole("button", { name: /^Account 1, Weekly: 46% left/ }))
-      .toHaveTextContent("Account 1resets in 2d 0h46%");
+    await row.click();
+    await expect.element(screen.getByText("2 banked", { exact: true })).toBeVisible();
+    await expect.element(screen.getByRole("button", { name: "Use reset" })).toBeVisible();
   });
 
   it("lists each allowance Antigravity meters apart as a row of one card", async () => {

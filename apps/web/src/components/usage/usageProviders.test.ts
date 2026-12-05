@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { rankProvidersByMetric } from "./usageProviders";
+import { PROVIDER_ORDER, rankProvidersByMetric } from "./usageProviders";
 
 describe("rankProvidersByMetric", () => {
   it("ranks by the selected metric, highest first", () => {
@@ -24,5 +24,20 @@ describe("rankProvidersByMetric", () => {
 
     expect(rankProvidersByMetric(providers, totals, "tokens")).toEqual(["grok", "claude", "codex"]);
     expect(providers).toEqual(["claude", "codex", "grok"]);
+  });
+});
+
+describe("PROVIDER_ORDER", () => {
+  it("lists Antigravity right after Grok Build", () => {
+    expect(PROVIDER_ORDER).toEqual([
+      "codex",
+      "claude",
+      "grok",
+      "cursor",
+      "antigravity",
+      "opencode",
+      "pi",
+      "muse",
+    ]);
   });
 });

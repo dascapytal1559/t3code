@@ -322,9 +322,8 @@ would be left now if you spread the limit evenly over its window. Claude's month
 shown. Antigravity counts Gemini models apart from Claude and GPT models: on web and desktop its
 card lists each as a row of its own, and on a phone each has its own card.
 
-A ticket with a number counts the account's banked reset credits that refill the limit it sits with;
-on web and desktop, the main limit's ticket follows its reset time. Tap a bar, or on web and desktop hover or click it, for that limit's reset time, the
-account's plan, where it is signed in, and its reset credits, with **Use reset** to spend one.
+Tap a bar, or on web and desktop hover or click it, for that limit's reset time, the account's plan,
+where it is signed in, and its banked reset credits, with **Use reset** to spend one.
 Claude resets are not available when the server runs on macOS, where Claude keeps its login in the
 Keychain.
 

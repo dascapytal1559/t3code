@@ -13,8 +13,8 @@ export const PROVIDER_ORDER: readonly UsageProviderKind[] = [
   "claude",
   "grok",
   "cursor",
-  "opencode",
   "antigravity",
+  "opencode",
   "pi",
   "muse",
 ];

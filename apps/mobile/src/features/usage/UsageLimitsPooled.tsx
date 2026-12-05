@@ -25,7 +25,7 @@ import {
   limitColumnLabel,
   limitSpokenColumnLabel,
 } from "@t3tools/shared/usageLimitsCopy";
-import { msg, plural, part, T, useGT, useMessages, Var } from "gt-react-native";
+import { msg, T, useGT, useMessages, Var } from "gt-react-native";
 import { type ReactNode, use, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useNowMinuteMs } from "../../lib/clock";
@@ -156,35 +156,6 @@ function SideWidth({ heading }: { readonly heading: string | null }) {
   );
 }
 
-/** Fork: a ticket and how many reset credits the account banks for one limit. */
-function ResetBadge({ count, className }: { readonly count: number; readonly className?: string }) {
-  return (
-    <View className={`flex-row items-center gap-[2px] ${className ?? ""}`}>
-      <SymbolView name="ticket" size={12} tintColorClassName="accent-foreground-muted" />
-      {/* The count, not the icon, gives the badge its baseline on the figure's line. */}
-      <Text className="self-baseline text-xs font-t3-medium tabular-nums text-foreground-muted">
-        {count}
-      </Text>
-    </View>
-  );
-}
-
-/**
- * Fork: a hidden badge with a side column's most resets, so the room left of that column's figures
- * is as wide on every line, and a column without resets keeps none.
- */
-function ResetRoom({ most }: { readonly most: number }) {
-  return (
-    <View
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      className="h-0 overflow-hidden"
-    >
-      <ResetBadge count={most} />
-    </View>
-  );
-}
-
 /**
  * Fork: a provider's limits as a row per account. The lead limit (the weekly, or the provider's
  * first) stretches with its figure at the right; every other limit is a narrow, quieter side column
@@ -193,7 +164,7 @@ function ResetRoom({ most }: { readonly most: number }) {
  */
 function AccountLimitRows({
   pool,
-  table: { columns, columnResets, rows },
+  table: { columns, rows },
   title,
   color,
   now,
@@ -227,16 +198,12 @@ function AccountLimitRows({
         </View>
         {columns.slice(1).map((column, index) => {
           const heading = headings[index + 1] ?? null;
-          const most = columnResets[index + 1] ?? 0;
           return (
-            <View key={`${column.kind}:${column.id}`} className="flex-row gap-[3px]">
-              {most > 0 ? <ResetRoom most={most} /> : null}
-              <View className="items-center">
-                <SideWidth heading={heading} />
-                <Text numberOfLines={1} className={HEADING}>
-                  {heading}
-                </Text>
-              </View>
+            <View key={`${column.kind}:${column.id}`} className="items-center">
+              <SideWidth heading={heading} />
+              <Text numberOfLines={1} className={HEADING}>
+                {heading}
+              </Text>
             </View>
           );
         })}
@@ -250,7 +217,6 @@ function AccountLimitRows({
             name={rows.length === 1 ? null : label(row.account)}
             spokenName={label(row.account)}
             columns={columns}
-            columnResets={columnResets}
             headings={headings}
             color={normalizeProviderAccentColor(row.account.accentColor) ?? color}
             now={now}
@@ -275,7 +241,6 @@ function AccountLimitRow({
   name,
   spokenName,
   columns,
-  columnResets,
   headings,
   color,
   now,
@@ -286,7 +251,6 @@ function AccountLimitRow({
   readonly name: string | null;
   readonly spokenName: string;
   readonly columns: readonly LimitPoolWindow[];
-  readonly columnResets: readonly number[];
   readonly headings: ReadonlyArray<string | null>;
   readonly color: string;
   readonly now: number;
@@ -301,8 +265,6 @@ function AccountLimitRow({
         const heading = headings[index] ?? null;
         const lead = index === 0;
         const member = cell?.member ?? null;
-        const resets = cell?.resets ?? 0;
-        const most = columnResets[index] ?? 0;
         const window = member?.window ?? null;
         const percent = window ? remainingPercent(window) : null;
         const reset = window ? resetLabels(window, now, m) : null;
@@ -327,10 +289,7 @@ function AccountLimitRow({
                   {reset.full}
                 </Text>
               ) : null}
-              {resets > 0 ? <ResetBadge count={resets} className="ml-auto" /> : null}
-              <Text
-                className={`text-base font-t3-bold tabular-nums text-foreground ${resets > 0 ? "" : "ml-auto"}`}
-              >
+              <Text className="ml-auto text-base font-t3-bold tabular-nums text-foreground">
                 {figure}
               </Text>
             </View>
@@ -338,23 +297,15 @@ function AccountLimitRow({
           </>
         ) : (
           <>
-            {most > 0 ? (
-              <View className="h-[23px] items-end justify-center">
-                <ResetRoom most={most} />
-                {resets > 0 ? <ResetBadge count={resets} /> : null}
-              </View>
-            ) : null}
-            <View className="gap-[7px]">
-              <View className="items-center">
-                <SideWidth heading={heading} />
-                <Text className={SIDE_FIGURE}>{figure}</Text>
-              </View>
-              <ThinBar member={member} color={color} quiet now={now} />
+            <View className="items-center">
+              <SideWidth heading={heading} />
+              <Text className={SIDE_FIGURE}>{figure}</Text>
             </View>
+            <ThinBar member={member} color={color} quiet now={now} />
           </>
         );
         const key = `${column.kind}:${column.id}`;
-        const className = lead ? "min-w-0 flex-1 gap-[7px]" : "flex-row gap-[3px]";
+        const className = lead ? "min-w-0 flex-1 gap-[7px]" : "gap-[7px]";
         if (!window || percent === null) {
           return (
             <View key={key} className={className}>
@@ -377,21 +328,11 @@ function AccountLimitRow({
               : paceLabel
                 ? gt`${{ account: values.account }}, ${{ window: values.window }}: ${{ remaining: values.remaining }}% left, ${{ pace: paceLabel }}`
                 : gt`${{ account: values.account }}, ${{ window: values.window }}: ${{ remaining: values.remaining }}% left`;
-        const banked =
-          resets > 0
-            ? gt`${plural(
-                { count: resets },
-                {
-                  one: part`${{ count: resets }} reset credit banked`,
-                  other: part`${{ count: resets }} reset credits banked`,
-                },
-              )}`
-            : null;
         return (
           <Pressable
             key={key}
             accessibilityRole="button"
-            accessibilityLabel={banked ? `${spoken}, ${banked}` : spoken}
+            accessibilityLabel={spoken}
             accessibilityHint={gt`Show account details`}
             onPress={() => onOpen(column)}
             className={`${className} active:opacity-60`}

@@ -17,10 +17,10 @@ import {
   type ResetCreditChoice,
   resetCreditsForWindow,
 } from "@t3tools/shared/usageLimits";
-import { T, msg, useGT, useMessages, plural, part } from "gt-react";
+import { T, msg, useGT, useMessages } from "gt-react";
 import type { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
-import { AlertTriangleIcon, ExternalLinkIcon, TicketIcon } from "lucide-react";
+import { AlertTriangleIcon, ExternalLinkIcon } from "lucide-react";
 import {
   createContext,
   type ReactNode,
@@ -352,36 +352,6 @@ function ThinBar({
   );
 }
 
-/** Fork: a ticket and how many reset credits the account banks for one limit. */
-function ResetBadge({ count, className }: { readonly count: number; readonly className?: string }) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "inline-flex items-center gap-0.5 text-xs font-medium whitespace-nowrap text-muted-foreground tabular-nums",
-        className,
-      )}
-    >
-      <TicketIcon className="size-3 self-center" />
-      {count}
-    </span>
-  );
-}
-
-/**
- * Fork: the room left of a side column's figures for its resets: a hidden badge with the column's
- * most resets keeps it as wide on every line. A column without resets keeps none.
- */
-function ResetRoom({ most, count }: { readonly most: number; readonly count: number }) {
-  if (most === 0) return null;
-  return (
-    <span className="grid h-6 items-center justify-items-end">
-      <ResetBadge count={most} className="invisible col-start-1 row-start-1" />
-      {count > 0 ? <ResetBadge count={count} className="col-start-1 row-start-1" /> : null}
-    </span>
-  );
-}
-
 /**
  * Fork: hidden copies of a side column's heading and of "100%", so every side column is as wide as
  * the wider of the two and the heading line and rows line up without measuring.
@@ -408,7 +378,7 @@ function SideWidth({ heading }: { readonly heading: string | null }) {
  */
 function ProviderLimitsCard({
   pool,
-  table: { columns, columnResets, rows },
+  table: { columns, rows },
   now,
 }: {
   readonly pool: LimitPool;
@@ -430,15 +400,10 @@ function ProviderLimitsCard({
         {columns.slice(1).map((column, index) => {
           const heading = headings[index + 1] ?? null;
           return (
-            <div key={`${column.kind}:${column.id}`} className="flex gap-0.75">
-              {columnResets[index + 1] ? (
-                <ResetBadge count={columnResets[index + 1]!} className="invisible" />
-              ) : null}
-              <span className="grid justify-items-center">
-                <SideWidth heading={heading} />
-                <span className={HEADING}>{heading}</span>
-              </span>
-            </div>
+            <span key={`${column.kind}:${column.id}`} className="grid justify-items-center">
+              <SideWidth heading={heading} />
+              <span className={HEADING}>{heading}</span>
+            </span>
           );
         })}
       </div>
@@ -457,7 +422,6 @@ function ProviderLimitsCard({
                 : label(row.account)
             }
             columns={columns}
-            columnResets={columnResets}
             headings={headings}
             color={normalizeProviderAccentColor(row.account.accentColor) ?? color}
             now={now}
@@ -502,7 +466,6 @@ type AccountLimitRowProps = {
   readonly name: string | null;
   readonly spokenName: string;
   readonly columns: readonly LimitPoolWindow[];
-  readonly columnResets: readonly number[];
   readonly headings: ReadonlyArray<string | null>;
   readonly color: string;
   readonly now: number;
@@ -551,7 +514,6 @@ function AccountLimitCells({
   name,
   spokenName,
   columns,
-  columnResets,
   headings,
   color,
   now,
@@ -567,7 +529,6 @@ function AccountLimitCells({
         const heading = headings[index] ?? null;
         const lead = index === 0;
         const window = cell?.member.window ?? null;
-        const resets = cell?.resets ?? 0;
         const percent = window ? remainingPercent(window) : null;
         const resetsIn = window ? formatResetsIn(window, now, m) : null;
         const figure = percent === null ? "" : `${percent}%`;
@@ -589,7 +550,6 @@ function AccountLimitCells({
                   {resetsIn}
                 </span>
               ) : null}
-              {resets > 0 ? <ResetBadge count={resets} className="shrink-0" /> : null}
               <span className="ms-auto text-base leading-6 font-semibold text-foreground tabular-nums">
                 {figure}
               </span>
@@ -598,18 +558,15 @@ function AccountLimitCells({
           </>
         ) : (
           <>
-            <ResetRoom most={columnResets[index] ?? 0} count={resets} />
-            <span className="flex flex-col gap-1.75">
-              <span className="grid justify-items-center">
-                <SideWidth heading={heading} />
-                <span className={cn(SIDE_FIGURE, "h-6")}>{figure}</span>
-              </span>
-              <ThinBar window={window} color={color} quiet now={now} />
+            <span className="grid justify-items-center">
+              <SideWidth heading={heading} />
+              <span className={cn(SIDE_FIGURE, "h-6")}>{figure}</span>
             </span>
+            <ThinBar window={window} color={color} quiet now={now} />
           </>
         );
         const key = `${columns[index]!.kind}:${columns[index]!.id}`;
-        const className = lead ? "flex min-w-0 flex-1 flex-col gap-1.75" : "flex gap-0.75";
+        const className = lead ? "flex min-w-0 flex-1 flex-col gap-1.75" : "flex flex-col gap-1.75";
         if (!cell || !window || percent === null) {
           return (
             <div key={key} className={className}>
@@ -632,16 +589,6 @@ function AccountLimitCells({
               : paceLabel
                 ? gt`${{ account: values.account }}, ${{ window: values.window }}: ${{ remaining: values.remaining }}% left, ${{ pace: paceLabel }}`
                 : gt`${{ account: values.account }}, ${{ window: values.window }}: ${{ remaining: values.remaining }}% left`;
-        const banked =
-          resets > 0
-            ? gt`${plural(
-                { count: resets },
-                {
-                  one: part`${{ count: resets }} reset credit banked`,
-                  other: part`${{ count: resets }} reset credits banked`,
-                },
-              )}`
-            : null;
         const details =
           pool.driver === "cursor" ? cursorUsageWindowDetails(column.id, pool, m) : undefined;
         const payload: SegmentPayload = {
@@ -661,7 +608,7 @@ function AccountLimitCells({
             render={
               <button
                 type="button"
-                aria-label={banked ? `${spoken}, ${banked}` : spoken}
+                aria-label={spoken}
                 className={cn(
                   className,
                   "cursor-pointer rounded-md text-start outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",

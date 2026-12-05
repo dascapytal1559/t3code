@@ -185,64 +185,6 @@ describe("limitAccountTables", () => {
     expect(sessionCell?.member.refillPercent).toBe(100);
   });
 
-  it("counts each limit's own resets, and leaves a column without any at zero", () => {
-    const credit = (kind: "session" | "weekly" | "full" | "fable", availableCount: number) => ({
-      creditId: `${kind}-credit`,
-      kind,
-      label: kind,
-      description: kind,
-      availableCount,
-    });
-    const withResets = (
-      base: LimitAccount,
-      options: ReturnType<typeof credit>[],
-    ): LimitAccount => ({
-      ...base,
-      limits: {
-        ...base.limits,
-        resetCredits: {
-          availableCount: options.reduce((sum, option) => sum + option.availableCount, 0),
-          options,
-        },
-      },
-    });
-    const [pool] = collectLimitPools(
-      [
-        withResets(account("Claude", 1, [session, weekly, fable]), [
-          credit("fable", 2),
-          credit("full", 1),
-        ]),
-        account("Claude2", 2, [session, weekly, fable]),
-      ],
-      now,
-    );
-    const table = onlyTable(pool!);
-
-    expect(table.rows.map((row) => row.cells.map((cell) => cell?.resets))).toEqual([
-      [1, 2, 1],
-      [0, 0, 0],
-    ]);
-    expect(table.columnResets).toEqual([1, 2, 1]);
-  });
-
-  it("counts resets that name no limit on every limit", () => {
-    const codex = account(
-      "Codex",
-      1,
-      [
-        { ...session, id: "primary" },
-        { ...weekly, id: "secondary" },
-      ],
-      "codex",
-    );
-    const [pool] = collectLimitPools(
-      [{ ...codex, limits: { ...codex.limits, resetCredits: { availableCount: 3 } } }],
-      now,
-    );
-
-    expect(onlyTable(pool!).columnResets).toEqual([3, 3]);
-  });
-
   it("gives each allowance Antigravity meters apart its own table, Gemini's first", () => {
     const antigravity = (id: string, kind: "session" | "weekly", label: string) =>
       ({
