@@ -902,8 +902,9 @@ and 11 states in light and dark. It exits non-zero when a picture could not be
 taken.
 
 **The made-up phone.** Each side starts from a fresh throwaway server under
-`.t3/screens` (`--home`), never `~/.t3`, listening on 127.0.0.1 only.
-`vp run mobile:screens seed` starts one alone, to look around by hand. It holds:
+`.t3/screens` (`--home`), never `~/.t3`, listening on 127.0.0.1 only. It wipes
+that folder only when it is empty or holds the tool's `.t3-screens-home` mark,
+and refuses any other. `vp run mobile:screens seed` starts one alone, to look around by hand. It holds:
 
 - Firstmate and Bosun, pinned, on a stand-in Claude CLI with three accounts
   whose weekly, Fable and 5-hour limits show under Usage, beside Codex and Grok
