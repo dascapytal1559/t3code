@@ -12874,7 +12874,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       threshold: 967_000,
     },
   ])(
-    "reports the context meter's 100% $name",
+    "reports the context meter's 100% from the setting when Claude reports no window, $name",
     ({ settings, environment, model, maxTokens, meterTokens, threshold, off }) =>
       Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;
@@ -12933,30 +12933,41 @@ describe("ClaudeAdapterV2 background wake turns", () => {
 
   it.effect.each([
     {
-      name: "the point Claude reports over the settings",
-      report: Effect.succeed({ isAutoCompactEnabled: true, autoCompactThreshold: 367_000 }),
+      name: "the window and point Claude reports over the settings",
+      report: Effect.succeed({
+        isAutoCompactEnabled: true,
+        maxTokens: 400_000,
+        autoCompactThreshold: 367_000,
+      }),
+      meterTokens: 400_000,
       threshold: 367_000,
       off: undefined,
     },
     {
-      name: "no point when Claude says auto-compact is off",
-      report: Effect.succeed({ isAutoCompactEnabled: false, autoCompactThreshold: 967_000 }),
+      name: "the model window and no point when Claude says auto-compact is off",
+      report: Effect.succeed({
+        isAutoCompactEnabled: false,
+        maxTokens: 1_000_000,
+        autoCompactThreshold: 967_000,
+      }),
+      meterTokens: 1_000_000,
       threshold: undefined,
       off: true,
     },
     {
-      name: "the settings' point when Claude cannot answer",
+      name: "the meter setting and the settings' point when Claude cannot answer",
       report: Effect.fail(
         new ClaudeAdapterV2.ClaudeAgentSdkQueryRunnerError({
           method: "getContextUsage",
           cause: "unsupported",
         }),
       ),
-      // The model window less Claude's reserve, from settings that set no window.
+      // The meter setting's default, and the model window less Claude's reserve.
+      meterTokens: 400_000,
       threshold: 967_000,
       off: undefined,
     },
-  ])("reports where Claude compacts: $name", ({ report, threshold, off }) =>
+  ])("reports where Claude compacts: $name", ({ report, meterTokens, threshold, off }) =>
     Effect.gen(function* () {
       let asks = 0;
       const harness = yield* makeWakeHarnessWithOptions({
@@ -12994,6 +13005,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         event.type === "provider_turn.updated" && event.providerTurn.tokenUsage
           ? [
               [
+                event.providerTurn.tokenUsage.meterTokens,
                 event.providerTurn.tokenUsage.autoCompactThreshold,
                 event.providerTurn.tokenUsage.autoCompactOff,
               ],
@@ -13001,7 +13013,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           : [],
       );
       assert.isAbove(points.length, 0);
-      for (const point of points) assert.deepEqual(point, [threshold, off]);
+      for (const point of points) assert.deepEqual(point, [meterTokens, threshold, off]);
       // Asked once, when the turn's first request reported usage.
       assert.equal(asks, 1);
     }).pipe(

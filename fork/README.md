@@ -2906,8 +2906,9 @@ pins at a session's first request, so no settings file shows it. Upstream's
 adapter works the point out from the settings and env instead, and said 967k.
 The fork's adapter asks Claude Code (`getContextUsage`) once per turn, when the
 turn's first request reports usage, and reports its threshold, or
-`autoCompactOff` when it says auto-compact is off; a CLI that cannot answer
-keeps upstream's settings-based point. Code: `claudeReportedCompactPoint` and
+`autoCompactOff` when it says auto-compact is off, with the window it reports
+as the context meter's 100%; a CLI that cannot answer keeps upstream's
+settings-based point. Code: `claudeReportedCompactPoint` and
 `askCompactPoint` in
 [ClaudeAdapterV2.ts](../apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts).
 
@@ -3409,24 +3410,26 @@ fills a Claude thread's context ("feat(web): show what fills a Claude thread's
 context window"). If upstream ships a context view like it, drop this meter
 for theirs.
 
-For a Claude thread the ring's 100% is **Context meter full at** in the Claude
-instance settings, 400,000 tokens unless changed, capped at the model's window;
-upstream measures against the whole window, 1,000,000 for the 1M models. Claude
-Code compacts at about 367,000 tokens on those models when no compaction window
-is set (its 400,000 window less a 33,000 reserve, Claude Code 2.1.334 to
-2.1.336, December 2026; see [Agent context choices](#agent-context-choices)), and
-someone who turns automatic compaction off and clears threads by hand wants a
-full ring to mean about that.
-The adapter reports it as the turn usage's `meterTokens`, which the shared
-context-window snapshot in
+For a Claude thread the ring's 100% is the window Claude Code reports for the
+session: its auto-compact window, 400,000 tokens on the 1M models (December
+2026), or the model's whole window when auto-compact is off. Upstream measures
+against the whole window, 1,000,000 for the 1M models. Claude Code compacts
+33,000 short of its window, at about 367,000 on those models (see
+[Agent context choices](#agent-context-choices)), so a full ring means Claude
+is about to compact. The adapter takes the window from the same
+`getContextUsage` answer as the compact point (its `maxTokens`) and reports it
+as the turn usage's `meterTokens`, which the shared context-window snapshot in
 [contextWindow.ts](../packages/client-runtime/src/state/contextWindow.ts) uses
-as the ring's 100% on web, desktop and the phone. `maxTokens` stays the model's
-window, so the context handoff budget
+as the ring's 100% on web, desktop and the phone. Only when Claude Code reports
+no window (a CLI that cannot answer) does the ring fall back to **Context meter
+fallback** in the Claude instance settings, 400,000 tokens unless changed,
+capped at the model's window. `maxTokens` stays the model's window, so the
+context handoff budget
 ([handoffBudget.ts](../packages/provider-core/src/server/handoffBudget.ts)) and
-compaction never read the display setting, and T3 never passes it to Claude, so
-it does not change when or whether Claude compacts. An empty stored value means
-400,000. Code: `contextMeterTokens` in
-[settings.ts](../packages/contracts/src/settings.ts) and `claudeContextMeter` in
+compaction never read the meter, and T3 never passes the setting to Claude, so
+it does not change when or whether Claude compacts. Code: `contextMeterTokens`
+in [settings.ts](../packages/contracts/src/settings.ts), and `claudeContextMeter`
+and `claudeReportedCompactPoint` in
 [ClaudeAdapterV2.ts](../apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts).
 
 For syncs, the meter lives in `apps/web/src/components/chat/ContextWindowMeter.tsx`

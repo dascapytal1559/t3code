@@ -320,45 +320,67 @@ const CLAUDE_AUTO_COMPACT_OFF = "off";
 
 /**
  * The usage's `maxTokens` stays the model window, which handoff and compaction read; the meter's
- * 100% rides in `meterTokens`: the meter setting, capped at that window.
+ * 100% rides in `meterTokens`: the window Claude reports, or else the meter setting capped at the
+ * model window.
  */
 function claudeContextMeter(input: {
   readonly contextMeterTokens: string;
   readonly contextWindow: number | null;
   readonly autoCompactWindow: string;
-  readonly reportedCompactPoint?: ReturnType<typeof claudeReportedCompactPoint>;
+  readonly reported?: ReturnType<typeof claudeReportedCompactPoint>;
 }): {
   readonly maxTokens: number | null;
   readonly meterTokens?: number;
   readonly autoCompactThreshold?: number;
   readonly autoCompactOff?: boolean;
 } {
+  const { windowTokens: reportedWindow, ...reportedPoint } = input.reported ?? {};
   const setting = Number(input.contextMeterTokens);
-  const meterTokens = setting > 0 ? setting : CLAUDE_DEFAULT_CONTEXT_METER_TOKENS;
+  const meterTokens =
+    reportedWindow ??
+    (input.contextWindow === null
+      ? undefined
+      : Math.min(setting > 0 ? setting : CLAUDE_DEFAULT_CONTEXT_METER_TOKENS, input.contextWindow));
+  const point =
+    "autoCompactThreshold" in reportedPoint || "autoCompactOff" in reportedPoint
+      ? reportedPoint
+      : claudeAutoCompactThreshold(input.autoCompactWindow, input.contextWindow);
   return {
     maxTokens: input.contextWindow,
-    ...(input.contextWindow === null
-      ? {}
-      : { meterTokens: Math.min(meterTokens, input.contextWindow) }),
-    ...(input.reportedCompactPoint ??
-      claudeAutoCompactThreshold(input.autoCompactWindow, input.contextWindow)),
+    ...(meterTokens === undefined ? {} : { meterTokens }),
+    ...point,
   };
 }
 
 /**
- * Fork: where Claude Code says it compacts. Its window also comes from a size its server tunes per
- * model and pins at a session's first request, which no settings file shows, so its own answer
- * replaces the settings-based threshold. Null when the answer says neither.
+ * Fork: Claude Code's own window (`maxTokens`: its compaction window, or the model's when
+ * auto-compact is off) and compact point, which a server-tuned size pinned at a session's first
+ * request decides and no settings file shows. Null when the answer says neither.
  */
 export function claudeReportedCompactPoint(report: {
+  readonly maxTokens?: number | undefined;
   readonly autoCompactThreshold?: number | undefined;
   readonly isAutoCompactEnabled: boolean;
-}): { readonly autoCompactThreshold?: number; readonly autoCompactOff?: true } | null {
-  if (!report.isAutoCompactEnabled) return { autoCompactOff: true };
-  const threshold = report.autoCompactThreshold;
-  return typeof threshold === "number" && Number.isFinite(threshold) && threshold > 0
-    ? { autoCompactThreshold: Math.round(threshold) }
-    : null;
+}): {
+  readonly windowTokens?: number;
+  readonly autoCompactThreshold?: number;
+  readonly autoCompactOff?: true;
+} | null {
+  const positive = (value: number | undefined) =>
+    typeof value === "number" && Number.isFinite(value) && value > 0
+      ? Math.round(value)
+      : undefined;
+  const windowTokens = positive(report.maxTokens);
+  const threshold = positive(report.autoCompactThreshold);
+  const point = {
+    ...(windowTokens === undefined ? {} : { windowTokens }),
+    ...(!report.isAutoCompactEnabled
+      ? { autoCompactOff: true as const }
+      : threshold === undefined
+        ? {}
+        : { autoCompactThreshold: threshold }),
+  };
+  return Object.keys(point).length === 0 ? null : point;
 }
 
 function optionalClaudeUsageTokenCount(value: unknown): number | undefined {
@@ -7535,7 +7557,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             contextMeterTokens: adapterOptions.settings.contextMeterTokens,
             contextWindow: claudeContextWindow(context.input.modelSelection),
             autoCompactWindow: context.autoCompactWindow,
-            reportedCompactPoint:
+            reported:
               reported?.model === context.input.modelSelection.model ? reported.point : null,
           });
           const tokenUsage =

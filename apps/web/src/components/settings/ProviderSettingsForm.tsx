@@ -109,7 +109,7 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string | Msg> = new Map([
   ["Launch arguments", msg("Launch arguments")],
   ["CLAUDE_CONFIG_DIR path", msg("CLAUDE_CONFIG_DIR path")],
   ["Auto-compact after", msg("Auto-compact after")],
-  ["Context meter full at", msg("Context meter full at")],
+  ["Context meter fallback", msg("Context meter fallback")],
   ["Compact idle threads", msg("Compact idle threads")],
   ["Sign-in method", msg("Sign-in method")],
   ["API key", msg("API key")],
@@ -157,9 +157,9 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string | Msg> = new Map([
     msg("Compact after 100,000 to 1,000,000 tokens. Leave empty to use Claude's default."),
   ],
   [
-    "Tokens the context meter shows as 100%, from 100,000 to 1,000,000, capped at the model's window. Leave empty for 400,000. Does not change when Claude compacts.",
+    "The context meter's 100% follows the window Claude reports. Only when Claude reports none, it uses this many tokens, from 100,000 to 1,000,000, capped at the model's window. Leave empty for 400,000. Does not change when Claude compacts.",
     msg(
-      "Tokens the context meter shows as 100%, from 100,000 to 1,000,000, capped at the model's window. Leave empty for 400,000. Does not change when Claude compacts.",
+      "The context meter's 100% follows the window Claude reports. Only when Claude reports none, it uses this many tokens, from 100,000 to 1,000,000, capped at the model's window. Leave empty for 400,000. Does not change when Claude compacts.",
     ),
   ],
   [

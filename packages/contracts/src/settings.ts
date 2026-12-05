@@ -901,15 +901,15 @@ export const ClaudeSettings = makeProviderSettingsSchema(
         },
       }),
     ),
-    // Fork: only the context meter reads this; it never reaches Claude.
+    // Fork: only the context meter reads this, when Claude reports no window; it never reaches Claude.
     contextMeterTokens: TrimmedString.check(
       Schema.isPattern(CLAUDE_AUTO_COMPACT_WINDOW_PATTERN),
     ).pipe(
       Schema.withDecodingDefault(Effect.succeed(String(CLAUDE_DEFAULT_CONTEXT_METER_TOKENS))),
       Schema.annotateKey({
-        title: "Context meter full at",
+        title: "Context meter fallback",
         description:
-          "Tokens the context meter shows as 100%, from 100,000 to 1,000,000, capped at the model's window. Leave empty for 400,000. Does not change when Claude compacts.",
+          "The context meter's 100% follows the window Claude reports. Only when Claude reports none, it uses this many tokens, from 100,000 to 1,000,000, capped at the model's window. Leave empty for 400,000. Does not change when Claude compacts.",
         providerSettingsForm: {
           placeholder: "400000",
           clearWhenEmpty: "omit",
