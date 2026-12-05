@@ -20,12 +20,12 @@ import {
   resolveThreadListV2RowStatus,
   threadHasUnseenCompletion,
   threadListV2RowAccessibilityLabel,
-  type ThreadListV2Agent,
+  type ThreadListV2Item,
 } from "./threadListV2";
 
-/** Fork: what the home needs to draw its agents and act on a press, whichever way it draws them. */
+/** Fork: what the home needs to draw its agent tiles and act on a press. */
 export interface HomeAgentsProps {
-  readonly agents: ReadonlyArray<ThreadListV2Agent>;
+  readonly agents: ReadonlyArray<ThreadListV2Item>;
   readonly selectedThreadKey: string | null;
   readonly projectOf: (thread: EnvironmentThreadShell) => EnvironmentProject | null;
   readonly pinningSupported: (thread: EnvironmentThreadShell) => boolean;
@@ -33,15 +33,15 @@ export interface HomeAgentsProps {
   readonly onUnpinThread: (thread: EnvironmentThreadShell) => void;
 }
 
-export function homeAgentKey(agent: ThreadListV2Agent) {
+export function homeAgentKey(agent: ThreadListV2Item) {
   return scopedThreadKey(agent.thread.environmentId, agent.thread.id);
 }
 
 /**
- * Fork: what every drawing of an agent says about it: its name, its status, and how it reads
+ * Fork: what an agent tile says about it: its name, its status, and how it reads
  * aloud. The captain wants no time on an agent: no age, and no timer beside the status.
  */
-export function useHomeAgent(agent: ThreadListV2Agent, project: EnvironmentProject | null) {
+export function useHomeAgent(agent: ThreadListV2Item, project: EnvironmentProject | null) {
   const gt = useGT();
   const m = useMessages();
   const { thread, wokeAt } = agent;
@@ -98,7 +98,7 @@ export type HomeAgentPresentation = ReturnType<typeof useHomeAgent>;
  * the Workers section.
  */
 export function HomeAgentPressable(props: {
-  readonly agent: ThreadListV2Agent;
+  readonly agent: ThreadListV2Item;
   readonly presentation: HomeAgentPresentation;
   readonly selected: boolean;
   readonly pinningSupported: boolean;

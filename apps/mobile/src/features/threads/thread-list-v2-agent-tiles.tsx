@@ -6,7 +6,7 @@ import { cn } from "../../lib/cn";
 import { AgentIcon } from "./AgentIcon";
 import { HomeAgentPressable, homeAgentKey, useHomeAgent, type HomeAgentsProps } from "./home-agent";
 import { ThreadRowStatus } from "./thread-list-v2-items";
-import type { ThreadListV2Agent } from "./threadListV2";
+import type { ThreadListV2Item } from "./threadListV2";
 
 /**
  * Fork: the home's whitelisted agents, two square tiles to a row. An agent is a pinned thread
@@ -15,7 +15,7 @@ import type { ThreadListV2Agent } from "./threadListV2";
 export function ThreadListV2AgentTiles(
   props: HomeAgentsProps & { readonly pane: "screen" | "sidebar" },
 ) {
-  const rows: ThreadListV2Agent[][] = [];
+  const rows: ThreadListV2Item[][] = [];
   for (let index = 0; index < props.agents.length; index += 2) {
     rows.push(props.agents.slice(index, index + 2));
   }
@@ -43,7 +43,7 @@ export function ThreadListV2AgentTiles(
 }
 
 function AgentTile(props: {
-  readonly agent: ThreadListV2Agent;
+  readonly agent: ThreadListV2Item;
   readonly pane: "screen" | "sidebar";
   readonly selected: boolean;
   readonly project: EnvironmentProject | null;

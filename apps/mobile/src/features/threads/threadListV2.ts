@@ -530,20 +530,10 @@ export interface ThreadListV2ThreadListItem {
 }
 
 /**
- * Fork: what a world home draws for one worker: a box that is working, waiting, or holding
- * something for the user. The three are peers; none is an alarm.
+ * Fork: a worker's box on the workers mini-map: working, waiting, or holding something for the
+ * user. The three are peers; none is an alarm.
  */
 export type ThreadListV2CrewState = "working" | "waiting" | "forYou";
-
-/** Fork: an agent on the home. */
-export interface ThreadListV2Agent extends ThreadListV2Item {
-  /** Whether it coordinates workers, which a world home draws as a grid joined to it. */
-  readonly coordinator: boolean;
-  /** The agent's own box, or null while it has nothing going. */
-  readonly state: ThreadListV2CrewState | null;
-  /** The boxes of the workers it started, oldest first. */
-  readonly crewStates: ReadonlyArray<ThreadListV2CrewState>;
-}
 
 /** Fork: how many of an agent's workers are in each state. */
 export function countThreadListV2CrewStates(
@@ -554,11 +544,11 @@ export function countThreadListV2CrewStates(
   return counts;
 }
 
-/** Fork: the agents at the top of the list, as tiles or as a world. */
+/** Fork: the agents at the top of the list, as tiles. */
 export interface ThreadListV2AgentTilesListItem {
   readonly type: "v2-agent-tiles";
   readonly key: "v2-agent-tiles";
-  readonly agents: ReadonlyArray<ThreadListV2Agent>;
+  readonly agents: ReadonlyArray<ThreadListV2Item>;
 }
 
 /** Fork: the Workers section header, right after the agent tiles. */
@@ -638,15 +628,7 @@ export function threadListV2ListItemsAreEqual(
         previous.agents.length === item.agents.length &&
         previous.agents.every((agent, index) => {
           const next = item.agents[index];
-          return (
-            next !== undefined &&
-            agent.thread === next.thread &&
-            agent.wokeAt === next.wokeAt &&
-            agent.coordinator === next.coordinator &&
-            agent.state === next.state &&
-            agent.crewStates.length === next.crewStates.length &&
-            agent.crewStates.every((state, seat) => state === next.crewStates[seat])
-          );
+          return next !== undefined && agent.thread === next.thread && agent.wokeAt === next.wokeAt;
         })
       );
     case "v2-workers-shelf":
@@ -720,7 +702,7 @@ export function buildThreadListV2ListItems(input: {
   readonly items: ReadonlyArray<ThreadListV2Item>;
   readonly pendingTasks: ReadonlyArray<PendingNewTask>;
   /** Fork: the agent tiles, which lead the list. */
-  readonly agents?: ReadonlyArray<ThreadListV2Agent>;
+  readonly agents?: ReadonlyArray<ThreadListV2Item>;
   /** Fork: the Workers section, which holds the rest of the list; none while searching. */
   readonly workers?: { readonly count: number; readonly expanded: boolean };
   readonly selectedThreadKey?: string | null;
@@ -1151,8 +1133,8 @@ const FOR_YOU_STATUSES: ReadonlySet<ThreadListV2Status> = new Set([
 ]);
 
 /**
- * Fork: the box a thread gets on a world home, or null for one that has finished and carries no
- * label. It follows the thread's card, so the home and the Workers list never disagree: whatever
+ * Fork: the box a worker gets on the workers mini-map, or null for one that has finished and
+ * carries no label. It follows the thread's card, so the home and the Workers list never disagree: whatever
  * the card would say (its own status first, then the coordinator's label) decides the box.
  */
 export function resolveThreadListV2CrewState(
@@ -1175,8 +1157,8 @@ export function resolveThreadListV2CrewState(
 
 /**
  * Fork: where a thread sits on the ranked Workers page: working first, then holding something for
- * the captain, then queued by its coordinator, then the rest. It reads the same box the world home
- * and the workers mini-map draw, so the list's top always matches the blue dots.
+ * the captain, then queued by its coordinator, then the rest. It reads the same box the workers
+ * mini-map draws, so the list's top always matches the blue dots.
  */
 export function resolveThreadListV2WorkerRank(
   thread: EnvironmentThreadShell,
@@ -1259,8 +1241,8 @@ function resolveThreadListV2AgentCrews(
 }
 
 /**
- * Fork: the agents the home shows as tiles or as a world: the agents in scope, each with its
- * workers' boxes. A search lists every match flat, so it shows none.
+ * Fork: the agents the home shows as tiles: the agents in scope. A search lists every match flat,
+ * so it shows none.
  */
 export function resolveThreadListV2Agents(input: {
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
@@ -1271,7 +1253,7 @@ export function resolveThreadListV2Agents(input: {
   }> | null;
   readonly searchQuery: string;
   readonly now: string;
-}): ThreadListV2Agent[] {
+}): ThreadListV2Item[] {
   if (foldSearchQuery(input.searchQuery).length > 0) return [];
   const projectKeys = input.projectRefs
     ? new Set(input.projectRefs.map((ref) => `${ref.environmentId}:${ref.projectId}`))
@@ -1281,24 +1263,12 @@ export function resolveThreadListV2Agents(input: {
       (input.environmentId === null || thread.environmentId === input.environmentId) &&
       (projectKeys === null || projectKeys.has(`${thread.environmentId}:${thread.projectId}`)),
   );
-  const agents = resolveThreadListV2AgentThreads(scoped);
-  const listed = scoped.filter(
-    (thread) => thread.archivedAt === null && isListedThreadLineage(thread.lineage),
-  );
-  const group = resolveAppCoordinatorGroup(listed);
-  const crews = resolveThreadListV2AgentCrews(listed, agents, group.crew);
-  return agents.map((thread) => ({
+  return resolveThreadListV2AgentThreads(scoped).map((thread) => ({
     thread,
     variant: "card",
     snoozed: false,
     pinned: true,
     wokeAt: resolveThreadListV2WokeAt(thread, { now: input.now }),
     isLast: false,
-    coordinator: group.coordinators.has(thread),
-    state: resolveThreadListV2CrewState(thread, { now: input.now, crew: false }),
-    crewStates: (crews.get(thread) ?? []).flatMap((member) => {
-      const state = resolveThreadListV2CrewState(member, { now: input.now, crew: true });
-      return state === null ? [] : [state];
-    }),
   }));
 }

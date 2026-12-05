@@ -154,12 +154,12 @@ thread's options menu.
   than a seat (unless fewer than two agents leave one free) because the seats
   hold the two agents, Usage and Settings, and the list already has search and
   the crew labels.
-- **A home instead:** Settings → Appearance → Home → Tiles, Sea chart or
-  Command deck brings back that home, with its Chats, Usage and Settings bar and
-  the agent tabs in a thread's bar ([Phone home](#phone-home),
-  [Phone thread bar](#phone-thread-bar)). No home returns to this. The choice is
-  kept on the phone as `phoneHome`, which replaced `homeStyle`, so a home picked
-  before is forgotten once.
+- **A home instead:** Settings → Appearance → Home → Tiles brings back the
+  home, with its Chats, Usage and Settings bar and the agent tabs in a thread's
+  bar ([Phone home](#phone-home), [Phone thread bar](#phone-thread-bar)). No
+  home returns to this. The choice is kept on the phone as `phoneHome`. The two
+  drawn homes of 3 Dec, Sea chart and Command deck, were removed on 5 Dec; a
+  phone saved on either opens with no home.
 - **iPhone only.** An iPad, a Duo and Android keep the tiles; their layouts have
   no single bottom bar to carry the nav.
 
@@ -231,78 +231,10 @@ each with 2 lines, you know, their usual styling, unmodified", and of the bar:
 Android keeps its header, filters and new-chat button; only its bar loses pull
 requests and issues. Code: `resolveThreadListV2Agents` and
 `buildThreadListV2ListItems` in [threadListV2.ts](../apps/mobile/src/features/threads/threadListV2.ts),
-the tiles in [thread-list-v2-agent-tiles.tsx](../apps/mobile/src/features/threads/thread-list-v2-agent-tiles.tsx),
+the tiles in [thread-list-v2-agent-tiles.tsx](../apps/mobile/src/features/threads/thread-list-v2-agent-tiles.tsx)
+with their press and long-press menu in [home-agent.tsx](../apps/mobile/src/features/threads/home-agent.tsx),
 `bareHome` in [WorkspaceRootScreen.tsx](../apps/mobile/src/features/layout/workspace/WorkspaceRootScreen.tsx),
 and `FORK_HIDDEN_NAVIGATION_TABS` in [navigation-tab-order.ts](../apps/mobile/src/features/layout/workspace/navigation-tab-order.ts).
-
-### Phone home as a world
-
-Settings → Appearance → Home picks the phone's home: none (the default,
-[Phone without a home](#phone-without-a-home)), Tiles (above), Sea chart or
-Command deck. The two worlds draw the agents as places, and also show each of a
-coordinator's workers as a small box that says whether it is working, waiting
-or holding something for the captain.
-
-<img src="media/phone-home-sea-chart.jpg" width="300" alt="The phone home as a sea chart: a paper chart named Home Waters, a three-masted ship named Firstmate with Done beside its mast, nine small berths joined to it by lines (four teal with sails, three dashed with anchors, two soft gold with flags) and one empty dashed berth, the three counts under them, a dotted route to a lighthouse island named Albert with its lamp lit, and a compass rose"> <img src="media/phone-home-command-deck.png" width="300" alt="The phone home as a command deck: three equal counts, 4 working, 3 waiting, 2 for you, a hexagon holding Firstmate's letter with Orchestrator and Done beside it, wires down to a three by three grid of units (four blue with bars, three dashed with pause marks, two soft amber with speech marks), and a card for Albert, single agent, with one blue unit">
-
-The captain's words (3 Dec): "1st mate is a orchestrator that has many workers.
-We don't need to see what each worker is, but we should be able to see, like
-maybe in a grid of which workers are working, which workers are waiting, which
-workers are waiting for me... maybe just colour coded small boxes. And then
-that's all connected to 1st mate. And then we also have Albert, that's, um, a
-singular agent... video game like screens was essentially like world menu." Of
-the concepts: "W1 and w3 both good. I dont want "needs me" too emphasised, the
-feeling should be "good to know" rather than "oh i need to attend to this"", and
-then: "Build both and give me a toggle in settings so i can test drive both".
-
-- **The switch:** the choice is kept on the phone (`phoneHome`), and no home is
-  the default. Between the three homes only the agents are redrawn: the Workers section,
-  the bar, a tap opening the agent's thread and its long-press menu (voice mode,
-  the agent's voice, Unpin) are the same in all three. A sidebar (an iPad's) keeps the tiles,
-  because a world needs the phone's width.
-- **Who gets a grid:** a coordinator, which is an agent some thread names as its
-  coordinator or one flagged as a coordinator, is drawn with its workers joined
-  to it. A worker of a worker (a secondmate's crew) sits with the agent at the
-  top of its chain. Any other agent is drawn alone. Workers have no names on the
-  home.
-- **Three states,** each by colour and by a mark, so the grid reads without
-  colour, and none drawn louder than the others:
-
-  | Box     | Sea chart                | Command deck              | When                                                                                                              |
-  | ------- | ------------------------ | ------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-  | Working | teal, under sail         | blue, activity bars       | the worker is running, or FirstMate's label is "Testing"                                                          |
-  | Waiting | dashed, at anchor        | dashed, pause bars        | any other label ("Waiting", "Queued", dated ones), or a worker waiting on another thread                          |
-  | For you | soft gold, a signal flag | soft amber, a speech mark | Approval, Input, Request, Failed, Limited or Woke on the worker, or FirstMate's "Waiting for captain" or "Failed" |
-
-  A box follows what the worker's card in Workers says, its own status first
-  and then FirstMate's label, so the two never disagree. A finished worker with
-  no label has no box, as it "reads as finished" in the list. Boxes keep their
-  seats in the order the agent started them, so nothing jumps forward when its
-  state changes, and nothing on either home moves.
-
-- **Counts:** the three states are counted side by side in one weight. Tapping
-  the boxes opens or closes Workers, where the names are.
-- **Sea chart:** a coordinator is a flagship with its workers in berths behind
-  it, five to a row, with one empty dashed berth while the last row has room.
-  Any other agent is a lighthouse on its own island down a dotted route, its
-  lamp lit while it works. Places stack in pin order and the chart grows with
-  them. It keeps its own paper (light) and night (dark) colours whatever the
-  app's theme, as a printed chart would.
-- **Command deck:** a coordinator is a core with its workers as a unit grid
-  wired to it, three to a row up to nine and smaller boxes after that. Any other
-  agent is a single unit wired to nothing. It is drawn in the app's own theme
-  colours and uses the tiles' letter icon and status, so every theme has a deck.
-
-Code: `resolveThreadListV2CrewState` and `resolveThreadListV2Agents` in
-[threadListV2.ts](../apps/mobile/src/features/threads/threadListV2.ts) for the
-boxes, [home-world-chart.tsx](../apps/mobile/src/features/threads/home-world-chart.tsx)
-and [home-world-deck.tsx](../apps/mobile/src/features/threads/home-world-deck.tsx)
-for the drawings over the measures in
-[home-world-layout.ts](../apps/mobile/src/features/threads/home-world-layout.ts),
-the press and menu every drawing of an agent shares in
-[home-agent.tsx](../apps/mobile/src/features/threads/home-agent.tsx), and the
-setting in [phoneHome.ts](../apps/mobile/src/lib/phoneHome.ts) and
-[HomeAppearanceSection.tsx](../apps/mobile/src/features/settings/appearance/sections/HomeAppearanceSection.tsx).
 
 ### Phone thread bar
 
@@ -865,9 +797,7 @@ on all design fixes, all of them."
   request ("File change", "Command"), not the name the request travels under
   ("file-change").
 
-Not covered: sheets, which have no bar buttons to meet; the Sea chart and
-Command deck homes ([Phone home as a world](#phone-home-as-a-world)), which
-landed the same day with side margins of their own (12 and 20 pt); and the
+Not covered: sheets, which have no bar buttons to meet; and the
 marks under a message on Android, whose glyphs were not measured. Usage was
 rebuilt the same day ([Figures that read](#figures-that-read)) and sits on the
 same 16 pt edge, which it keeps under a name of its own (`PAGE_EDGE` in

@@ -15,4 +15,9 @@ describe("resolvePhoneHome", () => {
     expect(resolvePhoneHome("pixelWorld")).toBe("none");
     expect(resolvePhoneHome(3)).toBe("none");
   });
+
+  it("opens with no home on a phone saved on a removed home", () => {
+    expect(resolvePhoneHome("seaChart")).toBe("none");
+    expect(resolvePhoneHome("commandDeck")).toBe("none");
+  });
 });

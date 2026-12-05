@@ -23,17 +23,9 @@ const PHONE_HOME_OPTIONS: ReadonlyArray<{
     value: "tiles",
     label: msg({ context: "home screen style: agents as square tiles" })`Tiles`,
   },
-  {
-    value: "seaChart",
-    label: msg({ context: "home screen style: agents drawn on a nautical chart" })`Sea chart`,
-  },
-  {
-    value: "commandDeck",
-    label: msg({ context: "home screen style: agents on a control screen" })`Command deck`,
-  },
 ];
 
-/** Fork: what the iPhone opens on: no home, the tiles, or one of the two worlds. */
+/** Fork: what the iPhone opens on: no home, or the tiles. */
 export function HomeAppearanceSection() {
   const gt = useGT();
   const m = useMessages();
@@ -58,9 +50,8 @@ export function HomeAppearanceSection() {
       <Text className="px-4 text-sm text-foreground-muted">
         <T>
           No home opens on your first agent, with your first two agents, Usage and More in a bar at
-          the bottom; More holds the rest. A home opens on your agents instead, and a thread goes
-          back to it. Sea chart and Command deck also show each worker as a small box: working,
-          waiting, or holding something for you.
+          the bottom; More holds the rest. Tiles opens on your agents instead, and a thread goes
+          back to it.
         </T>
       </Text>
     </View>

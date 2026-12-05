@@ -46,7 +46,6 @@ import {
   resolveThreadListV2RowStatus,
   resolveThreadListV2Status,
   resolveThreadListV2WokeAt,
-  countThreadListV2CrewStates,
   resolveThreadListV2Agents,
   resolveThreadListV2CrewState,
   resolveThreadListV2CoordinatorCrew,
@@ -2150,7 +2149,7 @@ describe("agent tiles and Workers", () => {
   });
 });
 
-describe("world home worker boxes", () => {
+describe("worker boxes", () => {
   const at = (hour: number) => `2026-06-01T${String(hour).padStart(2, "0")}:00:00.000Z`;
   const firstmate = makeThread({
     id: ThreadId.make("firstmate"),
@@ -2160,14 +2159,6 @@ describe("world home worker boxes", () => {
     createdAt: at(1),
     hasPendingApprovals: true,
   });
-  const albert = makeThread({
-    id: ThreadId.make("albert"),
-    title: "Albert",
-    pinnedAt: at(0),
-    pinOrderKey: "n",
-    createdAt: at(2),
-    remoteWorking: true,
-  });
   const worker = (id: string, hour: number, overrides: Partial<EnvironmentThreadShell> = {}) =>
     makeThread({
       id: ThreadId.make(id),
@@ -2176,8 +2167,8 @@ describe("world home worker boxes", () => {
       createdAt: at(hour),
       ...overrides,
     });
-  const agentsOf = (threads: ReadonlyArray<EnvironmentThreadShell>) =>
-    resolveThreadListV2Agents({ threads, environmentId: null, searchQuery: "", now: NOW });
+  const crewOf = (threadId: string, threads: ReadonlyArray<EnvironmentThreadShell>) =>
+    resolveThreadListV2CoordinatorCrew({ threads, environmentId, threadId, now: NOW });
 
   it.each([
     { card: "a live run", overrides: { remoteWorking: true }, state: "working" },
@@ -2214,38 +2205,6 @@ describe("world home worker boxes", () => {
     expect(resolveThreadListV2CrewState(labelled, { now: NOW, crew: false })).toBeNull();
   });
 
-  it("gives a coordinator its workers' boxes in the order it started them", () => {
-    const agents = agentsOf([
-      worker("third", 5, { statusLabel: "Waiting for captain" }),
-      albert,
-      worker("first", 3, { remoteWorking: true }),
-      firstmate,
-      worker("finished", 6),
-      worker("second", 4, { statusLabel: "Queued" }),
-    ]);
-    expect(
-      agents.map((agent) => ({
-        id: agent.thread.id,
-        coordinator: agent.coordinator,
-        state: agent.state,
-        crewStates: agent.crewStates,
-      })),
-    ).toEqual([
-      {
-        id: "firstmate",
-        coordinator: true,
-        state: "forYou",
-        crewStates: ["working", "waiting", "forYou"],
-      },
-      { id: "albert", coordinator: false, state: "working", crewStates: [] },
-    ]);
-    expect(countThreadListV2CrewStates(agents[0]?.crewStates ?? [])).toEqual({
-      working: 1,
-      waiting: 1,
-      forYou: 1,
-    });
-  });
-
   it("seats a secondmate's crew with the agent at the top of its chain", () => {
     const secondmate = worker("secondmate", 3, { remoteWorking: true });
     const deckhand = makeThread({
@@ -2255,7 +2214,7 @@ describe("world home worker boxes", () => {
       createdAt: at(4),
       statusLabel: "Testing",
     });
-    expect(agentsOf([deckhand, firstmate, secondmate])[0]?.crewStates).toEqual([
+    expect(crewOf("firstmate", [deckhand, firstmate, secondmate])?.states).toEqual([
       "working",
       "working",
     ]);
@@ -2276,21 +2235,7 @@ describe("world home worker boxes", () => {
       archivedAt: at(9),
       remoteWorking: true,
     });
-    const [agent] = agentsOf([flagged, archived]);
-    expect(agent?.coordinator).toBe(true);
-    expect(agent?.crewStates).toEqual([]);
-  });
-
-  it("re-renders the home when a worker's box changes", () => {
-    const before = agentsOf([firstmate, worker("w", 3, { remoteWorking: true })]);
-    const after = agentsOf([firstmate, worker("w", 3, { statusLabel: "Waiting for captain" })]);
-    const item = (agents: typeof before): ThreadListV2ListItem => ({
-      type: "v2-agent-tiles",
-      key: "v2-agent-tiles",
-      agents,
-    });
-    expect(threadListV2ListItemsAreEqual(item(before), item(before))).toBe(true);
-    expect(threadListV2ListItemsAreEqual(item(before), item(after))).toBe(false);
+    expect(crewOf("flagged", [flagged, archived])).toEqual({ members: [], states: [] });
   });
 });
 

@@ -82,8 +82,6 @@ import {
   ThreadListV2WorkersShelfHeader,
   ThreadListV2WorkingShelfHeader,
 } from "../threads/thread-list-v2-items";
-import { HomeWorldChart } from "../threads/home-world-chart";
-import { HomeWorldDeck } from "../threads/home-world-deck";
 import { ThreadListV2AgentTiles } from "../threads/thread-list-v2-agent-tiles";
 import { VoiceModeHomeBar } from "../voice-mode/VoiceModeHomeBar";
 import { useThreadRowProviderInstanceResolver } from "../threads/thread-provider-instance";
@@ -91,7 +89,7 @@ import { useOpenThreadPullRequests } from "../threads/use-open-thread-pull-reque
 import type { ThreadPrPresentation } from "../../state/thread-pr-presentation";
 import { threadListV2ListItemsAreEqual, type ThreadListV2ListItem } from "../threads/threadListV2";
 import { useThreadListV2ShelfPreferences } from "../threads/use-thread-list-v2-shelf-preferences";
-import { useNoHome, usePhoneHome } from "./use-phone-home";
+import { useNoHome } from "./use-phone-home";
 import type { HomeListFilterMenuEnvironment } from "./home-list-filter-menu";
 import {
   buildHomeProjectScopes,
@@ -395,7 +393,6 @@ export function HomeScreen(props: HomeScreenProps) {
     workersExpanded,
     toggleWorkers,
   } = useThreadListV2ShelfPreferences();
-  const phoneHome = usePhoneHome();
   const noHome = useNoHome();
   const now = useThreadListNow(props.threads);
   const listEnvironments = useAtomValue(threadListEnvironmentsAtom);
@@ -499,44 +496,24 @@ export function HomeScreen(props: HomeScreenProps) {
       );
     }
     if (item.type === "v2-agent-tiles") {
-      const agents = {
-        agents: item.agents,
-        selectedThreadKey,
-        projectOf: (thread: EnvironmentThreadShell) =>
-          projectByKey.get(scopedProjectKey(thread.environmentId, thread.projectId)) ?? null,
-        pinningSupported: (thread: EnvironmentThreadShell) =>
-          pinningEnvironmentIds.has(thread.environmentId),
-        onSelectThread: selectThread,
-        onUnpinThread: handleUnpinThread,
-      };
-      // Fork: voice mode stays on away from its agent's thread; the home says so and ends it.
-      const voiceModeBar = (
-        <VoiceModeHomeBar
-          onOpen={selectThread}
-          className={sidebarSurface ? "px-3 pt-2" : "px-screen-edge pt-2"}
-        />
-      );
-      // A world needs the phone's width; a sidebar keeps the tiles.
-      if (!sidebarSurface && phoneHome === "seaChart") {
-        return (
-          <>
-            {voiceModeBar}
-            <HomeWorldChart {...agents} onPressWorkers={toggleWorkers} />
-          </>
-        );
-      }
-      if (!sidebarSurface && phoneHome === "commandDeck") {
-        return (
-          <>
-            {voiceModeBar}
-            <HomeWorldDeck {...agents} onPressWorkers={toggleWorkers} />
-          </>
-        );
-      }
       return (
         <>
-          {voiceModeBar}
-          <ThreadListV2AgentTiles {...agents} pane={sidebarSurface ? "sidebar" : "screen"} />
+          {/* Fork: voice mode stays on away from its agent's thread; the home says so and ends it. */}
+          <VoiceModeHomeBar
+            onOpen={selectThread}
+            className={sidebarSurface ? "px-3 pt-2" : "px-screen-edge pt-2"}
+          />
+          <ThreadListV2AgentTiles
+            agents={item.agents}
+            selectedThreadKey={selectedThreadKey}
+            projectOf={(thread) =>
+              projectByKey.get(scopedProjectKey(thread.environmentId, thread.projectId)) ?? null
+            }
+            pinningSupported={(thread) => pinningEnvironmentIds.has(thread.environmentId)}
+            onSelectThread={selectThread}
+            onUnpinThread={handleUnpinThread}
+            pane={sidebarSurface ? "sidebar" : "screen"}
+          />
         </>
       );
     }
