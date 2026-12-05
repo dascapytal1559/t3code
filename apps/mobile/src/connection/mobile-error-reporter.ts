@@ -3,7 +3,7 @@ import { request } from "@t3tools/client-runtime/rpc";
 import {
   type EnvironmentId,
   MOBILE_ERROR_REPORTS_MAX_PER_CALL,
-  MobileErrorReport,
+  type MobileErrorReport,
   WS_METHODS,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
@@ -16,6 +16,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
+import { SavedMobileError } from "../features/observability/mobile-error-report";
 import {
   type MobileErrorStore,
   mobileErrorStore,
@@ -26,43 +27,69 @@ const SEND_TIMEOUT = "15 seconds";
 // Saved errors wait for a connection; a launch usually connects within this.
 const RETRY_INTERVAL = "1 minute";
 
-const decodeSaved = Schema.decodeUnknownOption(Schema.fromJsonString(MobileErrorReport));
+const decodeSaved = Schema.decodeUnknownOption(Schema.fromJsonString(SavedMobileError));
 
 /**
- * Sends saved errors oldest first, each batch to the first environment that takes it, and
- * deletes what was sent. Returns whether any are left.
+ * Where a saved error may go: only the environment whose screen raised it, since another may be
+ * someone else's server. A screen that shows no one environment, such as Home, leaves only the
+ * phone's sole paired environment, if it has just one. Null drops the error.
+ */
+function destinationOf(
+  environmentId: EnvironmentId | null,
+  paired: ReadonlySet<EnvironmentId>,
+): EnvironmentId | null {
+  if (environmentId !== null) return paired.has(environmentId) ? environmentId : null;
+  const [only, ...others] = paired;
+  return others.length === 0 ? (only ?? null) : null;
+}
+
+/**
+ * Sends each saved error, oldest first, to its one destination, where it waits while that
+ * environment is offline. Deletes what was sent and returns whether any are left.
  */
 export const sendSavedMobileErrors = Effect.fn("mobile.errors.send")(function* <E>(
   store: MobileErrorStore,
-  environmentIds: ReadonlyArray<EnvironmentId>,
+  pairedEnvironmentIds: ReadonlySet<EnvironmentId>,
   send: (
     environmentId: EnvironmentId,
     reports: ReadonlyArray<MobileErrorReport>,
   ) => Effect.Effect<void, E>,
 ) {
-  while (true) {
-    const saved = store.list().slice(0, MOBILE_ERROR_REPORTS_MAX_PER_CALL);
-    if (saved.length === 0) return false;
-    const batch = saved.flatMap((entry) => {
-      const report = decodeSaved(entry.text);
-      // A file no build can read would block every later one.
-      if (Option.isNone(report)) store.remove(entry.name);
-      return Option.isSome(report) ? [{ name: entry.name, report: report.value }] : [];
-    });
-    if (batch.length === 0) continue;
-    const reports = batch.map((entry) => entry.report);
-    let sent = false;
-    for (const environmentId of environmentIds) {
-      // An exit, not an error channel: tearing an environment down interrupts its request.
-      sent = Exit.isSuccess(yield* Effect.exit(send(environmentId, reports)));
-      if (sent) break;
+  const byEnvironment = new Map<
+    EnvironmentId,
+    Array<{ readonly name: string; readonly report: MobileErrorReport }>
+  >();
+  for (const file of store.list()) {
+    const saved = decodeSaved(file.text);
+    const environmentId = Option.isSome(saved)
+      ? destinationOf(saved.value.environmentId, pairedEnvironmentIds)
+      : null;
+    // A file no build can read would block every later one.
+    if (Option.isNone(saved) || environmentId === null) {
+      store.remove(file.name);
+      continue;
     }
-    if (!sent) return true;
-    for (const entry of batch) store.remove(entry.name);
+    const queue = byEnvironment.get(environmentId) ?? [];
+    queue.push({ name: file.name, report: saved.value.report });
+    byEnvironment.set(environmentId, queue);
   }
+  let left = false;
+  for (const [environmentId, queue] of byEnvironment) {
+    for (let start = 0; start < queue.length; start += MOBILE_ERROR_REPORTS_MAX_PER_CALL) {
+      const batch = queue.slice(start, start + MOBILE_ERROR_REPORTS_MAX_PER_CALL);
+      const reports = batch.map((entry) => entry.report);
+      // An exit, not an error channel: tearing an environment down interrupts its request.
+      if (!Exit.isSuccess(yield* Effect.exit(send(environmentId, reports)))) {
+        left = true;
+        break;
+      }
+      for (const entry of batch) store.remove(entry.name);
+    }
+  }
+  return left;
 });
 
-/** Fork: sends the phone's saved JavaScript errors to a connected server's error log. */
+/** Fork: sends the phone's saved JavaScript errors to the error logs of the servers that raised them. */
 export const layerReporter = Layer.effectDiscard(
   Effect.gen(function* () {
     const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
@@ -77,7 +104,7 @@ export const layerReporter = Layer.effectDiscard(
 
     const run = Effect.gen(function* () {
       const entries = yield* SubscriptionRef.get(registry.entries);
-      waiting = yield* sendSavedMobileErrors(mobileErrorStore, [...entries.keys()], send);
+      waiting = yield* sendSavedMobileErrors(mobileErrorStore, new Set(entries.keys()), send);
     }).pipe(
       Effect.catchCause((cause) =>
         Effect.logWarning("Could not send the phone's saved errors.", cause),

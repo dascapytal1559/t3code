@@ -38,47 +38,90 @@ function memoryStore(entries: Array<{ name: string; text: string }>) {
   return { files, store };
 }
 
-const saved = (count: number) =>
+const own = EnvironmentId.make("own");
+const colleague = EnvironmentId.make("colleague");
+
+const saved = (count: number, environmentId: EnvironmentId | null = own, from = 0) =>
   Array.from({ length: count }, (_, index) => {
-    const id = String(index).padStart(3, "0");
-    return { name: `${id}.json`, text: JSON.stringify(report(id)) };
+    const id = String(from + index).padStart(3, "0");
+    return { name: `${id}.json`, text: JSON.stringify({ environmentId, report: report(id) }) };
   });
 
-const offline = EnvironmentId.make("offline");
-const home = EnvironmentId.make("home");
+function recordingSend(offline: ReadonlySet<EnvironmentId> = new Set()) {
+  const calls: Array<{ environmentId: EnvironmentId; ids: string[] }> = [];
+  const send = (environmentId: EnvironmentId, reports: ReadonlyArray<MobileErrorReport>) => {
+    calls.push({ environmentId, ids: reports.map((entry) => entry.id) });
+    return offline.has(environmentId) ? Effect.fail("not connected") : Effect.void;
+  };
+  return { calls, send };
+}
 
 describe("sendSavedMobileErrors", () => {
   it.effect("sends oldest first in capped batches and deletes only what was taken", () =>
     Effect.gen(function* () {
       const { files, store } = memoryStore(saved(MOBILE_ERROR_REPORTS_MAX_PER_CALL + 5));
-      const calls: Array<{ environmentId: EnvironmentId; ids: string[] }> = [];
-      const left = yield* sendSavedMobileErrors(
-        store,
-        [offline, home],
-        (environmentId, reports) => {
-          calls.push({ environmentId, ids: reports.map((entry) => entry.id) });
-          return environmentId === offline ? Effect.fail("not connected") : Effect.void;
-        },
-      );
+      const { calls, send } = recordingSend();
+      const left = yield* sendSavedMobileErrors(store, new Set([own]), send);
 
       expect(left).toBe(false);
       expect(files.size).toBe(0);
       expect(calls.map((call) => [call.environmentId, call.ids.length])).toEqual([
-        [offline, MOBILE_ERROR_REPORTS_MAX_PER_CALL],
-        [home, MOBILE_ERROR_REPORTS_MAX_PER_CALL],
-        [offline, 5],
-        [home, 5],
+        [own, MOBILE_ERROR_REPORTS_MAX_PER_CALL],
+        [own, 5],
       ]);
-      expect(calls[1]!.ids[0]).toBe("000");
+      expect(calls[0]!.ids[0]).toBe("000");
     }),
   );
 
-  it.effect("keeps everything when no environment takes the reports", () =>
+  it.effect(
+    "keeps an error raised on an offline server's screen for it, never sending it to another",
+    () =>
+      Effect.gen(function* () {
+        const { files, store } = memoryStore([...saved(2, own), ...saved(1, colleague, 2)]);
+        const { calls, send } = recordingSend(new Set([own]));
+        const left = yield* sendSavedMobileErrors(store, new Set([colleague, own]), send);
+
+        expect(left).toBe(true);
+        expect(calls).toEqual([
+          { environmentId: own, ids: ["000", "001"] },
+          { environmentId: colleague, ids: ["002"] },
+        ]);
+        expect([...files.keys()]).toEqual(["000.json", "001.json"]);
+      }),
+  );
+
+  it.effect(
+    "drops an error whose server is no longer paired rather than sending it elsewhere",
+    () =>
+      Effect.gen(function* () {
+        const { files, store } = memoryStore(saved(1, colleague));
+        const { calls, send } = recordingSend();
+        const left = yield* sendSavedMobileErrors(store, new Set([own]), send);
+
+        expect(left).toBe(false);
+        expect(calls).toEqual([]);
+        expect(files.size).toBe(0);
+      }),
+  );
+
+  it.effect("sends an error from a screen of no one server only to a phone's sole server", () =>
     Effect.gen(function* () {
-      const { files, store } = memoryStore(saved(3));
-      const left = yield* sendSavedMobileErrors(store, [offline], () => Effect.interrupt);
-      expect(left).toBe(true);
-      expect(files.size).toBe(3);
+      const alone = memoryStore(saved(1, null));
+      const toOne = recordingSend();
+      yield* sendSavedMobileErrors(alone.store, new Set([own]), toOne.send);
+      expect(toOne.calls).toEqual([{ environmentId: own, ids: ["000"] }]);
+      expect(alone.files.size).toBe(0);
+
+      const shared = memoryStore(saved(1, null));
+      const toTwo = recordingSend();
+      const left = yield* sendSavedMobileErrors(
+        shared.store,
+        new Set([own, colleague]),
+        toTwo.send,
+      );
+      expect(left).toBe(false);
+      expect(toTwo.calls).toEqual([]);
+      expect(shared.files.size).toBe(0);
     }),
   );
 
@@ -86,15 +129,13 @@ describe("sendSavedMobileErrors", () => {
     Effect.gen(function* () {
       const { files, store } = memoryStore([
         { name: "000.json", text: "{truncated" },
-        ...saved(2).map((entry, index) => ({ ...entry, name: `00${index + 1}.json` })),
+        { name: "001.json", text: JSON.stringify(report("001")) },
+        ...saved(1, own, 2),
       ]);
-      const sent: string[] = [];
-      const left = yield* sendSavedMobileErrors(store, [home], (_environmentId, reports) => {
-        sent.push(...reports.map((entry) => entry.id));
-        return Effect.void;
-      });
+      const { calls, send } = recordingSend();
+      const left = yield* sendSavedMobileErrors(store, new Set([own]), send);
       expect(left).toBe(false);
-      expect(sent).toEqual(["000", "001"]);
+      expect(calls).toEqual([{ environmentId: own, ids: ["002"] }]);
       expect(files.size).toBe(0);
     }),
   );

@@ -1,8 +1,10 @@
 import {
+  EnvironmentId,
   MOBILE_ERROR_STACK_MAX_LENGTH,
   type MobileErrorKind,
-  type MobileErrorReport,
+  MobileErrorReport,
 } from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
 
 const LABEL_MAX_LENGTH = 128;
 
@@ -12,6 +14,31 @@ export interface MobileErrorContext {
   readonly platform: string;
   readonly osVersion: string | null;
   readonly screen: string | null;
+}
+
+/** A report kept on the phone, with the environment whose screen raised it: the only one it may go to. */
+export const SavedMobileError = Schema.Struct({
+  environmentId: Schema.NullOr(EnvironmentId),
+  report: MobileErrorReport,
+});
+export type SavedMobileError = typeof SavedMobileError.Type;
+
+export interface MobileErrorScreen {
+  readonly name: string | null;
+  readonly environmentId: EnvironmentId | null;
+}
+
+const isEnvironmentId = Schema.is(EnvironmentId);
+
+/** The route on screen, and the environment it shows when its path names one. */
+export function mobileErrorScreenOf(
+  route: { readonly name: string; readonly params?: object | undefined } | undefined,
+): MobileErrorScreen {
+  const environmentId: unknown = route?.params && Reflect.get(route.params, "environmentId");
+  return {
+    name: route?.name ?? null,
+    environmentId: isEnvironmentId(environmentId) ? environmentId : null,
+  };
 }
 
 const clip = (text: string, max: number) => (text.length > max ? text.slice(0, max) : text);

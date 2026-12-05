@@ -1,8 +1,16 @@
-import { MOBILE_ERROR_STACK_MAX_LENGTH, MobileErrorReport } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  MOBILE_ERROR_STACK_MAX_LENGTH,
+  MobileErrorReport,
+} from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 
-import { buildMobileErrorReport, type MobileErrorContext } from "./mobile-error-report";
+import {
+  buildMobileErrorReport,
+  type MobileErrorContext,
+  mobileErrorScreenOf,
+} from "./mobile-error-report";
 
 const context: MobileErrorContext = {
   appVersion: "1.0.0",
@@ -82,5 +90,19 @@ describe("buildMobileErrorReport", () => {
     const report = build(error, { screen: "r".repeat(500) });
     expect(report.stack).toHaveLength(MOBILE_ERROR_STACK_MAX_LENGTH);
     expect(isReport(report)).toBe(true);
+  });
+});
+
+describe("mobileErrorScreenOf", () => {
+  it("names the environment a route shows, and none for a route that shows no one environment", () => {
+    expect(
+      mobileErrorScreenOf({ name: "Thread", params: { environmentId: "own", threadId: "t" } }),
+    ).toEqual({ name: "Thread", environmentId: EnvironmentId.make("own") });
+    expect(mobileErrorScreenOf({ name: "Home" })).toEqual({ name: "Home", environmentId: null });
+    expect(mobileErrorScreenOf({ name: "Thread", params: { environmentId: "" } })).toEqual({
+      name: "Thread",
+      environmentId: null,
+    });
+    expect(mobileErrorScreenOf(undefined)).toEqual({ name: null, environmentId: null });
   });
 });

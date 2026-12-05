@@ -107,6 +107,7 @@ import {
   linkToRootPath,
   rootNavigationRef,
 } from "./lib/rootNavigation";
+import { mobileErrorScreenOf } from "./features/observability/mobile-error-report";
 import { setMobileErrorScreen } from "./features/observability/mobile-error-store";
 import { pruneNewTaskFlowStates } from "./features/threads/new-task-flow-state";
 import { pruneNewTaskBranchCheckouts } from "./features/threads/NewTaskDraftRouteScreen";
@@ -183,7 +184,7 @@ const Navigation = createStaticNavigation(RootStack);
 
 function handleNavigationStateChange(state: NavigationState | undefined): void {
   recordWorkspaceSelections(state);
-  setMobileErrorScreen(rootNavigationRef.getCurrentRoute()?.name ?? null);
+  setMobileErrorScreen(mobileErrorScreenOf(rootNavigationRef.getCurrentRoute()));
   presentPendingIncomingShare();
   resolvePendingNewTaskPromptLink(state);
   resolvePendingThreadPromptLink(state);

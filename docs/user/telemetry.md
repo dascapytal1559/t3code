@@ -15,7 +15,11 @@ When turned on, the server sends usage events to `ingest.t3.codes` under a hashe
 
 ## Phone errors
 
-The mobile app saves its own JavaScript errors and sends them, once connected, to the T3 server you paired it with. That server keeps them in `logs/mobile-errors.ndjson` under its data folder. They go to no one else, so **Send crash reports** does not affect them. Each report holds the error's type and its call frames with folders removed, plus the app build, the time, and the screen. It never holds the error's message, which can quote what you were writing.
+The mobile app saves its own JavaScript errors and sends each one to a single T3 server you paired it with, which keeps them in `logs/mobile-errors.ndjson` under its data folder. They go to no one else, so **Send crash reports** does not affect them.
+
+- An error raised on a screen of one server, such as one of its threads, goes only to that server, and waits on the phone while that server is offline.
+- An error raised on a screen that shows no single server (Home, Settings, Usage, a new task, connections, or while the app starts) goes to your server only when the phone is paired with just one. With two or more servers paired, those errors are dropped.
+- An error whose server you have since removed from the phone is dropped, never sent to another server. Each report holds the error's type and its call frames with folders removed, plus the app build, the time, and the screen. It never holds the error's message, which can quote what you were writing.
 
 ## Relay connection diagnostics
 
