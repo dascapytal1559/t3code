@@ -88,6 +88,53 @@ export const GROK_LIMITS = {
 } as const;
 
 /**
+ * Antigravity meters Gemini apart from Claude and GPT models, so Usage lists both allowances; the
+ * Claude and GPT one is untouched, which Antigravity reports with no reset time.
+ */
+export const ANTIGRAVITY_LIMITS = [
+  {
+    name: "Gemini Models",
+    weekly: { remaining: 0.58, resetsIn: 4 * DAY + 2 * HOUR },
+    session: { remaining: 0.81, resetsIn: 2 * HOUR + 10 * MINUTE },
+  },
+  {
+    name: "Claude and GPT models",
+    weekly: { remaining: 1, resetsIn: null },
+    session: { remaining: 1, resetsIn: null },
+  },
+] as const;
+
+/** `agy usage --json`'s answer, as Antigravity prints it. */
+export function antigravityUsageResponse() {
+  const bucket = (
+    group: string,
+    window: "weekly" | "5h",
+    limit: { readonly remaining: number; readonly resetsIn: number | null },
+  ) => ({
+    id: `${group}-${window}`,
+    window,
+    remaining_fraction: limit.remaining,
+    // An untouched allowance reports the Unix epoch.
+    reset_time: new Date(limit.resetsIn === null ? 0 : resetsAt(limit.resetsIn)).toISOString(),
+  });
+  return {
+    status: "SUCCESS",
+    command: {
+      name: "usage",
+      data: {
+        groups: ANTIGRAVITY_LIMITS.map((group, index) => ({
+          name: group.name,
+          buckets: [
+            bucket(`group${index}`, "weekly", group.weekly),
+            bucket(`group${index}`, "5h", group.session),
+          ],
+        })),
+      },
+    },
+  };
+}
+
+/**
  * Reset times count from the moment a limit is read, plus half a minute: Usage reads limits as it
  * opens, so its pictures show the same whole minutes in every run.
  */

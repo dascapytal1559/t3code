@@ -12,7 +12,13 @@ import {
   limitAccountCard,
   limitAccountTables,
 } from "./usageLimits.ts";
-import { limitColumnLabel, limitSpokenColumnLabel } from "./usageLimitsCopy.ts";
+import {
+  limitAccountLabel,
+  limitCellSpokenLabel,
+  limitColumnLabel,
+  limitRowLabels,
+  limitSpokenColumnLabel,
+} from "./usageLimitsCopy.ts";
 
 const now = Date.parse("2026-09-03T12:00:00.000Z");
 const resetsAt = "2026-09-06T12:00:00.000Z";
@@ -371,5 +377,74 @@ describe("limitColumnLabel", () => {
     expect(
       headings([account("Cursor", 1, [cursorWindow("totalPercentUsed", "Overall", 35)], "cursor")]),
     ).toEqual([null]);
+  });
+});
+
+describe("limitRowLabels", () => {
+  const gemini = {
+    id: "gemini-weekly",
+    kind: "weekly",
+    label: "Gemini Models · Weekly",
+    usedPercent: 40,
+    resetsAt,
+  } as const satisfies ServerProviderUsageWindow;
+  const thirdParty = { ...gemini, id: "3p-weekly", label: "Claude and GPT models · Weekly" };
+  const labels = (accounts: LimitAccount[]) => {
+    const [pool] = collectLimitPools(accounts, now);
+    return limitAccountCard(pool!)!.rows.map((row) => limitRowLabels(pool!, row, "Antigravity"));
+  };
+
+  it("leaves a provider's only account unnamed, and reads an allowance by its own name", () => {
+    expect(labels([account("Antigravity", 1, [gemini, thirdParty], "antigravity")])).toEqual([
+      { name: null, spoken: "Gemini Models" },
+      { name: null, spoken: "Claude and GPT models" },
+    ]);
+  });
+
+  it("names each of several accounts by number, and reads the allowance after it", () => {
+    expect(
+      labels([account("a", 1, [gemini], "antigravity"), account("b", 2, [gemini], "antigravity")]),
+    ).toEqual([
+      { name: "Account 1", spoken: "Account 1 Gemini Models" },
+      { name: "Account 2", spoken: "Account 2 Gemini Models" },
+    ]);
+  });
+
+  it("falls back from the account's number to its name, the provider, then email initials", () => {
+    const base = account("Claude", 1, [weekly]);
+    expect(limitAccountLabel({ ...base, accountNumber: null }, "Claude")).toBe("Claude");
+    expect(
+      limitAccountLabel({ ...base, accountNumber: null, displayName: null }, "Claude Code"),
+    ).toBe("Claude Code");
+    expect(
+      limitAccountLabel(
+        { ...base, accountNumber: null, displayName: null, email: "ada@example.com" },
+        "Claude Code",
+      ),
+    ).toBe("AE");
+  });
+});
+
+describe("limitCellSpokenLabel", () => {
+  const [pool] = collectLimitPools(
+    [account("Claude", 1, [{ ...weekly, windowDurationMins: 7 * 24 * 60 }, session])],
+    now,
+  );
+  const table = limitAccountCard(pool!)!;
+  const spoken = (index: number, lead: boolean) => {
+    const cell = table.rows[0]!.cells[index]!;
+    return limitCellSpokenLabel({
+      pool: pool!,
+      column: cell.column,
+      name: "Claude",
+      window: cell.member.window,
+      lead,
+      now,
+    });
+  };
+
+  it("reads the lead limit with its pace and the rest without", () => {
+    expect(spoken(0, true)).toBe("Claude, Weekly: 80% left, Under pace, resets in 3d 0h");
+    expect(spoken(1, false)).toBe("Claude, Session: 90% left, resets in 2h 0m");
   });
 });

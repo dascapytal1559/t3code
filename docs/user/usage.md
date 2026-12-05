@@ -319,8 +319,8 @@ A provider with one account shows only the reset. The short, paler bars to the r
 limits, such as Fable's share of the weekly or the 5-hour session, each under its own heading. A
 gap means the account does not report that limit. The line across a bar marks even pace: how much
 would be left now if you spread the limit evenly over its window. Claude's monthly spend is not
-shown. Antigravity counts Gemini models apart from Claude and GPT models: on web and desktop its
-card lists each as a row of its own, and on a phone each has its own card.
+shown. Antigravity counts Gemini models apart from Claude and GPT models, so its card lists each
+as a row of its own.
 
 Tap a bar, or on web and desktop hover or click it, for that limit's reset time, the account's plan,
 where it is signed in, and its banked reset credits, with **Use reset** to spend one.
@@ -337,8 +337,8 @@ model-specific weekly allowances keep their reported values.
 
 Opening Limits checks the selected connected environments automatically. Each client waits at
 least five minutes between automatic checks of an environment, including after a failed check.
-If a window still looks stale, refresh Limits to re-check every provider and hub. On web and
-desktop, a limit's details say how long ago its account's limits were read.
+If a window still looks stale, refresh Limits to re-check every provider and hub. A limit's details
+say how long ago its account's limits were read.
 
 Pick `/usage-limits` from the composer's command menu, or send it as a message, to check the
 current model's limits without leaving the conversation. The result opens above the composer and

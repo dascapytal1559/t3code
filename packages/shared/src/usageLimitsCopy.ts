@@ -11,10 +11,15 @@ import {
   collectExternalUsageLinks as collectExternalUsageLinksWith,
   cursorUsageWindowDetails as cursorUsageWindowDetailsBase,
   isModelScopedWindow,
+  type LimitAccount,
+  type LimitAccountRow,
+  type LimitPace,
   type LimitPool,
   type LimitPoolWindow,
   type LimitPresentations,
+  paceOf,
   providersWithLimits,
+  remainingPercent,
   type ResetCreditChoice,
   resetCountdown,
   unshownFailedHubAccounts,
@@ -86,6 +91,91 @@ export function limitSpokenColumnLabel(
 ): string {
   if (window.kind === "session") return ownName(window);
   return limitColumnLabel(pool, window, resolve) ?? ownName(window);
+}
+
+/**
+ * Fork: a Limits row's account name: its number among the provider's accounts when it has one, else
+ * its own name, the provider's when it has neither, or the email's initials.
+ */
+export function limitAccountLabel(
+  account: LimitAccount,
+  driverLabel: string,
+  resolve: M = mFallback,
+): string {
+  if (account.accountNumber !== null)
+    return resolve(msg`Account ${{ number: account.accountNumber }}`);
+  if (account.displayName) return account.displayName;
+  if (!account.email) return driverLabel;
+  const [local = "", domain = ""] = account.email.split("@");
+  return (
+    `${local[0] ?? ""}${domain[0] ?? ""}`.toUpperCase() ||
+    resolve(msg({ context: "fallback account name" })`Account`)
+  );
+}
+
+/**
+ * Fork: what a Limits row shows and says. A provider's only account goes unnamed; a row of an
+ * allowance metered apart (Antigravity's Gemini models) is read with that allowance's name.
+ */
+export function limitRowLabels(
+  pool: LimitPool,
+  row: LimitAccountRow,
+  driverLabel: string,
+  resolve: M = mFallback,
+): { readonly name: string | null; readonly spoken: string } {
+  const account = limitAccountLabel(row.account, driverLabel, resolve);
+  const name = pool.accounts.length > 1 ? account : null;
+  if (!row.group) return { name, spoken: account };
+  return { name, spoken: name ? `${name} ${row.group}` : row.group };
+}
+
+const PACE_COPY: Record<LimitPace, string> = {
+  ahead: msg("Ahead of pace"),
+  on: msg("On pace"),
+  under: msg("Under pace"),
+};
+
+/**
+ * Fork: one account's reading of one limit, read aloud. Only the row's lead limit reads its pace.
+ */
+export function limitCellSpokenLabel(
+  {
+    pool,
+    column,
+    name: account,
+    window,
+    lead,
+    now,
+  }: {
+    readonly pool: LimitPool;
+    readonly column: LimitPoolWindow;
+    /** The row's spoken name, from `limitRowLabels`. */
+    readonly name: string;
+    readonly window: ServerProviderUsageWindow;
+    readonly lead: boolean;
+    readonly now: number;
+  },
+  resolve: M = mFallback,
+): string {
+  const label = limitSpokenColumnLabel(pool, column, resolve);
+  const remaining = remainingPercent(window);
+  const resetsIn = formatResetsIn(window, now, resolve);
+  const paceOfWindow = lead ? paceOf(window, now) : null;
+  const pace = paceOfWindow ? resolve(PACE_COPY[paceOfWindow]) : null;
+  if (resetsIn && pace) {
+    return resolve(
+      msg`${{ account }}, ${{ window: label }}: ${{ remaining }}% left, ${{ pace }}, ${{ resetsIn }}`,
+    );
+  }
+  if (resetsIn) {
+    return resolve(
+      msg`${{ account }}, ${{ window: label }}: ${{ remaining }}% left, ${{ resetsIn }}`,
+    );
+  }
+  if (pace) {
+    return resolve(msg`${{ account }}, ${{ window: label }}: ${{ remaining }}% left, ${{ pace }}`);
+  }
+  return resolve(msg`${{ account }}, ${{ window: label }}: ${{ remaining }}% left`);
 }
 
 /** A window's label without the allowance or limit it belongs to ("Weekly · Fable" is "Fable"). */

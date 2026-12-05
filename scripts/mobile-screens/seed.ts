@@ -5,6 +5,7 @@
  * accounts; Codex and Grok limits come from a stand-in hub; workers reply through Replay.
  */
 import * as NodeChildProcess from "node:child_process";
+import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
@@ -54,10 +55,11 @@ import {
 
 const REPO_ROOT = NodePath.resolve(import.meta.dirname, "../..");
 const FAKE_CLAUDE = NodePath.join(import.meta.dirname, "fake-claude.ts");
+const FAKE_ANTIGRAVITY = NodePath.join(import.meta.dirname, "fake-antigravity.ts");
 const REPLAY_INSTANCE = ProviderInstanceId.make("devReplay");
-// Every other provider a title or reply could fall back to is off, and Codex only fails, so no
-// run reaches a paid model. Mirror of REAL_PROVIDERS in scripts/scenarios/start-app.ts.
-const DISABLED_PROVIDERS = ["codex", "cursor", "muse", "pi", "opencode", "antigravity"];
+// Every other provider a title or reply could fall back to is off, and Codex and Antigravity only
+// fail, so no run reaches a paid model. Mirror of REAL_PROVIDERS in scripts/scenarios/start-app.ts.
+const DISABLED_PROVIDERS = ["codex", "cursor", "muse", "pi", "opencode"];
 const SETTLED = new Set(["completed", "failed", "interrupted", "cancelled", "rolled_back"]);
 
 export class SeedError extends Schema.TaggedError<SeedError, { readonly brand: unique symbol }>()(
@@ -155,10 +157,32 @@ function writeHome(home: string, hubUrl: string) {
     name: "no-model",
     source: 'process.stderr.write("the screens fixture runs no model\\n");\nprocess.exit(1);',
   });
+  // Signed in with Google, so Usage reads its limits from the stand-in's `agy usage --json`.
+  const antigravityBinary = writeFakeCli({
+    directory: bin,
+    name: "agy",
+    source: `await import(${JSON.stringify(NodeURL.pathToFileURL(FAKE_ANTIGRAVITY).href)});`,
+  });
+  const antigravityProfile = NodePath.join(
+    home,
+    "userdata/providers/antigravity",
+    NodeCrypto.createHash("sha256").update("antigravity").digest("hex"),
+  );
+  NodeFS.mkdirSync(NodePath.join(antigravityProfile, "antigravity-acp"), { recursive: true });
+  NodeFS.writeFileSync(
+    NodePath.join(antigravityProfile, "antigravity-acp/antigravity-oauth-token"),
+    "made-up-token",
+  );
   const settings = {
     defaultModelSelection: { instanceId: AGENT_INSTANCE, model: AGENT_MODEL },
     providerInstances: {
       ...claudeInstances,
+      antigravity: {
+        driver: "antigravity",
+        enabled: true,
+        usageAccess: "allowed",
+        config: { binaryPath: antigravityBinary, authMethod: "oauth-personal" },
+      },
       ...Object.fromEntries(
         DISABLED_PROVIDERS.map((driver) => [
           driver,

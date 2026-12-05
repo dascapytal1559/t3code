@@ -124,6 +124,24 @@ export async function toBase(context: ScreenContext) {
   await settle(context.device);
 }
 
+async function openLimits(context: ScreenContext) {
+  await tap(context.device, /^Usage$/, { kind: SEAT });
+  // Grok's limits load last, and their labels change with the layout; the figure does not. Its
+  // card may sit below the screen, so look down the page, then go back to the top.
+  const grok = new RegExp(`\\b${100 - GROK_LIMITS.usedPercent}% left\\b`);
+  const deadline = Date.now() + 30_000;
+  for (;;) {
+    try {
+      await waitFor(context.device, grok, 3_000);
+      break;
+    } catch (error) {
+      if (Date.now() > deadline) throw error;
+      await context.device.attempt(["scroll", "down", "0.5", "--settle"]);
+    }
+  }
+  await context.device.run(["scroll", "top", "--settle"]);
+}
+
 const closeSheet = (label: RegExp) => async (context: ScreenContext) => {
   await tap(context.device, label);
   await waitGone(context.device, label);
@@ -207,14 +225,17 @@ export const SCREENS: ReadonlyArray<ScreenState> = [
     state: "limits",
     title: "Usage limits: three Claude accounts, Codex and Grok",
     covers: ["P7 Claude rows, and the Codex and Grok cards under them"],
+    go: openLimits,
+    leave: toBase,
+  },
+  {
+    screen: "usage",
+    state: "limits-end",
+    title: "Usage limits scrolled to the end: Antigravity's two allowances",
+    covers: ["P7 a provider's allowances metered apart, as rows of one card"],
     go: async (context) => {
-      await tap(context.device, /^Usage$/, { kind: SEAT });
-      // Grok's limits load last, and their labels change with the layout; the figure does not.
-      await waitFor(
-        context.device,
-        new RegExp(`\\b${100 - GROK_LIMITS.usedPercent}% left\\b`),
-        20_000,
-      );
+      await openLimits(context);
+      await context.device.run(["scroll", "bottom", "--settle"]);
     },
     leave: toBase,
   },

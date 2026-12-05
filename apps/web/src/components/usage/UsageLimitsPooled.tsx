@@ -11,13 +11,12 @@ import {
   type LimitPool,
   type LimitPoolMember,
   type LimitPoolWindow,
-  paceOf,
   paceRemainingPercent,
   remainingPercent,
   type ResetCreditChoice,
   resetCreditsForWindow,
 } from "@t3tools/shared/usageLimits";
-import { T, msg, useGT, useMessages } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import type { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import { AlertTriangleIcon, ExternalLinkIcon } from "lucide-react";
@@ -49,16 +48,11 @@ import {
   collectLimitNotices,
   cursorUsageWindowDetails,
   formatResetsIn,
+  limitCellSpokenLabel,
   limitColumnLabel,
-  limitSpokenColumnLabel,
+  limitRowLabels,
   resetCreditChoices,
 } from "@t3tools/shared/usageLimitsCopy";
-
-const PACE_LABEL = {
-  ahead: msg("Ahead of pace"),
-  on: msg("On pace"),
-  under: msg("Under pace"),
-} as const;
 
 /** Fork: a provider's card, and the page's other cards in its shape, as the phone draws them. */
 const CARD = "flex min-w-0 flex-col gap-2.5 rounded-xl border border-border bg-card px-3.5 py-3";
@@ -116,17 +110,6 @@ function AccountAvatar({
     );
   }
   return account.email ? <AccountChip email={account.email} /> : null;
-}
-
-/** Fork: the row's name, as the phone's: its number among the provider's accounts when it has one. */
-function useAccountLabel() {
-  const gt = useGT();
-  return (account: LimitAccount) => {
-    if (account.accountNumber !== null) return gt`Account ${{ number: account.accountNumber }}`;
-    if (account.displayName) return account.displayName;
-    if (!account.email) return limitsDriverLabel(account.driver);
-    return accountInitials(account.email);
-  };
 }
 
 function Row({ label, children }: { readonly label: string; readonly children: ReactNode }) {
@@ -386,10 +369,9 @@ function ProviderLimitsCard({
   readonly now: number;
 }) {
   const m = useMessages();
-  const label = useAccountLabel();
   const headings = columns.map((column) => limitColumnLabel(pool, column, m));
   const color = barColor(pool.driver);
-  const named = pool.accounts.length > 1;
+  const driverLabel = limitsDriverLabel(pool.driver);
   return (
     <section className={CARD}>
       <div className="flex items-center gap-3">
@@ -408,25 +390,22 @@ function ProviderLimitsCard({
         })}
       </div>
       <div className="flex flex-col gap-3">
-        {rows.map((row) => (
-          <AccountLimitRow
-            key={`${row.group ?? ""}:${row.account.key}`}
-            row={row}
-            pool={pool}
-            name={named ? label(row.account) : null}
-            spokenName={
-              row.group
-                ? named
-                  ? `${label(row.account)} ${row.group}`
-                  : row.group
-                : label(row.account)
-            }
-            columns={columns}
-            headings={headings}
-            color={normalizeProviderAccentColor(row.account.accentColor) ?? color}
-            now={now}
-          />
-        ))}
+        {rows.map((row) => {
+          const { name, spoken } = limitRowLabels(pool, row, driverLabel, m);
+          return (
+            <AccountLimitRow
+              key={`${row.group ?? ""}:${row.account.key}`}
+              row={row}
+              pool={pool}
+              name={name}
+              spokenName={spoken}
+              columns={columns}
+              headings={headings}
+              color={normalizeProviderAccentColor(row.account.accentColor) ?? color}
+              now={now}
+            />
+          );
+        })}
       </div>
     </section>
   );
@@ -520,7 +499,6 @@ function AccountLimitCells({
   redeem,
 }: AccountLimitRowProps & { readonly redeem: ReturnType<typeof useResetCredit> | null }) {
   const popover = use(SegmentPopoverContext) ?? undefined;
-  const gt = useGT();
   const m = useMessages();
   return (
     <div className="flex gap-3">
@@ -574,21 +552,10 @@ function AccountLimitCells({
             </div>
           );
         }
-        const pace = lead ? paceOf(window, now) : null;
-        const paceLabel = pace ? m(PACE_LABEL[pace]) : null;
-        const values = {
-          account: spokenName,
-          window: limitSpokenColumnLabel(pool, column, m),
-          remaining: percent,
-        };
-        const spoken =
-          resetsIn && paceLabel
-            ? gt`${{ account: values.account }}, ${{ window: values.window }}: ${{ remaining: values.remaining }}% left, ${{ pace: paceLabel }}, ${{ resetsIn }}`
-            : resetsIn
-              ? gt`${{ account: values.account }}, ${{ window: values.window }}: ${{ remaining: values.remaining }}% left, ${{ resetsIn }}`
-              : paceLabel
-                ? gt`${{ account: values.account }}, ${{ window: values.window }}: ${{ remaining: values.remaining }}% left, ${{ pace: paceLabel }}`
-                : gt`${{ account: values.account }}, ${{ window: values.window }}: ${{ remaining: values.remaining }}% left`;
+        const spoken = limitCellSpokenLabel(
+          { pool, column, name: spokenName, window, lead, now },
+          m,
+        );
         const details =
           pool.driver === "cursor" ? cursorUsageWindowDetails(column.id, pool, m) : undefined;
         const payload: SegmentPayload = {

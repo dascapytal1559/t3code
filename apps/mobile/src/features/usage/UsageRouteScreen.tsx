@@ -346,6 +346,7 @@ function UsageScreen(props: {
               ) : showingLimits ? (
                 <UsageLimitsSection
                   now={limits.now}
+                  width={Math.min(width - PAGE_EDGE * 2, MAX_CONTENT_WIDTH)}
                   failedLabels={limits.failedLabels}
                   selectedEnvironmentIds={selectedEnvironmentIds}
                 />

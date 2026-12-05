@@ -898,7 +898,7 @@ workers/four-two-line,context/near-full` and `--themes light` narrow a run, and
 The run takes the heavy-test lock (`~/.local/state/heavy-test.lock`) itself and
 waits up to 20 minutes for it; `--lock none` skips that when the caller holds it.
 A full run takes about 9 minutes: per side, a 40-second seed, a bundle build
-and 11 states in light and dark. It exits non-zero when a picture could not be
+and 12 states in light and dark. It exits non-zero when a picture could not be
 taken.
 
 **The made-up phone.** Each side starts from a fresh throwaway server under
@@ -908,7 +908,8 @@ and refuses any other. `vp run mobile:screens seed` starts one alone, to look ar
 
 - Firstmate and Bosun, pinned, on a stand-in Claude CLI with three accounts
   whose weekly, Fable and 5-hour limits show under Usage, beside Codex and Grok
-  limits from a stand-in limits hub, which banks Codex two resets.
+  limits from a stand-in limits hub, which banks Codex two resets, and
+  Antigravity's Gemini and Claude/GPT allowances from a stand-in `agy`.
 - Firstmate's long thread at 320K tokens: 80% of the 400K window the stand-in
   Claude reports, short of its 367K compact point, as Claude Code reports a
   1M model's window today. Its 4 workers have two-line titles in every status.
@@ -1150,7 +1151,7 @@ with their sizes and colours in `usageChartLayout.ts`, `usageBreakdownRows.ts`,
 
 Its Limits view, and the Limits view on web and desktop, draw every provider
 the same way: one card listing each account as a row of two lines, figures over
-thin bars (`AccountLimitRows` on the phone, `ProviderLimitsCard` on web).
+thin bars (`ProviderLimitsCard` in each app).
 The lead limit, the weekly or a provider's first limit when it has none (Grok
 Build's), takes the row's spare width, with its figure at the right and its
 reset after the account's name; a provider's only account shows the reset
@@ -1167,21 +1168,26 @@ are the account's banked resets that refill that limit (which ones do is under
 A side column keeps room for its widest badge only when some account in it has
 one, through a hidden copy of that badge (`ResetRoom`), so a card without resets
 is as narrow as before. Antigravity meters Gemini apart from Claude and GPT
-models and names its limits "Gemini Models · Weekly", so it gets a card per
-allowance, titled with the allowance after the provider. On the phone any limit
+models and names its limits "Gemini Models · Weekly", so its card lists each
+allowance as rows of their own under the columns they share by name, the
+allowance named in blue after the account (`limitAccountCard`). On the phone any limit
 opens its account, which keeps that limit's reset time, the reset credits and,
 for Grok Build, which models an allowance covers; on web and desktop it opens a
-popover with the same and **Use reset**. Web puts the cards in a grid, two
-across when the window has room. Upstream instead draws one pooled bar per limit
+popover with the same and **Use reset**. Both say how long ago the account's
+limits were read. Where there is room for two 384 pt columns, the cards flow
+down columns, each packed under the one above so a short card leaves no gap
+beside a tall one: CSS columns on web, `packLimitsColumns` over measured card
+heights on a tablet. Upstream instead draws one pooled bar per limit
 window with a segment per account.
 
 <img src="media/phone-limits.png" width="300" alt="The phone's Limits page with made-up data: the Codex card with Weekly and 5h headings and two account rows, each with resets in after the name, a bold weekly figure over a long thin bar and a muted 5h figure over a short one; the Claude card with Weekly, Fable and 5h columns over three account rows; the Grok card's lone row showing only resets in 6d 17h and 100%"> <img src="media/phone-limits-dark.png" width="300" alt="The same page in dark mode">
 
 <img src="media/desktop-limits.png" width="500" alt="The desktop Usage page on Limits with made-up data: Claude, Codex and two Antigravity cards (Gemini Models; Claude and GPT models) two across, each with a Weekly heading and side columns such as Fable and 5h; tickets with counts sit before the figures of the limits with banked resets"> <img src="media/desktop-limits-dark.png" width="500" alt="The same page in dark mode">
 
-For syncs, that is the row table `limitAccountTables` in
-`packages/shared/src/usageLimits.ts`, the headings `limitColumnLabel` and
-`limitSpokenColumnLabel` in `usageLimitsCopy.ts`, and in each app's
+For syncs, that is the row table `limitAccountCard` in
+`packages/shared/src/usageLimits.ts`, the headings `limitColumnLabel`, row
+names `limitRowLabels` and spoken readings `limitCellSpokenLabel` in
+`usageLimitsCopy.ts`, and in each app's
 `UsageLimitsPooled.tsx` the cards, `AccountLimitRow`, `ThinBar`, `SideWidth`,
 `ResetBadge` and `ResetRoom`. Web keeps upstream's `SegmentPopover` for a
 limit's details. The fork deleted upstream's `PoolWindowCard`, `AccountChip`,
