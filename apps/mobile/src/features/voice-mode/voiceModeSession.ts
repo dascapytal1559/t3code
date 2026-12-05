@@ -140,8 +140,12 @@ export interface VoiceModeView {
   readonly problem: string | null;
 }
 
-/** An Action button run: how many presses can mean anything, and whether its first acted as it came. */
+/**
+ * An Action button run: what each gesture meant when it began, how many presses can mean
+ * anything, and whether its first acted as it came.
+ */
 interface PressRun {
+  readonly gestures: VoiceModeGestures;
   readonly limit: number;
   readonly actedAtOnce: boolean;
 }
@@ -211,7 +215,7 @@ export class VoiceModeSession {
   private stopped = false;
   private writingReplyBox = false;
   private readonly actionPresses = new PressCounter<PressRun>((run, count) => {
-    if (count > 1 || !run.actedAtOnce) this.presses(count);
+    if (count > 1 || !run.actedAtOnce) this.presses(run, count);
   });
 
   constructor(
@@ -317,24 +321,34 @@ export class VoiceModeSession {
   /** A run ends at once on reaching the most presses that mean anything, else when its window closes. */
   private actionButton(at: number): void {
     const limit = pressLimit(this.state);
-    const run = { limit, actedAtOnce: firstPressActsAtOnce(this.state) };
+    const run = {
+      gestures: voiceModeGestures(this.state),
+      limit,
+      actedAtOnce: firstPressActsAtOnce(this.state),
+    };
     const window = this.dependencies.actionButtonWindow();
     const press = this.actionPresses.press(at, window, run, limit);
     if (press === null) return;
     if (press.count === press.first.limit || (press.count === 1 && press.first.actedAtOnce)) {
-      this.presses(press.count);
+      this.presses(press.first, press.count);
     }
   }
 
-  private presses(count: number): void {
-    this.dispatch({ type: gestureOfPresses(count) });
+  private presses(run: PressRun, count: number): void {
+    const gesture = gestureOfPresses(count);
+    this.dispatch({ type: "pressRun", gesture, action: run.gestures[gesture] });
   }
 
   private dispatch(event: VoiceModeEvent): void {
     if (this.stopped) return;
     const step = reduceVoiceMode(this.state, event);
     this.state = step.state;
-    if (event.type === "press" || event.type === "doublePress" || event.type === "triplePress") {
+    if (
+      event.type === "press" ||
+      event.type === "doublePress" ||
+      event.type === "triplePress" ||
+      event.type === "pressRun"
+    ) {
       this.problem = null;
     }
     this.publish();

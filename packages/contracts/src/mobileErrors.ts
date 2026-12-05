@@ -3,7 +3,6 @@ import * as Schema from "effect/Schema";
 import { IsoDateTime, TrimmedNonEmptyString } from "./baseSchemas.ts";
 
 /** Fork: the phone keeps its JavaScript errors and sends them to its server on the next launch. */
-export const MOBILE_ERROR_MESSAGE_MAX_LENGTH = 2_000;
 export const MOBILE_ERROR_STACK_MAX_LENGTH = 16_000;
 export const MOBILE_ERROR_REPORTS_MAX_PER_CALL = 50;
 
@@ -18,7 +17,9 @@ export const MobileErrorReport = Schema.Struct({
   kind: MobileErrorKind,
   /** React Native aborts the app after a fatal error. */
   fatal: Schema.Boolean,
-  message: Schema.String.check(Schema.isMaxLength(MOBILE_ERROR_MESSAGE_MAX_LENGTH)),
+  /** The error's type, such as TypeError. Never its message, which can hold what the user wrote. */
+  name: Schema.NullOr(Label),
+  /** Call frames only, each file named without its folders. */
   stack: Schema.NullOr(Schema.String.check(Schema.isMaxLength(MOBILE_ERROR_STACK_MAX_LENGTH))),
   occurredAt: IsoDateTime,
   appVersion: Schema.NullOr(Label),

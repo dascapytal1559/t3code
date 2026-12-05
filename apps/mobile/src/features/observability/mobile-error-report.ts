@@ -1,5 +1,4 @@
 import {
-  MOBILE_ERROR_MESSAGE_MAX_LENGTH,
   MOBILE_ERROR_STACK_MAX_LENGTH,
   type MobileErrorKind,
   type MobileErrorReport,
@@ -18,19 +17,30 @@ export interface MobileErrorContext {
 const clip = (text: string, max: number) => (text.length > max ? text.slice(0, max) : text);
 const label = (text: string | null) => (text === null ? null : clip(text, LABEL_MAX_LENGTH));
 
-function describe(error: unknown): string {
-  if (error instanceof Error) {
-    return error.name && error.name !== "Error" ? `${error.name}: ${error.message}` : error.message;
-  }
-  if (typeof error === "string") return error;
-  try {
-    return JSON.stringify(error) ?? String(error);
-  } catch {
-    return String(error);
-  }
+const FRAME = /^\s*at\s/;
+// A URL's origin and a path's folders, so a frame names only its file.
+const FOLDERS = /(?:[a-z][\w+.-]*:\/\/[^/\s()]*)?(?:\/[^/\s()]*)*\//gi;
+
+/**
+ * The call frames of a stack, which begins with the error's name and message: Hermes repeats the
+ * message there, and it can run over several lines.
+ */
+function scrubStack(error: Error): string | null {
+  if (typeof error.stack !== "string") return null;
+  const headerLines = `${error.name}: ${String(error.message)}`.split("\n").length;
+  const frames = error.stack
+    .split("\n")
+    .slice(headerLines)
+    .filter((line) => FRAME.test(line))
+    .map((line) => line.replace(FOLDERS, ""));
+  return frames.length === 0 ? null : clip(frames.join("\n"), MOBILE_ERROR_STACK_MAX_LENGTH);
 }
 
-/** Shapes any thrown value into a report that always fits the server's limits. */
+/**
+ * Shapes any thrown value into a report that always fits the server's limits. It carries the
+ * error's type and call frames only: no message, which can quote a draft or a server's reply, and
+ * no folders, which name the device's app install.
+ */
 export function buildMobileErrorReport(input: {
   readonly id: string;
   readonly error: unknown;
@@ -40,13 +50,12 @@ export function buildMobileErrorReport(input: {
   readonly context: MobileErrorContext;
 }): MobileErrorReport {
   const { error, context } = input;
-  const stack = error instanceof Error && typeof error.stack === "string" ? error.stack : null;
   return {
     id: input.id,
     kind: input.kind,
     fatal: input.fatal,
-    message: clip(describe(error), MOBILE_ERROR_MESSAGE_MAX_LENGTH),
-    stack: stack === null ? null : clip(stack, MOBILE_ERROR_STACK_MAX_LENGTH),
+    name: error instanceof Error && error.name !== "" ? label(error.name) : null,
+    stack: error instanceof Error ? scrubStack(error) : null,
     occurredAt: input.occurredAt.toISOString(),
     appVersion: label(context.appVersion),
     build: label(context.build),

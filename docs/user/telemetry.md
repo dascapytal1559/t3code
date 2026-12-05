@@ -15,7 +15,7 @@ When turned on, the server sends usage events to `ingest.t3.codes` under a hashe
 
 ## Phone errors
 
-The mobile app saves its own JavaScript errors and sends them, once connected, to the T3 server you paired it with. That server keeps them in `logs/mobile-errors.ndjson` under its data folder. They go to no one else, so **Send crash reports** does not affect them.
+The mobile app saves its own JavaScript errors and sends them, once connected, to the T3 server you paired it with. That server keeps them in `logs/mobile-errors.ndjson` under its data folder. They go to no one else, so **Send crash reports** does not affect them. Each report holds the error's type and its call frames with folders removed, plus the app build, the time, and the screen. It never holds the error's message, which can quote what you were writing.
 
 ## Relay connection diagnostics
 

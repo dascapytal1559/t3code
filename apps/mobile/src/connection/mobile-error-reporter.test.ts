@@ -19,7 +19,7 @@ const report = (id: string): MobileErrorReport => ({
   id,
   kind: "error",
   fatal: false,
-  message: `error ${id}`,
+  name: "TypeError",
   stack: null,
   occurredAt: "2026-12-04T09:30:00.000Z",
   appVersion: null,

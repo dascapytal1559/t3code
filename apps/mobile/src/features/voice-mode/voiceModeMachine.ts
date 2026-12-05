@@ -90,6 +90,15 @@ export type VoiceModeEvent =
   | { readonly type: "doublePress" }
   /** Three presses: the stem's previous track. Stands in for the press-and-hold iOS keeps for itself. */
   | { readonly type: "triplePress" }
+  /**
+   * A counted run of presses, such as the Action button's, settled once the state may have moved
+   * on: it does what its gesture meant when the run began.
+   */
+  | {
+      readonly type: "pressRun";
+      readonly gesture: VoiceModeGesture;
+      readonly action: VoiceModeAction | null;
+    }
   | { readonly type: "message"; readonly message: VoiceModeMessage }
   /** The Read aloud button on one message: read it now, ahead of anything waiting. */
   | { readonly type: "readNow"; readonly message: VoiceModeMessage }
@@ -265,6 +274,7 @@ function sendReply(state: VoiceModeState): VoiceModeStep {
     case "recording":
       return closeMicrophone(state, "send");
     case "transcribing":
+      // Only a run begun while recording gets here: its first press already closed the microphone.
       return unchanged({ ...state, reply: { kind: "transcribing", next: "send" } });
     case "starting":
     case "sending":
@@ -354,15 +364,32 @@ function underWay(action: VoiceModeAction, state: VoiceModeState): boolean {
   }
 }
 
+/** The gesture an event presses and what it does, or null for an event that is no press. */
+function pressedBy(
+  state: VoiceModeState,
+  event: VoiceModeEvent,
+): { readonly gesture: VoiceModeGesture; readonly action: VoiceModeAction | null } | null {
+  switch (event.type) {
+    case "press":
+    case "doublePress":
+    case "triplePress":
+      return { gesture: event.type, action: voiceModeGestures(state)[event.type] };
+    case "pressRun":
+      return { gesture: event.gesture, action: event.action };
+    default:
+      return null;
+  }
+}
+
 /** The gesture this event pressed now busy with its action, or the one already busy while it still is. */
 function nextBusy(
   before: VoiceModeState,
   event: VoiceModeEvent,
   after: VoiceModeState,
 ): VoiceModeBusy | null {
-  if (event.type === "press" || event.type === "doublePress" || event.type === "triplePress") {
-    const action = voiceModeGestures(before)[event.type];
-    if (action !== null && underWay(action, after)) return { gesture: event.type, action };
+  const pressed = pressedBy(before, event);
+  if (pressed?.action != null && underWay(pressed.action, after)) {
+    return { gesture: pressed.gesture, action: pressed.action };
   }
   return before.busy !== null && underWay(before.busy.action, after) ? before.busy : null;
 }
@@ -379,6 +406,9 @@ function reduce(state: VoiceModeState, event: VoiceModeEvent): VoiceModeStep {
     case "doublePress":
     case "triplePress":
       return perform(state, voiceModeGestures(state)[event.type]);
+
+    case "pressRun":
+      return perform(state, event.action);
 
     case "message":
       return read({ ...state, queue: [...state.queue, event.message] });
@@ -562,7 +592,8 @@ export interface VoiceModeGestures {
 /**
  * The press map: what one, two and three presses do right now, and the only one. The stem and the
  * Action button go through it in `reduceVoiceMode`; the shelf's and lock screen's buttons are
- * labelled from it. Two presses start a reply wherever one can start, so it never moves.
+ * labelled from it. Two presses start a reply wherever one can start, so it never moves. Nothing
+ * sends while a recording is written down, since its words are not in the box yet.
  */
 export function voiceModeGestures(state: VoiceModeState): VoiceModeGestures {
   switch (state.reply.kind) {
@@ -591,7 +622,7 @@ export function voiceModeGestures(state: VoiceModeState): VoiceModeGestures {
     case "recording":
       return { press: "keep", doublePress: "send", triplePress: "discard" };
     case "transcribing":
-      return { press: "another", doublePress: "send", triplePress: "discard" };
+      return { press: "another", doublePress: null, triplePress: "discard" };
     case "starting":
       return { press: null, doublePress: null, triplePress: "discard" };
     case "sending":

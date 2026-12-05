@@ -61,7 +61,7 @@ describe("counted presses", () => {
     { state: "waiting, words typed", limit: 3, atOnce: false },
     { state: "opening", limit: 3, atOnce: false },
     { state: "listening", limit: 3, atOnce: true },
-    { state: "transcribing", limit: 3, atOnce: true },
+    { state: "transcribing", limit: 3, atOnce: false },
     { state: "ready", limit: 3, atOnce: false },
     { state: "sending", limit: 1, atOnce: false },
   ] as const)(

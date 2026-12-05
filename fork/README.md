@@ -914,10 +914,11 @@ reinstalling the commit's exact packages; the script's header shows how.
 ### Phone errors reach your server
 
 The phone saves every JavaScript error, fatal or not, to its own storage before
-React Native can abort the app: message, stack, build, time and the screen it
-was on. Once it is connected, it sends what it saved to a T3 server it is paired
-with, which appends one JSON line per error to
-`<base dir>/userdata/logs/mobile-errors.ndjson` (`~/.t3-fork/userdata/...` for the
+React Native can abort the app: its type, its call frames, build, time and the
+screen it was on. A report never holds the error's message, which can quote a
+draft, and its frames keep file names without folders. Once it is connected, it
+sends what it saved to a T3 server it is paired with, which appends one JSON
+line per error to `<base dir>/userdata/logs/mobile-errors.ndjson` (`~/.t3-fork/userdata/...` for the
 fork desktop). The server stops adding lines at 20 MB. Nothing goes to an outside
 service, so this does not follow **Send crash reports**.
 

@@ -136,6 +136,11 @@ describe("the on-screen controls", () => {
       events: [doublePress, recordingStarted],
       gestures: ["keep", "send", "discard"],
     },
+    {
+      name: "transcribing",
+      events: [doublePress, recordingStarted, press],
+      gestures: ["another", null, "discard"],
+    },
     { name: "a reply ready", events: repliedOnce, gestures: ["another", "send", "dropLast"] },
     {
       name: "typed words only",
@@ -226,6 +231,14 @@ describe("replying", () => {
     const closing = play([message(A), doublePress, recordingStarted, doublePress]);
     expect(closing.effects).toEqual(["finishRecording", "cue:captured"]);
     expect(play([transcribed], closing.state).effects).toEqual(["send"]);
+  });
+
+  it("sends nothing on a double press while transcribing, and keeps the words once they land", () => {
+    const pressed = play([message(A), doublePress, recordingStarted, press, doublePress]);
+    expect(pressed.effects).toEqual(["cue:nothing"]);
+    const landed = play([transcribed], pressed.state);
+    expect(landed.effects).toEqual([]);
+    expect(landed.status).toBe("ready");
   });
 
   it("starts another recording as soon as the one being transcribed lands", () => {
@@ -477,7 +490,12 @@ describe("a pressed gesture stays busy until its result shows", () => {
     expect(reopening.status).toBe("opening");
     expect(reopening.state.busy).toEqual({ gesture: "press", action: "another" });
 
-    const sendInstead = play([...recording, press, doublePress]);
+    // Two Action button presses begun while recording, the first of which closed the microphone.
+    const sendInstead = play([
+      ...recording,
+      press,
+      { type: "pressRun", gesture: "doublePress", action: "send" },
+    ]);
     expect(sendInstead.state.busy).toEqual({ gesture: "doublePress", action: "send" });
   });
 

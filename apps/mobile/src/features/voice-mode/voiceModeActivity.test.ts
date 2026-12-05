@@ -97,7 +97,6 @@ describe("the lock screen's buttons", () => {
     ).toEqual([
       { target: "discard", label: "Discard", systemImage: "trash", prominent: false, busy: false },
       { target: "keep", label: "Done", systemImage: "hourglass", prominent: true, busy: true },
-      { target: "send", label: "Send", systemImage: "arrow.up", prominent: false, busy: false },
     ]);
 
     const sending = viewAfter([

@@ -588,6 +588,52 @@ describe("the Action button", () => {
     ]);
   });
 
+  it("sends on two presses begun while recording, though the words land before the window closes", async () => {
+    using _clock = fakeClock();
+    const h = await harness();
+    await h.run(
+      () => h.remote("next"),
+      () => h.recorder({ type: "started" }),
+      () => h.actionButton(),
+      () => h.wait(600),
+      () => h.actionButton(),
+      () => h.recorder({ type: "transcribed", text: "Ship it." }),
+      () => h.wait(ACTION_BUTTON_WINDOW),
+    );
+    expect(h.log).toEqual([
+      "open microphone",
+      "cue listen",
+      "close microphone",
+      "cue captured",
+      "send: Ship it.",
+      "cue sent",
+    ]);
+  });
+
+  it("neither sends nor opens the microphone on two presses begun while transcribing", async () => {
+    using _clock = fakeClock();
+    const h = await harness();
+    await h.run(
+      () => h.remote("next"),
+      () => h.recorder({ type: "started" }),
+      () => h.remote("toggle"),
+      () => h.actionButton(),
+      () => h.wait(600),
+      () => h.recorder({ type: "transcribed", text: "Ship it." }),
+      () => h.actionButton(),
+      () => h.wait(ACTION_BUTTON_WINDOW),
+    );
+    expect(h.log).toEqual([
+      "open microphone",
+      "cue listen",
+      "close microphone",
+      "cue captured",
+      "cue nothing",
+    ]);
+    expect(h.draft()).toBe("Ship it.");
+    expect(h.views.at(-1)?.status).toBe("ready");
+  });
+
   it("skips the message being read with three presses at once", async () => {
     using _clock = fakeClock();
     const h = await harness();

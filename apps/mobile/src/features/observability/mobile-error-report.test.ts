@@ -1,8 +1,4 @@
-import {
-  MOBILE_ERROR_MESSAGE_MAX_LENGTH,
-  MOBILE_ERROR_STACK_MAX_LENGTH,
-  MobileErrorReport,
-} from "@t3tools/contracts";
+import { MOBILE_ERROR_STACK_MAX_LENGTH, MobileErrorReport } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -27,35 +23,63 @@ const build = (error: unknown, overrides: Partial<MobileErrorContext> = {}) =>
   });
 const isReport = Schema.is(MobileErrorReport);
 
+const frames = (count: number) =>
+  Array.from({ length: count }, (_, index) => `    at frame${index} (main.jsbundle:1:${index})`);
+
 describe("buildMobileErrorReport", () => {
-  it("keeps an error's type, message, stack, time and screen", () => {
-    const error = new TypeError("undefined is not a function");
+  it("keeps an error's type, call frames, time and screen, and never its message", () => {
+    const error = new TypeError("Draft: meet Sam\nat noon in /Users/sam/plans.md");
+    error.stack = [
+      "TypeError: Draft: meet Sam",
+      "at noon in /Users/sam/plans.md",
+      "    at send (/private/var/containers/Bundle/Application/0A1B/T3.app/main.jsbundle:1:2345)",
+      "    at anonymous (address at /private/var/containers/Bundle/Application/0A1B/T3.app/main.jsbundle:1:99)",
+      "    at load (http://192.168.1.20:8081/index.bundle?platform=ios&dev=true:40:7)",
+      "    at native (native)",
+    ].join("\n");
     const report = build(error);
-    expect(report).toMatchObject({
-      message: "TypeError: undefined is not a function",
-      stack: error.stack,
+    expect(report).toEqual({
+      id: "report-1",
+      kind: "error",
+      fatal: true,
+      name: "TypeError",
+      stack: [
+        "    at send (main.jsbundle:1:2345)",
+        "    at anonymous (address at main.jsbundle:1:99)",
+        "    at load (index.bundle?platform=ios&dev=true:40:7)",
+        "    at native (native)",
+      ].join("\n"),
       occurredAt: "2026-12-04T09:30:00.000Z",
+      appVersion: "1.0.0",
       build: "142",
+      platform: "ios",
+      osVersion: "26.1",
       screen: "Thread",
     });
+    expect(JSON.stringify(report)).not.toMatch(/Draft|Sam|noon|Users|private|192\.168/);
     expect(isReport(report)).toBe(true);
   });
 
-  it("describes thrown values that are not errors", () => {
-    expect(build("plain text").message).toBe("plain text");
-    expect(build({ code: 7 }).message).toBe('{"code":7}');
-    expect(build(undefined).message).toBe("undefined");
-    expect(build("plain text").stack).toBeNull();
+  it("keeps nothing of thrown values that are not errors", () => {
     const circular: Record<string, unknown> = {};
     circular.self = circular;
-    expect(build(circular).message).toBe("[object Object]");
+    for (const value of ["draft text", { draft: "text" }, undefined, circular]) {
+      expect(build(value)).toMatchObject({ name: null, stack: null });
+      expect(JSON.stringify(build(value))).not.toMatch(/draft|text/);
+    }
+  });
+
+  it("reports a stack with no call frames as none", () => {
+    const error = new Error("only words");
+    error.stack = "Error: only words";
+    expect(build(error).stack).toBeNull();
   });
 
   it("clips everything to what the server accepts", () => {
-    const error = new Error("m".repeat(MOBILE_ERROR_MESSAGE_MAX_LENGTH + 10));
-    error.stack = "s".repeat(MOBILE_ERROR_STACK_MAX_LENGTH + 10);
+    const error = new Error("m");
+    error.name = "n".repeat(500);
+    error.stack = [`${error.name}: m`, ...frames(MOBILE_ERROR_STACK_MAX_LENGTH / 10)].join("\n");
     const report = build(error, { screen: "r".repeat(500) });
-    expect(report.message).toHaveLength(MOBILE_ERROR_MESSAGE_MAX_LENGTH);
     expect(report.stack).toHaveLength(MOBILE_ERROR_STACK_MAX_LENGTH);
     expect(isReport(report)).toBe(true);
   });

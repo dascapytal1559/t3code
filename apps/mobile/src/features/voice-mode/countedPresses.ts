@@ -7,8 +7,9 @@ import {
 
 /**
  * For a control that reports each press on its own and leaves the counting to the app, such as
- * the Action button. A run of presses means what the press map says that many presses mean; this
- * decides only when a run can act before its window closes, from the press map itself.
+ * the Action button. A run of presses means what the press map said that many presses mean when
+ * the run began, however the state moves while it is counted; this decides only when a run can
+ * act before its window closes, from the press map itself.
  */
 
 const GESTURES = [
@@ -36,10 +37,14 @@ export function pressLimit(state: VoiceModeState): number {
  * closing the microphone.
  */
 export function firstPressActsAtOnce(state: VoiceModeState): boolean {
-  if (voiceModeGestures(state).press === null) return false;
+  const gestures = voiceModeGestures(state);
+  if (gestures.press === null) return false;
   const pressed = reduceVoiceMode(state, { type: "press" }).state;
-  return GESTURES.slice(1, pressLimit(state)).every((type) =>
-    sameValue(reduceVoiceMode(pressed, { type }).state, reduceVoiceMode(state, { type }).state),
+  return GESTURES.slice(1, pressLimit(state)).every((gesture) =>
+    sameValue(
+      reduceVoiceMode(pressed, { type: "pressRun", gesture, action: gestures[gesture] }).state,
+      reduceVoiceMode(state, { type: gesture }).state,
+    ),
   );
 }
 
