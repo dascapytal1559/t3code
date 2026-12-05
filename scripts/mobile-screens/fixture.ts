@@ -76,6 +76,8 @@ export const CODEX_LIMITS = {
   plan: "pro",
   session: { usedPercent: 27, resetsIn: 3 * HOUR + 20 * MINUTE, windowMins: 300 },
   weekly: { usedPercent: 71, resetsIn: 3 * DAY + 6 * HOUR, windowMins: 7 * 24 * 60 },
+  /** Banked resets, so Usage shows its reset badge on both Codex limits. */
+  resetCredits: 2,
 } as const;
 
 export const GROK_LIMITS = {

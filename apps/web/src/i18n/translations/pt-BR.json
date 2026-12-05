@@ -5749,6 +5749,8 @@
   "897828fd7229e34a": "Grok, Composer e Auto usam esta cota.",
   "d434264a12bbb47c": "Outros modelos",
   "8fd193dc021bfb86": "Cota de uso para modelos de terceiros, como Claude, GPT e Gemini.",
+  "72bb31e6b2a673a8": "Semanal",
+  "c936d9781e252590": "Mensal",
   "0f3a7823d6ec8641": [["provider"], " em ", ["environment"]],
   "bab82f0afb2e27af": "Permita o acesso ao uso para mostrar os limites deste agente.",
   "8d4299c18369f2e4": "Esta conta não tem limites de assinatura.",
@@ -21851,31 +21853,37 @@
   "978ddc74c8ebe025": ["+", ["percent"], "% do total"],
   "4a6f3ca33db73ac2": "Updated",
   "1d276746d73a51bd": "Usando crédito de redefinição…",
-  "06ec0d8964fa64d8": [["name"], ": ", ["remaining"], "% restante"],
-  "a8a79aa2f38c0d46": "Segmento",
-  "6bbf019322d4310a": "Limite de $0",
-  "809a44f7d19a7a67": "Gerenciar uso",
-  "a00e74aaa421c524": "restante",
-  "79dc57b3b1a40f91": [
-    {
-      "t": "span",
-      "i": 1,
-      "c": [
-        "↻ +",
-        {
-          "i": 2,
-          "v": "v"
-        },
-        "%"
-      ]
-    },
-    " ",
-    "em ",
-    {
-      "i": 3,
-      "v": "v"
-    }
+  "801d589578167628": [
+    ["account"],
+    ", ",
+    ["window"],
+    ": ",
+    ["remaining"],
+    "% restantes, ",
+    ["pace"],
+    ", ",
+    ["resetsIn"]
   ],
+  "6faf7838b08b5f12": [
+    ["account"],
+    ", ",
+    ["window"],
+    ": ",
+    ["remaining"],
+    "% restantes, ",
+    ["resetsIn"]
+  ],
+  "6d42c59f2ca37f49": [
+    ["account"],
+    ", ",
+    ["window"],
+    ": ",
+    ["remaining"],
+    "% restantes, ",
+    ["pace"]
+  ],
+  "2edb42264170a98a": [["account"], ", ", ["window"], ": ", ["remaining"], "% restantes"],
+  "809a44f7d19a7a67": "Gerenciar uso",
   "8bd6f07136317c8f": "Nenhum provedor nos ambientes selecionados informa limites de assinatura.",
   "87f5d0c61b335f38": "Veja o uso no ChatGPT com sua conta conectada.",
   "d57eef71f53204b9": "Custo",

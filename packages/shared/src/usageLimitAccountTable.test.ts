@@ -3,11 +3,15 @@ import {
   ProviderDriverKind,
   type ServerProviderUsageWindow,
 } from "@t3tools/contracts";
-import { collectLimitPools, type LimitAccount } from "@t3tools/shared/usageLimits";
 import { describe, expect, it } from "vite-plus/test";
 
-import { m } from "../../i18n/messages";
-import { limitAccountTable, limitColumnLabel } from "./usageLimitAccountRows";
+import {
+  collectLimitPools,
+  type LimitAccount,
+  type LimitPool,
+  limitAccountTables,
+} from "./usageLimits.ts";
+import { limitColumnLabel, limitSpokenColumnLabel } from "./usageLimitsCopy.ts";
 
 const now = Date.parse("2026-09-03T12:00:00.000Z");
 const resetsAt = "2026-09-06T12:00:00.000Z";
@@ -71,7 +75,13 @@ const cursorWindow = (id: string, label: string, usedPercent: number) =>
     resetsAt,
   }) as const satisfies ServerProviderUsageWindow;
 
-describe("limitAccountTable", () => {
+const onlyTable = (pool: LimitPool) => {
+  const tables = limitAccountTables(pool);
+  expect(tables).toHaveLength(1);
+  return tables[0]!;
+};
+
+describe("limitAccountTables", () => {
   it("leads with the weekly, then Fable, then the session, leaving spend off", () => {
     const [pool] = collectLimitPools(
       [
@@ -80,7 +90,7 @@ describe("limitAccountTable", () => {
       ],
       now,
     );
-    const table = limitAccountTable(pool!);
+    const table = onlyTable(pool!);
 
     expect(table.columns.map((column) => column.id)).toEqual([
       "seven_day",
@@ -88,7 +98,10 @@ describe("limitAccountTable", () => {
       "five_hour",
     ]);
     expect(
-      table.rows.map((row) => [row.account.key, row.cells.map((cell) => cell?.window.usedPercent)]),
+      table.rows.map((row) => [
+        row.account.key,
+        row.cells.map((cell) => cell?.member.window.usedPercent),
+      ]),
     ).toEqual([
       ["Claude", [20, 60, 10]],
       ["Claude2", [50, 60, 10]],
@@ -112,7 +125,7 @@ describe("limitAccountTable", () => {
       now,
     );
 
-    expect(limitAccountTable(pool!).columns.map((column) => column.kind)).toEqual([
+    expect(onlyTable(pool!).columns.map((column) => column.kind)).toEqual([
       "weekly",
       "session",
       "monthly",
@@ -136,7 +149,7 @@ describe("limitAccountTable", () => {
       now,
     );
 
-    expect(limitAccountTable(pool!).columns.map((column) => column.id)).toEqual([
+    expect(onlyTable(pool!).columns.map((column) => column.id)).toEqual([
       "autoPercentUsed",
       "apiPercentUsed",
     ]);
@@ -148,7 +161,7 @@ describe("limitAccountTable", () => {
       now,
     );
 
-    expect(limitAccountTable(pool!).rows.map((row) => row.cells.map(Boolean))).toEqual([
+    expect(onlyTable(pool!).rows.map((row) => row.cells.map(Boolean))).toEqual([
       [true, true, true],
       [true, false, false],
     ]);
@@ -164,18 +177,119 @@ describe("limitAccountTable", () => {
       ],
       now,
     );
-    const [weeklyCell, sessionCell] = limitAccountTable(pool!).rows[0]!.cells;
+    const [weeklyCell, sessionCell] = onlyTable(pool!).rows[0]!.cells;
 
-    expect(weeklyCell?.refillPercent).toBe(100);
-    expect(sessionCell?.window.usedPercent).toBe(100);
-    expect(sessionCell?.refillPercent).toBe(100);
+    expect(weeklyCell?.member.refillPercent).toBe(100);
+    expect(sessionCell?.member.window.usedPercent).toBe(100);
+    expect(sessionCell?.member.refillPercent).toBe(100);
+  });
+
+  it("counts each limit's own resets, and leaves a column without any at zero", () => {
+    const credit = (kind: "session" | "weekly" | "full" | "fable", availableCount: number) => ({
+      creditId: `${kind}-credit`,
+      kind,
+      label: kind,
+      description: kind,
+      availableCount,
+    });
+    const withResets = (
+      base: LimitAccount,
+      options: ReturnType<typeof credit>[],
+    ): LimitAccount => ({
+      ...base,
+      limits: {
+        ...base.limits,
+        resetCredits: {
+          availableCount: options.reduce((sum, option) => sum + option.availableCount, 0),
+          options,
+        },
+      },
+    });
+    const [pool] = collectLimitPools(
+      [
+        withResets(account("Claude", 1, [session, weekly, fable]), [
+          credit("fable", 2),
+          credit("full", 1),
+        ]),
+        account("Claude2", 2, [session, weekly, fable]),
+      ],
+      now,
+    );
+    const table = onlyTable(pool!);
+
+    expect(table.rows.map((row) => row.cells.map((cell) => cell?.resets))).toEqual([
+      [1, 2, 1],
+      [0, 0, 0],
+    ]);
+    expect(table.columnResets).toEqual([1, 2, 1]);
+  });
+
+  it("counts resets that name no limit on every limit", () => {
+    const codex = account(
+      "Codex",
+      1,
+      [
+        { ...session, id: "primary" },
+        { ...weekly, id: "secondary" },
+      ],
+      "codex",
+    );
+    const [pool] = collectLimitPools(
+      [{ ...codex, limits: { ...codex.limits, resetCredits: { availableCount: 3 } } }],
+      now,
+    );
+
+    expect(onlyTable(pool!).columnResets).toEqual([3, 3]);
+  });
+
+  it("gives each allowance Antigravity meters apart its own table, Gemini's first", () => {
+    const antigravity = (id: string, kind: "session" | "weekly", label: string) =>
+      ({
+        id,
+        kind,
+        label,
+        usedPercent: 25,
+        resetsAt,
+        windowDurationMins: kind === "session" ? 300 : 7 * 24 * 60,
+      }) as const satisfies ServerProviderUsageWindow;
+    const [pool] = collectLimitPools(
+      [
+        account(
+          "Antigravity",
+          1,
+          [
+            antigravity("3p-5h", "session", "Claude and GPT models · 5-hour"),
+            antigravity("gemini-5h", "session", "Gemini Models · 5-hour"),
+            antigravity("gemini-weekly", "weekly", "Gemini Models · Weekly"),
+            antigravity("3p-weekly", "weekly", "Claude and GPT models · Weekly"),
+          ],
+          "antigravity",
+        ),
+      ],
+      now,
+    );
+    const tables = limitAccountTables(pool!);
+
+    expect(
+      tables.map((table) => [
+        table.group,
+        table.columns.map((column) => limitColumnLabel(pool!, column)),
+      ]),
+    ).toEqual([
+      ["Gemini Models", ["Weekly", "5h"]],
+      ["Claude and GPT models", ["Weekly", "5h"]],
+    ]);
+    expect(tables[0]!.columns.map((column) => limitSpokenColumnLabel(pool!, column))).toEqual([
+      "Weekly",
+      "5-hour",
+    ]);
   });
 });
 
 describe("limitColumnLabel", () => {
   const headings = (accounts: LimitAccount[]) => {
     const [pool] = collectLimitPools(accounts, now);
-    return limitAccountTable(pool!).columns.map((column) => limitColumnLabel(pool!, column, m));
+    return onlyTable(pool!).columns.map((column) => limitColumnLabel(pool!, column));
   };
 
   it("names a model's share by the model and the session by its length", () => {
@@ -184,6 +298,13 @@ describe("limitColumnLabel", () => {
       "Fable",
       "5h",
     ]);
+  });
+
+  it("reads the session aloud by its own name, not its length", () => {
+    const [pool] = collectLimitPools([account("Claude", 1, [session, weekly, fable])], now);
+    expect(onlyTable(pool!).columns.map((column) => limitSpokenColumnLabel(pool!, column))).toEqual(
+      ["Weekly", "Fable", "Session"],
+    );
   });
 
   it("keeps the session's length when a spent weekly blocks it", () => {

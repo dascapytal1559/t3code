@@ -311,43 +311,34 @@ setting removes it from `settings.json`.
 
 ## Track subscription limits
 
-**Usage → Limits** pools every subscription account it can see per provider, so with several Codex
-or Claude accounts across your enabled environments and hubs you read one number per window rather than a
-list. Each window card shows how much of the pool is left and a bar with one segment per account,
-kept in the same column across windows. Accounts are ordered by their next 5-hour refill, soonest
-first. For an account with no weekly quota left, this is when its session becomes usable again.
-The first available window is used when no account reports a 5-hour limit. A gap means the
-account does not report that window. When the provider reports reset times, the card also says
-when the next reset lands and how much it hands back. The hatched
-part of a segment is what that reset restores. Tap a segment or account row for the account's plan,
-where it is signed in, and its reset time. On web, you can hover too. Codex and Claude accounts
-with banked reset credits show a ticket count and the **Use reset** action in the account details.
-Claude resets are not available when the server runs on macOS, where Claude keeps its login in the
-Keychain. On narrow web and desktop windows, numbered rows below
-the bar show each account's quota, countdown, and credits. Tap a row to open its details.
+**Usage → Limits** gives every provider a card that lists each subscription account it can see
+as a row, so several Codex or Claude accounts across your enabled environments and hubs sit one
+under the other. The long bar is the account's weekly limit, or the provider's main limit when it
+has no weekly one, with how much is left at its right and when it resets after the account's name.
+A provider with one account shows only the reset. The short, paler bars to the right are its other
+limits, such as Fable's share of the weekly or the 5-hour session, each under its own heading. A
+gap means the account does not report that limit. The line across a bar marks even pace: how much
+would be left now if you spread the limit evenly over its window. Claude's monthly spend is not
+shown. Antigravity counts Gemini models apart from Claude and GPT models, so it has a card for each.
 
-On a phone, every provider's card lists its accounts as rows, one under the other. The long bar is
-the account's weekly limit, or the provider's main limit when it has no weekly one, with how much
-is left at its right and when it resets after the account's name. A provider with one account
-shows only the reset. The short, paler bars to the right are its other limits, such as Fable's
-share of the weekly or the 5-hour session, each under its own heading. The line across a bar marks
-even pace: how much would be left now if you spread the limit evenly over its window. Tap a bar for
-that limit's reset time, the account's plan, where it is signed in, and any reset credits. Claude's
-monthly spend is not shown there.
+A ticket with a number beside a limit counts the account's banked reset credits that refill that
+limit. Tap a bar, or on web and desktop hover or click it, for that limit's reset time, the
+account's plan, where it is signed in, and its reset credits, with **Use reset** to spend one.
+Claude resets are not available when the server runs on macOS, where Claude keeps its login in the
+Keychain.
 
 The same account signed in on more than one environment, or reported by a hub as well, counts once.
 Filter with the environment dropdown to see what a single machine has.
 
-When a Claude or Codex account has no overall weekly quota left, its pooled session contribution
-shows 0% left. The next refill depends on both reset times: an exhausted session must also reset,
+When a Claude or Codex account has no overall weekly quota left, its session shows 0% left. The next refill depends on both reset times: an exhausted session must also reset,
 and a partly spent session may only regain its unused portion when the week resets. Missing or
 stale reset times have no refill estimate; refresh Limits for a new reading. Claude's
 model-specific weekly allowances keep their reported values.
 
 Opening Limits checks the selected connected environments automatically. Each client waits at
 least five minutes between automatic checks of an environment, including after a failed check.
-If a window still looks stale, refresh Limits to re-check every provider and hub. Each provider
-says how long ago its limits were read.
+If a window still looks stale, refresh Limits to re-check every provider and hub. On web and
+desktop, a limit's details say how long ago its account's limits were read.
 
 Pick `/usage-limits` from the composer's command menu, or send it as a message, to check the
 current model's limits without leaving the conversation. The result opens above the composer and

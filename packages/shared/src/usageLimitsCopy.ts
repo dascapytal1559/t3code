@@ -10,7 +10,9 @@ import type { M } from "gt-i18n";
 import {
   collectExternalUsageLinks as collectExternalUsageLinksWith,
   cursorUsageWindowDetails as cursorUsageWindowDetailsBase,
+  isModelScopedWindow,
   type LimitPool,
+  type LimitPoolWindow,
   type LimitPresentations,
   providersWithLimits,
   type ResetCreditChoice,
@@ -49,6 +51,57 @@ export function cursorUsageWindowDetails(id: string, pool: LimitPool, resolve: M
     label: details.label === null ? null : resolve(copy.label),
     description: details.description === undefined ? undefined : resolve(copy.description),
   };
+}
+
+/**
+ * Fork: a limits table column's heading, short enough for a side column: "Fable" for a model's
+ * share, "5h" for the session, Cursor's names for its allowances. Null when the card's title
+ * already says it.
+ */
+export function limitColumnLabel(
+  pool: LimitPool,
+  window: LimitPoolWindow,
+  resolve: M = mFallback,
+): string | null {
+  const cursor =
+    pool.driver === "cursor" ? cursorUsageWindowDetails(window.id, pool, resolve) : undefined;
+  if (cursor) return cursor.label;
+  if (isModelScopedWindow(window)) return ownName(window);
+  const hours = window.kind === "session" ? windowHours(window) : undefined;
+  if (hours !== undefined) return resolve(msg`${{ hours }}h`);
+  if (window.kind === "weekly") {
+    return resolve(msg({ context: "heading of a usage limit that resets every week" })`Weekly`);
+  }
+  if (window.kind === "monthly") {
+    return resolve(msg({ context: "heading of a usage limit that resets every month" })`Monthly`);
+  }
+  return ownName(window);
+}
+
+/** Fork: a column's name read aloud. "5h" reads poorly, so a session keeps its own name. */
+export function limitSpokenColumnLabel(
+  pool: LimitPool,
+  window: LimitPoolWindow,
+  resolve: M = mFallback,
+): string {
+  if (window.kind === "session") return ownName(window);
+  return limitColumnLabel(pool, window, resolve) ?? ownName(window);
+}
+
+/** A window's label without the allowance or limit it belongs to ("Weekly · Fable" is "Fable"). */
+function ownName(window: LimitPoolWindow): string {
+  return window.label.split(" · ").at(-1) ?? window.label;
+}
+
+function windowHours(window: LimitPoolWindow): number | undefined {
+  for (const { account, window: shown } of window.members) {
+    // A spent weekly clears its session's length on the member, so read what the account reported.
+    const minutes = account.limits.windows.find(
+      (reported) => reported.id === shown.id,
+    )?.windowDurationMins;
+    if (minutes) return Math.round(minutes / 60);
+  }
+  return undefined;
 }
 
 /** @public */

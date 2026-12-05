@@ -6,11 +6,14 @@ import {
   collectHttpQuotaSources,
   collectLimitAccounts,
   collectLimitPools,
+  limitAccountTables,
   paceOf,
   paceRemainingPercent,
   remainingPercent,
   resetCreditsForWindow,
   type LimitAccount,
+  type LimitAccountRow,
+  type LimitAccountTable,
   type LimitPool,
   type LimitPoolMember,
   type LimitPoolWindow,
@@ -19,8 +22,10 @@ import {
   collectExternalUsageLinks,
   collectLimitNotices,
   cursorUsageWindowDetails,
+  limitColumnLabel,
+  limitSpokenColumnLabel,
 } from "@t3tools/shared/usageLimitsCopy";
-import { msg, T, useGT, useMessages, Var } from "gt-react-native";
+import { msg, plural, part, T, useGT, useMessages, Var } from "gt-react-native";
 import { type ReactNode, use, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useNowMinuteMs } from "../../lib/clock";
@@ -37,7 +42,6 @@ import { environmentPresentations } from "../../state/presentation";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 import { useAtomValueWhileVisible } from "../home/home-route-visibility";
 import { ResetCredits, resetLabels } from "./UsageLimitsSection";
-import { limitAccountTable, limitColumnLabel, type LimitAccountRow } from "./usageLimitAccountRows";
 import { limitsDriverLabel, usageProviderKind, useProviderColors } from "./usageProviders";
 
 const PACE_LABEL = {
@@ -152,6 +156,35 @@ function SideWidth({ heading }: { readonly heading: string | null }) {
   );
 }
 
+/** Fork: a ticket and how many reset credits the account banks for one limit. */
+function ResetBadge({ count, className }: { readonly count: number; readonly className?: string }) {
+  return (
+    <View className={`flex-row items-center gap-[2px] ${className ?? ""}`}>
+      <SymbolView name="ticket" size={12} tintColorClassName="accent-foreground-muted" />
+      {/* The count, not the icon, gives the badge its baseline on the figure's line. */}
+      <Text className="self-baseline text-xs font-t3-medium tabular-nums text-foreground-muted">
+        {count}
+      </Text>
+    </View>
+  );
+}
+
+/**
+ * Fork: a hidden badge with a side column's most resets, so the room left of that column's figures
+ * is as wide on every line, and a column without resets keeps none.
+ */
+function ResetRoom({ most }: { readonly most: number }) {
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      className="h-0 overflow-hidden"
+    >
+      <ResetBadge count={most} />
+    </View>
+  );
+}
+
 /**
  * Fork: a provider's limits as a row per account. The lead limit (the weekly, or the provider's
  * first) stretches with its figure at the right; every other limit is a narrow, quieter side column
@@ -160,12 +193,14 @@ function SideWidth({ heading }: { readonly heading: string | null }) {
  */
 function AccountLimitRows({
   pool,
+  table: { columns, columnResets, rows },
   title,
   color,
   now,
   environmentIds,
 }: {
   readonly pool: LimitPool;
+  readonly table: LimitAccountTable;
   readonly title: ReactNode;
   readonly color: string;
   readonly now: number;
@@ -174,8 +209,6 @@ function AccountLimitRows({
   const navigation = useNavigation();
   const m = useMessages();
   const gt = useGT();
-  const { columns, rows } = limitAccountTable(pool);
-  if (columns.length === 0) return title;
   const headings = columns.map((column) => limitColumnLabel(pool, column, m));
   const label = (account: LimitAccount) =>
     account.accountNumber === null
@@ -194,12 +227,16 @@ function AccountLimitRows({
         </View>
         {columns.slice(1).map((column, index) => {
           const heading = headings[index + 1] ?? null;
+          const most = columnResets[index + 1] ?? 0;
           return (
-            <View key={`${column.kind}:${column.id}`} className="items-center">
-              <SideWidth heading={heading} />
-              <Text numberOfLines={1} className={HEADING}>
-                {heading}
-              </Text>
+            <View key={`${column.kind}:${column.id}`} className="flex-row gap-[3px]">
+              {most > 0 ? <ResetRoom most={most} /> : null}
+              <View className="items-center">
+                <SideWidth heading={heading} />
+                <Text numberOfLines={1} className={HEADING}>
+                  {heading}
+                </Text>
+              </View>
             </View>
           );
         })}
@@ -208,10 +245,12 @@ function AccountLimitRows({
         {rows.map((row) => (
           <AccountLimitRow
             key={row.account.key}
+            pool={pool}
             row={row}
             name={rows.length === 1 ? null : label(row.account)}
             spokenName={label(row.account)}
             columns={columns}
+            columnResets={columnResets}
             headings={headings}
             color={normalizeProviderAccentColor(row.account.accentColor) ?? color}
             now={now}
@@ -231,19 +270,23 @@ function AccountLimitRows({
 }
 
 function AccountLimitRow({
+  pool,
   row,
   name,
   spokenName,
   columns,
+  columnResets,
   headings,
   color,
   now,
   onOpen,
 }: {
+  readonly pool: LimitPool;
   readonly row: LimitAccountRow;
   readonly name: string | null;
   readonly spokenName: string;
   readonly columns: readonly LimitPoolWindow[];
+  readonly columnResets: readonly number[];
   readonly headings: ReadonlyArray<string | null>;
   readonly color: string;
   readonly now: number;
@@ -253,10 +296,13 @@ function AccountLimitRow({
   const m = useMessages();
   return (
     <View className="flex-row gap-[12px]">
-      {row.cells.map((member, index) => {
+      {row.cells.map((cell, index) => {
         const column = columns[index]!;
         const heading = headings[index] ?? null;
         const lead = index === 0;
+        const member = cell?.member ?? null;
+        const resets = cell?.resets ?? 0;
+        const most = columnResets[index] ?? 0;
         const window = member?.window ?? null;
         const percent = window ? remainingPercent(window) : null;
         const reset = window ? resetLabels(window, now, m) : null;
@@ -281,7 +327,10 @@ function AccountLimitRow({
                   {reset.full}
                 </Text>
               ) : null}
-              <Text className="ml-auto text-base font-t3-bold tabular-nums text-foreground">
+              {resets > 0 ? <ResetBadge count={resets} className="ml-auto" /> : null}
+              <Text
+                className={`text-base font-t3-bold tabular-nums text-foreground ${resets > 0 ? "" : "ml-auto"}`}
+              >
                 {figure}
               </Text>
             </View>
@@ -289,15 +338,23 @@ function AccountLimitRow({
           </>
         ) : (
           <>
-            <View className="items-center">
-              <SideWidth heading={heading} />
-              <Text className={SIDE_FIGURE}>{figure}</Text>
+            {most > 0 ? (
+              <View className="h-[23px] items-end justify-center">
+                <ResetRoom most={most} />
+                {resets > 0 ? <ResetBadge count={resets} /> : null}
+              </View>
+            ) : null}
+            <View className="gap-[7px]">
+              <View className="items-center">
+                <SideWidth heading={heading} />
+                <Text className={SIDE_FIGURE}>{figure}</Text>
+              </View>
+              <ThinBar member={member} color={color} quiet now={now} />
             </View>
-            <ThinBar member={member} color={color} quiet now={now} />
           </>
         );
         const key = `${column.kind}:${column.id}`;
-        const className = lead ? "min-w-0 flex-1 gap-[7px]" : "gap-[7px]";
+        const className = lead ? "min-w-0 flex-1 gap-[7px]" : "flex-row gap-[3px]";
         if (!window || percent === null) {
           return (
             <View key={key} className={className}>
@@ -307,25 +364,34 @@ function AccountLimitRow({
         }
         const pace = lead ? paceOf(window, now) : null;
         const paceLabel = pace ? m(PACE_LABEL[pace]) : null;
-        // "5h" reads poorly aloud, so VoiceOver names a session by its full label.
         const values = {
           account: spokenName,
-          window: column.kind === "session" ? column.label : (heading ?? column.label),
+          window: limitSpokenColumnLabel(pool, column, m),
           remaining: percent,
         };
+        const spoken =
+          reset && paceLabel
+            ? gt`${{ account: values.account }}, ${{ window: values.window }}: ${{ remaining: values.remaining }}% left, ${{ pace: paceLabel }}, ${{ resetsIn: reset.full }}`
+            : reset
+              ? gt`${{ account: values.account }}, ${{ window: values.window }}: ${{ remaining: values.remaining }}% left, ${{ resetsIn: reset.full }}`
+              : paceLabel
+                ? gt`${{ account: values.account }}, ${{ window: values.window }}: ${{ remaining: values.remaining }}% left, ${{ pace: paceLabel }}`
+                : gt`${{ account: values.account }}, ${{ window: values.window }}: ${{ remaining: values.remaining }}% left`;
+        const banked =
+          resets > 0
+            ? gt`${plural(
+                { count: resets },
+                {
+                  one: part`${{ count: resets }} reset credit banked`,
+                  other: part`${{ count: resets }} reset credits banked`,
+                },
+              )}`
+            : null;
         return (
           <Pressable
             key={key}
             accessibilityRole="button"
-            accessibilityLabel={
-              reset && paceLabel
-                ? gt`${{ account: values.account }}, ${{ window: values.window }}: ${{ remaining: values.remaining }}% left, ${{ pace: paceLabel }}, ${{ resetsIn: reset.full }}`
-                : reset
-                  ? gt`${{ account: values.account }}, ${{ window: values.window }}: ${{ remaining: values.remaining }}% left, ${{ resetsIn: reset.full }}`
-                  : paceLabel
-                    ? gt`${{ account: values.account }}, ${{ window: values.window }}: ${{ remaining: values.remaining }}% left, ${{ pace: paceLabel }}`
-                    : gt`${{ account: values.account }}, ${{ window: values.window }}: ${{ remaining: values.remaining }}% left`
-            }
+            accessibilityLabel={banked ? `${spoken}, ${banked}` : spoken}
             accessibilityHint={gt`Show account details`}
             onPress={() => onOpen(column)}
             className={`${className} active:opacity-60`}
@@ -334,6 +400,65 @@ function AccountLimitRow({
           </Pressable>
         );
       })}
+    </View>
+  );
+}
+
+/** Fork: a card per allowance the provider meters apart; most providers have one. */
+function ProviderLimitCards({
+  pool,
+  color,
+  now,
+  environmentIds,
+}: {
+  readonly pool: LimitPool;
+  readonly color: string;
+  readonly now: number;
+  readonly environmentIds: readonly string[] | null;
+}) {
+  const tables = limitAccountTables(pool);
+  if (tables.length === 0) {
+    return (
+      <View className={CARD}>
+        <ProviderLimitsTitle pool={pool} group={null} />
+      </View>
+    );
+  }
+  return tables.map((table) => (
+    <View key={table.group ?? ""} className={CARD}>
+      <AccountLimitRows
+        pool={pool}
+        table={table}
+        title={<ProviderLimitsTitle pool={pool} group={table.group} />}
+        color={color}
+        now={now}
+        environmentIds={environmentIds}
+      />
+    </View>
+  ));
+}
+
+function ProviderLimitsTitle({
+  pool,
+  group,
+}: {
+  readonly pool: LimitPool;
+  readonly group: string | null;
+}) {
+  return (
+    <View className="flex-row items-center gap-[8px]">
+      <ProviderIcon provider={pool.driver} size={16} />
+      <Text
+        numberOfLines={1}
+        className={`text-sm font-t3-medium text-foreground ${group ? "" : "shrink"}`}
+      >
+        {limitsDriverLabel(pool.driver)}
+      </Text>
+      {group ? (
+        <Text numberOfLines={1} className="shrink text-sm text-foreground-muted">
+          {group}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -398,22 +523,13 @@ export function UsageLimitsSection({
         </View>
       ))}
       {pools.map((pool) => (
-        <View key={pool.driver} className={CARD}>
-          <AccountLimitRows
-            pool={pool}
-            title={
-              <View className="flex-row items-center gap-[8px]">
-                <ProviderIcon provider={pool.driver} size={16} />
-                <Text numberOfLines={1} className="shrink text-sm font-t3-medium text-foreground">
-                  {limitsDriverLabel(pool.driver)}
-                </Text>
-              </View>
-            }
-            color={colors[usageProviderKind(pool.driver) ?? "codex"]}
-            now={now}
-            environmentIds={selectedEnvironmentIds === null ? null : [...selectedEnvironmentIds]}
-          />
-        </View>
+        <ProviderLimitCards
+          key={pool.driver}
+          pool={pool}
+          color={colors[usageProviderKind(pool.driver) ?? "codex"]}
+          now={now}
+          environmentIds={selectedEnvironmentIds === null ? null : [...selectedEnvironmentIds]}
+        />
       ))}
       {externalLinks.map((link) => (
         <View key={link.url} className={CARD}>

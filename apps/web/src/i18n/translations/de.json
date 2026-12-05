@@ -5804,6 +5804,8 @@
   "897828fd7229e34a": "Grok, Composer und Auto nutzen dieses Kontingent.",
   "d434264a12bbb47c": "Andere Modelle",
   "8fd193dc021bfb86": "Nutzungskontingent für Modelle von Drittanbietern wie Claude, GPT und Gemini.",
+  "72bb31e6b2a673a8": "Wöchentlich",
+  "c936d9781e252590": "Monatlich",
   "0f3a7823d6ec8641": [["provider"], " auf ", ["environment"]],
   "bab82f0afb2e27af": "Erlaube den Nutzungszugriff, um die Limits dieses Agenten anzuzeigen.",
   "8d4299c18369f2e4": "Dieses Konto hat keine Abonnementlimits.",
@@ -21907,31 +21909,29 @@
   "978ddc74c8ebe025": ["+", ["percent"], " % des Kontingents"],
   "4a6f3ca33db73ac2": "Updated",
   "1d276746d73a51bd": "Reset-Guthaben wird verwendet…",
-  "06ec0d8964fa64d8": [["name"], ": ", ["remaining"], " % übrig"],
-  "a8a79aa2f38c0d46": "Segment",
-  "6bbf019322d4310a": "0-$-Limit",
-  "809a44f7d19a7a67": "Nutzung verwalten",
-  "a00e74aaa421c524": "übrig",
-  "79dc57b3b1a40f91": [
-    {
-      "t": "span",
-      "i": 1,
-      "c": [
-        "↻ +",
-        {
-          "i": 2,
-          "v": "v"
-        },
-        "%"
-      ]
-    },
-    " ",
-    "in ",
-    {
-      "i": 3,
-      "v": "v"
-    }
+  "801d589578167628": [
+    ["account"],
+    ", ",
+    ["window"],
+    ": ",
+    ["remaining"],
+    " % übrig, ",
+    ["pace"],
+    ", ",
+    ["resetsIn"]
   ],
+  "6faf7838b08b5f12": [
+    ["account"],
+    ", ",
+    ["window"],
+    ": ",
+    ["remaining"],
+    " % übrig, ",
+    ["resetsIn"]
+  ],
+  "6d42c59f2ca37f49": [["account"], ", ", ["window"], ": ", ["remaining"], " % übrig, ", ["pace"]],
+  "2edb42264170a98a": [["account"], ", ", ["window"], ": ", ["remaining"], " % übrig"],
+  "809a44f7d19a7a67": "Nutzung verwalten",
   "8bd6f07136317c8f": "Kein Anbieter in den ausgewählten Umgebungen meldet Abo-Limits.",
   "87f5d0c61b335f38": "Nutzung in ChatGPT mit deinem verbundenen Konto ansehen.",
   "d57eef71f53204b9": "Kosten",

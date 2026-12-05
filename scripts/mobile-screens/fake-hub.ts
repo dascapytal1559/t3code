@@ -62,7 +62,16 @@ export function hubAnswer(input: {
         },
       });
     }
-    if (target.endsWith("/rate-limit-reset-credits")) return ok({ credits: [] });
+    if (target.endsWith("/rate-limit-reset-credits")) {
+      return ok({
+        credits: Array.from({ length: CODEX_LIMITS.resetCredits }, (_, index) => ({
+          id: `made-up-credit-${index + 1}`,
+          status: "available",
+          reset_type: "codex_rate_limits",
+          expires_at: iso(30 * 24 * 60 * 60 * 1000),
+        })),
+      });
+    }
     if (target.includes("grok.com")) {
       return ok({
         config: {

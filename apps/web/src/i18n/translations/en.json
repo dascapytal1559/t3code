@@ -5641,6 +5641,8 @@
   "897828fd7229e34a": "Grok, Composer, and Auto use this allowance.",
   "d434264a12bbb47c": "Other Models",
   "8fd193dc021bfb86": "Usage allowance for third-party models such as Claude, GPT, and Gemini.",
+  "72bb31e6b2a673a8": "Weekly",
+  "c936d9781e252590": "Monthly",
   "0f3a7823d6ec8641": [["provider"], " on ", ["environment"]],
   "bab82f0afb2e27af": "Allow usage access to show this agent's limits.",
   "8d4299c18369f2e4": "This account has no subscription limits.",
@@ -21546,31 +21548,29 @@
   "978ddc74c8ebe025": ["+", ["percent"], "% of pool"],
   "4a6f3ca33db73ac2": "Updated",
   "1d276746d73a51bd": "Using reset credit…",
-  "06ec0d8964fa64d8": [["name"], ": ", ["remaining"], "% left"],
-  "a8a79aa2f38c0d46": "Segment",
-  "6bbf019322d4310a": "$0 cap",
-  "809a44f7d19a7a67": "Manage usage",
-  "a00e74aaa421c524": "left",
-  "79dc57b3b1a40f91": [
-    {
-      "t": "span",
-      "i": 1,
-      "c": [
-        "↻ +",
-        {
-          "i": 2,
-          "v": "v"
-        },
-        "%"
-      ]
-    },
-    " ",
-    "in ",
-    {
-      "i": 3,
-      "v": "v"
-    }
+  "801d589578167628": [
+    ["account"],
+    ", ",
+    ["window"],
+    ": ",
+    ["remaining"],
+    "% left, ",
+    ["pace"],
+    ", ",
+    ["resetsIn"]
   ],
+  "6faf7838b08b5f12": [
+    ["account"],
+    ", ",
+    ["window"],
+    ": ",
+    ["remaining"],
+    "% left, ",
+    ["resetsIn"]
+  ],
+  "6d42c59f2ca37f49": [["account"], ", ", ["window"], ": ", ["remaining"], "% left, ", ["pace"]],
+  "2edb42264170a98a": [["account"], ", ", ["window"], ": ", ["remaining"], "% left"],
+  "809a44f7d19a7a67": "Manage usage",
   "8bd6f07136317c8f": "No provider on the selected environments reports subscription limits.",
   "87f5d0c61b335f38": "View usage in ChatGPT with your connected account.",
   "d57eef71f53204b9": "Cost",

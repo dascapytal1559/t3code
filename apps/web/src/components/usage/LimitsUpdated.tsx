@@ -1,6 +1,5 @@
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import type { EnvironmentId } from "@t3tools/contracts";
-import type { LimitAccount } from "@t3tools/shared/usageLimits";
 import { useGT } from "gt-react";
 
 import { useRelativeTimeState } from "../../hooks/useRelativeTimeState";
@@ -21,15 +20,6 @@ export function useLimitsAge(
     checkedAt === null ? null : onClientClock(checkedAt, environmentId),
   );
   return age.status === "relative" ? age.label : null;
-}
-
-/** The stalest reading on this client's clock, so a pooled view never looks fresher than its oldest account. */
-export function oldestCheckedAt(accounts: ReadonlyArray<LimitAccount>): string | null {
-  return accounts.reduce<string | null>((oldest, account) => {
-    if (account.limits.unavailable) return oldest;
-    const checkedAt = onClientClock(account.limits.checkedAt, account.checkedBy);
-    return oldest === null || Date.parse(checkedAt) < Date.parse(oldest) ? checkedAt : oldest;
-  }, null);
 }
 
 export function LimitsUpdated({

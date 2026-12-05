@@ -977,7 +977,7 @@ taken.
 
 - Firstmate and Bosun, pinned, on a stand-in Claude CLI with three accounts
   whose weekly, Fable and 5-hour limits show under Usage, beside Codex and Grok
-  limits from a stand-in limits hub.
+  limits from a stand-in limits hub, which banks Codex two resets.
 - Firstmate's long thread at 320K tokens: 80% of the 400K window the stand-in
   Claude reports, short of its 367K compact point, as Claude Code reports a
   1M model's window today. Its 4 workers have two-line titles in every status.
@@ -1217,8 +1217,9 @@ The phone's page is all the fork's, in `apps/mobile/src/features/usage/`:
 with their sizes and colours in `usageChartLayout.ts`, `usageBreakdownRows.ts`,
 `usageMotion.ts` and `usageInk.ts`.
 
-Its Limits view draws every provider the same way: one card listing each
-account as a row of two lines, figures over thin bars (`AccountLimitRows`).
+Its Limits view, and the Limits view on web and desktop, draw every provider
+the same way: one card listing each account as a row of two lines, figures over
+thin bars (`AccountLimitRows` on the phone, `ProviderLimitsCard` on web).
 The lead limit, the weekly or a provider's first limit when it has none (Grok
 Build's), takes the row's spare width, with its figure at the right and its
 reset after the account's name; a provider's only account shows the reset
@@ -1228,20 +1229,36 @@ of its heading and "100%", with its figure and bar muted and centred. Each side
 column holds a hidden copy of its heading and "100%" (`SideWidth`), which keeps
 the heading line and every row in line at any text size without measuring.
 Bars are one colour with the even-pace tick across them (`ThinBar`); the card
-has no pace words, refill notes or low-quota colours, and VoiceOver still says
-the lead limit's pace. Any limit opens its account, which keeps that limit's
-reset time, the reset credits and, for Grok Build, which models an allowance
-covers. Upstream instead draws one pooled bar per limit window with a segment
-per account.
+has no pace words, refill notes or low-quota colours, and screen readers still
+say the lead limit's pace. A ticket and a count before a figure (`ResetBadge`)
+are the account's banked resets that refill that limit (which ones do is under
+[Each limit row counts only the resets that refill it](#each-limit-row-counts-only-the-resets-that-refill-it)).
+A side column keeps room for its widest badge only when some account in it has
+one, through a hidden copy of that badge (`ResetRoom`), so a card without resets
+is as narrow as before. Antigravity meters Gemini apart from Claude and GPT
+models and names its limits "Gemini Models · Weekly", so it gets a card per
+allowance, titled with the allowance after the provider. On the phone any limit
+opens its account, which keeps that limit's reset time, the reset credits and,
+for Grok Build, which models an allowance covers; on web and desktop it opens a
+popover with the same and **Use reset**. Web puts the cards in a grid, two
+across when the window has room. Upstream instead draws one pooled bar per limit
+window with a segment per account.
 
 <img src="media/phone-limits.png" width="300" alt="The phone's Limits page with made-up data: the Codex card with Weekly and 5h headings and two account rows, each with resets in after the name, a bold weekly figure over a long thin bar and a muted 5h figure over a short one; the Claude card with Weekly, Fable and 5h columns over three account rows; the Grok card's lone row showing only resets in 6d 17h and 100%"> <img src="media/phone-limits-dark.png" width="300" alt="The same page in dark mode">
 
-For syncs, that is `AccountLimitRows`, `AccountLimitRow`, `ThinBar`,
-`SideWidth` and the section in `UsageLimitsPooled.tsx`, with the row table and
-headings in `usageLimitAccountRows.ts`. The fork deleted upstream's
-`PoolWindowCard`, `AccountChip`, `PaceGap` and `AccountSegment` there, and
-`refillLabel` in `UsageLimitsSection.tsx`, so upstream changes to them have
-nothing to land on.
+<img src="media/desktop-limits.png" width="500" alt="The desktop Usage page on Limits with made-up data: Claude, Codex and two Antigravity cards (Gemini Models; Claude and GPT models) two across, each with a Weekly heading and side columns such as Fable and 5h; tickets with counts sit before the figures of the limits with banked resets"> <img src="media/desktop-limits-dark.png" width="500" alt="The same page in dark mode">
+
+For syncs, that is the row table `limitAccountTables` in
+`packages/shared/src/usageLimits.ts`, the headings `limitColumnLabel` and
+`limitSpokenColumnLabel` in `usageLimitsCopy.ts`, and in each app's
+`UsageLimitsPooled.tsx` the cards, `AccountLimitRow`, `ThinBar`, `SideWidth`,
+`ResetBadge` and `ResetRoom`. Web keeps upstream's `SegmentPopover` for a
+limit's details. The fork deleted upstream's `PoolWindowCard`, `AccountChip`,
+`PaceGap` and `AccountSegment` on the phone, `refillLabel` in
+`UsageLimitsSection.tsx`, and the pooled bars on web (`PoolSection`,
+`PoolWindowCard`, `PoolBar`, `PoolSegment`, `SegmentTriggers`,
+`RedeemableSegment` and `LegendRow`), so upstream changes to them have nothing
+to land on.
 Codex and Grok are drawn in the theme's own text colour, as the desktop draws
 them (`useProviderColors` in `usageProviders.ts`); upstream's fixed greys
 in `providerColors.ts` now only colour the home-screen widget, which has no
@@ -1871,7 +1888,7 @@ The fork badges and offers a reset only on the rows it refills: Session gets
 5-hour and full resets, Weekly gets weekly and full resets, and Weekly · Fable
 (`seven_day_fable`) gets only Fable resets. A weekly row for any other model
 Claude scopes (`seven_day_<model>`) gets none, so a second scoped model never
-shows the Fable reset. The count, the segment's accessibility label, the
+shows the Fable reset. The ticket on each limit, its accessibility label, the
 popover's Use buttons (web) and the account screen's reset list (mobile) all
 follow it.
 
@@ -1921,8 +1938,7 @@ keeps the 5-minute interval and changes the rest:
   passed through `ProviderHost`, handled by `refreshOnForegroundReturn` in
   `packages/provider-core/src/server/managedProvider.ts`).
 - Web and desktop say how old the numbers are wherever they show limits: each
-  provider on the Usage page (its oldest account) and each account's popover,
-  the composer's usage panel, the thread details panel, and the sidebar bars'
+  limit's popover on the Usage page, the composer's usage panel, the thread details panel, and the sidebar bars'
   tooltip (`apps/web/src/components/usage/LimitsUpdated.tsx`). The mobile app
   is unchanged.
 

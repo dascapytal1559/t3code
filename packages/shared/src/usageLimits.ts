@@ -686,6 +686,98 @@ export function displayLimitWindows(pool: LimitPool) {
     .sort((left, right) => cursorUsageWindowRank(left.id) - cursorUsageWindowRank(right.id));
 }
 
+/** Fork: one account's reading of one limit in its provider's table. */
+export interface LimitAccountCell {
+  readonly member: LimitPoolMember;
+  /** Reset credits banked that refill this limit; 0 without any. */
+  readonly resets: number;
+}
+
+export interface LimitAccountRow {
+  readonly account: LimitAccount;
+  /** One per column; null where the account does not report that limit. */
+  readonly cells: ReadonlyArray<LimitAccountCell | null>;
+}
+
+export interface LimitAccountTable {
+  /** The allowance these limits meter apart from the provider's others, such as Antigravity's
+   * "Gemini Models"; null for a provider that meters everything together. */
+  readonly group: string | null;
+  readonly columns: readonly LimitPoolWindow[];
+  /** The most resets any account banks on each column; a column without any keeps no room for them. */
+  readonly columnResets: readonly number[];
+  readonly rows: readonly LimitAccountRow[];
+}
+
+/**
+ * Fork: a table per allowance a provider meters apart: a row per account, a column per window. The
+ * lead (account-wide weekly, else the first window) takes the spare width; a model's share of the
+ * weekly (Fable's), the session and the rest follow as side columns. Spend is money, so stays off.
+ */
+export function limitAccountTables(pool: LimitPool): readonly LimitAccountTable[] {
+  const windows = displayLimitWindows(pool).filter((window) => window.id !== "monthly_spend");
+  const groups = new Map<string | null, LimitPoolWindow[]>();
+  for (const window of windows) {
+    const group = meteringGroup(window);
+    const list = groups.get(group);
+    if (list) list.push(window);
+    else groups.set(group, [window]);
+  }
+  return [...groups]
+    .map(([group, grouped]) => {
+      const lead = grouped.find(isAccountWeekly) ?? grouped[0]!;
+      return { group, lead, table: accountTable(pool, group, lead, grouped) };
+    })
+    .sort((left, right) => windows.indexOf(left.lead) - windows.indexOf(right.lead))
+    .map(({ table }) => table);
+}
+
+/**
+ * Antigravity meters Gemini and Claude/GPT apart and names each window "<allowance> · <window>".
+ * A model's share of the weekly (Claude's "Weekly · Fable") belongs to its account's weekly instead.
+ */
+function meteringGroup(window: LimitPoolWindow): string | null {
+  if (isModelScopedWindow(window)) return null;
+  const at = window.label.lastIndexOf(" · ");
+  return at === -1 ? null : window.label.slice(0, at);
+}
+
+function accountTable(
+  pool: LimitPool,
+  group: string | null,
+  lead: LimitPoolWindow,
+  windows: readonly LimitPoolWindow[],
+): LimitAccountTable {
+  const side = windows.filter((window) => window !== lead);
+  const columns = [
+    lead,
+    ...side.filter(isModelScopedWindow),
+    ...side.filter((window) => window.kind === "session"),
+    ...side.filter((window) => !isModelScopedWindow(window) && window.kind !== "session"),
+  ];
+  const rows = pool.accounts.map((account) => ({
+    account,
+    cells: columns.map((column) => {
+      const member = column.members.find((candidate) => candidate.account.key === account.key);
+      if (!member) return null;
+      const credits = resetCreditsForWindow(account.limits.resetCredits, member.window);
+      return { member, resets: credits?.availableCount ?? 0 };
+    }),
+  }));
+  return {
+    group,
+    columns,
+    columnResets: columns.map((_, index) =>
+      Math.max(0, ...rows.map((row) => row.cells[index]?.resets ?? 0)),
+    ),
+    rows,
+  };
+}
+
+function isAccountWeekly(window: Pick<LimitPoolWindow, "id" | "kind">): boolean {
+  return window.kind === "weekly" && !isModelScopedWindow(window);
+}
+
 const WINDOW_KIND_ORDER: Record<ServerProviderUsageWindow["kind"], number> = {
   session: 0,
   weekly: 1,
