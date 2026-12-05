@@ -44,13 +44,15 @@ export function mobileErrorScreenOf(
 const clip = (text: string, max: number) => (text.length > max ? text.slice(0, max) : text);
 const label = (text: string | null) => (text === null ? null : clip(text, LABEL_MAX_LENGTH));
 
-const FRAME = /^\s*at\s/;
+// A call frame names where it ran in a closing `(file:line:col)` or `(native)`; message text that
+// happens to start with "at " does not.
+const FRAME = /^\s*at\s.*\((?:[^()]*:\d+:\d+|native)\)\s*$/;
 // A URL's origin and a path's folders, so a frame names only its file.
 const FOLDERS = /(?:[a-z][\w+.-]*:\/\/[^/\s()]*)?(?:\/[^/\s()]*)*\//gi;
 
 /**
  * The call frames of a stack, which begins with the error's name and message: Hermes repeats the
- * message there, and it can run over several lines.
+ * message there, it can run over several lines, and it may have changed since the stack was built.
  */
 function scrubStack(error: Error): string | null {
   if (typeof error.stack !== "string") return null;

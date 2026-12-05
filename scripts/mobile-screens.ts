@@ -41,7 +41,9 @@ const freePort = () =>
   });
 
 const homeFlag = Flag.String("home").pipe(
-  Flag.withDescription("Throwaway T3 home for the seeded server; wiped at start."),
+  Flag.withDescription(
+    "Throwaway T3 home for the seeded server; wiped at start if empty or made by this tool.",
+  ),
   Flag.withDefault(DEFAULT_HOME),
 );
 

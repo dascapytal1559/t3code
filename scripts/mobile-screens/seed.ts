@@ -85,8 +85,34 @@ function cli(home: string, args: ReadonlyArray<string>) {
   });
 }
 
+// Marks a home this tool made, so a mistyped --home can never wipe a real one.
+const HOME_MARK = ".t3-screens-home";
+
+/** Empties `home` for a fresh seed: a missing or empty folder, or one this tool made before. */
+export function resetScreensHome(home: string) {
+  return Effect.try({
+    try: () => {
+      if (NodeFS.existsSync(home)) {
+        const ours =
+          NodeFS.statSync(home).isDirectory() &&
+          (NodeFS.readdirSync(home).length === 0 ||
+            NodeFS.existsSync(NodePath.join(home, HOME_MARK)));
+        if (!ours) {
+          throw new Error(
+            `${home} was not made by mobile:screens (no ${HOME_MARK}); pass a new or empty --home`,
+          );
+        }
+        NodeFS.rmSync(home, { recursive: true, force: true });
+      }
+      NodeFS.mkdirSync(home, { recursive: true });
+      NodeFS.writeFileSync(NodePath.join(home, HOME_MARK), "");
+    },
+    catch: (cause) =>
+      new SeedError({ message: cause instanceof Error ? cause.message : String(cause) }),
+  });
+}
+
 function writeHome(home: string, hubUrl: string) {
-  NodeFS.rmSync(home, { recursive: true, force: true });
   const bin = NodePath.join(home, "bin");
   NodeFS.mkdirSync(NodePath.join(home, "userdata"), { recursive: true });
   NodeFS.mkdirSync(NodePath.join(home, "os-home"), { recursive: true });
@@ -211,7 +237,7 @@ export interface ScreensServer {
 }
 
 /**
- * Starts the server on `home` (wiped first) and builds the fixture; the caller's scope stops the
+ * Starts the server on `home` (reset first) and builds the fixture; the caller's scope stops the
  * server and the hub.
  */
 export const startScreensServer = Effect.fn("seed.start")(function* (input: {
@@ -220,6 +246,7 @@ export const startScreensServer = Effect.fn("seed.start")(function* (input: {
   readonly log?: (line: string) => void;
 }) {
   const log = input.log ?? (() => {});
+  yield* resetScreensHome(input.home);
   const hub = yield* Effect.acquireRelease(
     Effect.promise(() => startFakeHub()),
     (running) => Effect.promise(() => running.close()),

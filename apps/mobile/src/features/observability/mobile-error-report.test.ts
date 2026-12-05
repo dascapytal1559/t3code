@@ -68,6 +68,19 @@ describe("buildMobileErrorReport", () => {
     expect(isReport(report)).toBe(true);
   });
 
+  it("keeps no message line once the message has changed since the stack was built", () => {
+    const error = new Error("Draft: meet Sam\nat noon in /Users/sam/plans.md");
+    error.stack = [
+      "Error: Draft: meet Sam",
+      "at noon in /Users/sam/plans.md",
+      "    at send (main.jsbundle:1:2345)",
+    ].join("\n");
+    error.message = "Request failed";
+    const report = build(error);
+    expect(report.stack).toBe("    at send (main.jsbundle:1:2345)");
+    expect(JSON.stringify(report)).not.toMatch(/Draft|Sam|noon|plans/);
+  });
+
   it("keeps nothing of thrown values that are not errors", () => {
     const circular: Record<string, unknown> = {};
     circular.self = circular;
