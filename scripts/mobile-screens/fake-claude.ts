@@ -11,6 +11,7 @@ import * as NodeReadline from "node:readline";
 import {
   AGENT_MODEL,
   AUTO_COMPACT_AT,
+  AUTO_COMPACT_WINDOW,
   BOSUN_CONTEXT_TOKENS,
   CLAUDE_ACCOUNTS,
   CONTEXT_WINDOW,
@@ -274,7 +275,11 @@ function controlResponse(request: { subtype?: string; model?: string }): unknown
     case "get_usage":
       return claudeUsageResponse(account);
     case "get_context_usage":
-      return { isAutoCompactEnabled: true, autoCompactThreshold: AUTO_COMPACT_AT };
+      return {
+        isAutoCompactEnabled: true,
+        maxTokens: AUTO_COMPACT_WINDOW,
+        autoCompactThreshold: AUTO_COMPACT_AT,
+      };
     case "set_model":
       model = request.model ?? model;
       return {};

@@ -194,7 +194,7 @@ export const SCREENS: ReadonlyArray<ScreenState> = [
   {
     screen: "context",
     state: "near-full",
-    title: "Context sheet at about 80% of a 1M window",
+    title: "Context sheet at 80% of Claude's window, short of its compact point",
     covers: ["P10 sheet height", "P11 window and auto-compact numbers"],
     go: async (context) => {
       await tap(context.device, /^Context window /);

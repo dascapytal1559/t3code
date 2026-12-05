@@ -2,7 +2,8 @@
 /**
  * The made-up data every phone check shares, shaped like a real fleet: three Claude accounts,
  * Codex and Grok limits, four two-line workers, twelve in every status, a long thread, a held
- * turn after a new session, a queued message, context near 80% of 1M. Nothing here is real.
+ * turn after a new session, a queued message, context near where Claude compacts. Nothing here is
+ * real.
  */
 
 const MINUTE = 60_000;
@@ -12,13 +13,17 @@ const DAY = 24 * HOUR;
 /** The model every agent thread uses; Opus has a fixed 1M window in the server's catalog. */
 export const AGENT_MODEL = "claude-opus-5-5";
 export const CONTEXT_WINDOW = 1_000_000;
-/** Tokens the last Firstmate turn reports, about 80% of the window. */
-export const FIRSTMATE_CONTEXT_TOKENS = 804_000;
 /**
- * Where the stand-in Claude says it compacts. Real 1M sessions compact far lower; this sits above
- * Firstmate's tokens so the sheet shows a nearly full window that has not compacted.
+ * The window and compact point the stand-in Claude reports, as Claude Code 2.1.336 reports them
+ * for the 1M models (December 2026): a 400K auto-compact window, compacting 33K short of it.
  */
-export const AUTO_COMPACT_AT = 967_000;
+export const AUTO_COMPACT_WINDOW = 400_000;
+export const AUTO_COMPACT_AT = 367_000;
+/**
+ * Tokens the last Firstmate turn reports: 80% of the window, short of the compact point and of a
+ * pinned agent's new-session point 30K before it.
+ */
+export const FIRSTMATE_CONTEXT_TOKENS = 320_000;
 /** Tokens the held Bosun turn reports since its new session. */
 export const BOSUN_CONTEXT_TOKENS = 46_000;
 

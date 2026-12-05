@@ -978,8 +978,9 @@ taken.
 - Firstmate and Bosun, pinned, on a stand-in Claude CLI with three accounts
   whose weekly, Fable and 5-hour limits show under Usage, beside Codex and Grok
   limits from a stand-in limits hub.
-- Firstmate's long thread at about 80% of a 1M context window, and its 4
-  workers with two-line titles in every status.
+- Firstmate's long thread at 320K tokens: 80% of the 400K window the stand-in
+  Claude reports, short of its 367K compact point, as Claude Code reports a
+  1M model's window today. Its 4 workers have two-line titles in every status.
 - Bosun's 12 workers in every status (held, approval, question, failed, done,
   labelled, woken, idle), a new session started while a turn runs, so the
   session note sits under "Working for", and one message queued behind it.

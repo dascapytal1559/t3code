@@ -42,7 +42,6 @@ import {
   BOSUN_TALK,
   BOSUN_WORKERS,
   CLAUDE_ACCOUNTS,
-  CONTEXT_WINDOW,
   FIRSTMATE_TALK,
   FIRSTMATE_WORKERS,
   REPLAY_MODELS,
@@ -120,12 +119,7 @@ function writeHome(home: string, hubUrl: string) {
           driver: "claudeAgent",
           enabled: true,
           usageAccess: "allowed",
-          // The meter reads against the whole 1M window, so Firstmate's ring shows about 80%.
-          config: {
-            binaryPath,
-            ...(homePath ? { homePath } : {}),
-            contextMeterTokens: String(CONTEXT_WINDOW),
-          },
+          config: { binaryPath, ...(homePath ? { homePath } : {}) },
         },
       ];
     }),
