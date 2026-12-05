@@ -169,13 +169,6 @@ export function ContextWindowMeter(props: {
               </span>
             </div>
           ) : null}
-          {agentContextPolicy ? (
-            <AgentContextPolicySection control={agentContextPolicy} />
-          ) : usage.compactsAutomatically ? (
-            <div className="mt-1 text-pretty text-secondary-label text-2xs font-medium">
-              {formatContextWindowCompactionMessage(usage.autoCompactThreshold)}
-            </div>
-          ) : null}
           {onStartNewSession ? (
             <>
               <Button
@@ -226,6 +219,13 @@ export function ContextWindowMeter(props: {
                 </div>
               ) : null}
             </>
+          ) : null}
+          {agentContextPolicy ? (
+            <AgentContextPolicySection control={agentContextPolicy} />
+          ) : usage.compactsAutomatically ? (
+            <div className="mt-1 text-pretty text-secondary-label text-2xs font-medium">
+              {formatContextWindowCompactionMessage(usage.autoCompactThreshold)}
+            </div>
           ) : null}
         </div>
       </PopoverPopup>

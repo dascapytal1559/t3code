@@ -41,6 +41,54 @@ it("on FirstMate's main thread, leads with Start a new session and keeps Compact
   expect(onCompact).not.toHaveBeenCalled();
 });
 
+it("puts the session buttons right under the usage bar, above a pinned agent's context settings", async () => {
+  await using _screen = await render(
+    <ContextWindowMeter
+      usage={usage}
+      onCompact={() => {}}
+      onStartNewSession={() => {}}
+      startNewSessionDisabledReason={null}
+      agentContextPolicy={{
+        policy: {
+          contextFull: {
+            choice: "newSession",
+            compactAtTokens: 434_000,
+            autoCompactOff: false,
+            newSessionAtTokens: 337_000,
+          },
+          cacheCold: {
+            choice: "newSession",
+            after: "cache",
+            compactLeadMinutes: 2,
+            compactMinTokens: 50_000,
+          },
+        },
+        projectTitle: "firstmate",
+        disabledReason: null,
+        onContextFullChange: () => {},
+        onCacheColdChange: () => {},
+      }}
+    />,
+    { router: false }, // a lone component, no routes involved
+  );
+  await openPopover();
+  const saved = page.getByText("Saved in the firstmate project's settings.");
+  await expect.element(saved).toBeVisible();
+  const topToBottom = [
+    page.getByRole("progressbar", { name: "Context window usage" }),
+    page.getByRole("button", { name: "Start a new session" }),
+    page.getByRole("button", { name: "Compact context" }),
+    page.getByRole("combobox", { name: "When context fills" }),
+    page.getByRole("combobox", { name: "When the cache goes cold" }),
+    saved,
+  ].map((locator) => locator.element());
+  topToBottom.slice(1).forEach((below, index) => {
+    expect(
+      topToBottom[index]!.compareDocumentPosition(below) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+});
+
 it("disables Start a new session with its reason while FirstMate is busy", async () => {
   const onStartNewSession = vi.fn();
   await using _screen = await render(
