@@ -32,6 +32,8 @@ export type VoiceModeSignal =
   | { readonly type: "taken" }
   | { readonly type: "outputLost"; readonly output: VoiceModeOutput }
   | { readonly type: "outputGained"; readonly output: VoiceModeOutput }
+  /** The sound moved for another reason, such as an output picked in Control Center. */
+  | { readonly type: "outputChanged"; readonly output: VoiceModeOutput }
   /** The microphone changed; null when nothing records. */
   | { readonly type: "input"; readonly input: VoiceModeInput | null }
   | { readonly type: "inputMute"; readonly muted: boolean };
@@ -39,8 +41,30 @@ export type VoiceModeSignal =
 export interface VoiceModeOutput {
   /** The output's name as iOS shows it, such as the AirPods' name. */
   readonly name: string;
-  /** True when only the wearer hears it. */
-  readonly headphones: boolean;
+  /** iOS's port type, such as `BluetoothA2DPOutput` or `Speaker`; empty with no output. */
+  readonly port: string;
+}
+
+/**
+ * iOS's port types for wired, Bluetooth and USB headphones. iOS names a Bluetooth speaker or a
+ * car's plain Bluetooth link the same way, so those count too; CarPlay and AirPlay do not.
+ */
+const HEADPHONE_PORTS: ReadonlySet<string> = new Set([
+  "Headphones",
+  "BluetoothA2DPOutput",
+  "BluetoothHFP",
+  "BluetoothLEOutput",
+  "USBAudio",
+]);
+
+/** True when the sound goes to headphones rather than out loud. */
+export function isHeadphones(output: VoiceModeOutput): boolean {
+  return HEADPHONE_PORTS.has(output.port);
+}
+
+/** True when the sound leaves the phone: headphones, AirPlay or the car's own speakers. */
+export function isOffPhone(output: VoiceModeOutput): boolean {
+  return isHeadphones(output) || output.port === "AirPlay" || output.port === "CarAudio";
 }
 
 export interface VoiceModeInput {
@@ -74,9 +98,43 @@ export interface VoiceModeAudio {
   subscribe(listener: (signal: VoiceModeSignal) => void): () => void;
 }
 
-/** The same sound with every cue silenced while `muted` says so; a silenced cue has finished at once. */
-export function withMutableCues(audio: VoiceModeAudio, muted: () => boolean): VoiceModeAudio {
-  return { ...audio, playCue: (cue) => (muted() ? Promise.resolve() : audio.playCue(cue)) };
+/**
+ * The same sound with its cues played only into headphones, following the output as it changes:
+ * they tell the wearer what voice mode did, and out loud they are noise. A silenced cue has
+ * finished at once.
+ */
+export function withCuesInHeadphones(audio: VoiceModeAudio): VoiceModeAudio {
+  let output: VoiceModeOutput | null = null;
+  let changes = 0;
+  let unsubscribe: (() => void) | null = null;
+  return {
+    ...audio,
+    start: async () => {
+      await audio.start();
+      unsubscribe ??= audio.subscribe((signal) => {
+        if (
+          signal.type === "outputLost" ||
+          signal.type === "outputGained" ||
+          signal.type === "outputChanged"
+        ) {
+          changes += 1;
+          output = signal.output;
+        }
+      });
+      const before = changes;
+      const current = await audio.output().catch(() => null);
+      // A change that arrived during the read is newer than it.
+      if (current !== null && changes === before) output = current;
+    },
+    stop: async () => {
+      unsubscribe?.();
+      unsubscribe = null;
+      output = null;
+      await audio.stop();
+    },
+    playCue: (cue) =>
+      output !== null && isHeadphones(output) ? audio.playCue(cue) : Promise.resolve(),
+  };
 }
 
 export type ReplyRecorderEvent =
@@ -462,8 +520,15 @@ export class VoiceModeSession {
       case "outputGained":
         this.output = signal.output;
         // Speech that was cut off by the headphones leaving comes back with them.
-        if (signal.output.headphones) this.dispatch({ type: "outputRestored" });
+        if (isOffPhone(signal.output)) this.dispatch({ type: "outputRestored" });
         else this.publish();
+        return;
+      case "outputChanged":
+        if (signal.output.name === this.output?.name && signal.output.port === this.output.port) {
+          return;
+        }
+        this.output = signal.output;
+        this.publish();
         return;
     }
   }

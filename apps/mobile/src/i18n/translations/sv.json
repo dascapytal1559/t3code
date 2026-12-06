@@ -12166,8 +12166,6 @@
   "e24dafb5aab93422": "I röstläge",
   "8b029fc6b534db7a": "Läs upp svar efter automatiska väckningar",
   "a669afe956a1d3a2": "Av: röstläget läser bara upp det agenten svarar dig. På: det läser också upp det agenten säger efter att en schemalagd uppgift, en annan agents meddelande eller ett avslutat bakgrundsjobb har väckt den.",
-  "a2b917c8f0161cbf": "Ljud för åtgärder",
-  "4945b6a2331a9dd1": "Korta ljud när röstläget startar, spelar in, skickar eller hoppar över, för när telefonen inte syns. Röstlägets meny ovanför meddelanderutan slår också på och av dem.",
   "da5f764a25279de2": "Åtgärdsknapp",
   "dc39e196df67c493": "Skapa en genväg i appen Genvägar som kör Voice Reply och välj den under Åtgärdsknapp i appen Inställningar. När röstläget är på och den här appen syns på skärmen gör ett, två och tre tryck samma sak som på AirPods-skaftet, vilket röstlägets knappar ovanför meddelanderutan visar. Tryck som ligger längre isär än så räknas var för sig.",
   "cdc45ef4c9110210": "Tid mellan tryck",
@@ -12208,7 +12206,6 @@
   "3071bc6959f83193": "Starta röstläge",
   "6fc09b5e48c64648": ["Röst: ", ["name"]],
   "8783118180a78db1": "Väljer rösten som den här agenten läses med",
-  "97c7f1d3258c1cb8": "De korta ljud röstläget spelar när det startar, spelar in, skickar eller hoppar över",
   "c0bbac76607fd4aa": "Inställningar för röstläge",
   "41833b0e77b1f5a1": "Den här telefonen",
   "54645eb7e4cd02b8": [

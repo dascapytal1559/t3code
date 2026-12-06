@@ -129,7 +129,6 @@ export function ReadAloudSettings() {
     readAloudSpeed = "normal",
     readAloudRewrite = false,
     readAloudWakeUps = false,
-    voiceModeCuesMuted = false,
   } = preferences.value;
   const microphone = voiceModeMicrophone(preferences.value);
   const actionButtonWindow = voiceModeActionButtonWindow(preferences.value);
@@ -258,12 +257,6 @@ export function ReadAloudSettings() {
           subtitle={gt`Off, voice mode reads only what the agent says in answer to you. On, it also reads what the agent says after a scheduled task, another agent's message or a finished background job woke it.`}
           value={readAloudWakeUps}
           onValueChange={(value) => void savePreferences({ readAloudWakeUps: value })}
-        />
-        <SettingsSwitchRow
-          label={gt`Action sounds`}
-          subtitle={gt`Short sounds as voice mode starts, records, sends or skips, for when the phone is out of sight. Voice mode's menu above the message box turns them on and off too.`}
-          value={!voiceModeCuesMuted}
-          onValueChange={(value) => void savePreferences({ voiceModeCuesMuted: !value })}
         />
       </SettingsSection>
       <SettingsSection

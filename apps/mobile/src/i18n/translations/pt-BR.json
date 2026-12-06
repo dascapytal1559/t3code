@@ -12272,8 +12272,6 @@
   "e24dafb5aab93422": "No modo de voz",
   "8b029fc6b534db7a": "Ler respostas a ativações automáticas",
   "a669afe956a1d3a2": "Desativado, o modo de voz lê apenas o que o agente responde a você. Ativado, lê também o que o agente diz depois de ser acordado por uma tarefa agendada, pela mensagem de outro agente ou por um trabalho em segundo plano concluído.",
-  "a2b917c8f0161cbf": "Sons de ações",
-  "4945b6a2331a9dd1": "Sons curtos quando o modo de voz inicia, grava, envia ou pula, para quando o telefone está fora de vista. O menu do modo de voz acima da caixa de mensagem também os liga e desliga.",
   "da5f764a25279de2": "Botão de Ação",
   "dc39e196df67c493": "Para usar, crie no app Atalhos um atalho que execute Voice Reply e escolha-o em Botão de Ação no app Ajustes. Com o modo de voz ativado e este app na tela, um, dois e três toques fazem o mesmo que na haste dos AirPods, como mostram os botões do modo de voz acima da caixa de mensagem. Toques mais espaçados que isso contam separadamente.",
   "cdc45ef4c9110210": "Tempo entre toques",
@@ -12311,7 +12309,6 @@
   "3071bc6959f83193": "Iniciar o modo de voz",
   "6fc09b5e48c64648": ["Voz: ", ["name"]],
   "8783118180a78db1": "Escolhe a voz em que este agente é lido",
-  "97c7f1d3258c1cb8": "Os sons curtos que o modo de voz toca ao iniciar, gravar, enviar ou pular",
   "c0bbac76607fd4aa": "Configurações do modo de voz",
   "41833b0e77b1f5a1": "Este telefone",
   "54645eb7e4cd02b8": [

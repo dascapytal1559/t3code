@@ -25,8 +25,8 @@ export interface NativeSpeechVoice {
 export interface NativeAudioRoute {
   /** The output's name as iOS shows it, such as the AirPods' name. */
   readonly name: string;
-  /** True when only the wearer hears it. */
-  readonly headphones: boolean;
+  /** iOS's port type, such as `BluetoothA2DPOutput` or `Speaker`; empty with no output. */
+  readonly port: string;
 }
 
 export interface NativeAudioInput {
@@ -61,7 +61,8 @@ export interface VoiceModeNativeEvents {
   readonly onInterruption:
     | { readonly type: "began" | "reset" }
     | { readonly type: "ended"; readonly resume: boolean };
-  readonly onRouteChange: NativeAudioRoute & { readonly reason: "lost" | "gained" };
+  /** `lost` and `gained`: a device left or arrived. `changed`: anything else that moved the sound. */
+  readonly onRouteChange: NativeAudioRoute & { readonly reason: "lost" | "gained" | "changed" };
   /** The microphone changed, whatever the reason, including a recording starting or ending. */
   readonly onInput: NativeAudioInput;
   /** Only sent to a session started with `watchInputMute`. */

@@ -2,7 +2,6 @@ import { useAtomValue } from "@effect/atom-react";
 import { useNavigation } from "@react-navigation/native";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import * as Haptics from "expo-haptics";
-import { AsyncResult } from "effect/reactivity";
 import { msg, useGT, useMessages, plural, part, type Msg } from "gt-react-native";
 import { use } from "react";
 import { Pressable, View } from "react-native";
@@ -14,8 +13,6 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { Menu } from "../../components/ui/Menu";
 import { cn } from "../../lib/cn";
-import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
-import { useAtomCommand } from "../../state/use-atom-command";
 import { BottomNavContext } from "../home/bottom-nav-inset";
 import { useAgentVoiceName } from "./useAgentVoice";
 import type { VoiceModeAction, VoiceModeGesture, VoiceModeStatus } from "./voiceModeMachine";
@@ -193,16 +190,11 @@ export function VoiceModeButton(props: {
   );
 }
 
-/** The agent's voice and voice mode's action sounds, behind one button on the status line. */
+/** The agent's voice, behind one button on the status line. */
 function VoiceModeSettingsMenu(props: { readonly threadRef: ScopedThreadRef }) {
   const gt = useGT();
   const navigation = useNavigation();
   const voiceName = useAgentVoiceName(props.threadRef);
-  const preferences = useAtomValue(mobilePreferencesAtom);
-  const savePreferences = useAtomCommand(saveMobilePreferences);
-  const soundsOn = !(
-    AsyncResult.isSuccess(preferences) && preferences.value.voiceModeCuesMuted === true
-  );
   return (
     <Menu
       title={gt`Voice mode`}
@@ -213,13 +205,6 @@ function VoiceModeSettingsMenu(props: { readonly threadRef: ScopedThreadRef }) {
           subtitle: gt`Chooses the voice this agent is read in`,
           image: "waveform",
         },
-        {
-          id: "sounds",
-          title: gt`Action sounds`,
-          subtitle: gt`The short sounds voice mode plays when it starts, records, sends or skips`,
-          image: soundsOn ? "speaker.wave.2" : "speaker.slash",
-          state: soundsOn ? "on" : "off",
-        },
       ]}
       onPressAction={({ nativeEvent }) => {
         if (nativeEvent.event === "voice") {
@@ -227,9 +212,6 @@ function VoiceModeSettingsMenu(props: { readonly threadRef: ScopedThreadRef }) {
             environmentId: props.threadRef.environmentId,
             threadId: props.threadRef.threadId,
           });
-        } else if (nativeEvent.event === "sounds") {
-          void Haptics.selectionAsync();
-          void savePreferences({ voiceModeCuesMuted: soundsOn });
         }
       }}
     >
@@ -251,10 +233,10 @@ function VoiceModeSettingsMenu(props: { readonly threadRef: ScopedThreadRef }) {
 }
 
 /**
- * Voice mode's shelf above an agent's message box: what it is doing, a menu for the voice and its
- * sounds, and the three headphone gestures as buttons, each labelled with what that gesture does
- * right now. What you say lands in the box below as text you can edit. Null while voice mode is
- * elsewhere or off.
+ * Voice mode's shelf above an agent's message box: what it is doing, a menu for the voice, and
+ * the three headphone gestures as buttons, each labelled with what that gesture does right now.
+ * What you say lands in the box below as text you can edit. Null while voice mode is elsewhere
+ * or off.
  */
 export function VoiceModeShelf(props: { readonly threadKey: string }) {
   const gt = useGT();

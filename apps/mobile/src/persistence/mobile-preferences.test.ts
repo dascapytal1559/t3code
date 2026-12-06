@@ -32,25 +32,6 @@ const launch = MobilePreferences.MobilePreferencesStore.pipe(
 
 beforeEach(() => values.clear());
 
-describe("voice mode action sounds preference", () => {
-  it.effect("is unset, so the sounds play, until it is changed", () =>
-    Effect.gen(function* () {
-      const store = yield* launch;
-      expect((yield* store.load).voiceModeCuesMuted).toBeUndefined();
-    }),
-  );
-
-  it.effect("is remembered across launches, muted and unmuted", () =>
-    Effect.gen(function* () {
-      yield* (yield* launch).savePatch({ voiceModeCuesMuted: true });
-      expect((yield* (yield* launch).load).voiceModeCuesMuted).toBe(true);
-
-      yield* (yield* launch).savePatch({ voiceModeCuesMuted: false });
-      expect((yield* (yield* launch).load).voiceModeCuesMuted).toBe(false);
-    }),
-  );
-});
-
 describe("voice mode Action button window preference", () => {
   it.effect("is remembered across launches, and a value out of range is dropped", () =>
     Effect.gen(function* () {

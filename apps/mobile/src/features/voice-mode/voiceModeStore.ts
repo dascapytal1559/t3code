@@ -45,7 +45,7 @@ import {
   type VoiceModeAudio,
   type VoiceModeSignal,
   type VoiceModeView,
-  withMutableCues,
+  withCuesInHeadphones,
 } from "./voiceModeSession";
 
 /** False on Android and on iOS builds made before voice mode: nothing here can speak. */
@@ -248,6 +248,12 @@ function activeTitle(): string {
 
 const KEEP_AWAKE_TAG = "voice-mode";
 
+const ROUTE_SIGNAL = {
+  lost: "outputLost",
+  gained: "outputGained",
+  changed: "outputChanged",
+} as const;
+
 /** The phone's sound for voice mode, held from start to End across every agent it moves to. */
 function createAudio(): VoiceModeAudio {
   const native = voiceModeNative!;
@@ -297,11 +303,8 @@ function createAudio(): VoiceModeAudio {
             listener({ type: "interruptionEnded", resume: event.resume });
           } else listener({ type: "taken" });
         }),
-        native.addListener("onRouteChange", ({ reason, name, headphones }) =>
-          listener({
-            type: reason === "lost" ? "outputLost" : "outputGained",
-            output: { name, headphones },
-          }),
+        native.addListener("onRouteChange", ({ reason, name, port }) =>
+          listener({ type: ROUTE_SIGNAL[reason], output: { name, port } }),
         ),
         native.addListener("onInput", ({ port, highQuality }) =>
           listener({ type: "input", input: port === "" ? null : { port, highQuality } }),
@@ -362,10 +365,7 @@ async function startVoiceMode(threadRef: ScopedThreadRef): Promise<void> {
     await endSession({ handOver: true });
     if (started !== ends) return;
     stopSingle();
-    // Each cue reads the saved mute as it plays, so the panel's switch takes effect at once.
-    const shared =
-      audio ??
-      withMutableCues(createAudio(), () => readAloudPreferences().voiceModeCuesMuted === true);
+    const shared = audio ?? withCuesInHeadphones(createAudio());
     audio = shared;
     // The screen's reply box when the thread was open as voice mode came to it, else the thread's.
     const draftKey = hosts.get(threadKey)?.draftKey ?? threadKey;

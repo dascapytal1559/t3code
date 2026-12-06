@@ -211,8 +211,6 @@ export interface Preferences {
   readonly readAloudWakeUps?: boolean;
   /** Fork: which microphone voice mode records replies from. Unset is the headphones'. */
   readonly voiceModeMicrophone?: VoiceModeMicrophone;
-  /** Fork: voice mode plays none of its sounds for actions, such as on, captured or skipped. */
-  readonly voiceModeCuesMuted?: boolean;
   /** Fork: how long voice mode waits for the next Action button press, in milliseconds. */
   readonly voiceModeActionButtonWindow?: number;
   /** Fork: where the microphone chip was last dragged to. Unset is its first place. */
@@ -331,7 +329,6 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     readAloudRewrite?: boolean;
     readAloudWakeUps?: boolean;
     voiceModeMicrophone?: VoiceModeMicrophone;
-    voiceModeCuesMuted?: boolean;
     voiceModeActionButtonWindow?: number;
     microphoneChipPlace?: MicrophoneChipPlace;
     projectGroupingEnabled?: boolean;
@@ -531,9 +528,6 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     (microphone) => microphone === parsed.voiceModeMicrophone,
   );
   if (voiceModeMicrophone) preferences.voiceModeMicrophone = voiceModeMicrophone;
-  if (typeof parsed.voiceModeCuesMuted === "boolean") {
-    preferences.voiceModeCuesMuted = parsed.voiceModeCuesMuted;
-  }
   if (
     typeof parsed.voiceModeActionButtonWindow === "number" &&
     parsed.voiceModeActionButtonWindow >= ACTION_BUTTON_WINDOW.min &&

@@ -215,13 +215,7 @@ final class VoiceModeAudio: NSObject {
 
   func route() -> [String: Any] {
     let output = session.currentRoute.outputs.first
-    let headphones: Set<AVAudioSession.Port> = [
-      .headphones, .bluetoothA2DP, .bluetoothHFP, .bluetoothLE, .airPlay, .carAudio, .usbAudio,
-    ]
-    return [
-      "name": output?.portName ?? "",
-      "headphones": output.map { headphones.contains($0.portType) } ?? false,
-    ]
+    return ["name": output?.portName ?? "", "port": output?.portType.rawValue ?? ""]
   }
 
   private static let artwork: MPMediaItemArtwork = {
@@ -303,11 +297,14 @@ final class VoiceModeAudio: NSObject {
         let reason = AVAudioSession.RouteChangeReason(rawValue: raw)
       else { return }
       self.emit("onInput", self.input())
-      // A category change also changes the route; only a device coming or going is news.
-      guard reason == .oldDeviceUnavailable || reason == .newDeviceAvailable else { return }
-      self.startKeepalive()
       var body = self.route()
-      body["reason"] = reason == .oldDeviceUnavailable ? "lost" : "gained"
+      switch reason {
+      case .oldDeviceUnavailable: body["reason"] = "lost"
+      case .newDeviceAvailable: body["reason"] = "gained"
+      // A category change or an output picked in Control Center moves the sound too.
+      default: body["reason"] = "changed"
+      }
+      if reason == .oldDeviceUnavailable || reason == .newDeviceAvailable { self.startKeepalive() }
       self.emit("onRouteChange", body)
     })
     observers.append(center.addObserver(
