@@ -166,14 +166,14 @@ export async function setPhoneAlertsEnabled(
 
 const FORGET_TIMEOUT_MS = 3_000;
 
-/** Unpairing removes this phone from that environment first, if it can still be reached. */
+/** Unpairing removes this phone from that environment first, if it can; it never fails. */
 export async function forgetPhonePushEnvironment(environmentId: EnvironmentId): Promise<void> {
   if (!phonePushThroughEnvironments()) return;
   await Promise.race([
     schedule(async () => {
       const deviceId = registration?.deviceId ?? (await loadOrCreateAgentAwarenessDeviceId());
       await unregisterFrom(environmentId, deviceId);
-    }),
+    }).catch(() => undefined),
     new Promise<void>((resolve) => setTimeout(resolve, FORGET_TIMEOUT_MS)),
   ]);
 }

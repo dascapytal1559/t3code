@@ -188,7 +188,7 @@ export function useRemoteConnections() {
       text: m(msg("Remove")),
       style: "destructive",
       onPress: () => {
-        void forgetPhonePushEnvironment(environmentId).then(() =>
+        void forgetPhonePushEnvironment(environmentId).finally(() =>
           controller.removeEnvironment(environmentId),
         );
       },

@@ -5,6 +5,7 @@ import type { Atom } from "effect/reactivity";
 const mocks = vi.hoisted(() => ({
   phoneAlertsEnabled: true,
   tokenUnavailable: false,
+  deviceIdUnreadable: false,
   calls: [] as Array<{ readonly command: string; readonly environmentId?: string }>,
 }));
 
@@ -28,7 +29,10 @@ vi.mock("../../lib/runtime", () => ({
 }));
 vi.mock("../../persistence/imperative", () => ({
   loadPreferences: async () => ({ phoneAlertsEnabled: mocks.phoneAlertsEnabled }),
-  loadOrCreateAgentAwarenessDeviceId: async () => "device-1",
+  loadOrCreateAgentAwarenessDeviceId: async () => {
+    if (mocks.deviceIdUnreadable) throw new Error("The device id could not be read.");
+    return "device-1";
+  },
 }));
 vi.mock("../../state/preferences", () => ({ saveMobilePreferences: "save" }));
 vi.mock("../../state/server", () => ({
@@ -108,4 +112,14 @@ it("removes the phone from a computer it unpairs before it has read its own regi
   mocks.calls.length = 0;
   await fresh.forgetPhonePushEnvironment(desk);
   expect(mocks.calls).toEqual([{ command: "unregister", environmentId: desk }]);
+});
+
+it("still lets a computer be removed when the phone cannot read its device id", async () => {
+  vi.resetModules();
+  const fresh = await import("./environmentPushRegistration");
+  mocks.calls.length = 0;
+  mocks.deviceIdUnreadable = true;
+  await expect(fresh.forgetPhonePushEnvironment(desk)).resolves.toBeUndefined();
+  mocks.deviceIdUnreadable = false;
+  expect(mocks.calls).toEqual([]);
 });
