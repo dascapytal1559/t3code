@@ -821,7 +821,8 @@ What reaches the phone:
   failed." when one fails, and a push when it waits for an approval or an
   answer. Narration between tool calls and T3's own new-session note push
   nothing. The marks are `phoneAlertThreadIds` in that computer's server
-  settings, so every client shows the same switch.
+  settings, so every client shows the same switch; a client without permission
+  to change those settings does not show it.
 - **Phone alerts for every thread** (desktop Settings, Notifications; off by
   default) adds upstream's alerts for every top-level thread: it needs an
   approval or an answer, it finished, or it failed. Crew, subagents and side
@@ -4139,8 +4140,9 @@ phone has no timeline minimap, so it is untouched.
 Carry forward: `timelineMinimapEnabled` in `ClientSettingsSchema`
 (`packages/contracts/src/settings.ts`), its row in
 `AppearanceSettingsPanel.tsx` with the search entry in `settingsSearch.ts` and
-the reset lists in `SettingsPanels.tsx`, and the two uses in
-`MessagesTimeline.tsx` (the derived items and the `TimelineMinimap` mount);
+the reset lists in `SettingsPanels.tsx`, and the three uses in
+`MessagesTimeline.tsx` (the derived items, the refresh when it turns on, and
+the `TimelineMinimap` mount);
 `TimelineMinimap.tsx` itself is upstream's, unchanged.
 
 Upstream: none.
