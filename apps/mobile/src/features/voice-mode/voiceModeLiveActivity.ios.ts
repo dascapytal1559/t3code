@@ -4,20 +4,18 @@ import type { LiveActivity, LiveActivityFactory } from "expo-widgets";
 
 import { m } from "../../i18n/messages";
 import { appAtomRegistry } from "../../state/atom-registry";
-import { environmentThreadShells } from "../../state/threads";
 import type { VoiceModeActivityProps } from "../../widgets/VoiceModeActivity";
 import { voiceModeActivityCommand, voiceModeActivityProps } from "./voiceModeActivity";
+import { readAgentName, voiceModeAgentPath } from "./voiceModeAgent";
 import { voiceModeAtom, type ActiveVoiceMode } from "./voiceModeAtom";
 import { stopVoiceMode, voiceModeControls } from "./voiceModeStore";
 
 function propsFor(active: ActiveVoiceMode): VoiceModeActivityProps {
-  const { environmentId, threadId } = active.threadRef;
   return voiceModeActivityProps(
     {
-      title:
-        appAtomRegistry.get(environmentThreadShells.threadShellAtom(active.threadRef))?.title ?? "",
+      title: readAgentName((atom) => appAtomRegistry.get(atom), active.threadRef) ?? "",
       view: active.view,
-      deepLink: `${Linking.createURL("/")}threads/${encodeURIComponent(environmentId)}/${encodeURIComponent(threadId)}`,
+      deepLink: `${Linking.createURL("/")}${voiceModeAgentPath(active.threadRef).slice(1)}`,
     },
     m,
   );

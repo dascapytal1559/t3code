@@ -1549,13 +1549,13 @@ function ThreadDetailBody(
     return true;
   };
   useVoiceModeHost({
-    threadRef:
-      crewCoordinator === null && !props.draftMode && !isProviderSubagent
-        ? props.selectedThreadDetailRef
-        : null,
+    replies:
+      props.selectedThreadDetailRef !== null &&
+      crewCoordinator === null &&
+      !props.draftMode &&
+      !isProviderSubagent,
     threadKey: selectedThreadKey,
     draftKey: props.composerDraftKey,
-    agent: props.selectedThread.pinnedAt != null,
     openReplyBox: () => void closeQuoteIntoReply(),
     send: async () => closeQuoteIntoReply() && (await handleSendMessage()) !== null,
   });

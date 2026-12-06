@@ -1,3 +1,5 @@
+import type { ScopedThreadRef } from "@t3tools/contracts";
+
 import { sentenceStartBefore } from "./speakableText";
 
 /**
@@ -27,6 +29,8 @@ export interface VoiceModeMessage {
   readonly id: string;
   /** Already rewritten for speaking. */
   readonly text: string;
+  /** Another agent's message, read on request: its own agent's voice reads it. */
+  readonly agent?: ScopedThreadRef;
 }
 
 export type VoiceModeReader =
@@ -126,7 +130,12 @@ export type VoiceModeEvent =
   | { readonly type: "outputRestored" };
 
 export type VoiceModeEffect =
-  | { readonly type: "speak"; readonly utteranceId: string; readonly text: string }
+  | {
+      readonly type: "speak";
+      readonly utteranceId: string;
+      readonly text: string;
+      readonly agent?: ScopedThreadRef;
+    }
   | { readonly type: "stopSpeech" }
   | { readonly type: "startRecording" }
   /** Stop the microphone and transcribe what it heard into the reply box. */
@@ -174,7 +183,14 @@ function speak(state: VoiceModeState, message: VoiceModeMessage, from: number): 
       utterances: state.utterances + 1,
       reader: { kind: "speaking", message, utteranceId, from, offset: from, begun: false },
     },
-    effects: [{ type: "speak", utteranceId, text: message.text.slice(from) }],
+    effects: [
+      {
+        type: "speak",
+        utteranceId,
+        text: message.text.slice(from),
+        ...(message.agent && { agent: message.agent }),
+      },
+    ],
   };
 }
 

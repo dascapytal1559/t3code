@@ -10,6 +10,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { environmentThreadShells } from "../../state/threads";
 import type { VoiceModeStatus } from "./voiceModeMachine";
+import { voiceModeAgentNameAtom } from "./voiceModeAgent";
 import { voiceModeAtom } from "./voiceModeAtom";
 import { VOICE_MODE_STATUS_LABEL } from "./voiceModeLabels";
 import { stopVoiceMode } from "./voiceModeStore";
@@ -44,7 +45,7 @@ function HomeBar(props: {
   const m = useMessages();
   const thread = useAtomValue(environmentThreadShells.threadShellAtom(props.threadRef));
   const status = m(VOICE_MODE_STATUS_LABEL[props.status]);
-  const title = thread?.title ?? gt`Agent`;
+  const title = useAtomValue(voiceModeAgentNameAtom) ?? gt`Agent`;
   return (
     <Animated.View
       className={props.className}

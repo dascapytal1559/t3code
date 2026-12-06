@@ -168,8 +168,11 @@ export interface VoiceModeSessionDependencies {
   readonly replyBox: ReplyBox;
   /** Sends what is in the reply box; false when nothing went out. */
   readonly send: () => Promise<boolean>;
-  /** Turns a message's markdown into words to say. Must not reject. */
-  readonly prepare: (markdown: string) => Promise<string>;
+  /**
+   * Turns a message's markdown into words to say, for another agent's voice when one is given.
+   * Must not reject.
+   */
+  readonly prepare: (markdown: string, agent: ScopedThreadRef | undefined) => Promise<string>;
   /** The agent's thread: its environment's voice reads its messages, in the agent's own choice. */
   readonly threadRef: ScopedThreadRef | null;
   /** How long after an Action button press a second one counts as two presses, in milliseconds. */
@@ -345,13 +348,18 @@ export class VoiceModeSession {
 
   /** A new message from the agent. Messages are read in the order they arrive. */
   receive(id: string, markdown: string): void {
-    this.prepared(markdown, (text) => this.dispatch({ type: "message", message: { id, text } }));
+    this.prepared(markdown, undefined, (text) =>
+      this.dispatch({ type: "message", message: { id, text } }),
+    );
   }
 
-  /** Read this one message now. Resolves whether the reader took it up. */
-  readNow(id: string, markdown: string): Promise<boolean> {
-    return this.prepared(markdown, (text) => {
-      this.dispatch({ type: "readNow", message: { id, text } });
+  /**
+   * Read this one message now, from another agent's thread when `agent` is given. Resolves
+   * whether the reader took it up.
+   */
+  readNow(id: string, markdown: string, agent?: ScopedThreadRef): Promise<boolean> {
+    return this.prepared(markdown, agent, (text) => {
+      this.dispatch({ type: "readNow", message: { id, text, ...(agent && { agent }) } });
       return this.state.reader.kind !== "idle" && this.state.reader.message.id === id;
     });
   }
@@ -365,8 +373,12 @@ export class VoiceModeSession {
     }
   }
 
-  private prepared(markdown: string, then: (text: string) => boolean | void): Promise<boolean> {
-    const text = this.dependencies.prepare(markdown);
+  private prepared(
+    markdown: string,
+    agent: ScopedThreadRef | undefined,
+    then: (text: string) => boolean | void,
+  ): Promise<boolean> {
+    const text = this.dependencies.prepare(markdown, agent);
     // Chained, so a slow rewrite of one message cannot let the next one overtake it.
     const taken = this.intake.then(async () => {
       const spoken = await text;
@@ -433,11 +445,12 @@ export class VoiceModeSession {
         await this.claimAudio();
         if (this.stopped) return;
         try {
+          const agent = effect.agent ?? this.dependencies.threadRef;
           await speech.speak({
             id: effect.utteranceId,
             text: effect.text,
-            environmentId: this.dependencies.threadRef?.environmentId ?? null,
-            agent: this.dependencies.threadRef,
+            environmentId: agent?.environmentId ?? null,
+            agent,
           });
         } catch {
           // A message that cannot be spoken must not hold up the ones behind it.

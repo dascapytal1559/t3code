@@ -57,7 +57,15 @@ vi.mock("./voiceModeStore", () => ({
   voiceModeControls: native.controls,
 }));
 vi.mock("../../state/threads", () => ({
-  environmentThreadShells: { threadShellAtom: () => Atom.make({ title: "Albert" }) },
+  environmentThreadShells: {
+    threadShellAtom: () =>
+      Atom.make({ title: "Read the release notes", environmentId: "env-1", projectId: "p-1" }),
+  },
+}));
+vi.mock("../../state/projects", () => ({
+  environmentProjects: {
+    projectAtom: () => Atom.make({ title: "Albert", agentName: "Albert" }),
+  },
 }));
 
 import { appAtomRegistry } from "../../state/atom-registry";

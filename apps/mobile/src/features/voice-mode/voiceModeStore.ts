@@ -21,7 +21,7 @@ import { appAtomRegistry } from "../../state/atom-registry";
 import { mobilePreferencesAtom } from "../../state/preferences";
 import { environmentPresentations } from "../../state/presentation";
 import { environmentSession } from "../../state/session";
-import { environmentThreadDetails, environmentThreadShells } from "../../state/threads";
+import { environmentThreadDetails } from "../../state/threads";
 import {
   composerDraftsAtom,
   getComposerDraftSnapshot,
@@ -37,6 +37,7 @@ import { toSpeakableText } from "./speakableText";
 import { environmentVoiceFor, readAloudPreferences, speechEngine } from "./activeSpeechEngine";
 import { sendVoiceReply } from "./sendVoiceReply";
 import { prepareSpokenText } from "./spokenText";
+import { readAgentName } from "./voiceModeAgent";
 import { voiceModeAtom } from "./voiceModeAtom";
 import { VOICE_MODE_DIAGNOSTICS } from "./voiceModeDiagnostics";
 import { VOICE_MODE_STATUS_LABEL } from "./voiceModeLabels";
@@ -57,7 +58,7 @@ export const voiceModeHostsAtom = Atom.make<ReadonlySet<string>>(new Set<string>
   Atom.withLabel("mobile:voice-mode:hosts"),
 );
 
-/** The agent's thread voice mode is starting on, or moving to, until it runs there. */
+/** The agent's thread voice mode is starting on, or being taken over by, until it runs there. */
 export const voiceModeStartingAtom = Atom.make<string | null>(null).pipe(
   Atom.keepAlive,
   Atom.withLabel("mobile:voice-mode:starting"),
@@ -79,11 +80,8 @@ export const readAloudPhaseAtom = Atom.family((messageId: string) =>
 );
 
 interface VoiceModeHost {
-  readonly threadRef: ScopedThreadRef;
   /** The reply box's draft. */
   readonly draftKey: string;
-  /** An agent's thread, which voice mode moves to when it is opened. */
-  readonly agent: boolean;
   /** Called as a spoken reply starts, so its words land in the reply box and nowhere else. */
   readonly openReplyBox: () => void;
   /** Sends the reply box as the composer's send button would; false when nothing went out. */
@@ -97,12 +95,12 @@ let active: {
   readonly session: VoiceModeSession;
   readonly dispose: () => void;
 } | null = null;
-/** Voice mode's sound, from start to End; a move to another agent keeps it. */
+/** Voice mode's sound, from start to End; another agent taking voice mode over keeps it. */
 let audio: VoiceModeAudio | null = null;
 let starting = false;
-/** Counts Ends, so a start or a move between agents under way when End came gives up. */
+/** Counts Ends, so a start or a takeover under way when End came gives up. */
 let ends = 0;
-/** An agent voice mode was asked to move to while it was starting on another. */
+/** An agent that asked to take voice mode over while it was starting on another. */
 let wanted: ScopedThreadRef | null = null;
 /** A message asked for by its button while voice mode prepares it. */
 let requested: string | null = null;
@@ -213,7 +211,9 @@ export function toggleReadAloud(input: ReadAloudRequest): void {
     if (status !== "waiting" && status !== "reading" && status !== "paused") return;
     requested = input.id;
     appAtomRegistry.set(readAloudAtom, { id: input.id, phase: "preparing" });
-    void session.readNow(input.id, input.markdown).then((taken) => {
+    const agent = { environmentId: input.environmentId, threadId: input.threadId };
+    const own = scopedThreadKey(agent.environmentId, agent.threadId) === active.threadKey;
+    void session.readNow(input.id, input.markdown, own ? undefined : agent).then((taken) => {
       if (taken || requested !== input.id || active?.session !== session) return;
       requested = null;
       publish(active.threadKey, session.currentView);
@@ -243,7 +243,7 @@ function publish(threadKey: string, view: VoiceModeView): void {
 function activeTitle(): string {
   const threadRef = active?.threadRef;
   if (!threadRef) return "";
-  return appAtomRegistry.get(environmentThreadShells.threadShellAtom(threadRef))?.title ?? "";
+  return readAgentName((atom) => appAtomRegistry.get(atom), threadRef) ?? "";
 }
 
 const KEEP_AWAKE_TAG = "voice-mode";
@@ -254,7 +254,7 @@ const ROUTE_SIGNAL = {
   changed: "outputChanged",
 } as const;
 
-/** The phone's sound for voice mode, held from start to End across every agent it moves to. */
+/** The phone's sound for voice mode, held from start to End across every agent that takes it over. */
 function createAudio(): VoiceModeAudio {
   const native = voiceModeNative!;
   const listeners = new Set<(signal: VoiceModeSignal) => void>();
@@ -345,8 +345,8 @@ async function endSession(options: { readonly handOver: boolean }): Promise<void
 
 /**
  * Runs voice mode on an agent's thread, whether or not its screen is open. Already running on
- * another agent, it moves here without the off and on sounds: what was being read there stops,
- * and nothing already in this thread is read unasked.
+ * another agent, this agent takes it over without the off and on sounds: what was being read there
+ * stops, and nothing already in this thread is read unasked.
  */
 async function startVoiceMode(threadRef: ScopedThreadRef): Promise<void> {
   const native = voiceModeNative;
@@ -414,7 +414,7 @@ async function startVoiceMode(threadRef: ScopedThreadRef): Promise<void> {
           }
           return sendVoiceReply(threadRef, draftKey);
         },
-        prepare: (markdown) => spokenText(markdown, threadRef),
+        prepare: (markdown, agent) => spokenText(markdown, agent ?? threadRef),
         threadRef,
         actionButtonWindow: () => voiceModeActionButtonWindow(readAloudPreferences()),
         onChange: (view) => publish(threadKey, view),
@@ -481,7 +481,10 @@ export const voiceModeControls = {
   triplePress: () => active?.session.triplePress(),
 };
 
-/** Starts voice mode on an agent's thread, or moves it there from another agent. */
+/**
+ * Starts voice mode on an agent's thread, or has that agent take it over from another. Only this
+ * moves voice mode: it stays with its agent wherever the app goes.
+ */
 export function requestVoiceMode(threadRef: ScopedThreadRef): void {
   // The phone refuses the audio while a call or another recording holds it.
   void startVoiceMode(threadRef).catch((error: unknown) => {
@@ -493,16 +496,12 @@ export function requestVoiceMode(threadRef: ScopedThreadRef): void {
 }
 
 /**
- * Lends voice mode a thread screen's reply box and send while the screen is up. Opening an
- * agent's thread while voice mode runs on another agent moves voice mode to it. Leaving the
- * screen leaves voice mode on.
+ * Lends voice mode a thread screen's reply box and send while the screen is up. Opening or leaving
+ * a screen never moves voice mode or turns it off.
  */
 export function registerVoiceModeHost(threadKey: string, host: VoiceModeHost): () => void {
   hosts.set(threadKey, host);
   appAtomRegistry.set(voiceModeHostsAtom, new Set(hosts.keys()));
-  if (host.agent && active !== null && active.threadKey !== threadKey) {
-    requestVoiceMode(host.threadRef);
-  }
   return () => {
     if (hosts.get(threadKey) !== host) return;
     hosts.delete(threadKey);

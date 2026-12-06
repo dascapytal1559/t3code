@@ -321,7 +321,7 @@ function AppContent() {
           <SafeAreaProvider>
             <StatusBar barStyle={themeAppearance === "dark" ? "light-content" : "dark-content"} />
             {/* native-stack needs the theme's dark flag to select dark native headers. */}
-            <GlobalVoiceInputControl>
+            <GlobalVoiceInputControl openPath={linkToAppPath}>
               <NativeLayoutMetricsProvider>
                 <Navigation
                   ref={attachRootNavigation}

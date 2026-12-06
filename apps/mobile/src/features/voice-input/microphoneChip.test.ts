@@ -5,11 +5,30 @@ import { resolveMicrophoneChip } from "./microphoneChip";
 const idle = { dictation: "idle", dictationBoxOnScreen: false, voiceMode: null } as const;
 
 describe("resolveMicrophoneChip", () => {
-  it("shows nothing while no microphone is open and nothing is written down", () => {
+  it("shows nothing while neither dictation nor voice mode is on", () => {
     expect(resolveMicrophoneChip(idle)).toBeNull();
+  });
+
+  it("stays up for voice mode while it is on with its microphone closed", () => {
     for (const status of ["waiting", "reading", "paused", "ready", "sending"] as const) {
-      expect(resolveMicrophoneChip({ ...idle, voiceMode: status })).toBeNull();
+      expect(resolveMicrophoneChip({ ...idle, voiceMode: status })).toEqual({
+        source: "voiceMode",
+        phase: "on",
+      });
     }
+  });
+
+  it("gives the chip to dictation while voice mode only reads or waits", () => {
+    expect(
+      resolveMicrophoneChip({ ...idle, dictation: "recording", voiceMode: "reading" }),
+    ).toEqual({ source: "dictation", phase: "listening" });
+    expect(
+      resolveMicrophoneChip({
+        dictation: "recording",
+        dictationBoxOnScreen: true,
+        voiceMode: "waiting",
+      }),
+    ).toEqual({ source: "voiceMode", phase: "on" });
   });
 
   it("names dictation's phase as listening, transcribing, opening or error", () => {

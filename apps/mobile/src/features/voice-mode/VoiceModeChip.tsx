@@ -6,14 +6,15 @@ import { Pressable, View } from "react-native";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
-import { environmentThreadShells } from "../../state/threads";
-import type { MicrophoneChip } from "../voice-input/microphoneChip";
+import type { VoiceModeChipPhase } from "../voice-input/microphoneChip";
 import type { VoiceModeGestures } from "./voiceModeMachine";
+import { voiceModeAgentNameAtom } from "./voiceModeAgent";
 import type { ActiveVoiceMode } from "./voiceModeAtom";
 import { VOICE_MODE_ACTION_LABEL, VOICE_MODE_STATUS_LABEL } from "./voiceModeLabels";
 import { voiceModeControls } from "./voiceModeStore";
 
-type VoiceModeChipPhase = Extract<MicrophoneChip, { source: "voiceMode" }>["phase"];
+/** The folded chip's width in voice mode: room for the agent's name beside the headphones. */
+export const VOICE_MODE_CHIP_COLLAPSED_WIDTH = 136;
 
 /** The way out of the open microphone: keep what was said, or drop a recording still opening. */
 function closeAction(gestures: VoiceModeGestures) {
@@ -24,13 +25,15 @@ function closeAction(gestures: VoiceModeGestures) {
   return null;
 }
 
-function useAgentName(active: ActiveVoiceMode) {
+function useAgentName() {
   const gt = useGT();
-  const thread = useAtomValue(environmentThreadShells.threadShellAtom(active.threadRef));
-  return thread?.title ?? gt`Agent`;
+  return useAtomValue(voiceModeAgentNameAtom) ?? gt`Agent`;
 }
 
-/** The microphone chip's folded face in voice mode: a red dot and headphones while it listens. */
+/**
+ * The microphone chip's folded face in voice mode: headphones and the name of the agent voice mode
+ * belongs to, with a red dot while it listens.
+ */
 export function VoiceModeChipCollapsed(props: {
   readonly active: ActiveVoiceMode;
   readonly phase: VoiceModeChipPhase;
@@ -38,57 +41,78 @@ export function VoiceModeChipCollapsed(props: {
 }) {
   const gt = useGT();
   const m = useMessages();
-  const agent = useAgentName(props.active);
+  const agent = useAgentName();
   const status = m(VOICE_MODE_STATUS_LABEL[props.active.view.status]);
+  const busy = props.phase === "opening" || props.phase === "transcribing";
   return (
     <Pressable
       accessibilityLabel={gt`Voice mode on ${{ agent }}: ${{ status }}`}
       accessibilityHint={gt`Shows voice mode controls`}
       accessibilityRole="button"
       accessibilityLiveRegion="polite"
-      className="flex-1 flex-row items-center justify-center gap-1.5 active:opacity-70"
+      className="flex-1 flex-row items-center justify-center gap-1.5 px-3 active:opacity-70"
       hitSlop={6}
       onPress={props.onExpand}
     >
       {props.phase === "listening" ? (
-        <>
-          <View className="size-2 rounded-full bg-danger-foreground" />
-          <SymbolView
-            name="headphones"
-            size={14}
-            tintColorClassName="accent-foreground"
-            type="monochrome"
-          />
-        </>
-      ) : (
+        <View className="size-2 rounded-full bg-danger-foreground" />
+      ) : null}
+      {busy ? (
         <AppActivityIndicator size="small" colorClassName="accent-icon-muted" />
+      ) : (
+        <SymbolView
+          name="headphones"
+          size={14}
+          tintColorClassName="accent-foreground"
+          type="monochrome"
+        />
       )}
+      <Text className="min-w-0 shrink text-xs font-t3-medium text-foreground" numberOfLines={1}>
+        {agent}
+      </Text>
     </Pressable>
   );
 }
 
-/** The microphone chip opened in voice mode: what it is doing for which agent, and the way out. */
+/**
+ * The microphone chip opened in voice mode: what it is doing for which agent, which opens that
+ * agent's thread when pressed, and the way out of an open microphone.
+ */
 export function VoiceModeChipExpanded(props: {
   readonly active: ActiveVoiceMode;
+  readonly phase: VoiceModeChipPhase;
   readonly onCollapse: () => void;
+  readonly onOpenAgent: () => void;
 }) {
   const gt = useGT();
   const m = useMessages();
-  const agent = useAgentName(props.active);
+  const agent = useAgentName();
   const { view } = props.active;
   const status = m(VOICE_MODE_STATUS_LABEL[view.status]);
   const close = closeAction(view.gestures);
+  const busy = props.phase === "opening" || props.phase === "transcribing";
   return (
     <>
       <Pressable
-        accessibilityHint={gt`Hides voice mode controls`}
+        accessibilityHint={gt`Opens the agent's thread`}
         accessibilityRole="button"
-        className="min-w-0 flex-1 justify-center self-stretch pl-2 active:opacity-70"
-        onPress={props.onCollapse}
+        className="min-w-0 flex-1 flex-row items-center gap-1 self-stretch pl-2 active:opacity-70"
+        onPress={() => {
+          props.onCollapse();
+          props.onOpenAgent();
+        }}
       >
-        <Text className="text-xs font-t3-medium text-foreground" numberOfLines={1}>
+        <Text className="min-w-0 shrink text-xs font-t3-medium text-foreground" numberOfLines={1}>
           {gt`${{ status }} · ${{ agent }}`}
         </Text>
+        {close === null && !busy ? (
+          <SymbolView
+            name="chevron.right"
+            size={11}
+            tintColorClassName="accent-icon-muted"
+            type="monochrome"
+          />
+        ) : null}
       </Pressable>
       {close ? (
         <Pressable
@@ -119,11 +143,11 @@ export function VoiceModeChipExpanded(props: {
             />
           )}
         </Pressable>
-      ) : (
+      ) : busy ? (
         <View accessibilityLabel={status} className="size-[30px] items-center justify-center">
           <AppActivityIndicator size="small" colorClassName="accent-icon-muted" />
         </View>
-      )}
+      ) : null}
     </>
   );
 }

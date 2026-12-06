@@ -16,6 +16,7 @@ import { cn } from "../../lib/cn";
 import { BottomNavContext } from "../home/bottom-nav-inset";
 import { useAgentVoiceName } from "./useAgentVoice";
 import type { VoiceModeAction, VoiceModeGesture, VoiceModeStatus } from "./voiceModeMachine";
+import { voiceModeAgentNameAtom } from "./voiceModeAgent";
 import { voiceModeAtom } from "./voiceModeAtom";
 import { VOICE_MODE_DIAGNOSTICS, voiceModeDiagnostics } from "./voiceModeDiagnostics";
 import { VOICE_MODE_ACTION_LABEL, VOICE_MODE_STATUS_LABEL } from "./voiceModeLabels";
@@ -126,8 +127,9 @@ function GestureButton(props: {
 
 /**
  * Voice mode's headphones on an agent's message box: round, left of the box, or the box's first
- * control in the iPhone's bottom slab. Pressed, voice mode starts, and its shelf opens above the
- * box; pressed again, it ends. Tinted while voice mode is on here.
+ * control in the iPhone's bottom slab. Pressed, voice mode starts, or this agent takes it over from
+ * the one it is on, and its shelf opens above the box; pressed again, it ends. Tinted while voice
+ * mode is on here.
  */
 export function VoiceModeButton(props: {
   readonly threadRef: ScopedThreadRef;
@@ -135,7 +137,9 @@ export function VoiceModeButton(props: {
 }) {
   const gt = useGT();
   const hosts = useAtomValue(voiceModeHostsAtom);
-  const on = useAtomValue(voiceModeAtom)?.threadKey === props.threadKey;
+  const active = useAtomValue(voiceModeAtom);
+  const bound = useAtomValue(voiceModeAgentNameAtom) ?? gt`Agent`;
+  const on = active?.threadKey === props.threadKey;
   const starting = useAtomValue(voiceModeStartingAtom) === props.threadKey && !on;
   const inSlab = use(BottomNavContext) != null;
   const { usesLargeControls, paddingVertical } = useComposerChrome();
@@ -151,7 +155,11 @@ export function VoiceModeButton(props: {
   );
   const pressable = {
     accessibilityRole: "button",
-    accessibilityLabel: on ? gt`End voice mode` : gt`Start voice mode`,
+    accessibilityLabel: on
+      ? gt`End voice mode`
+      : active !== null
+        ? gt`Take voice mode over from ${{ agent: bound }}`
+        : gt`Start voice mode`,
     accessibilityState: { disabled: starting, busy: starting },
     disabled: starting,
     onPress: () => {

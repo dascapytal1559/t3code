@@ -25,7 +25,12 @@ import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSi
 import { cn } from "../../lib/cn";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { VoiceModeChipCollapsed, VoiceModeChipExpanded } from "../voice-mode/VoiceModeChip";
+import {
+  VOICE_MODE_CHIP_COLLAPSED_WIDTH,
+  VoiceModeChipCollapsed,
+  VoiceModeChipExpanded,
+} from "../voice-mode/VoiceModeChip";
+import { voiceModeAgentPath } from "../voice-mode/voiceModeAgent";
 import { voiceModeAtom } from "../voice-mode/voiceModeAtom";
 import { CompactVoiceWaveform, DictationElapsedTime } from "./ComposerDictationControl";
 import { useGlobalVoiceInput } from "./VoiceInputProvider";
@@ -40,7 +45,7 @@ import {
 } from "./microphoneChipPlace";
 import { resolveVoiceComposerPresentation } from "./voiceInputPresentation";
 
-const COLLAPSED_WIDTH = 64;
+const DICTATION_COLLAPSED_WIDTH = 64;
 const EXPANDED_MAX_WIDTH = 280;
 const IOS_BOTTOM_CHROME_CLEARANCE = 64;
 const MORPH_TIMING = {
@@ -56,11 +61,15 @@ const SETTLE_TIMING = {
 const ENTERING = FadeIn.duration(180).reduceMotion(ReduceMotion.System);
 
 /**
- * Fork: one chip for dictation and voice mode alike, on every screen while a microphone is open or
- * a recording is written down. It sits against a side edge and can be dragged to either side and
- * any height, and stays where it was left.
+ * Fork: one chip for dictation and voice mode alike, on every screen while a microphone is open, a
+ * recording is written down, or voice mode is on. It sits against a side edge and can be dragged to
+ * either side and any height, and stays where it was left.
  */
-export function GlobalVoiceInputControl(props: { readonly children: ReactNode }) {
+export function GlobalVoiceInputControl(props: {
+  /** Opens an app path from outside the navigator, as a notification tap does. */
+  readonly openPath: (href: string) => void;
+  readonly children: ReactNode;
+}) {
   const voice = useGlobalVoiceInput();
   const voiceMode = useAtomValue(voiceModeAtom);
   const [expandedSource, setExpandedSource] = useState<MicrophoneChip["source"] | null>(null);
@@ -74,7 +83,7 @@ export function GlobalVoiceInputControl(props: { readonly children: ReactNode })
   if (!expanded && expandedSource !== null) setExpandedSource(null);
   const setExpanded = (next: boolean) => setExpandedSource(next && chip ? chip.source : null);
 
-  let face: { collapsed: ReactNode; expanded: ReactNode } | null = null;
+  let face: { collapsed: ReactNode; expanded: ReactNode; collapsedWidth: number } | null = null;
   if (chip?.source === "voiceMode" && voiceMode) {
     face = {
       collapsed: (
@@ -84,16 +93,29 @@ export function GlobalVoiceInputControl(props: { readonly children: ReactNode })
           onExpand={() => setExpanded(true)}
         />
       ),
-      expanded: <VoiceModeChipExpanded active={voiceMode} onCollapse={() => setExpanded(false)} />,
+      expanded: (
+        <VoiceModeChipExpanded
+          active={voiceMode}
+          phase={chip.phase}
+          onCollapse={() => setExpanded(false)}
+          onOpenAgent={() => props.openPath(voiceModeAgentPath(voiceMode.threadRef))}
+        />
+      ),
+      collapsedWidth: VOICE_MODE_CHIP_COLLAPSED_WIDTH,
     };
   } else if (chip?.source === "dictation") {
     face = {
       collapsed: <DictationChipCollapsed onExpand={() => setExpanded(true)} />,
       expanded: <DictationChipExpanded onCollapse={() => setExpanded(false)} />,
+      collapsedWidth: DICTATION_COLLAPSED_WIDTH,
     };
   }
   const overlay = face ? (
-    <MicrophoneChipShell expanded={expanded} collapsed={face.collapsed}>
+    <MicrophoneChipShell
+      expanded={expanded}
+      collapsed={face.collapsed}
+      collapsedWidth={face.collapsedWidth}
+    >
       {face.expanded}
     </MicrophoneChipShell>
   ) : null;
@@ -126,6 +148,7 @@ export function GlobalVoiceInputControl(props: { readonly children: ReactNode })
 function MicrophoneChipShell(props: {
   readonly expanded: boolean;
   readonly collapsed: ReactNode;
+  readonly collapsedWidth: number;
   readonly children: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
@@ -133,7 +156,7 @@ function MicrophoneChipShell(props: {
   const { fabSize } = useAndroidControlSizing();
   const preferences = useAtomValue(mobilePreferencesAtom);
   const savePreferences = useAtomCommand(saveMobilePreferences);
-  const { expanded } = props;
+  const { expanded, collapsedWidth } = props;
   const frame: MicrophoneChipFrame = { width, height, insets };
   const bottomOffset =
     Platform.OS === "android"
@@ -161,11 +184,11 @@ function MicrophoneChipShell(props: {
 
   const progress = useDerivedValue(() => withTiming(expanded ? 1 : 0, MORPH_TIMING));
   const expandedWidth = Math.min(width - insets.left - insets.right - 32, EXPANDED_MAX_WIDTH);
-  const chipWidth = expanded ? expandedWidth : COLLAPSED_WIDTH;
+  const chipWidth = expanded ? expandedWidth : collapsedWidth;
   const range = microphoneChipTopRange(frame);
   const { left: insetLeft, right: insetRight } = insets;
   const chipStyle = useAnimatedStyle(() => {
-    const chipWidthNow = interpolate(progress.value, [0, 1], [COLLAPSED_WIDTH, expandedWidth]);
+    const chipWidthNow = interpolate(progress.value, [0, 1], [collapsedWidth, expandedWidth]);
     const restLeft = restSide.value === "left" ? insetLeft : width - insetRight - chipWidthNow;
     const restTop = range.min + restHeight.value * (range.max - range.min);
     const toRest = settled.value;
@@ -240,7 +263,7 @@ function MicrophoneChipShell(props: {
               importantForAccessibility={expanded ? "no-hide-descendants" : "auto"}
               pointerEvents={expanded ? "none" : "auto"}
               className={cn("absolute bottom-0 top-0", onLeft ? "left-0" : "right-0")}
-              style={[{ width: COLLAPSED_WIDTH }, collapsedStyle]}
+              style={[{ width: collapsedWidth }, collapsedStyle]}
             >
               {props.collapsed}
             </Animated.View>
