@@ -124,7 +124,7 @@ export function apnsDeviceGone(response: ApnsResponse): boolean {
 
 const REQUEST_TIMEOUT_MS = 15_000;
 
-/** Posts each alert on one HTTP/2 connection to `origin`, then closes it. */
+/** Posts each alert on one HTTP/2 connection to `origin`, then closes it; a failed post answers 0. */
 export async function sendApnsAlerts(input: {
   readonly origin: string;
   readonly providerToken: string;
@@ -140,7 +140,7 @@ export async function sendApnsAlerts(input: {
   });
   failed.catch(() => undefined);
   try {
-    return await Promise.all(
+    const settled = await Promise.allSettled(
       input.requests.map((request) =>
         Promise.race([
           failed,
@@ -173,6 +173,14 @@ export async function sendApnsAlerts(input: {
           }),
         ]),
       ),
+    );
+    return settled.map((result): ApnsResponse =>
+      result.status === "fulfilled"
+        ? result.value
+        : {
+            status: 0,
+            reason: result.reason instanceof Error ? result.reason.message : "unreachable",
+          },
     );
   } finally {
     session.close();

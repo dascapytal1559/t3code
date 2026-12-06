@@ -1281,6 +1281,33 @@ describe("MessagesTimeline messages", () => {
     expect(screen.container.querySelector("[data-minimap-strip]")).toBeNull();
   });
 
+  it("marks the turns in view when the minimap is turned back on", async () => {
+    setup();
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, timelineMinimapEnabled: false });
+    onTestFinished(() => __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS));
+    const props = baseProps();
+    const entries = Array.from({ length: 16 }, (_, index) => [
+      message(`Question ${index}`, {}, `user-${index}`),
+      message(`Answer ${index}`, { role: "assistant" }, `assistant-${index}`),
+    ]).flat();
+    await using screen = await renderTimeline(entries, props);
+    const viewport = props.listRef.current!.getScrollableNode()!;
+    await vi.waitFor(() => {
+      expect(viewport.scrollTop).toBeGreaterThan(0);
+      expect(viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop).toBeLessThan(2);
+    });
+
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, timelineMinimapEnabled: true });
+    await screen.rerender(<MessagesTimeline {...props} timelineEntries={entries} />);
+    const strips = () => [
+      ...screen.container.querySelectorAll<HTMLElement>("[data-minimap-strip]"),
+    ];
+    await vi.waitFor(() => {
+      expect(strips()[0]?.dataset.inView).toBe("false");
+      expect(strips().at(-1)?.dataset.inView).toBe("true");
+    });
+  });
+
   it("disables the minimap's next turn button at the bottom of the thread", async () => {
     setup();
     const props = baseProps();

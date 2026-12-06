@@ -298,40 +298,6 @@ const toClaudeOauthUsage = (read: ClaudeOauthUsageRead): ClaudeOauthUsage => ({
   resetCredits: resetCreditsAt(read, read.at),
 });
 
-/**
- * Reads one Claude login's usage on every check. Claude rate limits this read, and banked resets
- * change only when claimed or granted, so a failed read keeps the same account's last read resets
- * (expired grants dropped), stamped with that read's time and without its windows.
- */
-export const makeClaudeOauthUsageReader = Effect.fn("makeClaudeOauthUsageReader")(function* (
-  configDir: string,
-  cliEnvironment: NodeJS.ProcessEnv,
-) {
-  const lastRead = yield* Ref.make<
-    { readonly account: string | undefined; readonly read: ClaudeOauthUsageRead } | undefined
-  >(undefined);
-  return Effect.fn("ClaudeOauthUsageReader.read")(function* (
-    version: string,
-    account: string | undefined,
-  ) {
-    const accountKey = account?.toLowerCase();
-    const read = yield* fetchClaudeOauthUsage(configDir, version, cliEnvironment);
-    if (read) {
-      yield* Ref.set(lastRead, { account: accountKey, read });
-      return toClaudeOauthUsage(read);
-    }
-    const last = yield* Ref.get(lastRead);
-    if (last === undefined || last.account !== accountKey) return undefined;
-    const resetCredits = resetCreditsAt(last.read, yield* DateTime.now);
-    if (!resetCredits) return undefined;
-    return {
-      checkedAt: DateTime.formatIso(last.read.at),
-      rateLimits: undefined,
-      resetCredits,
-    } satisfies ClaudeOauthUsage;
-  });
-});
-
 export const readClaudeOauthAccount = (accountConfigPath: string) =>
   readJson(Config, accountConfigPath).pipe(
     Effect.map((config) => config.oauthAccount),
@@ -421,4 +387,50 @@ export const consumeClaudeResetCredit = Effect.fn("consumeClaudeResetCredit")(fu
     return yield* new ClaudeResetCreditError({ reason: "unconfirmed" });
   }
   return CLAIM_OUTCOMES[body.result];
+});
+
+/**
+ * Reads one Claude login's usage on every check. Claude rate limits this read, and banked resets
+ * change only when claimed or granted, so a failed read keeps the same account's last read resets
+ * (expired grants dropped), stamped with that read's time and without its windows. A claim
+ * through `consume` that uses a reset drops them.
+ */
+export const makeClaudeOauthUsageReader = Effect.fn("makeClaudeOauthUsageReader")(function* (
+  configDir: string,
+  cliEnvironment: NodeJS.ProcessEnv,
+) {
+  const lastRead = yield* Ref.make<
+    { readonly account: string | undefined; readonly read: ClaudeOauthUsageRead } | undefined
+  >(undefined);
+  const read = Effect.fn("ClaudeOauthUsageReader.read")(function* (
+    version: string,
+    account: string | undefined,
+  ) {
+    const accountKey = account?.toLowerCase();
+    const read = yield* fetchClaudeOauthUsage(configDir, version, cliEnvironment);
+    if (read) {
+      yield* Ref.set(lastRead, { account: accountKey, read });
+      return toClaudeOauthUsage(read);
+    }
+    const last = yield* Ref.get(lastRead);
+    if (last === undefined || last.account !== accountKey) return undefined;
+    const resetCredits = resetCreditsAt(last.read, yield* DateTime.now);
+    if (!resetCredits) return undefined;
+    return {
+      checkedAt: DateTime.formatIso(last.read.at),
+      rateLimits: undefined,
+      resetCredits,
+    } satisfies ClaudeOauthUsage;
+  });
+  const consume = (
+    input: Omit<Parameters<typeof consumeClaudeResetCredit>[0], "configDir" | "cliEnvironment">,
+  ) =>
+    consumeClaudeResetCredit({ ...input, configDir, cliEnvironment }).pipe(
+      Effect.tap((outcome) =>
+        outcome === "reset" || outcome === "alreadyRedeemed"
+          ? Ref.set(lastRead, undefined)
+          : Effect.void,
+      ),
+    );
+  return { read, consume };
 });

@@ -44,7 +44,7 @@ interface ApnsRequest {
 }
 
 /** Answers every push with `answer(token)`, and hands each request to the test in order. */
-const standInApple = (answer: (deviceToken: string) => number) =>
+const standInApple = (answer: (deviceToken: string) => number | "reset") =>
   Effect.gen(function* () {
     const requests = yield* Queue.unbounded<ApnsRequest>();
     const server = NodeHttp2.createServer();
@@ -55,6 +55,11 @@ const standInApple = (answer: (deviceToken: string) => number) =>
       stream.on("end", () => {
         const status = answer(String(headers[":path"]).split("/").at(-1) ?? "");
         Queue.offerUnsafe(requests, { headers, payload: JSON.parse(text) });
+        if (status === "reset") {
+          stream.on("error", () => undefined);
+          stream.close(NodeHttp2.constants.NGHTTP2_INTERNAL_ERROR);
+          return;
+        }
         stream.respond({ ":status": status });
         stream.end(status === 410 ? JSON.stringify({ reason: "Unregistered" }) : "");
       });
@@ -136,14 +141,20 @@ const makeService = (input: {
   readonly origin: string;
   readonly events: Queue.Queue<OrchestrationV2DomainEvent>;
   readonly markedThreadIds: ReadonlyArray<ThreadId>;
+  readonly store?: Map<string, Uint8Array>;
+  readonly onSecretRead?: (name: string) => void;
 }) => {
-  const store = new Map<string, Uint8Array>();
+  const store = input.store ?? new Map<string, Uint8Array>();
   return PhonePushService.make({ apnsOrigin: input.origin }).pipe(
     Effect.provide(
       Layer.mergeAll(
         NodeServices.layer,
         Layer.mock(ServerSecretStore.ServerSecretStore)({
-          get: (name) => Effect.succeed(Option.fromNullishOr(store.get(name))),
+          get: (name) =>
+            Effect.sync(() => {
+              input.onSecretRead?.(name);
+              return Option.fromNullishOr(store.get(name));
+            }),
           set: (name, value) => Effect.sync(() => void store.set(name, value)),
           remove: (name) => Effect.sync(() => void store.delete(name)),
         }),
@@ -232,6 +243,65 @@ it.live("signs pushes with the saved key and sends them to every registered phon
     );
     yield* phonePush.setKey({ key: null });
     assert.isNull((yield* phonePush.status).key);
+  }).pipe(Effect.scoped),
+);
+
+it.live("reports each phone's own answer when another phone's push fails", () =>
+  Effect.gen(function* () {
+    const BROKEN_TOKEN = "c".repeat(64);
+    const apple = yield* standInApple((token) =>
+      token === SANDBOX_TOKEN ? 410 : token === BROKEN_TOKEN ? "reset" : 200,
+    );
+    const events = yield* Queue.unbounded<OrchestrationV2DomainEvent>();
+    const phonePush = yield* makeService({ origin: apple.origin, events, markedThreadIds: [] });
+    const key = standInKey();
+    yield* phonePush.setKey({
+      key: { keyId: "KEY1234567", teamId: "TEAM123456", keyFilePath: key.keyFilePath },
+    });
+    yield* phonePush.registerDevice(device("phone", PRODUCTION_TOKEN, "production"));
+    yield* phonePush.registerDevice(device("gone", SANDBOX_TOKEN, "production"));
+    yield* phonePush.registerDevice(device("broken", BROKEN_TOKEN, "production"));
+
+    const result = yield* phonePush.sendTest;
+    assert.strictEqual(result.delivered, 1);
+    assert.deepStrictEqual(result.failures.map((failure) => failure.device).toSorted(), [
+      "broken's iPhone",
+      "gone's iPhone",
+    ]);
+    assert.deepStrictEqual(
+      (yield* phonePush.status).devices.map((entry) => entry.deviceId),
+      ["phone", "broken"],
+    );
+  }).pipe(Effect.scoped),
+);
+
+it.live("reads a damaged saved key once, until a new key replaces it", () =>
+  Effect.gen(function* () {
+    const apple = yield* standInApple(() => 200);
+    const events = yield* Queue.unbounded<OrchestrationV2DomainEvent>();
+    const store = new Map([["phone-push-apns-key", new TextEncoder().encode("not json")]]);
+    let keyReads = 0;
+    const phonePush = yield* makeService({
+      origin: apple.origin,
+      events,
+      markedThreadIds: [],
+      store,
+      onSecretRead: (name) => {
+        if (name === "phone-push-apns-key") keyReads += 1;
+      },
+    });
+
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const damaged = yield* Effect.flip(phonePush.status);
+      assert.strictEqual(damaged.reason, "store");
+    }
+    assert.strictEqual(keyReads, 1);
+
+    const key = standInKey();
+    const status = yield* phonePush.setKey({
+      key: { keyId: "KEY1234567", teamId: "TEAM123456", keyFilePath: key.keyFilePath },
+    });
+    assert.deepStrictEqual(status.key, { keyId: "KEY1234567", teamId: "TEAM123456" });
   }).pipe(Effect.scoped),
 );
 
