@@ -10,7 +10,7 @@ import { T, useGT, useLocale } from "gt-react-native";
 import { useMemo, useState, type ReactNode } from "react";
 import { PixelRatio, Pressable, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import Animated from "react-native-reanimated";
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 import { Path, Svg } from "react-native-svg";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -274,23 +274,28 @@ export function UsageChart({
                   />
                 )}
                 <Animated.View style={barsDim} className="absolute inset-0">
-                  <Animated.View
-                    key={barsKey}
-                    entering={motion.barsEnter(barsChange)}
-                    exiting={motion.barsExit(barsChange)}
-                    className="absolute inset-0"
-                    style={{ transformOrigin: ["50%", zeroY, 0] }}
-                  >
-                    {plotWidth > 0 ? (
-                      <Svg width={plotWidth} height={height}>
-                        {series.map((entry, slot) =>
-                          paths[slot] ? (
-                            <Path key={entry.key} d={paths[slot]} fill={entry.color} />
-                          ) : null,
-                        )}
-                      </Svg>
-                    ) : null}
-                  </Animated.View>
+                  {/* Skip bar exit/enter when the chart unmounts or changes scope so old bars do not linger over Limits or another metric. */}
+                  <LayoutAnimationConfig key={scope} skipEntering skipExiting>
+                    <View collapsable={false} className="absolute inset-0">
+                      <Animated.View
+                        key={barsKey}
+                        entering={motion.barsEnter(barsChange)}
+                        exiting={motion.barsExit(barsChange)}
+                        className="absolute inset-0"
+                        style={{ transformOrigin: ["50%", zeroY, 0] }}
+                      >
+                        {plotWidth > 0 ? (
+                          <Svg width={plotWidth} height={height}>
+                            {series.map((entry, slot) =>
+                              paths[slot] ? (
+                                <Path key={entry.key} d={paths[slot]} fill={entry.color} />
+                              ) : null,
+                            )}
+                          </Svg>
+                        ) : null}
+                      </Animated.View>
+                    </View>
+                  </LayoutAnimationConfig>
                 </Animated.View>
               </View>
             </GestureDetector>
