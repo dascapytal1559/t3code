@@ -1875,6 +1875,25 @@ keeps the 5-minute interval and changes the rest:
   (`foregroundReturns` in `apps/server/src/background/BackgroundPolicy.ts`,
   passed through `ProviderHost`, handled by `refreshOnForegroundReturn` in
   `packages/provider-core/src/server/managedProvider.ts`).
+- With no T3 window in use, the server still reads every instance's limits,
+  and the limit hubs, on the same interval. Upstream runs that interval's check
+  only while a window that wants provider status is visible and in use, to
+  spare processes and requests nobody is looking at. That left every reading
+  stale overnight while crews kept spending, which FirstMate's quota reads and
+  any page opened later then showed. The read is limits-only and runs as host
+  work: it pauses as upstream's other server-owned work does (asleep, too hot,
+  locked, or on battery or low power when those settings ask), and skips while
+  a window drives the full check, which reads limits too
+  (`apps/server/src/usage/UsageLimitsHostRefresh.ts`, and the hub loop in
+  `UsageLimitSources.ts`).
+- An open limits view stays live on web, desktop and phone. Pace, the even-pace
+  mark and reset countdowns follow the minute clock, which catches up the
+  moment a window is shown or the app returns from the background
+  (`wakeClocks` in `packages/client-runtime/src/clock.ts`). The page reads
+  limits again on return and every five minutes while in use, at least four
+  minutes apart (`refreshUsageLimits` in
+  `packages/client-runtime/src/state/usage.ts`). Upstream fixes the page's
+  clock when it opens, to save repaints.
 - Web and desktop say how old the numbers are wherever they show limits: each
   limit's popover on the Usage page, the composer's usage panel, the thread details panel, and the sidebar bars'
   tooltip (`apps/web/src/components/usage/LimitsUpdated.tsx`). The mobile app

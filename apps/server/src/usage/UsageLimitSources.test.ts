@@ -98,7 +98,7 @@ it.effect("keeps malformed source URLs encodable for config subscribers", () =>
         },
       }),
       Layer.mock(BackgroundPolicy.BackgroundPolicy)({
-        shouldRunScopeWork: () => Effect.succeed(false),
+        shouldRunHostWork: Effect.succeed(false),
       }),
       Layer.succeed(
         HttpClient.HttpClient,
@@ -177,7 +177,7 @@ it.effect("publishes validated HTTP quotas as display-only accounts", () => {
         },
       }),
       Layer.mock(BackgroundPolicy.BackgroundPolicy)({
-        shouldRunScopeWork: () => Effect.succeed(false),
+        shouldRunHostWork: Effect.succeed(false),
       }),
       Layer.succeed(HttpClient.HttpClient, client),
       NodeCrypto.layer,
@@ -225,7 +225,7 @@ it.effect("reads a management key from its secret provider", () => {
         },
       }),
       Layer.mock(BackgroundPolicy.BackgroundPolicy)({
-        shouldRunScopeWork: () => Effect.succeed(false),
+        shouldRunHostWork: Effect.succeed(false),
       }),
       Layer.succeed(SecretResolver.SecretResolver, {
         label: (provider) => Effect.succeed(provider),
@@ -295,7 +295,7 @@ it.effect("keeps an account's last good reading when the hub's next read of it i
         },
       }),
       Layer.mock(BackgroundPolicy.BackgroundPolicy)({
-        shouldRunScopeWork: () => Effect.succeed(false),
+        shouldRunHostWork: Effect.succeed(false),
       }),
       Layer.succeed(SecretResolver.SecretResolver, {
         label: (provider) => Effect.succeed(provider),

@@ -282,10 +282,9 @@ export const make = Effect.gen(function* () {
     interval.pipe(
       Effect.flatMap((wait) => Effect.sleep(Duration.isPositive(wait) ? wait : "60 seconds")),
       Effect.andThen(interval),
+      // Fork: host work, not client demand, so readings stay fresh with no T3 window in use.
       Effect.flatMap((current) =>
-        Duration.isPositive(current)
-          ? backgroundPolicy.shouldRunScopeWork({ type: "provider-status" })
-          : Effect.succeed(false),
+        Duration.isPositive(current) ? backgroundPolicy.shouldRunHostWork : Effect.succeed(false),
       ),
       Effect.flatMap((shouldRun) => (shouldRun ? refresh : Effect.void)),
       Effect.ignoreCause({ log: true }),
