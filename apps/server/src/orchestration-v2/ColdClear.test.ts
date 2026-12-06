@@ -11,6 +11,7 @@ import {
   RunId,
   ThreadId,
 } from "@t3tools/contracts";
+import { NEW_SESSION_COLD_MIN_TOKENS } from "@t3tools/shared/agentContextPolicy";
 import * as DateTime from "effect/DateTime";
 
 import {
@@ -184,8 +185,24 @@ describe("startsFreshSession under the cold rule", () => {
     runs: [{ ...RUN, completedAt: DateTime.makeUnsafe(NOW_MS - minutes * MINUTE_MS) }],
   });
 
-  it("starts a project's small cold Claude session fresh", () => {
-    expect(withRule(CACHE_RULE, withUsage({ ...USAGE, usedTokens: 2_000 }))).toBe(true);
+  it.each([
+    ["the cache expired", CACHE_RULE, COLD.runs],
+    ["the thread has been quiet", QUIET_RULE, endedAgo(10).runs],
+  ] as const)("starts fresh once %s only from 130k used", (_name, rule, runs) => {
+    const used = (usedTokens: number) => ({
+      ...withUsage({ ...USAGE, usedTokens }),
+      runs,
+    });
+    expect(NEW_SESSION_COLD_MIN_TOKENS).toBe(130_000);
+    expect(withRule(rule, used(2_000))).toBe(false);
+    expect(withRule(rule, used(NEW_SESSION_COLD_MIN_TOKENS - 1))).toBe(false);
+    expect(withRule(rule, used(NEW_SESSION_COLD_MIN_TOKENS))).toBe(true);
+    expect(withRule(rule, used(NEW_SESSION_COLD_MIN_TOKENS + 1))).toBe(true);
+  });
+
+  it("starts fresh once quiet where the provider reports no context size", () => {
+    const providerThread = { ...PROVIDER_THREAD, driver: ProviderDriverKind.make("grok") };
+    expect(withRule(QUIET_RULE, { ...endedAgo(10), providerTurns: [] }, providerThread)).toBe(true);
   });
 
   it("keeps the old session where the rule is off", () => {

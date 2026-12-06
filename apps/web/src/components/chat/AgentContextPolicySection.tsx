@@ -42,8 +42,8 @@ export function AgentContextPolicySection({ control }: { control: AgentContextPo
       ? gt`Compacts ${{ minutes: cacheCold.compactLeadMinutes }} min before the cache expires, once past ${{ tokens: formatContextWindowTokens(cacheCold.compactMinTokens) }}.`
       : cacheCold.choice === "newSession"
         ? cacheCold.after === "cache" || cacheCold.after === null
-          ? gt`A new session starts when the cache expires.`
-          : gt`A new session starts after ${{ minutes: cacheCold.after }} min quiet.`
+          ? gt`A new session starts when the cache expires, once past ${{ tokens: formatContextWindowTokens(cacheCold.newSessionMinTokens) }}.`
+          : gt`A new session starts after ${{ minutes: cacheCold.after }} min quiet, once past ${{ tokens: formatContextWindowTokens(cacheCold.newSessionMinTokens) }}.`
         : gt`Nothing happens; the next turn re-reads the context uncached.`;
 
   const compactLabel = <T context="choice: compact the agent's context">Compact</T>;

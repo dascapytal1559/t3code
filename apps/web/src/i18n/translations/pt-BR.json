@@ -9269,8 +9269,18 @@
     ["tokens"],
     "."
   ],
-  "1faff5267e2ff7c8": "Uma nova sessão começa quando o cache expira.",
-  "c4e55561c4d02024": ["Uma nova sessão começa após ", ["minutes"], " min sem atividade."],
+  "528192b7d4e280be": [
+    "Uma nova sessão começa quando o cache expira, depois de passar de ",
+    ["tokens"],
+    "."
+  ],
+  "fde15b676ebc4b0a": [
+    "Uma nova sessão começa após ",
+    ["minutes"],
+    " min sem atividade, depois de passar de ",
+    ["tokens"],
+    "."
+  ],
   "795d0ba2b4f99519": "Nada acontece; o próximo turno relê o contexto sem cache.",
   "a9b487a667858283": "Quando o contexto enche",
   "4c0ebb5e51555c63": "Quando o cache esfria",
@@ -17812,7 +17822,11 @@
   "7f8c8d2182a54585": "Reset agent name to default",
   "a4d7738a3c169ca7": "None",
   "7887d7defb222ed8": "Fresh session after quiet",
-  "51fe8e5d63b95654": "Depois que uma thread aqui fica sem atividade por esse tempo, a próxima mensagem nova inicia uma sessão nova; um agente fixado inicia uma na hora. Só o Claude informa a expiração do cache, então os outros provedores só limpam após um tempo fixo.",
+  "155bb7bf8d69045a": [
+    "Depois que uma thread aqui fica sem atividade por esse tempo, a próxima mensagem nova inicia uma sessão nova; um agente fixado inicia uma na hora. Uma sessão abaixo de ",
+    ["tokens"],
+    " continua. Só o Claude informa a expiração do cache, então os outros provedores só limpam após um tempo fixo."
+  ],
   "87987918cd4092ca": "Reset fresh session after quiet to default",
   "9c3d2b153ff06184": "Quiet minutes before a fresh session",
   "7fd508716da071e1": "Compactar threads ociosas",

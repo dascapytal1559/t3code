@@ -46,6 +46,13 @@ const NEW_SESSION_AGENT_THRESHOLD_TOKENS = 337_000;
 export const IDLE_COMPACTION_LEAD_MS = 2 * 60_000;
 
 /**
+ * Fork: context below which a cold session is kept rather than replaced by a new one, beside
+ * compaction's own floor (`COMPACTION_SUGGESTION_MIN_TOKENS`). FirstMate starts a session at
+ * about 50k, so a new session well short of this frees little.
+ */
+export const NEW_SESSION_COLD_MIN_TOKENS = 130_000;
+
+/**
  * Fork: the idle compaction mode a thread follows. FirstMate's main thread compacts before its
  * cache expires unless its project picks a mode.
  */
@@ -184,6 +191,7 @@ export interface AgentContextPolicy {
     readonly after: ProjectClearAfterQuiet | null;
     readonly compactLeadMinutes: number;
     readonly compactMinTokens: number;
+    readonly newSessionMinTokens: number;
   };
 }
 
@@ -223,6 +231,7 @@ export function resolveAgentContextPolicy(input: {
       after: cacheCold.choice === "newSession" ? cacheCold.after : null,
       compactLeadMinutes: IDLE_COMPACTION_LEAD_MS / 60_000,
       compactMinTokens: COMPACTION_SUGGESTION_MIN_TOKENS,
+      newSessionMinTokens: NEW_SESSION_COLD_MIN_TOKENS,
     },
   };
 }

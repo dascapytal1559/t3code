@@ -61,6 +61,7 @@ it("puts the session buttons right under the usage bar, above a pinned agent's c
             after: "cache",
             compactLeadMinutes: 2,
             compactMinTokens: 50_000,
+            newSessionMinTokens: 130_000,
           },
         },
         projectTitle: "firstmate",

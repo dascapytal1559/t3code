@@ -162,6 +162,7 @@ describe("resolveAgentContextPolicy", () => {
         after: null,
         compactLeadMinutes: 2,
         compactMinTokens: 200_000,
+        newSessionMinTokens: 130_000,
       },
     });
     // T3's window for a new-session agent: Claude compacts later, the new session stays put.

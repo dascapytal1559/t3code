@@ -8,6 +8,7 @@ import {
 } from "@t3tools/contracts";
 import {
   claudeContextFullTokens,
+  NEW_SESSION_COLD_MIN_TOKENS,
   newSessionThresholdTokens,
 } from "@t3tools/shared/agentContextPolicy";
 
@@ -32,8 +33,9 @@ export interface SessionRotationRule {
 
 /**
  * Fork: why `providerThread`'s session should give way to a new one, from its latest usage: now,
- * once past the new-session point, or once cold at `atMs`. Null when neither applies. Both the
- * end of a turn (`sessionRotationDue`) and the start of one (`startsFreshSession`) ask this.
+ * once past the new-session point, or once cold at `atMs` if past `NEW_SESSION_COLD_MIN_TOKENS`.
+ * Null when neither applies. Both the end of a turn (`sessionRotationDue`) and the start of one
+ * (`startsFreshSession`) ask this.
  */
 function sessionRotationReason(
   records: Pick<ColdClearRecords, "runs" | "providerTurns">,
@@ -42,18 +44,19 @@ function sessionRotationReason(
     | undefined,
   rule: SessionRotationRule,
 ): { readonly reason: "context_full" } | { readonly reason: "cold"; readonly atMs: number } | null {
-  if (rule.contextFull && providerThread?.driver === "claudeAgent") {
-    const usage = latestSessionUsage(records.providerTurns, providerThread);
-    const fullTokens = usage === undefined ? null : claudeContextFullTokens(usage);
-    if (
-      usage !== undefined &&
-      fullTokens !== null &&
-      usage.usedTokens >= newSessionThresholdTokens(fullTokens)
-    ) {
+  const usage =
+    providerThread === undefined
+      ? undefined
+      : latestSessionUsage(records.providerTurns, providerThread);
+  if (rule.contextFull && providerThread?.driver === "claudeAgent" && usage !== undefined) {
+    const fullTokens = claudeContextFullTokens(usage);
+    if (fullTokens !== null && usage.usedTokens >= newSessionThresholdTokens(fullTokens)) {
       return { reason: "context_full" };
     }
   }
   if (rule.coldRule === undefined) return null;
+  // A provider that reports no context size cannot be held to the floor, so it clears as before.
+  if (usage !== undefined && usage.usedTokens < NEW_SESSION_COLD_MIN_TOKENS) return null;
   const atMs = coldAtMs(records, providerThread, rule.coldRule);
   return atMs === undefined ? null : { reason: "cold", atMs };
 }

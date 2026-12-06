@@ -2733,9 +2733,13 @@ reports an expiry, so the cache choice never clears another provider's thread:
 xAI documents no fixed cache lifetime for Grok, and OpenAI's depends on the
 model and retention policy, which Codex does not report. Cold after quiet means
 no run on the thread has started or ended for that many minutes. Either way it
-applies only when the run stays on the same provider. A message from any client
-or over MCP, T3's restart note and a scheduled task begin an exchange. These
-continue the old session instead: a steer (also one a provider declined or a
+applies only when the run stays on the same provider, and only to a session
+whose newest usage is at least 130k (`NEW_SESSION_COLD_MIN_TOKENS`, beside
+compaction's 200k floor): FirstMate starts a session at about 50k, so a new one
+below that frees little. Only Claude and Codex report usage; a session on
+another provider has no size to hold to the floor and clears as before. A
+message from any client or over MCP, T3's restart note and a scheduled task
+begin an exchange. These continue the old session instead: a steer (also one a provider declined or a
 restart requeued, which keeps its follow-up mark on the queued run), anything
 while a run is active or a question or approval is pending, `/compact`,
 `/logout` and `/goal`, every other wake (background work, a delegated task or a

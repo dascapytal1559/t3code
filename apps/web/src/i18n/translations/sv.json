@@ -9173,8 +9173,18 @@
     ["tokens"],
     " har passerats."
   ],
-  "1faff5267e2ff7c8": "En ny session startar när cachen går ut.",
-  "c4e55561c4d02024": ["En ny session startar efter ", ["minutes"], " min tystnad."],
+  "528192b7d4e280be": [
+    "En ny session startar när cachen går ut, när ",
+    ["tokens"],
+    " har passerats."
+  ],
+  "fde15b676ebc4b0a": [
+    "En ny session startar efter ",
+    ["minutes"],
+    " min tystnad, när ",
+    ["tokens"],
+    " har passerats."
+  ],
   "795d0ba2b4f99519": "Inget händer; nästa tur läser om kontexten utan cache.",
   "a9b487a667858283": "När kontexten fylls",
   "4c0ebb5e51555c63": "När cachen kallnar",
@@ -17666,7 +17676,11 @@
   "7f8c8d2182a54585": "Reset agent name to default",
   "a4d7738a3c169ca7": "None",
   "7887d7defb222ed8": "Fresh session after quiet",
-  "51fe8e5d63b95654": "När en tråd här har varit tyst så här länge startar dess nästa nya meddelande en ny session; en fäst agent startar en direkt. Bara Claude rapporterar när cachen går ut, så andra leverantörer rensar bara efter en fast tid.",
+  "155bb7bf8d69045a": [
+    "När en tråd här har varit tyst så här länge startar dess nästa nya meddelande en ny session; en fäst agent startar en direkt. En session under ",
+    ["tokens"],
+    " fortsätter. Bara Claude rapporterar när cachen går ut, så andra leverantörer rensar bara efter en fast tid."
+  ],
   "87987918cd4092ca": "Reset fresh session after quiet to default",
   "9c3d2b153ff06184": "Quiet minutes before a fresh session",
   "7fd508716da071e1": "Komprimera inaktiva trådar",

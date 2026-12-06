@@ -22,6 +22,7 @@ const control = (
       after: "cache",
       compactLeadMinutes: 2,
       compactMinTokens: 50_000,
+      newSessionMinTokens: 130_000,
     },
   },
   projectTitle: "firstmate",
@@ -73,4 +74,21 @@ it("disables both selects with the reason when the choice cannot change", async 
     .element(page.getByRole("combobox", { name: "When the cache goes cold" }))
     .toHaveAttribute("data-disabled");
   await expect.element(page.getByText("Changing this is unavailable right now")).toBeVisible();
+});
+
+it.each([
+  ["cache", "A new session starts when the cache expires, once past 130k."],
+  [10, "A new session starts after 10 min quiet, once past 130k."],
+] as const)("names the new-session floor when cold means %s", async (after, line) => {
+  const base = control();
+  await using _screen = await render(
+    <AgentContextPolicySection
+      control={{
+        ...base,
+        policy: { ...base.policy, cacheCold: { ...base.policy.cacheCold, after } },
+      }}
+    />,
+    { router: false }, // a lone component, no routes involved
+  );
+  await expect.element(page.getByText(line)).toBeVisible();
 });

@@ -3,6 +3,7 @@ import { useComposerMenuState } from "../chat/useComposerMenuState";
 import { m as resolveMessage } from "../../i18n/messages";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
+import { NEW_SESSION_COLD_MIN_TOKENS } from "@t3tools/shared/agentContextPolicy";
 import { useEnvironmentsWithScope } from "../../state/session";
 import { mapAtomCommandResult, settlePromise } from "@t3tools/client-runtime/state/runtime";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -27,6 +28,7 @@ import { T, useGT, useMessages, plural, part } from "gt-react";
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { releaseProjectDraftUploads } from "../../lib/composerDraftUploads";
 import { persistClientSettingsUpdate, useClientSettings } from "../../hooks/useSettings";
+import { formatContextWindowTokens } from "../../lib/contextWindow";
 import { readLocalApi } from "../../localApi";
 import { derivePhysicalProjectKey } from "@t3tools/client-runtime/state/project-grouping";
 import {
@@ -700,7 +702,7 @@ function ProjectDetail({
           />
           <SettingsRow
             title={gt`Fresh session after quiet`}
-            description={gt`Once a thread here has been quiet this long, its next new message starts a fresh session; a pinned agent starts one there and then. Only Claude reports cache expiry, so other providers clear only after a set time.`}
+            description={gt`Once a thread here has been quiet this long, its next new message starts a fresh session; a pinned agent starts one there and then. A session under ${{ tokens: formatContextWindowTokens(NEW_SESSION_COLD_MIN_TOKENS) }} keeps going. Only Claude reports cache expiry, so other providers clear only after a set time.`}
             resetAction={
               clearAfterQuiet !== null ? (
                 <SettingResetButton

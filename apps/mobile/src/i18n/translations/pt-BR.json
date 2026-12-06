@@ -10609,8 +10609,18 @@
     ["tokens"],
     "."
   ],
-  "1faff5267e2ff7c8": "Uma nova sessão começa quando o cache expira.",
-  "c4e55561c4d02024": ["Uma nova sessão começa após ", ["minutes"], " min sem atividade."],
+  "528192b7d4e280be": [
+    "Uma nova sessão começa quando o cache expira, depois de passar de ",
+    ["tokens"],
+    "."
+  ],
+  "fde15b676ebc4b0a": [
+    "Uma nova sessão começa após ",
+    ["minutes"],
+    " min sem atividade, depois de passar de ",
+    ["tokens"],
+    "."
+  ],
   "795d0ba2b4f99519": "Nada acontece; o próximo turno relê o contexto sem cache.",
   "4edc022fdeda8fc1": "Compactar",
   "7da650ed0f295d92": "Nova sessão",

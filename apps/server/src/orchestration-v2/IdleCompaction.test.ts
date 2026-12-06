@@ -14,6 +14,7 @@ import {
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts";
+import { NEW_SESSION_COLD_MIN_TOKENS } from "@t3tools/shared/agentContextPolicy";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -318,25 +319,28 @@ describe("sessionRotationDue", () => {
     expect(sessionRotationDue(rotated, NOW_MS, contextFull)).toBeNull();
   });
 
-  it("starts a new session once the cache expires or the thread has been quiet", () => {
-    const cold = records({ usedTokens: 50_000, cacheExpiresInMs: 30 * MINUTE_MS });
-    cold.providerThreads = cold.providerThreads.map((thread) => ({
-      ...thread,
-      nativeThreadRef: {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        nativeId: "session-1",
-        strength: "strong" as const,
-      },
-    }));
-    expect(
-      sessionRotationDue(cold, NOW_MS, { contextFull: true, coldRule: { kind: "cache" } }),
-    ).toEqual({ runId, reason: "cold", atMs: NOW_MS + 30 * MINUTE_MS });
-    expect(
-      sessionRotationDue(cold, NOW_MS, {
-        contextFull: false,
-        coldRule: { kind: "quiet", minutes: 10 },
-      }),
-    ).toEqual({ runId, reason: "cold", atMs: NOW_MS + 10 * MINUTE_MS });
+  it.each([
+    ["the cache expires", { kind: "cache" }, 30],
+    ["the thread has been quiet", { kind: "quiet", minutes: 10 }, 10],
+  ] as const)("starts a new session once %s, from 130k used", (_name, coldRule, minutes) => {
+    const cold = (usedTokens: number) => {
+      const data = records({ usedTokens, cacheExpiresInMs: 30 * MINUTE_MS });
+      data.providerThreads = data.providerThreads.map((thread) => ({
+        ...thread,
+        nativeThreadRef: {
+          driver: ProviderDriverKind.make("claudeAgent"),
+          nativeId: "session-1",
+          strength: "strong" as const,
+        },
+      }));
+      return data;
+    };
+    const rule = { contextFull: true, coldRule };
+    const due = { runId, reason: "cold", atMs: NOW_MS + minutes * MINUTE_MS };
+    expect(sessionRotationDue(cold(50_000), NOW_MS, rule)).toBeNull();
+    expect(sessionRotationDue(cold(NEW_SESSION_COLD_MIN_TOKENS - 1), NOW_MS, rule)).toBeNull();
+    expect(sessionRotationDue(cold(NEW_SESSION_COLD_MIN_TOKENS), NOW_MS, rule)).toEqual(due);
+    expect(sessionRotationDue(cold(250_000), NOW_MS, rule)).toEqual(due);
   });
 });
 
