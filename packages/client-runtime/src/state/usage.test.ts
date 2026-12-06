@@ -18,6 +18,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import type { EnvironmentPresentation } from "../connection/presentation.ts";
 import {
   environmentIdsKey,
+  LIMITS_LIVE_REFRESH_INTERVAL_MS,
   mergeSelectedUsage,
   refreshUsage,
   refreshUsageLimits,
@@ -228,6 +229,26 @@ describe("limits refresh cooldown", () => {
     expect(await first).toBe("old limits");
     expect(await manual).toBe("old limits");
     expect(newCheck).not.toHaveBeenCalled();
+  });
+
+  it("lets each live-refresh interval read again, even after a slow read", async () => {
+    vi.useFakeTimers({ now: 0, toFake: ["Date"] });
+    try {
+      const id = EnvironmentId.make("limits-live-interval");
+      const check = vi.fn(async () => {
+        // The read takes a minute, so it finishes well after it started.
+        vi.advanceTimersByTime(60_000);
+        return "limits";
+      });
+      expect(await refreshUsageLimits(id, check, true)).toBe("limits");
+      vi.setSystemTime(2 * 60_000);
+      expect(await refreshUsageLimits(id, check, true)).toBeUndefined();
+      vi.setSystemTime(LIMITS_LIVE_REFRESH_INTERVAL_MS);
+      expect(await refreshUsageLimits(id, check, true)).toBe("limits");
+      expect(check).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

@@ -125,7 +125,15 @@ export function environmentIdsKey(environmentIds: Iterable<EnvironmentId>): stri
   return sorted.length === 0 ? "" : JSON.stringify(sorted);
 }
 
-const limitsRefreshAfter = new Map<EnvironmentId, number>();
+/**
+ * How often an open limits view re-reads them. Usage spent outside T3 Code, such as a CLI in a
+ * terminal, sends no event, so a timed read is the only way to see it.
+ */
+export const LIMITS_LIVE_REFRESH_INTERVAL_MS = 5 * 60_000;
+// Below the interval, so a read that took a while still lets the next one through.
+const LIMITS_AUTOMATIC_REFRESH_GAP_MS = 4 * 60_000;
+
+const limitsRefreshStartedAt = new Map<EnvironmentId, number>();
 const limitsRefreshes = new Map<EnvironmentId, Promise<unknown>>();
 
 export async function refreshUsageLimits<A>(
@@ -137,16 +145,16 @@ export async function refreshUsageLimits<A>(
   if (pending !== undefined) {
     return automatic ? undefined : ((await pending) as A);
   }
-  const refreshAfter = limitsRefreshAfter.get(environmentId) ?? 0;
   // @effect-diagnostics-next-line globalDate:off
-  if (automatic && Date.now() < refreshAfter) return;
+  const now = Date.now();
+  const startedAt = limitsRefreshStartedAt.get(environmentId);
+  if (automatic && startedAt !== undefined && now - startedAt < LIMITS_AUTOMATIC_REFRESH_GAP_MS) {
+    return;
+  }
+  limitsRefreshStartedAt.set(environmentId, now);
   const current = Promise.resolve()
     .then(refresh)
-    .finally(() => {
-      limitsRefreshes.delete(environmentId);
-      // @effect-diagnostics-next-line globalDate:off
-      limitsRefreshAfter.set(environmentId, Date.now() + 5 * 60_000);
-    });
+    .finally(() => limitsRefreshes.delete(environmentId));
   limitsRefreshes.set(environmentId, current);
   return await current;
 }

@@ -15,8 +15,8 @@ import { formatTokens } from "@t3tools/shared/usageFormat";
 import { formatResetsIn } from "@t3tools/shared/usageLimitsCopy";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
-import { useState } from "react";
 
+import { useNowMinuteMs } from "../../hooks/useNowMinute";
 import { useTodayUsageTokens } from "../../state/usage";
 import { formatRelativeTimeLabel } from "../../timestampFormat";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
@@ -90,8 +90,8 @@ export function SidebarUsageMini() {
   const navigate = useNavigate();
   const { isMobile, setOpenMobile } = useSidebar();
   const gt = useGT();
-  const [mountedAt] = useState(Date.now);
-  const rows = usageRows(presentations, mountedAt);
+  const now = useNowMinuteMs();
+  const rows = usageRows(presentations, now);
   if (rows.length === 0 && todayTokens === null) return null;
   const today =
     todayTokens === null ? null : gt`${{ tokens: formatTokens(todayTokens) }} tokens today`;
@@ -142,7 +142,7 @@ export function SidebarUsageMini() {
         ))}
       </TooltipTrigger>
       <TooltipPopup side="top" align="start">
-        <UsageTooltip today={today} rows={rows} />
+        <UsageTooltip today={today} rows={rows} now={now} />
       </TooltipPopup>
     </Tooltip>
   );
@@ -176,15 +176,15 @@ function UsageBar({ row }: { readonly row: UsageRow }) {
   );
 }
 
-/** Mounts on each open, so reset times count from when it opened. */
 function UsageTooltip({
   today,
   rows,
+  now,
 }: {
   readonly today: string | null;
   readonly rows: readonly UsageRow[];
+  readonly now: number;
 }) {
-  const [now] = useState(Date.now);
   const gt = useGT();
   const m = useMessages();
   return (

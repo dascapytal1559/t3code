@@ -11,7 +11,8 @@ import {
 import type { LimitPresentations } from "@t3tools/shared/usageLimits";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { act, render } from "../../../test/render";
+import { act, fakeTimers, render } from "../../../test/render";
+import { startClockWake } from "../../hooks/useNowMinute";
 import { SidebarProvider } from "../ui/sidebar";
 import { saveUsagePagePreferences } from "../usage/usagePagePreferences";
 import { SidebarUsageMini } from "./SidebarUsageMini";
@@ -19,11 +20,19 @@ import { SidebarUsageMini } from "./SidebarUsageMini";
 const state = vi.hoisted(() => ({
   presentations: new Map() as LimitPresentations,
   todayTokens: null as number | null,
+  listeners: new Set<() => void>(),
 }));
-vi.mock("@effect/atom-react", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@effect/atom-react")>()),
-  useAtomValue: () => state.presentations,
-}));
+vi.mock("@effect/atom-react", async (importOriginal) => {
+  const { useSyncExternalStore } = await import("react");
+  const subscribe = (listener: () => void) => {
+    state.listeners.add(listener);
+    return () => state.listeners.delete(listener);
+  };
+  return {
+    ...(await importOriginal<typeof import("@effect/atom-react")>()),
+    useAtomValue: () => useSyncExternalStore(subscribe, () => state.presentations),
+  };
+});
 vi.mock("../../state/usage", () => ({ useTodayUsageTokens: () => state.todayTokens }));
 
 const checkedAt = "2026-11-06T00:00:00.000Z";
@@ -89,12 +98,21 @@ function setup(
   ]);
 }
 
+/** A reading the server pushed, as the presentations atom delivers it. */
+function push(providers: ServerProvider[]) {
+  setup(providers);
+  for (const listener of state.listeners) listener();
+}
+
 function textCenter(element: Element) {
   const range = document.createRange();
   range.selectNodeContents(element);
   const rect = range.getBoundingClientRect();
   return rect.left + rect.width / 2;
 }
+
+const summary = (screen: { readonly container: HTMLElement }) =>
+  screen.container.querySelector("[data-sidebar-usage]")?.getAttribute("aria-label");
 
 const ui = () => (
   <SidebarProvider defaultOpen>
@@ -110,7 +128,7 @@ describe("SidebarUsageMini", () => {
   });
 
   it("shows today's tokens above the limit bars, and on their own with no limits", async () => {
-    using _now = vi.spyOn(Date, "now").mockReturnValue(now);
+    using _timers = fakeTimers({ now });
     setup([codex], [], 12_400_000);
     await using screen = await render(ui());
     await expect
@@ -138,7 +156,7 @@ describe("SidebarUsageMini", () => {
   });
 
   it("shows the registry's Grok agent, and leaves it out when Grok is muted", async () => {
-    using _now = vi.spyOn(Date, "now").mockReturnValue(now);
+    using _timers = fakeTimers({ now });
     setup([provider("GrokBuild", "acpRegistry", "g@example.com", [window("weekly", "Weekly", 9)])]);
     await using screen = await render(ui());
     await expect
@@ -154,7 +172,7 @@ describe("SidebarUsageMini", () => {
   });
 
   it("leaves out a provider muted on the Usage page, and brings it back when unmuted", async () => {
-    using _now = vi.spyOn(Date, "now").mockReturnValue(now);
+    using _timers = fakeTimers({ now });
     setup([
       codex,
       provider("Claude", "claudeAgent", "b@example.com", [window("seven_day", "Weekly", 47)]),
@@ -180,7 +198,7 @@ describe("SidebarUsageMini", () => {
   });
 
   it("draws each account of a provider as its own weekly bar and skips session and model rows", async () => {
-    using _now = vi.spyOn(Date, "now").mockReturnValue(now);
+    using _timers = fakeTimers({ now });
     setup([
       provider("Claude", "claudeAgent", "one@example.com", [
         window("five_hour", "Session", 50),
@@ -210,7 +228,7 @@ describe("SidebarUsageMini", () => {
   ])(
     "lists a provider's accounts as the providers tab saves them (%j), whatever order they reset in",
     async (saved, expected) => {
-      using _now = vi.spyOn(Date, "now").mockReturnValue(now);
+      using _timers = fakeTimers({ now });
       const resetting = (usedPercent: number, resetsAt: string): ServerProviderUsageWindow => ({
         ...window("seven_day", "Weekly", usedPercent),
         resetsAt,
@@ -241,7 +259,7 @@ describe("SidebarUsageMini", () => {
   );
 
   it("marks where even spending would be on each account's own clock", async () => {
-    using _now = vi.spyOn(Date, "now").mockReturnValue(now);
+    using _timers = fakeTimers({ now });
     // The test page has no stylesheet, so the bar has no width and the pace mark would be hidden.
     using _bar = vi
       .spyOn(HTMLElement.prototype, "getBoundingClientRect")
@@ -271,7 +289,7 @@ describe("SidebarUsageMini", () => {
   });
 
   it("follows Antigravity's Gemini models allowance, not its Claude and GPT one", async () => {
-    using _now = vi.spyOn(Date, "now").mockReturnValue(now);
+    using _timers = fakeTimers({ now });
     using _bar = vi
       .spyOn(HTMLElement.prototype, "getBoundingClientRect")
       .mockReturnValue(new DOMRect(0, 0, 100, 6));
@@ -302,8 +320,58 @@ describe("SidebarUsageMini", () => {
     );
   });
 
+  it("moves the pace mark as the week runs, without a remount", async () => {
+    using _timers = fakeTimers({ now });
+    using _bar = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(0, 0, 100, 6));
+    setup([codex]);
+    await using screen = await render(ui());
+    expect(summary(screen)).toBe("Usage: Codex 92% left, 43% of the window left");
+
+    // A day later, five of the seven days have run.
+    await act(() => vi.advanceTimersByTime(24 * 60 * 60_000));
+    expect(summary(screen)).toBe("Usage: Codex 92% left, 29% of the window left");
+    expect(screen.container.querySelector<HTMLElement>("[data-usage-pace]")?.style.left).toContain(
+      "29%",
+    );
+  });
+
+  it("catches the pace up at once when the window is shown again after sleep", async () => {
+    // Timers stall while the machine sleeps; only the wall clock moves on.
+    using _timers = fakeTimers({ now });
+    using _wake = { [Symbol.dispose]: startClockWake() };
+    setup([codex]);
+    await using screen = await render(ui());
+    expect(summary(screen)).toBe("Usage: Codex 92% left, 43% of the window left");
+
+    vi.setSystemTime(now + 24 * 60 * 60_000);
+    await act(() => globalThis.dispatchEvent(new Event("focus")));
+    expect(summary(screen)).toBe("Usage: Codex 92% left, 29% of the window left");
+  });
+
+  it("shows a pushed reading without a reload", async () => {
+    using _timers = fakeTimers({ now });
+    setup([codex]);
+    await using screen = await render(ui());
+    await expect
+      .element(
+        screen.getByRole("button", { name: "Usage: Codex 92% left, 43% of the window left" }),
+      )
+      .toBeVisible();
+
+    await act(() =>
+      push([provider("Codex", "codex", "a@example.com", [window("weekly", "Weekly", 60)])]),
+    );
+    await expect
+      .element(
+        screen.getByRole("button", { name: "Usage: Codex 40% left, 43% of the window left" }),
+      )
+      .toBeVisible();
+  });
+
   it("draws no mark for a window without a reset clock", async () => {
-    using _now = vi.spyOn(Date, "now").mockReturnValue(now);
+    using _timers = fakeTimers({ now });
     const { resetsAt: _resetsAt, ...clockless } = window("weekly", "Weekly", 8);
     setup([provider("Codex", "codex", "a@example.com", [clockless])]);
     await using screen = await render(ui());

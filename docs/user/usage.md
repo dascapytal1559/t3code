@@ -335,9 +335,11 @@ and a partly spent session may only regain its unused portion when the week rese
 stale reset times have no refill estimate; refresh Limits for a new reading. Claude's
 model-specific weekly allowances keep their reported values.
 
-Opening Limits checks the selected connected environments automatically. Each client waits at
-least five minutes between automatic checks of an environment, including after a failed check.
-If a window still looks stale, refresh Limits to re-check every provider and hub. A limit's details
+Limits stays current while it is open. Pace and reset times move with the clock, and the selected
+connected environments are checked when you open Limits, when you come back to it, and every five
+minutes while you use it. Automatic checks of an environment start at least four minutes apart,
+including after a failed check. If a window still looks stale, refresh Limits to re-check every
+provider and hub. A limit's details
 say how long ago its account's limits were read.
 
 Pick `/usage-limits` from the composer's command menu, or send it as a message, to check the

@@ -1,7 +1,12 @@
+import { RegistryContext } from "@effect/atom-react";
 import { EnvironmentId } from "@t3tools/contracts";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import { refreshUsageLimits } from "@t3tools/client-runtime/state/usage";
+import {
+  LIMITS_LIVE_REFRESH_INTERVAL_MS,
+  refreshUsageLimits,
+} from "@t3tools/client-runtime/state/usage";
 import { Atom, type AtomRegistry } from "effect/reactivity";
+import { useContext, useEffect } from "react";
 
 import { serverEnvironment } from "../../state/server";
 
@@ -35,26 +40,30 @@ export async function refreshEnvironmentLimits(
   registry.set(limitsRefreshFailedAtom(environmentId), result._tag === "Failure");
 }
 
-// Mounting starts an automatic refresh, which refreshUsageLimits throttles to
-// one every few minutes per environment.
-const limitsAutoRefreshAtom = Atom.family((environmentId: EnvironmentId) =>
-  Atom.make((get) => {
-    void refreshEnvironmentLimits(get.registry, environmentId, { automatic: true });
-  }).pipe(Atom.withLabel(`mobile:limits-auto-refresh:${environmentId}`)),
-);
-
 function splitEnvironmentIds(key: string): EnvironmentId[] {
   return key === "" ? [] : (JSON.parse(key) as string[]).map((id) => EnvironmentId.make(id));
 }
 
-/** Keyed by a sorted, JSON-encoded id list so equal selections share one atom. */
-export const limitsAutoRefreshSetAtom = Atom.family((environmentIds: string) =>
-  Atom.make((get) => {
-    for (const environmentId of splitEnvironmentIds(environmentIds)) {
-      get(limitsAutoRefreshAtom(environmentId));
-    }
-  }),
-);
+/**
+ * While `shown`, reads limits at once (so also on each return to the screen or the app) and
+ * again on an interval; refreshUsageLimits spaces automatic reads per environment.
+ * `environmentIds` is an `environmentIdsKey`, so equal selections compare equal.
+ */
+export function useLimitsLiveRefresh(environmentIds: string, shown: boolean): void {
+  const registry = useContext(RegistryContext);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads provider limits from the server while the limits view is in front
+  useEffect(() => {
+    if (!shown) return;
+    const refresh = () => {
+      for (const environmentId of splitEnvironmentIds(environmentIds)) {
+        void refreshEnvironmentLimits(registry, environmentId, { automatic: true });
+      }
+    };
+    refresh();
+    const timer = setInterval(refresh, LIMITS_LIVE_REFRESH_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [registry, environmentIds, shown]);
+}
 
 export const limitsRefreshFailuresAtom = Atom.family((environmentIds: string) =>
   Atom.make((get) =>

@@ -1,3 +1,4 @@
+import { wakeClocks } from "@t3tools/client-runtime/clock";
 import { useSyncExternalStore } from "react";
 import { AccessibilityInfo, AppState } from "react-native";
 
@@ -18,6 +19,11 @@ export function subscribeAppActive(onActive: Listener): () => void {
     if (state === "active") onActive();
   });
   return () => subscription.remove();
+}
+
+/** Catches every clock up on return to the foreground: timers stall while backgrounded. */
+export function installClockWake(): () => void {
+  return subscribeAppActive(wakeClocks);
 }
 
 export function useAppActive(): boolean {

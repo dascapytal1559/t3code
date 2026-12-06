@@ -23,6 +23,7 @@ import { GaugeIcon, TrendingDownIcon, TrendingUpIcon } from "lucide-react";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { Fragment, useLayoutEffect, useState } from "react";
 
+import { useNowMinuteMs } from "../../hooks/useNowMinute";
 import { usePrimarySettings } from "../../hooks/useSettings";
 import { observeResize } from "../../lib/observeResize";
 import { environmentPresentations } from "../../state/presentation";
@@ -375,18 +376,16 @@ export function ResetCredits({
   );
 }
 
-/** Advance now only on explicit refresh to avoid page repaints from ticking. */
+/** Re-renders each minute, the finest step pace, resets and countdowns show. */
 export function UsageLimitsSection({
   selectedEnvironmentIds,
   hiddenProviders,
-  now,
 }: {
   readonly selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null;
   readonly hiddenProviders: ReadonlySet<UsageProviderKind>;
-  readonly now: number;
 }) {
   const presentations = useLimitPresentations(selectedEnvironmentIds, hiddenProviders);
-  return <UsageLimitsPooled presentations={presentations} now={now} />;
+  return <UsageLimitsPooled presentations={presentations} now={useNowMinuteMs()} />;
 }
 
 /** The limits the Usage page shows for these environments, without hidden providers. */

@@ -14,7 +14,12 @@ export interface ClockStore<A> {
 // setTimeout fires immediately for delays beyond a signed 32-bit int.
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
-function makeTickStore<A>(read: () => A, periodMs: number): ClockStore<A> {
+export interface TickStore<A> extends ClockStore<A> {
+  /** Re-reads the clock now, for a timer that ran late while the app was hidden or asleep. */
+  readonly refresh: () => void;
+}
+
+function makeTickStore<A>(read: () => A, periodMs: number): TickStore<A> {
   let value = read();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
@@ -25,17 +30,20 @@ function makeTickStore<A>(read: () => A, periodMs: number): ClockStore<A> {
     timer = setTimeout(
       () => {
         timer = undefined;
-        const next = read();
-        if (next !== value) {
-          value = next;
-          for (const listener of listeners) listener();
-        }
+        notifyIfChanged();
         // Listeners may unsubscribe (stopping the clock) or resubscribe (arming
         // a fresh timer) while notified; only continue a clock nobody re-armed.
         if (listeners.size > 0 && timer === undefined) schedule();
       },
       periodMs - (Date.now() % periodMs),
     );
+  };
+
+  const notifyIfChanged = () => {
+    const next = read();
+    if (next === value) return;
+    value = next;
+    for (const listener of listeners) listener();
   };
 
   return {
@@ -57,20 +65,36 @@ function makeTickStore<A>(read: () => A, periodMs: number): ClockStore<A> {
       if (timer === undefined) value = read();
       return value;
     },
+    refresh: () => {
+      if (listeners.size === 0) return;
+      clearTimeout(timer);
+      timer = undefined;
+      notifyIfChanged();
+      if (listeners.size > 0 && timer === undefined) schedule();
+    },
   };
 }
 
 /** Epoch ms floored to the second, advancing on each wall-clock second. */
-export const secondTick: ClockStore<number> = makeTickStore(
+export const secondTick: TickStore<number> = makeTickStore(
   () => Math.floor(Date.now() / 1000) * 1000,
   1000,
 );
 
 /** ISO timestamp truncated to the minute (`YYYY-MM-DDTHH:mm`). */
-export const minuteTick: ClockStore<string> = makeTickStore(
+export const minuteTick: TickStore<string> = makeTickStore(
   () => new Date().toISOString().slice(0, 16),
   60_000,
 );
+
+/**
+ * Timers pause or throttle while a window is hidden, the app is backgrounded, or the machine
+ * sleeps, so each app calls this when it is shown again to bring every clock up to date at once.
+ */
+export function wakeClocks(): void {
+  secondTick.refresh();
+  minuteTick.refresh();
+}
 
 // How far each environment's clock runs ahead of this one. Timers read it on
 // every tick, so a reconnect's new reading lands without a re-render.

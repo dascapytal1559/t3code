@@ -2,10 +2,12 @@ import { EnvironmentId } from "@t3tools/contracts";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   deadlineStore,
+  minuteTick,
   observeServerTime,
   recordServerClock,
   secondTick,
   toServerClock,
+  wakeClocks,
 } from "./clock.ts";
 
 describe("deadlineStore", () => {
@@ -143,6 +145,47 @@ describe("secondTick", () => {
     expect(vi.getTimerCount()).toBe(1);
     unsubscribeNext();
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe("wakeClocks", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("catches a stalled minute clock up at once, then ticks on the next boundary", () => {
+    vi.useFakeTimers({ now: Date.parse("2026-12-06T10:00:20.000Z") });
+    const listener = vi.fn();
+    const unsubscribe = minuteTick.subscribe(listener);
+    expect(minuteTick.getSnapshot()).toBe("2026-12-06T10:00");
+
+    // Asleep for hours: the wall clock moved on but the pending timer has not fired.
+    vi.setSystemTime(Date.parse("2026-12-06T14:30:45.000Z"));
+    expect(minuteTick.getSnapshot()).toBe("2026-12-06T10:00");
+    wakeClocks();
+    expect(minuteTick.getSnapshot()).toBe("2026-12-06T14:30");
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(14_999);
+    expect(listener).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1);
+    expect(minuteTick.getSnapshot()).toBe("2026-12-06T14:31");
+    expect(listener).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(1);
+    unsubscribe();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("notifies nobody when the clock already reads right, and arms nothing while unwatched", () => {
+    vi.useFakeTimers({ now: 30_000 });
+    wakeClocks();
+    expect(vi.getTimerCount()).toBe(0);
+    const listener = vi.fn();
+    const unsubscribe = minuteTick.subscribe(listener);
+    wakeClocks();
+    expect(listener).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(1);
+    unsubscribe();
   });
 });
 

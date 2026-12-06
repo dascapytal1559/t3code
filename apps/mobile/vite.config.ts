@@ -55,6 +55,7 @@ const reactTests = [
   "src/features/usage/UsageBreakdownTabs.test.tsx",
   "src/features/usage/UsageSwitch.test.tsx",
   "src/features/usage/UsageLimitsPooled.test.tsx",
+  "src/features/usage/usageLimitsLiveRefresh.test.tsx",
   "src/features/threads/CrewReplyComposer.test.tsx",
   "src/features/threads/CiteComposer.test.tsx",
   "src/features/threads/citeDraft.test.tsx",
