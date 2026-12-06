@@ -10,11 +10,14 @@ export const WORKERS_MINI_MAP_DOT_CLASS_NAMES: Readonly<Record<ThreadListV2CrewS
   waiting: "bg-foreground-muted",
 };
 
-/**
- * Dots one line holds: eight fit beside the bar's name on a 375pt-wide iPhone, so every line keeps
- * to that.
- */
-export const WORKERS_MINI_MAP_LINE_DOTS = 8;
+/** Dots one line holds: twelve fit beside "Firstmate" on a 375pt-wide iPhone. */
+const WORKERS_MINI_MAP_LINE_DOTS = 12;
+
+/** Dots that stay on one line; a handful split over two reads as a shape, not a crew. */
+const WORKERS_MINI_MAP_ONE_LINE_DOTS = 8;
+
+/** Workers past which each colour shows as a count. */
+const WORKERS_MINI_MAP_MAX_DOTS = 16;
 
 const STATE_ORDER: ReadonlyArray<ThreadListV2CrewState> = ["working", "forYou", "waiting"];
 
@@ -32,8 +35,9 @@ export type WorkersMiniMapForm =
     };
 
 /**
- * One line of dots while every worker fits, working first. Past that, working on the first line
- * and the rest on the second; once either line overflows, each colour's count.
+ * Dots in colour order: one line up to eight, then two lines broken where the wider one is
+ * narrowest, keeping each colour whole when a break between colours fits. Past sixteen, each
+ * colour's count.
  */
 export function workersMiniMapForm(
   states: ReadonlyArray<ThreadListV2CrewState>,
@@ -41,19 +45,40 @@ export function workersMiniMapForm(
   const sorted = [...states].sort(
     (left, right) => STATE_ORDER.indexOf(left) - STATE_ORDER.indexOf(right),
   );
-  if (sorted.length === 0) return { kind: "dots", lines: [] };
-  if (sorted.length <= WORKERS_MINI_MAP_LINE_DOTS) return { kind: "dots", lines: [sorted] };
-  const working = sorted.filter((state) => state === "working");
-  const rest = sorted.filter((state) => state !== "working");
-  if (working.length <= WORKERS_MINI_MAP_LINE_DOTS && rest.length <= WORKERS_MINI_MAP_LINE_DOTS) {
-    return { kind: "dots", lines: [working, rest] };
+  if (sorted.length > WORKERS_MINI_MAP_MAX_DOTS) {
+    const counts = countThreadListV2CrewStates(sorted);
+    return {
+      kind: "counts",
+      counts: STATE_ORDER.filter((state) => counts[state] > 0).map((state) => ({
+        state,
+        count: counts[state],
+      })),
+    };
   }
-  const counts = countThreadListV2CrewStates(sorted);
-  return {
-    kind: "counts",
-    counts: STATE_ORDER.filter((state) => counts[state] > 0).map((state) => ({
-      state,
-      count: counts[state],
-    })),
-  };
+  if (sorted.length <= WORKERS_MINI_MAP_ONE_LINE_DOTS) {
+    return { kind: "dots", lines: sorted.length === 0 ? [] : [sorted] };
+  }
+  const lineBreak = narrowestLineBreak(sorted);
+  return { kind: "dots", lines: [sorted.slice(0, lineBreak), sorted.slice(lineBreak)] };
+}
+
+/** Where the second line starts: a break between colours first, then the narrower, then earlier. */
+function narrowestLineBreak(sorted: ReadonlyArray<ThreadListV2CrewState>): number {
+  const lineBreak = (at: number) => ({
+    at,
+    splitsColour: sorted[at - 1] === sorted[at],
+    width: Math.max(at, sorted.length - at),
+  });
+  // Sixteen dots or fewer always fit when broken in the middle.
+  let best = lineBreak(Math.floor(sorted.length / 2));
+  for (let at = 1; at < sorted.length; at++) {
+    const candidate = lineBreak(at);
+    if (candidate.width > WORKERS_MINI_MAP_LINE_DOTS) continue;
+    const order =
+      Number(candidate.splitsColour) - Number(best.splitsColour) ||
+      candidate.width - best.width ||
+      candidate.at - best.at;
+    if (order < 0) best = candidate;
+  }
+  return best.at;
 }
