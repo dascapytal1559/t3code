@@ -4,6 +4,7 @@ import type { Atom } from "effect/reactivity";
 
 const mocks = vi.hoisted(() => ({
   phoneAlertsEnabled: true,
+  tokenUnavailable: false,
   calls: [] as Array<{ readonly command: string; readonly environmentId?: string }>,
 }));
 
@@ -16,7 +17,10 @@ vi.mock("expo-constants", () => ({
 }));
 vi.mock("expo-notifications", () => ({
   getPermissionsAsync: async () => ({ granted: true }),
-  getDevicePushTokenAsync: async () => ({ data: "push-token" }),
+  getDevicePushTokenAsync: async () => {
+    if (mocks.tokenUnavailable) throw new Error("Apple's push service cannot be reached.");
+    return { data: "push-token" };
+  },
   addPushTokenListener: () => ({ remove: () => undefined }),
 }));
 vi.mock("../../lib/runtime", () => ({
@@ -81,5 +85,19 @@ it("removes the phone from a computer that was offline when alerts went off", as
   appAtomRegistry.set(connectedEnvironmentIdsAtom, [desk, laptop]);
   await setPhoneAlertsEnabled(false);
   expect(mocks.calls).toEqual([{ command: "unregister", environmentId: laptop }]);
+  uninstall();
+});
+
+it("keeps the phone on its computers when it cannot read its push token", async () => {
+  const uninstall = installEnvironmentPushRegistration();
+  appAtomRegistry.set(connectedEnvironmentIdsAtom, [desk]);
+  mocks.calls.length = 0;
+  expect(await setPhoneAlertsEnabled(true)).toBe("done");
+  expect(mocks.calls).toEqual([{ command: "register", environmentId: desk }]);
+
+  mocks.tokenUnavailable = true;
+  expect(await setPhoneAlertsEnabled(true)).toBe("done");
+  mocks.tokenUnavailable = false;
+  expect(mocks.calls).toEqual([{ command: "register", environmentId: desk }]);
   uninstall();
 });

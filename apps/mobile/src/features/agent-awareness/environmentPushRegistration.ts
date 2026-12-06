@@ -51,6 +51,7 @@ const schedule = (task: () => Promise<void>): Promise<void> => {
   return queue;
 };
 
+/** Null only when alerts are off or not allowed; throws when the phone cannot tell. */
 async function readRegistration(): Promise<PhonePushDeviceRegistration | null> {
   const preferences = await loadPreferences();
   if (preferences.phoneAlertsEnabled === false) return null;
@@ -58,7 +59,9 @@ async function readRegistration(): Promise<PhonePushDeviceRegistration | null> {
   if (!permission.granted) return null;
   const token = await Notifications.getDevicePushTokenAsync();
   const bundleId = Constants.expoConfig?.ios?.bundleIdentifier?.trim();
-  if (typeof token.data !== "string" || !bundleId) return null;
+  if (typeof token.data !== "string" || !bundleId) {
+    throw new Error("This build cannot receive pushes from Apple.");
+  }
   return {
     deviceId: await loadOrCreateAgentAwarenessDeviceId(),
     label: Constants.deviceName?.trim() || "iPhone",
@@ -106,7 +109,12 @@ let unregisteredFrom = new Set<EnvironmentId>();
  */
 function sync(): Promise<void> {
   return schedule(async () => {
-    const next = await readRegistration().catch(() => null);
+    let next: PhonePushDeviceRegistration | null;
+    try {
+      next = await readRegistration();
+    } catch {
+      return;
+    }
     const changed =
       next?.pushToken !== registration?.pushToken || next?.deviceId !== registration?.deviceId;
     const connected = appAtomRegistry.get(connectedEnvironmentIdsAtom);

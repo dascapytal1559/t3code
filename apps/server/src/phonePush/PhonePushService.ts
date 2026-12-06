@@ -436,7 +436,8 @@ export const make = Effect.fn("PhonePushService.make")(function* (options?: {
       return;
     }
     // Nothing can be sent before a key and a phone exist, so skip the reads.
-    if (Option.isNone(yield* loadKey) || (yield* loadDevices).length === 0) return;
+    const key = yield* loadKey.pipe(Effect.orElseSucceed(() => Option.none<ApnsKey>()));
+    if (Option.isNone(key) || (yield* loadDevices).length === 0) return;
     const current = yield* settings.getSettings;
     const marked = current.phoneAlertThreadIds.includes(event.threadId);
     if (event.type === "turn-item.updated") {
