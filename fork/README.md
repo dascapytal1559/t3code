@@ -4364,6 +4364,23 @@ Carry forward: `installThumbButtonGuard` in `apps/web/src/thumbButtons.ts`
 
 Upstream: none.
 
+## Hide the timeline minimap
+
+Settings › Appearance › Show timeline minimap hides the column of tick marks
+beside the conversation. It is on by default, so a fresh install matches
+upstream, which has no way to hide it. Off, the minimap is not mounted and
+derives no marks, so it takes no space and holds no listeners. The setting is a
+client setting, saved on this device like the other Appearance switches. The
+phone has no timeline minimap, so it is untouched.
+Carry forward: `timelineMinimapEnabled` in `ClientSettingsSchema`
+(`packages/contracts/src/settings.ts`), its row in
+`AppearanceSettingsPanel.tsx` with the search entry in `settingsSearch.ts` and
+the reset lists in `SettingsPanels.tsx`, and the two uses in
+`MessagesTimeline.tsx` (the derived items and the `TimelineMinimap` mount);
+`TimelineMinimap.tsx` itself is upstream's, unchanged.
+
+Upstream: none.
+
 ## Wide tables
 
 A table in an assistant message may grow past the readable text column up to

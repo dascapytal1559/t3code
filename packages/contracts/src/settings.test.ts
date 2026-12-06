@@ -397,6 +397,15 @@ describe("ClientSettings quit confirmation", () => {
   });
 });
 
+describe("ClientSettings timeline minimap", () => {
+  it("shows the minimap unless the setting is turned off", () => {
+    expect(decodeClientSettings({}).timelineMinimapEnabled).toBe(true);
+    expect(decodeClientSettings({ timelineMinimapEnabled: false }).timelineMinimapEnabled).toBe(
+      false,
+    );
+  });
+});
+
 describe("provider enabled defaults", () => {
   it("resolves instance enabled state with explicit false winning", () => {
     const cursor = ProviderDriverKind.make("cursor");

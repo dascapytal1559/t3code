@@ -429,6 +429,31 @@ export function AppearanceSettingsPanel() {
           }
         />
         <SettingsRow
+          {...searchableSetting("timeline-minimap")}
+          description={gt`Show the column of tick marks beside the conversation, one per turn, for jumping through a long thread.`}
+          resetAction={
+            settings.timelineMinimapEnabled !== DEFAULT_UNIFIED_SETTINGS.timelineMinimapEnabled ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset timeline minimap to default`}
+                onClick={() =>
+                  updateSettings({
+                    timelineMinimapEnabled: DEFAULT_UNIFIED_SETTINGS.timelineMinimapEnabled,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Switch
+              checked={settings.timelineMinimapEnabled}
+              onCheckedChange={(checked) =>
+                updateSettings({ timelineMinimapEnabled: Boolean(checked) })
+              }
+              aria-label={gt`Show timeline minimap`}
+            />
+          }
+        />
+        <SettingsRow
           {...searchableSetting("crew-trace-light")}
           description={gt`When FirstMate starts or finishes a worker, a light runs along the tree's line between them. The card's own motion plays either way.`}
           resetAction={

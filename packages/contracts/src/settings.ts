@@ -656,6 +656,8 @@ export const ClientSettingsSchema = Schema.Struct({
   // Fork feature: an accent light along the crew tree's line when a FirstMate worker starts or
   // finishes, on top of the motion the sidebar plays anyway.
   crewTraceLightEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  // Fork feature: the column of tick marks beside the conversation. Off leaves it unmounted.
+  timelineMinimapEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
 });
 export type ClientSettings = typeof ClientSettingsSchema.Type;
 
@@ -2376,5 +2378,6 @@ export const ClientSettingsPatch = Schema.Struct({
   wordWrap: Schema.optionalKey(Schema.Boolean),
   mathRenderingEnabled: Schema.optionalKey(Schema.Boolean),
   crewTraceLightEnabled: Schema.optionalKey(Schema.Boolean),
+  timelineMinimapEnabled: Schema.optionalKey(Schema.Boolean),
 });
 export type ClientSettingsPatch = typeof ClientSettingsPatch.Type;

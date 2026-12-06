@@ -428,6 +428,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("latex tex katex equations formulas markdown")],
   },
   {
+    id: "timeline-minimap",
+    title: msg("Show timeline minimap"),
+    to: "/settings/appearance",
+    searchTerms: [msg("minimap mini map ticks marks scrollbar conversation navigation hide")],
+  },
+  {
     id: "crew-trace-light",
     title: msg("Crew trace light"),
     to: "/settings/appearance",

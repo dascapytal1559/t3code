@@ -1267,6 +1267,20 @@ describe("MessagesTimeline messages", () => {
     }
   });
 
+  it("renders no minimap when the timeline minimap setting is off", async () => {
+    setup();
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, timelineMinimapEnabled: false });
+    onTestFinished(() => __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS));
+    const entries = Array.from({ length: 16 }, (_, index) => [
+      message(`Question ${index}`, {}, `user-${index}`),
+      message(`Answer ${index}`, { role: "assistant" }, `assistant-${index}`),
+    ]).flat();
+    await using screen = await renderTimeline(entries, baseProps());
+    await vi.waitFor(() => expect(screen.container.textContent).toContain("Question 0"));
+    expect(screen.container.querySelector("[data-testid='timeline-minimap']")).toBeNull();
+    expect(screen.container.querySelector("[data-minimap-strip]")).toBeNull();
+  });
+
   it("disables the minimap's next turn button at the bottom of the thread", async () => {
     setup();
     const props = baseProps();
