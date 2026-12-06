@@ -25,7 +25,6 @@ import {
 import { rehypeChipPunctuation } from "../components/chat/markdownChipPunctuation";
 import { rehypeHeadingIds } from "../components/chat/markdownFragments";
 import { rehypeTextDirection } from "../components/chat/markdownTextDirection";
-import { markSourceLines } from "./sourceLines";
 
 /** What a kind of message adds to chat Markdown. Pass a stable object: renderers cache by it. */
 export interface MarkdownExtensions {
@@ -65,8 +64,6 @@ export interface WordsHastOptions {
   readonly escapeHtml: boolean;
   /** `★ Insight ───` blocks render as insight callouts. */
   readonly insights: boolean;
-  /** Fork: blocks carry the source lines they came from, for citing a rendered file. */
-  readonly sourceLines?: boolean;
   readonly extensions: MarkdownExtensions;
 }
 
@@ -1396,16 +1393,6 @@ export function wordsHast(text: string, options: WordsHastOptions): Root {
   addHeadingIds(hast);
   addTextDirection(hast as never);
   groupChipPunctuation(hast as never);
-  if (options.sourceLines) {
-    markSourceLines(
-      hast,
-      text,
-      (piece) =>
-        sanitizeChatHast(parse(piece, renderOptions)).children.filter(
-          (child) => child.type === "element",
-        ).length,
-    );
-  }
   return hast;
 }
 

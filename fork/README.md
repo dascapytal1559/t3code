@@ -95,8 +95,7 @@ agent's thread with the agents, Usage and Settings under the reply box
 ([Phone without a home](#phone-without-a-home)), or, when picked, a home of agent
 tiles over a Workers section ([Phone home](#phone-home)) and agent tabs in a
 thread's bar ([Phone thread bar](#phone-thread-bar)), a quote that takes over
-the message box while it is cited ([Cite on the phone](#cite-on-the-phone)),
-Markdown files that open rendered and can be cited ([Markdown files on the phone](#markdown-files-on-the-phone)), a
+the message box while it is cited ([Cite on the phone](#cite-on-the-phone)), a
 project's agent name heading its thread cards ([Agent names on cards](#agent-names-on-cards)),
 a worker's thread answering FirstMate ([Reply box goes to FirstMate](#reply-box-goes-to-firstmate)),
 T3's restart notice ([Clean restarts](#clean-restarts)),
@@ -331,83 +330,13 @@ place of the composer by `citing` in
 [ThreadDetailScreen.tsx](../apps/mobile/src/features/threads/ThreadDetailScreen.tsx),
 which parks the composer under it instead of unmounting it so the keyboard can
 pass between the two; the open quote in
-[pending-cite.ts](../apps/mobile/src/state/pending-cite.ts); the mark in
+[pending-cite.ts](../apps/mobile/src/state/pending-cite.ts) and the step into the draft, which
+voice mode shares, in
+[citeDraft.ts](../apps/mobile/src/features/threads/citeDraft.ts); the mark in
 [HeldSelectionMarks.tsx](../apps/mobile/src/components/HeldSelectionMarks.tsx)
 and [heldSelection.ts](../apps/mobile/src/lib/heldSelection.ts), from rects read
 by `readTextSelection` in
 [T3TextSelectionRects.swift](../apps/mobile/modules/t3-native-controls/ios/T3TextSelectionRects.swift).
-
-### Markdown files on the phone
-
-A Markdown file opens rendered on the phone, and a passage of it can be cited
-into its thread the way a passage of a reply is.
-
-<img src="media/phone-file-cite.png" width="300" alt="A Markdown file on the phone, rendered, with part of a sentence marked in blue; under the page a box outlined in the same blue holds a comment being typed, with a red bin on its left and a blue tick on its right">
-
-The captain's words (3 Dec): "Add cite to markdown files on mobile. Markdown
-default to view mode on mobile."
-
-- **Preview first.** A Markdown file opened from a thread's files, or from a
-  link in a message, opens in Preview. Source is one tap away in the file's
-  menu, and a file you switched stays as you set it while it is open. A link
-  that names a line opens in Source, since only Source has lines to go to.
-  Upstream opens Markdown in Source and offers Preview in the menu. A Markdown
-  attachment already opened rendered.
-- **Cite:** select text in the rendered file and tap Cite. The passage stays
-  marked and the quote's box appears at the foot of the file, the same box
-  [Cite on the phone](#cite-on-the-phone) puts in a thread, so the passage and
-  the comment being typed are seen together. If the box or the keyboard would
-  cover the passage, the page scrolls it clear.
-- **Tick** puts the quote into the thread's draft as a chip and stays in the
-  file: the mark and the box go, and a notice at the foot of the page says
-  "Quote added" and how many quotes now wait in the thread, then leaves after
-  a few seconds or on a swipe. Back returns to the thread, where the chips sit
-  in the message box. In a worker's thread that is the reply to FirstMate.
-  The captain's words (3 Dec): "Mobile cite from markdown shouldnt switch back
-  to session view upon finalising."
-- **Bin** drops the quote and stays in the file.
-- **Citing again** while a quote is open finishes the open one first, with no
-  notice, since the next quote's box takes its place.
-- Leaving the file with a quote open keeps it: the thread shows the same box,
-  to finish or drop there.
-- **The chip** wears the file's icon, in the message box and in the sent
-  message. Tapping it shows the quote, the file's name and its lines, the
-  comment, and Open file, which opens the file in Source at the first quoted
-  line.
-
-The quote is the one the desktop sends
-([Cite from a Markdown file](#cite-from-a-markdown-file)): the file's full path,
-the first and last source line, the text as shown, and the comment. The phone
-is told the selected text but not where in the source it sits, so it finds the
-lines by matching the selection's words, in order, against the source. Where
-the same words stand in more than one place, the text around the selection
-picks the place; if that cannot tell them apart the lines cover every place it
-could be, and a passage that cannot be found takes the lines of the piece of
-the file it was shown in.
-
-Not there: Cite in Source, in an attachment (it is not a file at a path the
-agent can open), in a file opened while drafting a new task (it has no thread
-to cite into), in a file too large to load whole, and in one that falls back
-to Source because a single block of it is over 128 KB. Android
-offers Cite but, as in a thread, cannot mark the passage or read the text
-around it, so a repeated passage there takes the wider range.
-
-Code: the default mode in `defaultViewMode` in
-[ThreadFilesRouteScreen.tsx](../apps/mobile/src/features/files/ThreadFilesRouteScreen.tsx);
-the box and the cite target in
-[FileCiteDock.tsx](../apps/mobile/src/features/files/FileCiteDock.tsx); the
-selection handed over, and the scroll that keeps it clear, in
-[FileMarkdownPreview.tsx](../apps/mobile/src/features/files/FileMarkdownPreview.tsx);
-the line matching in
-[fileCitation.ts](../apps/mobile/src/features/files/fileCitation.ts); the step
-into the draft, shared with the thread, in
-[citeDraft.ts](../apps/mobile/src/features/threads/citeDraft.ts); the text
-around a selection from `readTextSelection` in
-[T3TextSelectionRects.swift](../apps/mobile/modules/t3-native-controls/ios/T3TextSelectionRects.swift);
-the file quote's sheet in
-[AssistantCitationSheet.tsx](../apps/mobile/src/components/AssistantCitationSheet.tsx)
-and its icon in `citationChipIcon` in
-[composerChipPresentation.ts](../apps/mobile/src/lib/composerChipPresentation.ts).
 
 ### Voice mode
 
@@ -4019,14 +3948,14 @@ Upstream: none. It sends telemetry unless you opt out or it runs on a CI runner.
 ## Links that work
 
 Links and paths in a Markdown file open from that file's own folder, a link to a
-heading or line opens there, video plays in the panel, and any file can open in
-its default app.
+line opens there, video plays in the panel, and any file can open in its default
+app.
 
 A path written in a Markdown file is read from that file's own folder, and only
 there, as GitHub, VS Code and Obsidian read it: in `data/demo/report.md`,
 `scripts/run.md` is `data/demo/scripts/run.md` and `../clips/a.mp4` is
-`data/clips/a.mp4`. That holds for links, inline-code paths and images, in the
-rendered view and the live editor alike, with one exception: docs write
+`data/clips/a.mp4`. That holds for links, inline-code paths and images in the
+rendered view, with one exception: docs write
 inline-code paths from the repository's top folder, so an inline-code path with
 no file beside the document opens from the project's top folder when the file
 is there (`rootFallbackPath` in `apps/web/src/markdown-links.ts`, checked on
@@ -4038,14 +3967,13 @@ folder only (https://github.com/pingdotgg/t3code/pull/16950), and a file at the
 top folder also gets the search. When the file is in neither place, the panel
 shows the path beside the document.
 
-- One click handler opens a reference from chat, the rendered view and the live
-  editor (`openFileReference.ts`). The live editor also makes inline-code paths
-  and bare absolute paths clickable, as chat does.
-- `notes.md#setup` opens the file at that heading (`revealHeading` on the file
-  tab); upstream drops the heading. `[x](notes.md:3)` opens at line 3; upstream's
+- One click handler opens a reference from chat and the rendered view
+  (`openFileReference.ts`).
+- `[x](notes.md:3)` opens at line 3; upstream's
   sanitizer read `notes.md:` as a scheme and dropped the link
   (`rehypeKeepFileLineLinks` in `packages/shared/src/markdownHast.ts`, run by
-  `apps/web/src/markdown/wordsHast.ts`).
+  `apps/web/src/markdown/wordsHast.ts`). A link to a heading (`notes.md#setup`)
+  opens the file at its top, as upstream does.
 - `scripts/../clips/a.mp4` and `clips/a.mp4` are one tab: joined paths drop `.`
   and `..` (`resolvePathLinkTarget` in `packages/shared/src/fileLinks.ts`).
 - A video or audio file plays in the side panel. "Open in default app" opens a
@@ -4092,170 +4020,6 @@ field in `ProjectWriteFileInput`, the `projects.writeFile` handler in
 `apps/server/src/workspace/WorkspaceFileSystem.ts`.
 
 Upstream: none.
-
-## Live Markdown editor
-
-A Markdown file that can be edited opens in the file panel as a rendered page
-you type into, like Obsidian's Live Preview. Markdown marks show, dimmed, only
-where the caret is; the rest stays drawn. The editor holds the file's exact
-text and never converts it, so nothing an agent wrote is reformatted on save,
-line endings included; a file that mixes line endings is saved with the one it
-uses most once you edit it. Upstream offers a read-only rendered view or a source
-editor, and opens Markdown as source.
-
-![A report open in the file panel as a rendered page, with the caret inside bold text whose two asterisk marks show dimmed](media/live-markdown.png)
-
-It draws headings, bold, italic, strikethrough, inline code, quotes, callouts,
-rules, lists and task boxes, code blocks with colours, tables, images from the
-project, Obsidian picture embeds (`![[shot.png|300]]`, found beside the note or
-by name in the project), links, frontmatter as a properties card, and
-`<details>` blocks. Mermaid, maths, footnotes and other raw HTML show as their
-source. A table, and the properties card, turn into their Markdown while the
-caret is in them. A line break in
-the file stays a line break, so a paragraph wrapped at 80 columns keeps its
-short lines.
-
-- The toolbar button still switches to upstream's source editor. Markdown
-  opens rendered first (`t3code.renderMarkdown` now defaults to `true`).
-- Saving is upstream's: the same save session and the same dot on the tab.
-- A change on disk, such as an agent's edit, is applied line by line and
-  stays out of the undo history. The caret, the scroll position and undo
-  stay, and the changed lines are tinted for two seconds.
-- A plain click follows a link, an inline-code path or a bare absolute path:
-  a file opens in the panel ([Links that work](#links-that-work)), a web
-  address in the browser. Option-click puts the caret in it. `[[wiki-links]]`
-  are drawn but do not open. A link to a line (`report.md:42`) scrolls to it
-  here; the read-only view still switches to source for that.
-- A "Fork editor" badge sits in the file panel's toolbar while the editor
-  shows, so it is never mistaken for upstream's read-only preview. Upstream's
-  own views (the rendered view, the source editor, other files) carry none.
-- Where the panel is at least 560 px wide, the outline is pinned in a column
-  left of the page: headings nested by level, kept current as you type, the
-  section being read marked (the caret's while it is on screen, otherwise the
-  one at the top), a click jumps. The outline button shows or hides the column
-  and the choice is remembered (`t3code.markdownOutlinePinned`, on by
-  default). The column is on the left because the file explorer already sits
-  on the right. A narrower panel, the read-only view and a phone keep the
-  outline button's list. Cmd+F finds and replaces. A section or a block folds
-  from the chevron beside it.
-- A `<details>` block (a `<summary>` line, then Markdown, then `</details>`)
-  draws as its summary with a chevron, folding like a heading, and starts
-  folded unless it is written `<details open>`; one without a summary reads
-  "Details". A click
-  on the summary opens or closes it, and the file's text never changes. Up and
-  Down stop on its tag lines, which then show as source for editing. Find, the
-  outline and a link to a line open a block they land in. The fold keys
-  (Cmd+Option+[ and ]) fold the block at the caret; Ctrl+Option+[ and ] fold
-  or unfold every block along with the headings. A block opened on disk starts
-  as written; one you type stays open. Nested blocks work.
-
-![The live editor with the Fork editor badge in the toolbar and the outline pinned left of the page, the section on screen marked](media/live-markdown-outline.png)
-
-- Keys: Cmd+I italic, Cmd+E inline code, Cmd+Option+X strikethrough, Cmd+L
-  toggles a task, Tab nests a list item. Cmd+B bolds only selected text, as
-  in the message box; with a bare caret it stays the sidebar toggle.
-  Strikethrough avoids Cmd+Shift+X, which is the workspace picker.
-- A file that cannot be edited (a read-only connection, a file outside the
-  project, a read cut off at 1 MB) and a phone (a narrow window or a touch
-  pointer) keep upstream's rendered view, which gains the properties card
-  and the outline button.
-
-It is CodeMirror 6 (MIT) with a decoration layer of the fork's own, in a
-chunk fetched when a Markdown file first opens this way. Code:
-`apps/web/src/components/files/liveMarkdown/`, one file per feature, all
-registered in `liveMarkdownEditor.ts`. `LiveMarkdownSurface.tsx` connects the
-editor to T3's save path, signed image URLs and link opening.
-
-Shared files it touches, for syncs: in `FilePreviewPanel.tsx` the lazy
-import, the `liveMarkdown` flag and the branch that mounts the editor, the
-`renderMarkdown` line (a linked line no longer forces source while the editor
-shows), the default of `t3code.renderMarkdown`, the outline button with its
-ref and column state (`useOutlineColumn`), and the badge; the properties card in `FileMarkdownPreview.tsx`; the selector in
-`AppSidebarLayout.tsx` that lets Cmd+B bold a selection; the
-`markdownFrontmatterLength` export in
-`packages/shared/src/markdownFrontmatter.ts`, whose rule that a leading `---`
-block with a blank line and no `key:` line is Markdown, not frontmatter, also
-reaches upstream's rendered views on web and mobile through
-`maskMarkdownFrontmatter`; the
-`githubHeadingSlug` export in `apps/web/src/components/chat/markdownFragments.ts`,
-which the outline uses for heading anchors; the pre-bundled packages in
-`apps/web/vite.config.ts`; the `@codemirror/*` and `@lezer/*` entries in
-`apps/web/package.json`; and a section in `docs/user/composer.md`. If
-upstream ships its own editable rendered view, choose one of the two. The
-mobile app is otherwise unchanged.
-
-Upstream: none. It offers a read-only rendered view or a source editor.
-
-## Cite from a Markdown file
-
-Selecting text in a Markdown file in the side panel offers Cite the way an
-assistant response does: the same floating Cite button, and a Cite item in the
-right-click menu on the selection. Both the live editor and the read-only
-rendered view have it. Cite puts the thread's citation chip in the composer of
-the thread the panel belongs to, with the same comment box, the same 8,000
-character limit ("Shorten selection" above it) and the same Escape-removes rule
-for a fresh one. Upstream cites assistant responses, and its file comments
-(https://github.com/pingdotgg/t3code/pull/3115) send a line range selected in
-the source view to the composer as a File comment chip. The fork's part is
-citing from the rendered views, quoting the exact selection, and the shared
-Cite button and right-click menu.
-
-![A Markdown file in the side panel with text selected and the right-click menu offering Cite and Copy; two file quotes sit as chips in the message box](media/markdown-file-cite.jpg)
-
-- The agent gets each file quote as `[file-quote-N]` in the message and a
-  `<file_citations>` block after it, framed like upstream's
-  `<assistant_citations>`: quoted reference material, not instructions. Each
-  entry carries the environment, the file's full path, `startLine` and
-  `endLine`, the quoted text and the comment. A message with only thread
-  citations is sent byte for byte as upstream sends it.
-- Lines come from the file. The editor reads them from its own document and
-  quotes the Markdown as written. The rendered view quotes the text as shown
-  and maps each end of the selection back to its source line by matching
-  words; when that fails, or the end is in a block drawn by its own renderer
-  (a code block, a table), it takes the lines of the whole block. Upstream's
-  Words renderer positions only list items, code, links and images, so a block
-  takes its lines from the source piece that renders it; a paragraph directly
-  above a list shares that piece's lines until the word match narrows them.
-- A file over 128 KB renders in upstream's virtualized pieces, whose line numbers
-  are not the file's. There the rendered view offers no Cite and a link cannot
-  jump to a heading. The live editor, for files it can open, still does both.
-  A smaller file renders whole, so it can be cited, and gives up two things
-  upstream's pieces do since its 0.1.14 nightly: its reading position is not
-  kept when you switch files or threads, and Select All then Copy copies the
-  source with `\n` line endings rather than the file's own. Upstream's tests for
-  both run on a file over 128 KB here.
-- The right-click menu replaces the browser's only when the click lands on the
-  selected text. It offers Cite and Copy, plus Cut in the editor; Paste, spell
-  suggestions and Look Up are not in it. Tab in the editor still indents.
-- The chip and the card in a sent message open the file at the first quoted
-  line. A quote from another environment's file does not open.
-- In the stored message a file quote is a link like a thread citation, labelled
-  `File quote`, with `t3-citation://v1/file/<environment>?path=…` as its target.
-  The plain-text forms (thread titles, search, the sidebar draft line) show the
-  quoted text and comment. The phone shows file quotes as chips and creates
-  them too ([Markdown files on the phone](#markdown-files-on-the-phone)).
-
-Code: `apps/web/src/components/files/FileSelectionCite.tsx` (both views'
-selection readers and the menu), `fileCitation.ts` (line mapping) and
-`apps/web/src/markdown/sourceLines.ts`. Shared files it touches, for syncs: `FileCitation` and
-`Citation` in `packages/contracts/src/assistantCitations.ts`; the file link
-format, `<file_citations>` and `parseCitationHref` in
-`packages/shared/src/assistantCitations.ts` (`parseAssistantCitationHref` now
-returns response citations only); `threadFindText.ts`; the `capture` prop that
-replaced `threadRef` on `AssistantSelectionToolbar.tsx`, and its
-`tabFocusesCite` switch; the file chip and card in `AssistantCitationChip.tsx`;
-the file branch in `AssistantCitationSource.tsx` and
-`AssistantCitationCommentEditor.tsx`; the `sourceLines` prop and file card in
-`ChatMarkdown.tsx`; `Citation` in place of `AssistantCitation` along the
-composer path (`ChatView.tsx`, `ChatComposer.tsx`, `MessagesTimeline.tsx`,
-`ComposerPromptEditorTiptap.tsx`, `composer-logic.ts`,
-`composer-editor-mentions.ts`); the line argument of `openMention` in
-`composerContextActions.ts`; the `CiteInComposerContext` around the right panel
-in `ChatView.tsx`; one mount each in `FilePreviewPanel.tsx` and
-`LiveMarkdownSurface.tsx`; and a paragraph in `docs/user/composer.md`.
-
-Upstream: partly: citing assistant replies, and line comments from the source
-view ([#3115](https://github.com/pingdotgg/t3code/pull/3115)), are upstream's.
 
 ## Citation chips
 

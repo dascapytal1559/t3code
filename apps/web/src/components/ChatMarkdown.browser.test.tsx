@@ -647,22 +647,18 @@ describe("ChatMarkdown workspace file opens", () => {
     expect(workspaceSearch).toHaveBeenCalledOnce();
   });
 
-  // Fork: the sanitizer read `notes.md:3` as a `notes.md:` scheme and dropped the link,
-  // and a link to a heading in another file lost the heading.
-  it("opens a file name at its line, and a file at a heading", async () => {
+  // Fork: the sanitizer read `notes.md:3` as a `notes.md:` scheme and dropped the link.
+  it("opens a file name at its line", async () => {
     setup();
     using openFile = vi
       .spyOn(useRightPanelStore.getState(), "openFile")
       .mockImplementation(() => {});
-    await using screen = await renderText(
-      "[Line](notes.md:3) and [Part](/school/physics/notes.md#part-two)",
-      { cwd: "/school/physics", threadRef },
-    );
-    const [line, part] = screen.container.querySelectorAll("a");
-    await act(async () => line!.click());
+    await using screen = await renderText("[Line](notes.md:3)", {
+      cwd: "/school/physics",
+      threadRef,
+    });
+    await act(async () => screen.container.querySelector("a")!.click());
     await vi.waitFor(() => expect(openFile).toHaveBeenCalledWith(threadRef, "notes.md", 3));
-    await act(async () => part!.click());
-    expect(openFile).toHaveBeenLastCalledWith(threadRef, "notes.md", undefined, "part-two");
   });
 
   it("opens a path from markdown rendered in another checkout under that checkout", async () => {

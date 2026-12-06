@@ -28,7 +28,7 @@ import {
 } from "../../questionAttachments";
 import type {
   KeybindingCommand,
-  Citation,
+  AssistantCitation,
   ComposerContextId,
   ResponseContextRecord,
   ChatAttachment as ContractChatAttachment,
@@ -369,7 +369,10 @@ export interface ChatComposerHandle {
     clipboardData: DataTransfer,
     options: { bypassAutoAttachment: boolean },
   ) => boolean;
-  citeAssistantText: (citation: Citation, sourceAnchor: AssistantCitationSourceAnchor) => boolean;
+  citeAssistantText: (
+    citation: AssistantCitation,
+    sourceAnchor: AssistantCitationSourceAnchor,
+  ) => boolean;
   replyToResponse: (response: ResponseContextRecord) => boolean;
   openModelPicker: () => void;
   stepReasoningEffort: (direction: 1 | -1) => void;
@@ -866,8 +869,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       )?.attachment;
       if (queuedFile && isQueuedFileAttachment(queuedFile)) onFileOpen(queuedFile);
     },
-    openMention: (path: string, line?: number) =>
-      useRightPanelStore.getState().openFile(routeThreadRef, path, line),
+    openMention: (path: string) => useRightPanelStore.getState().openFile(routeThreadRef, path),
     expandVideo: (fileId: string) => {
       const file = composerFiles.find((candidate) => candidate.id === fileId);
       if (file && isVideoAttachment(file)) {

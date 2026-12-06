@@ -114,18 +114,6 @@ const browserTestProject = {
     include: [
       "vite-plus/test/browser",
       "@base-ui/react/autocomplete",
-      // Fork: the live Markdown editor loads lazily.
-      "@codemirror/commands",
-      "@codemirror/lang-css",
-      "@codemirror/lang-html",
-      "@codemirror/lang-javascript",
-      "@codemirror/lang-markdown",
-      "@codemirror/language",
-      "@codemirror/search",
-      "@codemirror/state",
-      "@codemirror/view",
-      "@lezer/highlight",
-      "@lezer/markdown",
       "@effect/vitest",
       "@pierre/diffs/ssr",
       "effect/testing",

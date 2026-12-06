@@ -6514,13 +6514,10 @@
   "ca91bde751481f6e": "Nie znaleziono trasy",
   "fa7ad42d8043440e": "Wróć na stronę główną",
   "76039f6be23b0a56": "Cytat",
-  "dcc15fa74f4d89d9": [["name"], " · wiersz ", ["line"]],
-  "99d547ca079134b1": [["name"], " · wiersze ", ["start"], "–", ["end"]],
   "2b9c5e85ef930e1e": "Komentarz",
   "398d542a78877bd4": "Skomentuj cytat",
   "fc064ca26ee7531b": "Dodaj opcjonalny komentarz…",
   "2d72c0064c464437": "Przejdź do wiadomości",
-  "21737fd15a710fa9": "Otwórz plik",
   "2c9688a7e941d0c6": "Skopiuj cytat",
   "67f96a9db7400aa3": "Usuń ze szkicu",
   "cf063d4a1ffd5c6e": "Ten komentarz sprawia, że wiadomość jest za długa, by ją wysłać. Skróć go, aby zapisać i zamknąć.",
@@ -6846,7 +6843,6 @@
       "v": "v"
     }
   ],
-  "2d6eab2352b98c72": "Cytat z pliku",
   "53f8c86c48b6c357": "Cytat asystenta",
   "6c2de1d96da46394": "Otwórz cytat",
   "08423c29da470aa7": "Wyślij wiadomość",
@@ -8227,22 +8223,7 @@
   "393214c42bc1b7a0": "Nie udało się odtworzyć tego nagrania audio. Spróbuj ponownie albo zapisz je, aby otworzyć w innej aplikacji.",
   "8d035762fcba998e": "Tabela ograniczona do pierwszych 100 wierszy i 30 kolumn. Źródło pokazuje resztę.",
   "f21cba54359bc29e": "Nie udało się wyrenderować pliku.",
-  "d35e15e79ab8b8eb": "Wątek bez tytułu",
-  "b284660dae24522e": "Dodano cytat",
-  "f41c1e4d55b2e088": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["count"], " cytaty czekają w wątku"],
-        "many": [["count"], " cytatów czeka w wątku"],
-        "one": [["count"], " cytat czeka w wątku"],
-        "other": [["count"], " cytatu czeka w wątku"]
-      }
-    ]
-  ],
-  "299fe7df5e9340cb": "Cytat jest za długi",
-  "217aeae84f7e91da": ["Zaznacz do ", ["max"], " znaków do zacytowania."],
+  "21737fd15a710fa9": "Otwórz plik",
   "d4f11bddd5433567": "Hasło pliku",
   "bbd1f0ff713dfe01": "Odblokuj",
   "e659068c7ee0070c": ["Wczytywanie ", ["name"]],
@@ -8654,6 +8635,7 @@
   "39fa04dde0548693": "Edytuj przydzielonych",
   "c8d9ad531533cb32": [["status"], " pull request ", ["number"], ", ", ["title"]],
   "29a923a7d62653b4": "zamyka",
+  "d35e15e79ab8b8eb": "Wątek bez tytułu",
   "ef739f0494c3851b": ["Otwórz wątek ", ["title"]],
   "76a4114404a71d1e": "Ktoś",
   "ccb1bd8c7385aa66": "Wczytywanie zgłoszenia",
@@ -12302,6 +12284,8 @@
   "61a3d1ef248832b0": ["Pobierz ", ["name"]],
   "3b3e92c2b7d50036": "Użyj szablonu",
   "e67d305ddecc3b56": ["Użyj szablonu ", ["name"]],
+  "299fe7df5e9340cb": "Cytat jest za długi",
+  "217aeae84f7e91da": ["Zaznacz do ", ["max"], " znaków do zacytowania."],
   "0be4acc71edb9a3c": "Nie udało się zlokalizować cytatu",
   "53662b2b0650e791": "Zaznacz więcej otaczającego tekstu, aby dokładnie określić źródło cytatu.",
   "de47f523169f904e": "Wybierz źródło cytatu",

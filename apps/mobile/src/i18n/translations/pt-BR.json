@@ -5885,13 +5885,10 @@
   "ca91bde751481f6e": "Rota não encontrada",
   "fa7ad42d8043440e": "Voltar ao início",
   "76039f6be23b0a56": "Citação",
-  "dcc15fa74f4d89d9": [["name"], " · linha ", ["line"]],
-  "99d547ca079134b1": [["name"], " · linhas ", ["start"], "–", ["end"]],
   "2b9c5e85ef930e1e": "Comentário",
   "398d542a78877bd4": "Comentar citação",
   "fc064ca26ee7531b": "Adicione um comentário opcional…",
   "2d72c0064c464437": "Ir para a mensagem",
-  "21737fd15a710fa9": "Abrir arquivo",
   "2c9688a7e941d0c6": "Copiar citação",
   "67f96a9db7400aa3": "Remover do rascunho",
   "cf063d4a1ffd5c6e": "Este comentário deixa a mensagem longa demais para enviar. Encurte-o para salvar e fechar.",
@@ -6208,7 +6205,6 @@
       "v": "v"
     }
   ],
-  "2d6eab2352b98c72": "Citação de arquivo",
   "53f8c86c48b6c357": "Citação do assistente",
   "6c2de1d96da46394": "Abrir citação",
   "08423c29da470aa7": "Enviar mensagem",
@@ -7378,20 +7374,7 @@
   "393214c42bc1b7a0": "Não foi possível reproduzir este áudio. Tente novamente ou salve-o para abrir em outro app.",
   "8d035762fcba998e": "Tabela limitada às primeiras 100 linhas e 30 colunas. Código-fonte mostra o restante.",
   "f21cba54359bc29e": "Não foi possível renderizar o arquivo.",
-  "d35e15e79ab8b8eb": "Thread sem título",
-  "b284660dae24522e": "Citação adicionada",
-  "f41c1e4d55b2e088": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " citação aguardando no thread"],
-        "other": [["count"], " citações aguardando no thread"]
-      }
-    ]
-  ],
-  "299fe7df5e9340cb": "A citação é longa demais",
-  "217aeae84f7e91da": ["Selecione até ", ["max"], " caracteres para citar."],
+  "21737fd15a710fa9": "Abrir arquivo",
   "d4f11bddd5433567": "Senha do arquivo",
   "bbd1f0ff713dfe01": "Desbloquear",
   "e659068c7ee0070c": ["Carregando ", ["name"]],
@@ -7751,6 +7734,7 @@
   "39fa04dde0548693": "Editar responsáveis",
   "c8d9ad531533cb32": ["Pull request ", ["number"], " ", ["status"], ", ", ["title"]],
   "29a923a7d62653b4": "fecha",
+  "d35e15e79ab8b8eb": "Thread sem título",
   "ef739f0494c3851b": ["Abrir a thread ", ["title"]],
   "76a4114404a71d1e": "Alguém",
   "ccb1bd8c7385aa66": "Carregando issue",
@@ -11310,6 +11294,8 @@
   "61a3d1ef248832b0": ["Baixar ", ["name"]],
   "3b3e92c2b7d50036": "Usar modelo",
   "e67d305ddecc3b56": ["Usar o template ", ["name"]],
+  "299fe7df5e9340cb": "A citação é longa demais",
+  "217aeae84f7e91da": ["Selecione até ", ["max"], " caracteres para citar."],
   "0be4acc71edb9a3c": "Não foi possível localizar a citação",
   "53662b2b0650e791": "Selecione mais texto ao redor para citar a fonte com precisão.",
   "de47f523169f904e": "Escolha a fonte da citação",

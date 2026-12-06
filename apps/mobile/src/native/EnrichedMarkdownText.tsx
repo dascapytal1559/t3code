@@ -490,8 +490,8 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
                     icon: "quote.bubble",
                     // Read before the composer takes focus and the text view drops its selection.
                     onPress: ({ text }) =>
-                      void holdTextSelection(selectionAnchor.current).then(({ held, context }) =>
-                        props.onCiteText?.(text, held, context),
+                      void holdTextSelection(selectionAnchor.current).then((held) =>
+                        props.onCiteText?.(text, held),
                       ),
                   },
                 ]

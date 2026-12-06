@@ -60,7 +60,6 @@ import { useStableCallback } from "../hooks/useStableCallback";
 import { useRestartPendingBanner } from "./chat/useRestartPendingBanner";
 import { useProjectScriptEditing } from "./chat/useProjectScriptEditing";
 import { RightPanelSurfaceContent } from "./chat/RightPanelSurfaceContent";
-import { CiteInComposerContext } from "./files/citeInComposerContext";
 import { usePendingThreadRequests } from "./chat/usePendingThreadRequests";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import { resolveWorktreeRepositorySelection } from "@t3tools/client-runtime/state/thread-repositories";
@@ -86,7 +85,7 @@ import {
   AuthTerminalOperateScope,
   missingWorkspacePath,
   WORKSPACE_MISSING_ERROR_CODE,
-  type Citation,
+  type AssistantCitation,
   type ResponseContextRecord,
   type ChatFileAttachment,
   isPinnedAgentThread,
@@ -795,7 +794,10 @@ export default function ChatView(props: ChatViewProps) {
   const composerFilesRef = useRef<ComposerFileAttachment[]>([]);
   const composerTerminalContextsRef = useRef<TerminalContextDraft[]>([]);
   const branchToolbarRef = useRef<BranchToolbarHandle>(null);
-  const citeAssistantText = (citation: Citation, sourceAnchor: AssistantCitationSourceAnchor) => {
+  const citeAssistantText = (
+    citation: AssistantCitation,
+    sourceAnchor: AssistantCitationSourceAnchor,
+  ) => {
     const inserted = composerRef.current?.citeAssistantText(citation, sourceAnchor) ?? false;
     if (!inserted) {
       toastManager.add({
@@ -3738,61 +3740,58 @@ export default function ChatView(props: ChatViewProps) {
   }
 
   const rightPanelContent = activeThreadRef ? (
-    // Cite in a Markdown file in the panel lands in this thread's composer.
-    <CiteInComposerContext value={citeAssistantTextStable}>
-      <RightPanelSurfaceContent
-        surface={renderedRightPanelSurface}
-        activeSurfaceId={activeRightPanelSurface?.id ?? null}
-        threadRef={activeThreadRef}
-        environmentId={activeThread.environmentId}
-        visible={rightPanelOpen}
-        composerDraftTarget={isCrewThread ? null : composerDraftTarget}
-        keybindings={keybindings}
-        previewScripts={activeProject ? activeProjectScripts : undefined}
-        workspaceMutationId={workspaceMutationId}
-        workspaceRevision={workspaceRevision.revision}
-        getShortcutContext={getShortcutContextStable}
-        onSendAnnotation={sendPreviewAnnotationStable}
-        onCloseSurface={closeRightPanelSurface}
-        sideChatParentPanel={sideChatParentPanel}
-        terminal={{
-          launchContext: activeTerminalLaunchContext ?? null,
-          keybindings,
-          onAddTerminalContext: addTerminalContextToDraftStable,
-          onSplitTerminal: splitPanelTerminalStable,
-          onSplitTerminalVertical: splitPanelTerminalVerticalStable,
-          onNewTerminal: addTerminalSurfaceStable,
-          onActiveTerminalChange: activatePanelTerminalStable,
-          onCloseTerminal: closePanelTerminalStable,
-          splitShortcutLabel: splitTerminalShortcutLabel ?? undefined,
-          splitVerticalShortcutLabel: splitTerminalVerticalShortcutLabel ?? undefined,
-          newShortcutLabel: newTerminalShortcutLabel ?? undefined,
-          closeShortcutLabel: closeTerminalShortcutLabel ?? undefined,
-        }}
-        pullRequest={{
-          capabilityKnown: pullRequestsCapabilityKnown,
-          supported: supportsPullRequests,
-          projectId: activeThread.projectId,
-          pullRequests: visiblePullRequests,
-          linkedPullRequest: linkedThreadPullRequest,
-          branchPullRequest: activeThreadShell?.branchPullRequest ?? activeThread.branchPullRequest,
-          onBack:
-            pullRequestsSurfaceAvailable && visiblePullRequestCount > 1
-              ? addPullRequestsSurfaceStable
-              : undefined,
-        }}
-        issuesSupported={serverConfig?.environment.capabilities.issues === true}
-        files={{
-          projectId: activeProject?.id,
-          projectName: activeProject?.title ?? null,
-          workspaceRoot: activeWorkspaceRoot,
-          availableEditors,
-          pendingSurfaceIds: pendingFileSurfaceIds,
-          onOpenFile: openFileSurfaceStable,
-          onPendingChange: handleFilePendingChangeStable,
-        }}
-      />
-    </CiteInComposerContext>
+    <RightPanelSurfaceContent
+      surface={renderedRightPanelSurface}
+      activeSurfaceId={activeRightPanelSurface?.id ?? null}
+      threadRef={activeThreadRef}
+      environmentId={activeThread.environmentId}
+      visible={rightPanelOpen}
+      composerDraftTarget={isCrewThread ? null : composerDraftTarget}
+      keybindings={keybindings}
+      previewScripts={activeProject ? activeProjectScripts : undefined}
+      workspaceMutationId={workspaceMutationId}
+      workspaceRevision={workspaceRevision.revision}
+      getShortcutContext={getShortcutContextStable}
+      onSendAnnotation={sendPreviewAnnotationStable}
+      onCloseSurface={closeRightPanelSurface}
+      sideChatParentPanel={sideChatParentPanel}
+      terminal={{
+        launchContext: activeTerminalLaunchContext ?? null,
+        keybindings,
+        onAddTerminalContext: addTerminalContextToDraftStable,
+        onSplitTerminal: splitPanelTerminalStable,
+        onSplitTerminalVertical: splitPanelTerminalVerticalStable,
+        onNewTerminal: addTerminalSurfaceStable,
+        onActiveTerminalChange: activatePanelTerminalStable,
+        onCloseTerminal: closePanelTerminalStable,
+        splitShortcutLabel: splitTerminalShortcutLabel ?? undefined,
+        splitVerticalShortcutLabel: splitTerminalVerticalShortcutLabel ?? undefined,
+        newShortcutLabel: newTerminalShortcutLabel ?? undefined,
+        closeShortcutLabel: closeTerminalShortcutLabel ?? undefined,
+      }}
+      pullRequest={{
+        capabilityKnown: pullRequestsCapabilityKnown,
+        supported: supportsPullRequests,
+        projectId: activeThread.projectId,
+        pullRequests: visiblePullRequests,
+        linkedPullRequest: linkedThreadPullRequest,
+        branchPullRequest: activeThreadShell?.branchPullRequest ?? activeThread.branchPullRequest,
+        onBack:
+          pullRequestsSurfaceAvailable && visiblePullRequestCount > 1
+            ? addPullRequestsSurfaceStable
+            : undefined,
+      }}
+      issuesSupported={serverConfig?.environment.capabilities.issues === true}
+      files={{
+        projectId: activeProject?.id,
+        projectName: activeProject?.title ?? null,
+        workspaceRoot: activeWorkspaceRoot,
+        availableEditors,
+        pendingSurfaceIds: pendingFileSurfaceIds,
+        onOpenFile: openFileSurfaceStable,
+        onPendingChange: handleFilePendingChangeStable,
+      }}
+    />
   ) : null;
   const panelToggleControlProps = {
     terminalAvailable: activeProject !== null,

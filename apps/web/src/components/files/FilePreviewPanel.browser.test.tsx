@@ -224,11 +224,10 @@ import { splitMarkdown } from "@t3tools/shared/markdownChunks";
 const environmentId = EnvironmentId.make("markdown-preview-test");
 const threadRef = { environmentId, threadId: ThreadId.make("thread") };
 function setup() {
-  const keys = ["t3code.fileExplorerOpen", "t3code.renderMarkdown", "t3code.markdownOutlinePinned"];
+  const keys = ["t3code.fileExplorerOpen", "t3code.renderMarkdown"];
   const previous = keys.map((key) => localStorage.getItem(key));
   localStorage.setItem(keys[0]!, "false");
   localStorage.setItem(keys[1]!, "true");
-  localStorage.removeItem(keys[2]!);
   state.file = null;
   state.readError = null;
   state.fileRefresh.mockReset();
@@ -913,6 +912,7 @@ describe("rendered Markdown task saves", () => {
     using _settings = setup();
     state.threadShell = { coordinator: true };
     await using screen = await render(markdownPreview(false, undefined, "/elsewhere/tasks.md"));
+    await expect.element(screen.getByRole("checkbox")).toBeInTheDocument();
     using _timers = fakeTimers();
     const checkbox = screen.container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
     expect(checkbox.disabled).toBe(false);
@@ -943,278 +943,13 @@ describe("rendered Markdown task saves", () => {
     state.threadShell = threadShell;
     state.deniedScope = deniedScope;
     await using screen = await render(markdownPreview(false, undefined, "/elsewhere/tasks.md"));
+    await expect.element(screen.getByRole("checkbox")).toBeInTheDocument();
     using _timers = fakeTimers();
     const checkbox = screen.container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
     expect(checkbox.disabled).toBe(true);
     await act(async () => checkbox.click());
     await vi.advanceTimersByTimeAsync(500);
     expect(state.writeFile).not.toHaveBeenCalled();
-  });
-});
-
-// Fork: at desktop width a Markdown file that can be edited opens in the live editor.
-// The tests above run at the default phone width, where the rendered view stays.
-describe("live Markdown editor", () => {
-  it("edits the file in place, saves what was typed, and takes a change made on disk", async () => {
-    using _settings = setup();
-    const viewport = { width: window.innerWidth, height: window.innerHeight };
-    await page.viewport(1280, 800);
-    await using _viewport = {
-      [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
-    };
-    const written = (contents: string) => ({
-      environmentId,
-      input: { cwd: "/workspace", relativePath: "notes.md", contents },
-    });
-    await using screen = await render(
-      markdownPreview(false, "# Notes\n\nFirst line.\n\nLast line.\n", "notes.md"),
-    );
-    const editor = screen.getByRole("textbox", { name: "File contents" });
-    await expect.element(screen.getByText("Last line.")).toBeVisible();
-    // The heading is drawn, so its mark is not on the page.
-    expect(editor.element().textContent).not.toContain("#");
-
-    using _timers = fakeTimers();
-    await userEvent.click(screen.getByText("Last line."));
-    await userEvent.keyboard("{End} More.");
-    await vi.advanceTimersByTimeAsync(500);
-    expect(state.writeFile).toHaveBeenCalledExactlyOnceWith(
-      written("# Notes\n\nFirst line.\n\nLast line. More.\n"),
-    );
-
-    // The save settled and an agent then rewrote another line of the file.
-    state.optimistic = null;
-    await screen.rerender(
-      markdownPreview(false, "# Notes\n\nFirst line, from disk.\n\nLast line. More.\n", "notes.md"),
-    );
-    await expect.element(screen.getByText("First line, from disk.")).toBeVisible();
-    // Only the line that changed is tinted.
-    expect(
-      [...screen.container.querySelectorAll(".cm-lp-flash")].map((line) => line.textContent),
-    ).toEqual(["First line, from disk."]);
-    await vi.advanceTimersByTimeAsync(500);
-    expect(state.writeFile, "a change from disk was written back").toHaveBeenCalledOnce();
-
-    // Undo takes back the typing and leaves the change from disk alone.
-    await userEvent.keyboard(
-      isMacPlatform(navigator.platform) ? "{Meta>}z{/Meta}" : "{Control>}z{/Control}",
-    );
-    await vi.advanceTimersByTimeAsync(500);
-    expect(state.writeFile).toHaveBeenLastCalledWith(
-      written("# Notes\n\nFirst line, from disk.\n\nLast line.\n"),
-    );
-  });
-
-  it("keeps a CRLF file's endings, saves only an edit, and follows an agent's switch to LF", async () => {
-    using _settings = setup();
-    const viewport = { width: window.innerWidth, height: window.innerHeight };
-    await page.viewport(1280, 800);
-    await using _viewport = {
-      [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
-    };
-    const written = (contents: string) => ({
-      environmentId,
-      input: { cwd: "/workspace", relativePath: "notes.md", contents },
-    });
-    await using screen = await render(
-      markdownPreview(false, "# Notes\r\n\r\nFirst line.\r\n\r\nLast line.\r\n", "notes.md"),
-    );
-    await expect.element(screen.getByText("Last line.")).toBeVisible();
-
-    using _timers = fakeTimers();
-    await vi.advanceTimersByTimeAsync(500);
-    expect(state.writeFile, "opening the file wrote it").not.toHaveBeenCalled();
-    await userEvent.click(screen.getByText("Last line."));
-    await userEvent.keyboard("{End} More.");
-    await vi.advanceTimersByTimeAsync(500);
-    expect(state.writeFile).toHaveBeenCalledExactlyOnceWith(
-      written("# Notes\r\n\r\nFirst line.\r\n\r\nLast line. More.\r\n"),
-    );
-
-    // An agent rewrites the file with LF endings and another first line.
-    state.optimistic = null;
-    await screen.rerender(
-      markdownPreview(false, "# Notes\n\nFirst line, from disk.\n\nLast line. More.\n", "notes.md"),
-    );
-    await expect.element(screen.getByText("First line, from disk.")).toBeVisible();
-    // The caret stayed at the end of the last line, and the file now saves with LF.
-    await userEvent.keyboard("!");
-    await vi.advanceTimersByTimeAsync(500);
-    expect(state.writeFile).toHaveBeenLastCalledWith(
-      written("# Notes\n\nFirst line, from disk.\n\nLast line. More.!\n"),
-    );
-    await userEvent.keyboard(
-      isMacPlatform(navigator.platform) ? "{Meta>}z{/Meta}" : "{Control>}z{/Control}",
-    );
-    await vi.advanceTimersByTimeAsync(500);
-    expect(state.writeFile).toHaveBeenLastCalledWith(
-      written("# Notes\n\nFirst line, from disk.\n\nLast line. More.\n"),
-    );
-  });
-
-  it("opens at a linked line in the editor, where the rendered view needs the source", async () => {
-    using _settings = setup();
-    state.file = {
-      relativePath: "notes.md",
-      contents: "# Notes\n\nFirst line.\n\nLast line.\n",
-      byteLength: 33,
-      truncated: false,
-    };
-    const opened = () => filePreview("notes.md", null, { line: 5, requestId: 1 });
-
-    // At phone width the file is view-only, and only its source can show a line.
-    await using phone = await render(opened());
-    await expect
-      .element(phone.getByRole("button", { name: "Show rendered markdown" }))
-      .toBeVisible();
-    await phone.unmount();
-
-    const viewport = { width: window.innerWidth, height: window.innerHeight };
-    await page.viewport(1280, 800);
-    await using _viewport = {
-      [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
-    };
-    await using screen = await render(opened());
-    await expect.element(screen.getByRole("textbox", { name: "File contents" })).toBeVisible();
-    await vi.waitFor(() =>
-      expect(screen.container.querySelector(".cm-lp-flash")?.textContent).toBe("Last line."),
-    );
-  });
-
-  it("marks the live editor as the fork's, and no upstream view", async () => {
-    using _settings = setup();
-    const contents = "# Notes\n\nIntro.\n";
-
-    // At phone width the file shows in upstream's rendered view.
-    await using phone = await render(markdownPreview(false, contents, "notes.md"));
-    await expect.element(phone.getByText("Intro.")).toBeVisible();
-    await expect.element(phone.getByText("Fork editor")).not.toBeInTheDocument();
-    await phone.unmount();
-
-    const viewport = { width: window.innerWidth, height: window.innerHeight };
-    await page.viewport(1280, 800);
-    await using _viewport = {
-      [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
-    };
-    await using screen = await render(markdownPreview(false, contents, "notes.md"));
-    await expect.element(screen.getByRole("textbox", { name: "File contents" })).toBeVisible();
-    await expect.element(screen.getByText("Fork editor")).toBeVisible();
-
-    // Upstream's source editor carries no mark.
-    await userEvent.click(screen.getByRole("button", { name: "Show markdown source" }));
-    await expect.element(screen.getByText("Fork editor")).not.toBeInTheDocument();
-  });
-
-  it("lists the file's headings in the rendered view and jumps to one in the editor", async () => {
-    using _settings = setup();
-    const contents = "# Notes\n\nIntro.\n\n## First\n\nOne.\n\n## Second\n\nTwo.\n";
-    const listed = () =>
-      page
-        .getByRole("menuitem")
-        .elements()
-        .map((item) => item.textContent);
-
-    // At phone width the outline reads the headings the rendered view drew.
-    await using phone = await render(markdownPreview(false, contents, "notes.md"));
-    await userEvent.click(phone.getByRole("button", { name: "Outline" }));
-    await expect.element(page.getByRole("menuitem", { name: "Second" })).toBeVisible();
-    expect(listed()).toEqual(["Notes", "First", "Second"]);
-    await userEvent.keyboard("{Escape}");
-    await phone.unmount();
-
-    const viewport = { width: window.innerWidth, height: window.innerHeight };
-    await page.viewport(1280, 800);
-    await using _viewport = {
-      [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
-    };
-    // A desktop panel too narrow for the pinned column keeps the menu.
-    const container = document.createElement("div");
-    container.style.width = "500px";
-    await using screen = await render(markdownPreview(false, contents, "notes.md"), { container });
-    await expect.element(screen.getByRole("textbox", { name: "File contents" })).toBeVisible();
-    await expect
-      .element(screen.getByRole("navigation", { name: "Outline" }))
-      .not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Outline" }));
-    await expect.element(page.getByRole("menuitem", { name: "Second" })).toBeVisible();
-    expect(listed()).toEqual(["Notes", "First", "Second"]);
-    await userEvent.click(page.getByRole("menuitem", { name: "Second" }));
-    await vi.waitFor(() =>
-      expect(screen.container.querySelector(".cm-lp-flash")?.textContent).toBe("Second"),
-    );
-  });
-
-  it("pins the outline beside the editor, follows the file, and remembers when it is hidden", async () => {
-    using _settings = setup();
-    const filler = "A line of the section.\n\n".repeat(30);
-    const contents = `# Notes\n\nIntro.\n\n## First\n\n${filler}## Second\n\n${filler}`;
-    // The editor scrolls inside the panel only with the app's layout styles.
-    const style = document.createElement("style");
-    style.textContent = appCss;
-    document.head.append(style);
-    using _style = { [Symbol.dispose]: () => style.remove() };
-    const viewport = { width: window.innerWidth, height: window.innerHeight };
-    await page.viewport(1280, 800);
-    await using _viewport = {
-      [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
-    };
-    const sized = () => {
-      const container = document.createElement("div");
-      container.style.cssText =
-        "display: flex; flex-direction: column; width: 900px; height: 400px";
-      return container;
-    };
-    await using screen = await render(markdownPreview(false, contents, "notes.md"), {
-      container: sized(),
-    });
-    const outline = screen.getByRole("navigation", { name: "Outline" });
-    const listed = () =>
-      outline
-        .getByRole("button")
-        .elements()
-        .map((item) => item.textContent);
-    const current = () => outline.element().querySelector('[aria-current="location"]')?.textContent;
-    await expect.element(outline.getByRole("button", { name: "Second" })).toBeVisible();
-    expect(listed()).toEqual(["Notes", "First", "Second"]);
-    expect(current()).toBe("Notes");
-
-    // Scrolling to the end marks the section on screen.
-    const scroller = screen.container.querySelector<HTMLElement>(".cm-scroller")!;
-    scroller.scrollTop = scroller.scrollHeight;
-    await vi.waitFor(() => expect(current()).toBe("Second"));
-
-    await userEvent.click(outline.getByRole("button", { name: "First" }));
-    await vi.waitFor(() =>
-      expect(screen.container.querySelector(".cm-lp-flash")?.textContent).toBe("First"),
-    );
-    await vi.waitFor(() => expect(current()).toBe("First"));
-
-    // A heading typed into the file joins the outline as it is written.
-    await userEvent.click(screen.getByText("Intro."));
-    await userEvent.keyboard("{End}{Enter}{Enter}## Added");
-    await vi.waitFor(() => expect(listed()).toEqual(["Notes", "Added", "First", "Second"]));
-    expect(current()).toBe("Added");
-
-    {
-      // A click before the outline catches up with typing goes to the heading it shows.
-      using _timers = fakeTimers();
-      await userEvent.keyboard("{Enter}{Enter}# New");
-      expect(listed()).toEqual(["Notes", "Added", "First", "Second"]);
-      await userEvent.click(outline.getByRole("button", { name: "First" }));
-      await vi.waitFor(() => expect(current()).toBe("First"));
-    }
-
-    // Hidden from the outline button, and still hidden when the file opens again.
-    await userEvent.click(screen.getByRole("button", { name: "Hide outline" }));
-    await expect.element(outline).not.toBeInTheDocument();
-    await screen.unmount();
-    await using reopened = await render(markdownPreview(false, contents, "notes.md"), {
-      container: sized(),
-    });
-    await expect.element(reopened.getByRole("button", { name: "Show outline" })).toBeVisible();
-    await expect
-      .element(reopened.getByRole("navigation", { name: "Outline" }))
-      .not.toBeInTheDocument();
   });
 });
 
@@ -1604,8 +1339,7 @@ describe("rendered Markdown select all", () => {
 
   it("copies the whole chunked file with its own line endings", async () => {
     using _settings = setup();
-    // Fork: only a file over LARGE_MARKDOWN_CHUNK_MAX_CHARS renders in pieces.
-    const contents = `first\r\r# ${"x\r\r# ".repeat(27_000)}end`;
+    const contents = `first\r\r# ${"x\r\r# ".repeat(2_000)}end`;
     await using _screen = await render(
       <div style={{ height: 600, display: "flex", flexDirection: "column" }}>
         {markdownPreview(false, contents, "cr.md")}
@@ -2076,9 +1810,7 @@ describe("rendered Markdown scroll position", () => {
   it("restores each file's reading position after the preview remounts", async () => {
     using _settings = setup();
     using _style = withAppCss();
-    // Fork: only a file over LARGE_MARKDOWN_CHUNK_MAX_CHARS renders in pieces, which keep the place.
-    const large = `${sections}\n${"Filler line.\n\n".repeat(10_000)}`;
-    const preview = (relativePath: string) => sized(markdownPreview(false, large, relativePath));
+    const preview = (relativePath: string) => sized(markdownPreview(false, sections, relativePath));
 
     let saved: ReturnType<typeof readingPosition>;
     {

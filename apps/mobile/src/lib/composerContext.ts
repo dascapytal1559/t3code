@@ -15,7 +15,7 @@ import {
   serializeAssistantCitation,
 } from "@t3tools/shared/assistantCitations";
 import {
-  type Citation,
+  type AssistantCitation,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
   COMPOSER_CONTEXT_MAX_RECORDS,
   COMPOSER_CONTEXT_REVIEW_TEXT_MAX_CHARS,
@@ -57,7 +57,7 @@ export function assistantCitationDraftWithinLimit(text: string): boolean {
 /** What putting a quote into a draft at a caret or selection inserts, and whether the draft still sends. */
 export function assistantCitationDraftInsertion(
   target: { readonly text: string; readonly start: number; readonly end: number },
-  citation: Citation,
+  citation: AssistantCitation,
 ): { readonly value: string; readonly fits: boolean } {
   const prefix = target.start > 0 && !/\s/.test(target.text[target.start - 1]!) ? " " : "";
   const value = `${prefix}${serializeAssistantCitation(citation)} `;

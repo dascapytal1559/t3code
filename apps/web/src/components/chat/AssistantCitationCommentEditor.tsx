@@ -1,5 +1,4 @@
-import { ASSISTANT_CITATION_MAX_COMMENT_LENGTH, type Citation } from "@t3tools/contracts";
-import { isFileCitation } from "@t3tools/shared/assistantCitations";
+import { ASSISTANT_CITATION_MAX_COMMENT_LENGTH, type AssistantCitation } from "@t3tools/contracts";
 import { T, useGT, Var } from "gt-react";
 import {
   use,
@@ -34,7 +33,7 @@ export function AssistantCitationCommentEditor({
   onVoiceSetupOpenChange,
   dictationRef,
 }: {
-  citation: Citation;
+  citation: AssistantCitation;
   inputRef?: RefObject<HTMLTextAreaElement | null>;
   onSubmit: (comment: string) => boolean;
   onSubmitAndSend?: (comment: string) => boolean;
@@ -56,18 +55,14 @@ export function AssistantCitationCommentEditor({
   const speech = useTextFieldSpeech({
     environmentId: environmentId ?? citation.environmentId,
     projectId,
-    ownerKey: JSON.stringify(
-      isFileCitation(citation)
-        ? ["file-citation", environmentId, citation.path, citation.startLine, citation.endLine]
-        : [
-            "citation",
-            environmentId,
-            citation.threadId,
-            citation.messageId,
-            citation.start,
-            citation.end,
-          ],
-    ),
+    ownerKey: JSON.stringify([
+      "citation",
+      environmentId,
+      citation.threadId,
+      citation.messageId,
+      citation.start,
+      citation.end,
+    ]),
     text: comment,
     textareaRef,
     onTextChange: updateComment,

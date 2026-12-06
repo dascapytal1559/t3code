@@ -5933,13 +5933,10 @@
   "ca91bde751481f6e": "Route nicht gefunden",
   "fa7ad42d8043440e": "Zur Startseite",
   "76039f6be23b0a56": "Zitat",
-  "dcc15fa74f4d89d9": [["name"], " · Zeile ", ["line"]],
-  "99d547ca079134b1": [["name"], " · Zeilen ", ["start"], "–", ["end"]],
   "2b9c5e85ef930e1e": "Kommentar",
   "398d542a78877bd4": "Kommentar zum Zitat",
   "fc064ca26ee7531b": "Optionalen Kommentar hinzufügen…",
   "2d72c0064c464437": "Zur Nachricht",
-  "21737fd15a710fa9": "Datei öffnen",
   "2c9688a7e941d0c6": "Zitat kopieren",
   "67f96a9db7400aa3": "Aus Entwurf entfernen",
   "cf063d4a1ffd5c6e": "Durch diesen Kommentar wird die Nachricht zu lang zum Senden. Kürze ihn, um zu speichern und zu schließen.",
@@ -6261,7 +6258,6 @@
       "v": "v"
     }
   ],
-  "2d6eab2352b98c72": "Dateizitat",
   "53f8c86c48b6c357": "Zitat des Assistenten",
   "6c2de1d96da46394": "Zitat öffnen",
   "08423c29da470aa7": "Nachricht senden",
@@ -7441,20 +7437,7 @@
   "393214c42bc1b7a0": "Dieses Audio konnte nicht abgespielt werden. Versuch es erneut oder speichere es, um es in einer anderen App zu öffnen.",
   "8d035762fcba998e": "Tabelle auf die ersten 100 Zeilen und 30 Spalten begrenzt. „Quelltext“ zeigt den Rest.",
   "f21cba54359bc29e": "Die Datei konnte nicht dargestellt werden.",
-  "d35e15e79ab8b8eb": "Unbenannter Thread",
-  "b284660dae24522e": "Zitat hinzugefügt",
-  "f41c1e4d55b2e088": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " Zitat wartet im Thread"],
-        "other": [["count"], " Zitate warten im Thread"]
-      }
-    ]
-  ],
-  "299fe7df5e9340cb": "Zitat ist zu lang",
-  "217aeae84f7e91da": ["Wähle bis zu ", ["max"], " Zeichen zum Zitieren aus."],
+  "21737fd15a710fa9": "Datei öffnen",
   "d4f11bddd5433567": "Dateipasswort",
   "bbd1f0ff713dfe01": "Entsperren",
   "e659068c7ee0070c": [["name"], " wird geladen"],
@@ -7817,6 +7800,7 @@
   "39fa04dde0548693": "Zugewiesene Personen bearbeiten",
   "c8d9ad531533cb32": [["status"], " Pull Request ", ["number"], ", ", ["title"]],
   "29a923a7d62653b4": "schließt",
+  "d35e15e79ab8b8eb": "Unbenannter Thread",
   "ef739f0494c3851b": ["Thread ", ["title"], " öffnen"],
   "76a4114404a71d1e": "Jemand",
   "ccb1bd8c7385aa66": "Issue wird geladen",
@@ -11338,6 +11322,8 @@
   "61a3d1ef248832b0": [["name"], " herunterladen"],
   "3b3e92c2b7d50036": "Vorlage verwenden",
   "e67d305ddecc3b56": ["Vorlage ", ["name"], " verwenden"],
+  "299fe7df5e9340cb": "Zitat ist zu lang",
+  "217aeae84f7e91da": ["Wähle bis zu ", ["max"], " Zeichen zum Zitieren aus."],
   "0be4acc71edb9a3c": "Zitat nicht auffindbar",
   "53662b2b0650e791": "Wähle mehr umgebenden Text aus, um die Quelle des Zitats genau zu bestimmen.",
   "de47f523169f904e": "Zitatquelle auswählen",

@@ -84,9 +84,6 @@ Mobile keeps local copies of draft attachments so you can preview them and queue
 
 - **Web and desktop**: Select text in an assistant message or an expanded proposed plan and click **Cite in composer**. Click the pencil on the chip to add or edit a comment; click the chip to jump back to the source.
 - **Mobile**: Long-press an assistant response or proposed plan, select text, and tap **Cite**. Tap a quote chip to edit its comment, remove it, or jump to the source.
-
-- **A Markdown file in the side panel** (web and desktop): Select text and choose **Cite**, or right-click the selection and choose **Cite**. The agent gets the file's path and the lines the quote came from; select the quote to open the file at those lines.
-- **A Markdown file on mobile**: Open the file from the thread, select text in its rendered view, and tap **Cite**. The tick puts the quote in the thread's message box and keeps you in the file, so you can go on reading and citing; go back to the thread to see the quotes there. Tap a chip to edit its comment, remove it, or open the file at the quoted lines.
 - A chip without a comment looks muted. Remove it with the cross on its chip; remove one with a comment by opening its comment and choosing **Delete**. You can also delete a chip like other inline context.
 
 Quoted text and comments count toward the message length limit and are preserved across copy/paste and [stashed prompts](#prompt-stash).
@@ -193,32 +190,6 @@ File links point to the file on the environment's machine, so moving or deleting
 ## Files outside the workspace
 
 Following an agent's file link to a file outside the workspace opens it read-only, except in FirstMate's own thread, where you can edit and save it. External HTML files cannot load neighboring scripts, styles, or images.
-
-## Markdown files
-
-On web and desktop, a Markdown file you can edit opens as a rendered page that
-you type into. Markdown markers, such as `**`, show only where your cursor is.
-The file keeps its exact text, and your edits save by themselves. When an agent
-changes the open file, the change appears in place and the changed lines are
-briefly tinted. While you are typing, your unsaved edits win: an agent's change
-that lands before they save is overwritten, so pause before an agent edits the
-same file.
-
-- Select a link to follow it. Hold `Option` on macOS or `Alt` elsewhere while
-  you click to put the cursor in the link instead.
-- Click a table or the properties card to edit its Markdown. Move the cursor
-  away to see it drawn again.
-- When the panel is wide enough, the outline sits in a column beside the page
-  and marks the section you are reading; select a heading to jump to it. The
-  outline button in the file's header shows or hides the column. In a narrower
-  panel the button opens the outline as a list instead.
-- `Cmd+F` or `Ctrl+F` finds and replaces.
-- With `Cmd` on macOS or `Ctrl` elsewhere: `B` bolds selected text, `I` is
-  italic, `E` is inline code, `Option+X` (`Alt+X`) is strikethrough, and `L`
-  turns a line into a task or ticks it. `Tab` nests a list item.
-- Use the view toggle in the file's header for the source view.
-
-Files you cannot edit, and phones, show the rendered page without editing.
 
 ## HTML and PDF files in the file viewer
 

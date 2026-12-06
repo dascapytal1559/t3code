@@ -5838,13 +5838,10 @@
   "ca91bde751481f6e": "Sidan hittades inte",
   "fa7ad42d8043440e": "Gå till start",
   "76039f6be23b0a56": "Citat",
-  "dcc15fa74f4d89d9": [["name"], " · rad ", ["line"]],
-  "99d547ca079134b1": [["name"], " · rad ", ["start"], "–", ["end"]],
   "2b9c5e85ef930e1e": "Kommentar",
   "398d542a78877bd4": "Kommentera citatet",
   "fc064ca26ee7531b": "Lägg till en valfri kommentar…",
   "2d72c0064c464437": "Gå till meddelandet",
-  "21737fd15a710fa9": "Öppna fil",
   "2c9688a7e941d0c6": "Kopiera citat",
   "67f96a9db7400aa3": "Ta bort från utkastet",
   "cf063d4a1ffd5c6e": "Kommentaren gör meddelandet för långt för att skickas. Korta ned den för att spara och stänga.",
@@ -6161,7 +6158,6 @@
       "v": "v"
     }
   ],
-  "2d6eab2352b98c72": "Filcitat",
   "53f8c86c48b6c357": "Citat från assistenten",
   "6c2de1d96da46394": "Öppna citatet",
   "08423c29da470aa7": "Skicka meddelande",
@@ -7323,20 +7319,7 @@
   "393214c42bc1b7a0": "Ljudet kunde inte spelas upp. Försök igen eller spara det för att öppna i en annan app.",
   "8d035762fcba998e": "Tabellen är begränsad till de första 100 raderna och 30 kolumnerna. Källa visar resten.",
   "f21cba54359bc29e": "Filen kunde inte återges.",
-  "d35e15e79ab8b8eb": "Namnlös tråd",
-  "b284660dae24522e": "Citatet har lagts till",
-  "f41c1e4d55b2e088": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " citat väntar i tråden"],
-        "other": [["count"], " citat väntar i tråden"]
-      }
-    ]
-  ],
-  "299fe7df5e9340cb": "Citatet är för långt",
-  "217aeae84f7e91da": ["Markera högst ", ["max"], " tecken för att citera."],
+  "21737fd15a710fa9": "Öppna fil",
   "d4f11bddd5433567": "Filens lösenord",
   "bbd1f0ff713dfe01": "Lås upp",
   "e659068c7ee0070c": ["Läser in ", ["name"]],
@@ -7687,6 +7670,7 @@
   "39fa04dde0548693": "Redigera tilldelade",
   "c8d9ad531533cb32": [["status"], " pull request ", ["number"], ", ", ["title"]],
   "29a923a7d62653b4": "stänger",
+  "d35e15e79ab8b8eb": "Namnlös tråd",
   "ef739f0494c3851b": ["Öppna tråden ", ["title"]],
   "76a4114404a71d1e": "Någon",
   "ccb1bd8c7385aa66": "Läser in ärende",
@@ -11202,6 +11186,8 @@
   "61a3d1ef248832b0": ["Ladda ned ", ["name"]],
   "3b3e92c2b7d50036": "Använd mall",
   "e67d305ddecc3b56": ["Använd mallen ", ["name"]],
+  "299fe7df5e9340cb": "Citatet är för långt",
+  "217aeae84f7e91da": ["Markera högst ", ["max"], " tecken för att citera."],
   "0be4acc71edb9a3c": "Det gick inte att hitta citatet",
   "53662b2b0650e791": "Markera mer omgivande text för att kunna ange citatets källa korrekt.",
   "de47f523169f904e": "Välj källa för citatet",

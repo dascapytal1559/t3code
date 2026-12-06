@@ -5765,13 +5765,10 @@
   "ca91bde751481f6e": "Route not found",
   "fa7ad42d8043440e": "Return home",
   "76039f6be23b0a56": "Quote",
-  "dcc15fa74f4d89d9": [["name"], " · line ", ["line"]],
-  "99d547ca079134b1": [["name"], " · lines ", ["start"], "–", ["end"]],
   "2b9c5e85ef930e1e": "Comment",
   "398d542a78877bd4": "Comment on quote",
   "fc064ca26ee7531b": "Add an optional comment…",
   "2d72c0064c464437": "Go to message",
-  "21737fd15a710fa9": "Open file",
   "2c9688a7e941d0c6": "Copy quote",
   "67f96a9db7400aa3": "Remove from draft",
   "cf063d4a1ffd5c6e": "This comment makes the message too long to send. Shorten it to save and close.",
@@ -6078,7 +6075,6 @@
       "v": "v"
     }
   ],
-  "2d6eab2352b98c72": "File quote",
   "53f8c86c48b6c357": "Assistant quote",
   "6c2de1d96da46394": "Open quote",
   "08423c29da470aa7": "Send Message",
@@ -7227,20 +7223,7 @@
   "393214c42bc1b7a0": "This audio could not be played. Try again or save it to open in another app.",
   "8d035762fcba998e": "Table limited to the first 100 rows and 30 columns. Source shows the rest.",
   "f21cba54359bc29e": "The file could not be rendered.",
-  "d35e15e79ab8b8eb": "Untitled thread",
-  "b284660dae24522e": "Quote added",
-  "f41c1e4d55b2e088": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " quote waiting in the thread"],
-        "other": [["count"], " quotes waiting in the thread"]
-      }
-    ]
-  ],
-  "299fe7df5e9340cb": "Quote is too long",
-  "217aeae84f7e91da": ["Select up to ", ["max"], " characters to cite."],
+  "21737fd15a710fa9": "Open file",
   "d4f11bddd5433567": "File password",
   "bbd1f0ff713dfe01": "Unlock",
   "e659068c7ee0070c": ["Loading ", ["name"]],
@@ -7595,6 +7578,7 @@
   "39fa04dde0548693": "Edit assignees",
   "c8d9ad531533cb32": [["status"], " pull request ", ["number"], ", ", ["title"]],
   "29a923a7d62653b4": "closes",
+  "d35e15e79ab8b8eb": "Untitled thread",
   "ef739f0494c3851b": ["Open thread ", ["title"]],
   "76a4114404a71d1e": "Someone",
   "ccb1bd8c7385aa66": "Loading issue",
@@ -11100,6 +11084,8 @@
   "61a3d1ef248832b0": ["Download ", ["name"]],
   "3b3e92c2b7d50036": "Use template",
   "e67d305ddecc3b56": ["Use ", ["name"], " template"],
+  "299fe7df5e9340cb": "Quote is too long",
+  "217aeae84f7e91da": ["Select up to ", ["max"], " characters to cite."],
   "0be4acc71edb9a3c": "Unable to locate quote",
   "53662b2b0650e791": "Select more surrounding text to cite its source accurately.",
   "de47f523169f904e": "Choose quote source",

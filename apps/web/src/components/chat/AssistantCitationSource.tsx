@@ -1,6 +1,5 @@
 import type { LegendListRef } from "@legendapp/list/react";
-import type { AssistantCitation, Citation, MessageId, ScopedThreadRef } from "@t3tools/contracts";
-import { isFileCitation } from "@t3tools/shared/assistantCitations";
+import type { AssistantCitation, MessageId, ScopedThreadRef } from "@t3tools/contracts";
 import { msg } from "gt-react";
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import {
@@ -26,7 +25,7 @@ export function observeAssistantCitationCommentSource({
   onUnavailable,
 }: {
   anchor: AssistantCitationSourceAnchor;
-  citation: Citation;
+  citation: AssistantCitation;
   onUnavailable: () => void;
 }): () => void {
   const { source, range, viewport } = anchor;
@@ -58,16 +57,13 @@ export function observeAssistantCitationCommentSource({
       unavailable();
       return false;
     }
-    // A file view redraws its own text, so its range holds until it falls apart; only a
-    // response can find its quote again.
-    const file = isFileCitation(citation);
     if (
-      (sourceChanged && !file) ||
+      sourceChanged ||
       range.collapsed ||
       !source.contains(range.startContainer) ||
       !source.contains(range.endContainer)
     ) {
-      const repaired = file ? null : resolveAssistantCitationRange(source, citation);
+      const repaired = resolveAssistantCitationRange(source, citation);
       if (!repaired) {
         unavailable();
         return false;

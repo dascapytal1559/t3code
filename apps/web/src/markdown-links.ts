@@ -5,8 +5,6 @@ import {
   normalizeMarkdownLinkDestination,
   parseMarkdownFileLink,
   resolveMarkdownFileLink,
-  safeDecodeURIComponent,
-  splitMarkdownLinkSearchAndHash,
 } from "@t3tools/shared/markdownLinks";
 import { parseFileUrlHref, resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
 
@@ -25,8 +23,6 @@ export interface MarkdownFileLinkMeta {
   line?: number;
   column?: number;
   endLine?: number;
-  /** The heading a link like `notes.md#setup` names, to scroll to once the file opens. */
-  heading?: string;
 }
 
 export function shouldOpenMarkdownFileLinkInEditor(
@@ -122,13 +118,6 @@ function rootFallbackPath(
     : null;
 }
 
-/** The text a file link names after `#`; a `#L12` line fragment is read as its line instead. */
-function linkedHeading(href: string): string | null {
-  const destination = normalizeMarkdownLinkDestination(href);
-  const { hash } = parseFileUrlHref(destination) ?? splitMarkdownLinkSearchAndHash(destination);
-  return hash.length <= 1 ? null : safeDecodeURIComponent(hash.slice(1));
-}
-
 /**
  * Fork: a path written in a document reads from `documentDir`, the document's own folder,
  * and only there (inline code adds `rootFallbackPath`). Without one the path is from a chat
@@ -158,7 +147,6 @@ function resolveMarkdownFileLinkMetaUncached(
     targetPath,
     position: { path, ...lines },
   } = resolved;
-  const heading = href ? linkedHeading(href) : null;
   return {
     filePath: path,
     targetPath,
@@ -167,7 +155,6 @@ function resolveMarkdownFileLinkMetaUncached(
     basename: fileBasename(path),
     ...lines,
     rootFallbackPath: null,
-    ...(heading !== null && lines.line === undefined ? { heading } : {}),
     workspaceLookupPath:
       !isAbsolutePath(sourcePath) && documentDir === undefined ? sourcePath : null,
   };

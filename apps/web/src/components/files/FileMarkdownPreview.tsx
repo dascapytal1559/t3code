@@ -5,8 +5,6 @@ import type { MarkdownExtensions } from "~/markdown/wordsHast";
 import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
 import { maskMarkdownFrontmatter } from "@t3tools/shared/markdownFrontmatter";
 
-import { MarkdownPropertiesCard } from "./liveMarkdown/MarkdownPropertiesCard";
-
 export function FileMarkdownPreview(props: {
   readonly cwd: string;
   readonly relativePath: string;
@@ -14,8 +12,6 @@ export function FileMarkdownPreview(props: {
   readonly threadRef: ScopedThreadRef;
   readonly workspaceMutationId: string | null;
   readonly className?: string;
-  /** Fork: off for the pieces of a very large file, whose lines are not the file's. */
-  readonly citable?: boolean;
   readonly extensions?: MarkdownExtensions | undefined;
   readonly onTaskListChange?:
     | ((input: { readonly markerOffset: number; readonly checked: boolean }) => void)
@@ -31,23 +27,15 @@ export function FileMarkdownPreview(props: {
       : props.cwd;
 
   return (
-    <>
-      {/* Fork: the frontmatter the renderer masks is shown as a card. */}
-      <MarkdownPropertiesCard text={props.text} className="mx-auto max-w-4xl px-6 pt-5" />
-      {/* Fork: blocks carry their source lines so a selection can be cited. */}
-      <div data-file-citation-source="">
-        <ChatMarkdown
-          text={maskMarkdownFrontmatter(props.text)}
-          cwd={props.cwd}
-          imageBaseDir={imageBaseDir}
-          threadRef={props.threadRef}
-          workspaceMutationId={props.workspaceMutationId}
-          className={props.className ?? "mx-auto max-w-4xl px-6 py-5"}
-          {...(props.extensions ? { extensions: props.extensions } : {})}
-          onTaskListChange={props.onTaskListChange}
-          sourceLines={props.citable !== false}
-        />
-      </div>
-    </>
+    <ChatMarkdown
+      text={maskMarkdownFrontmatter(props.text)}
+      cwd={props.cwd}
+      imageBaseDir={imageBaseDir}
+      threadRef={props.threadRef}
+      workspaceMutationId={props.workspaceMutationId}
+      className={props.className ?? "mx-auto max-w-4xl px-6 py-5"}
+      {...(props.extensions ? { extensions: props.extensions } : {})}
+      onTaskListChange={props.onTaskListChange}
+    />
   );
 }

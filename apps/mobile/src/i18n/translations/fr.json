@@ -5912,13 +5912,10 @@
   "ca91bde751481f6e": "Route introuvable",
   "fa7ad42d8043440e": "Retour à l’accueil",
   "76039f6be23b0a56": "Citation",
-  "dcc15fa74f4d89d9": [["name"], " · ligne ", ["line"]],
-  "99d547ca079134b1": [["name"], " · lignes ", ["start"], "–", ["end"]],
   "2b9c5e85ef930e1e": "Commentaire",
   "398d542a78877bd4": "Commenter la citation",
   "fc064ca26ee7531b": "Ajouter un commentaire (facultatif)…",
   "2d72c0064c464437": "Aller au message",
-  "21737fd15a710fa9": "Ouvrir le fichier",
   "2c9688a7e941d0c6": "Copier la citation",
   "67f96a9db7400aa3": "Retirer du brouillon",
   "cf063d4a1ffd5c6e": "Avec ce commentaire, le message est trop long pour être envoyé. Raccourcissez-le pour enregistrer et fermer.",
@@ -6247,7 +6244,6 @@
       "v": "v"
     }
   ],
-  "2d6eab2352b98c72": "Citation de fichier",
   "53f8c86c48b6c357": "Citation de l’assistant",
   "6c2de1d96da46394": "Ouvrir la citation",
   "08423c29da470aa7": "Envoyer le message",
@@ -7429,20 +7425,7 @@
   "393214c42bc1b7a0": "Cet audio n’a pas pu être lu. Réessayez ou enregistrez-le pour l’ouvrir dans une autre app.",
   "8d035762fcba998e": "Tableau limité aux 100 premières lignes et 30 premières colonnes. La vue Source affiche le reste.",
   "f21cba54359bc29e": "Le fichier n’a pas pu être affiché.",
-  "d35e15e79ab8b8eb": "Fil sans titre",
-  "b284660dae24522e": "Citation ajoutée",
-  "f41c1e4d55b2e088": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " citation en attente dans le fil"],
-        "other": [["count"], " citations en attente dans le fil"]
-      }
-    ]
-  ],
-  "299fe7df5e9340cb": "La citation est trop longue",
-  "217aeae84f7e91da": ["Sélectionnez au maximum ", ["max"], " caractères à citer."],
+  "21737fd15a710fa9": "Ouvrir le fichier",
   "d4f11bddd5433567": "Mot de passe du fichier",
   "bbd1f0ff713dfe01": "Déverrouiller",
   "e659068c7ee0070c": ["Chargement de ", ["name"]],
@@ -7802,6 +7785,7 @@
   "39fa04dde0548693": "Modifier les assignés",
   "c8d9ad531533cb32": ["Pull request ", ["number"], " ", ["status"], ", ", ["title"]],
   "29a923a7d62653b4": "ferme",
+  "d35e15e79ab8b8eb": "Fil sans titre",
   "ef739f0494c3851b": ["Ouvrir le fil ", ["title"]],
   "76a4114404a71d1e": "Quelqu’un",
   "ccb1bd8c7385aa66": "Chargement du ticket",
@@ -11353,6 +11337,8 @@
   "61a3d1ef248832b0": ["Télécharger ", ["name"]],
   "3b3e92c2b7d50036": "Utiliser le modèle",
   "e67d305ddecc3b56": ["Utiliser le modèle ", ["name"]],
+  "299fe7df5e9340cb": "La citation est trop longue",
+  "217aeae84f7e91da": ["Sélectionnez au maximum ", ["max"], " caractères à citer."],
   "0be4acc71edb9a3c": "Citation introuvable",
   "53662b2b0650e791": "Sélectionnez davantage de texte autour pour citer la source avec précision.",
   "de47f523169f904e": "Choisir la source de la citation",

@@ -5883,13 +5883,10 @@
   "ca91bde751481f6e": "Ruta no encontrada",
   "fa7ad42d8043440e": "Volver al inicio",
   "76039f6be23b0a56": "Cita",
-  "dcc15fa74f4d89d9": [["name"], " · línea ", ["line"]],
-  "99d547ca079134b1": [["name"], " · líneas ", ["start"], "–", ["end"]],
   "2b9c5e85ef930e1e": "Comentario",
   "398d542a78877bd4": "Comentar la cita",
   "fc064ca26ee7531b": "Agregar un comentario opcional…",
   "2d72c0064c464437": "Ir al mensaje",
-  "21737fd15a710fa9": "Abrir archivo",
   "2c9688a7e941d0c6": "Copiar cita",
   "67f96a9db7400aa3": "Quitar del borrador",
   "cf063d4a1ffd5c6e": "Este comentario hace que el mensaje sea demasiado largo para enviarlo. Acórtalo para guardar y cerrar.",
@@ -6210,7 +6207,6 @@
       "v": "v"
     }
   ],
-  "2d6eab2352b98c72": "Cita de archivo",
   "53f8c86c48b6c357": "Cita del asistente",
   "6c2de1d96da46394": "Abrir cita",
   "08423c29da470aa7": "Enviar mensaje",
@@ -7386,20 +7382,7 @@
   "393214c42bc1b7a0": "No se pudo reproducir este audio. Inténtalo de nuevo o guárdalo para abrirlo en otra app.",
   "8d035762fcba998e": "La tabla se limita a las primeras 100 filas y 30 columnas. Código fuente muestra el resto.",
   "f21cba54359bc29e": "No se pudo renderizar el archivo.",
-  "d35e15e79ab8b8eb": "Hilo sin título",
-  "b284660dae24522e": "Cita agregada",
-  "f41c1e4d55b2e088": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " cita esperando en el hilo"],
-        "other": [["count"], " citas esperando en el hilo"]
-      }
-    ]
-  ],
-  "299fe7df5e9340cb": "La cita es demasiado larga",
-  "217aeae84f7e91da": ["Selecciona hasta ", ["max"], " caracteres para citar."],
+  "21737fd15a710fa9": "Abrir archivo",
   "d4f11bddd5433567": "Contraseña del archivo",
   "bbd1f0ff713dfe01": "Desbloquear",
   "e659068c7ee0070c": ["Cargando ", ["name"]],
@@ -7759,6 +7742,7 @@
   "39fa04dde0548693": "Editar asignados",
   "c8d9ad531533cb32": ["Pull request ", ["number"], " ", ["status"], ", ", ["title"]],
   "29a923a7d62653b4": "cierra",
+  "d35e15e79ab8b8eb": "Hilo sin título",
   "ef739f0494c3851b": ["Abrir el hilo ", ["title"]],
   "76a4114404a71d1e": "Alguien",
   "ccb1bd8c7385aa66": "Cargando issue",
@@ -11305,6 +11289,8 @@
   "61a3d1ef248832b0": ["Descargar ", ["name"]],
   "3b3e92c2b7d50036": "Usar plantilla",
   "e67d305ddecc3b56": ["Usar la plantilla ", ["name"]],
+  "299fe7df5e9340cb": "La cita es demasiado larga",
+  "217aeae84f7e91da": ["Selecciona hasta ", ["max"], " caracteres para citar."],
   "0be4acc71edb9a3c": "No se pudo encontrar la cita",
   "53662b2b0650e791": "Selecciona más texto alrededor para citar su origen con precisión.",
   "de47f523169f904e": "Elige el origen de la cita",

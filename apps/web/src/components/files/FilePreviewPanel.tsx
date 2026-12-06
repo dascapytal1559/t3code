@@ -74,7 +74,6 @@ import { OpenInDefaultAppAction } from "./OpenInDefaultAppAction";
 import { useRemoteOpenState } from "~/remoteOpen";
 import { useClientSettings } from "~/hooks/useSettings";
 import { useTheme } from "~/hooks/useTheme";
-import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { getLocalStorageItem, setLocalStorageItem, useLocalStorage } from "~/hooks/useLocalStorage";
 import { useDiffThemeName } from "~/lib/diffRendering";
@@ -83,7 +82,7 @@ import { PREFERRED_HIGHLIGHTER } from "~/lib/syntaxHighlighting";
 import { cn } from "~/lib/utils";
 import { requestWorkspaceFocus } from "~/lib/workspaceFocus";
 import type { ChatFileAttachment } from "~/types";
-import { isHostPath, resolveWorkspaceFilePath } from "@t3tools/shared/path";
+import { isHostPath } from "@t3tools/shared/path";
 import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
 import { ScrollArea } from "~/components/ui/scroll-area";
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
@@ -107,18 +106,12 @@ import { BrowserDocumentFrame, isPdfPreviewFile } from "./BrowserDocumentFrame";
 import { DelimitedTablePreview } from "./DelimitedTablePreview";
 import { PreviewImage } from "./PreviewImage";
 import FileBrowserPanel from "./FileBrowserPanel";
-import { captureRenderedFileSelection, FileSelectionCite } from "./FileSelectionCite";
 import { FileExplorerPane } from "./FileExplorerPane";
 import { FileBreadcrumbs } from "./FileBreadcrumbs";
 import { breadcrumbPathOf, retainedBreadcrumbTrail, trailChildOf } from "./filePath";
-import { FileMarkdownPreview } from "./FileMarkdownPreview";
-import { ForkEditorBadge } from "./liveMarkdown/ForkEditorBadge";
-import { MarkdownOutlineAction } from "./liveMarkdown/MarkdownOutlineAction";
-import type { MarkdownOutlineSource } from "./liveMarkdown/outline";
-import { useOutlineColumn } from "./liveMarkdown/useOutlineColumn";
 import { ChunkedMarkdown } from "./ChunkedMarkdown";
 import { createPositionMemory, PreviewPositionKey, previewPositionKey } from "./previewPosition";
-import { LARGE_MARKDOWN_CHUNK_MAX_CHARS, splitMarkdown } from "@t3tools/shared/markdownChunks";
+import { splitMarkdown } from "@t3tools/shared/markdownChunks";
 import {
   type FileCommentAnnotationEntry,
   type FileCommentAnnotationGroup,
@@ -137,7 +130,6 @@ import {
   FileSurfaceAction,
   FileSurfaceFailure,
   FileSurfaceLoading,
-  selectRenderedContentOnSelectAll,
 } from "./fileSurfaceChrome";
 import SourceFilePreview from "./ReadOnlySourcePreview";
 import LargeFilePreview from "./LargeFilePreview";
@@ -179,8 +171,6 @@ interface FilePreviewPanelProps {
   openInShortcutEnabled: boolean;
   revealLine: number | null;
   revealRequestId: number;
-  /** Fork: a heading the opening link named, scrolled to in a Markdown file. */
-  revealHeading?: string | null;
   onOpenFile: (relativePath: string) => void;
   onNavigateFolder: (relativePath: string, folderTrail: string, keepSource: boolean) => void;
   /** Retained descendant breadcrumb path after navigating up; see navigateFolder. */
@@ -193,8 +183,6 @@ interface FilePreviewPanelProps {
 const MermaidFilePreview = lazy(() =>
   import("./MermaidFilePreview").then((module) => ({ default: module.MermaidFilePreview })),
 );
-// Fork: the live Markdown editor and CodeMirror load when a Markdown file first opens in it.
-const LiveMarkdownSurface = lazy(() => import("./liveMarkdown/LiveMarkdownSurface"));
 
 const FILE_EXPLORER_STORAGE_KEY = "t3code.fileExplorerOpen";
 const RENDER_MARKDOWN_STORAGE_KEY = "t3code.renderMarkdown";
@@ -1231,13 +1219,12 @@ function RenderedMarkdownSurface({
   workspaceMutationId,
   readOnly,
   onPendingChange,
-  revealHeading,
-  revealRequestId,
 }: Omit<
   EditableFileSurfaceProps,
   | "resolvedTheme"
   | "composerDraftTarget"
   | "revealLine"
+  | "revealRequestId"
   | "wordWrap"
   | "onPostRender"
   | "onEditorChange"
@@ -1245,20 +1232,9 @@ function RenderedMarkdownSurface({
   threadRef: ScopedThreadRef;
   readOnly: boolean;
   workspaceMutationId: string | null;
-  revealHeading: string | null;
 }) {
   const saveTarget = { environmentId, cwd, relativePath, threadId: hostFileThreadId };
   useFileSaveSession(saveTarget, onPendingChange);
-  const [citeViewport, setCiteViewport] = useState<HTMLElement | null>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Fork: scrolls the page to the heading a link named; each request does so once
-  useEffect(() => {
-    if (revealHeading === null || citeViewport === null) return;
-    const wanted = revealHeading.toLowerCase();
-    Array.from(citeViewport.querySelectorAll<HTMLElement>("h1, h2, h3, h4, h5, h6"))
-      .find((heading) => heading.id.replace(/^user-content-/, "") === wanted)
-      ?.scrollIntoView({ block: "start" });
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- A second link to the same heading is a new request for it.
-  }, [revealHeading, revealRequestId, citeViewport]);
   const onTaskListChange = readOnly
     ? undefined
     : ({ markerOffset, checked }: { readonly markerOffset: number; readonly checked: boolean }) => {
@@ -1270,41 +1246,15 @@ function RenderedMarkdownSurface({
         changeFileSaveSession(saveTarget, nextContents);
       };
 
-  // Fork: a very large file renders in pieces, which give up citing and jumping to a heading.
-  if (contents.length > LARGE_MARKDOWN_CHUNK_MAX_CHARS) {
-    return (
-      <ChunkedMarkdown
-        {...splitMarkdown(contents)}
-        cwd={cwd}
-        relativePath={relativePath}
-        threadRef={threadRef}
-        workspaceMutationId={workspaceMutationId}
-        onTaskListChange={onTaskListChange}
-      />
-    );
-  }
   return (
-    <ScrollArea
-      ref={setCiteViewport}
-      className="min-h-0 flex-1"
-      onKeyDown={selectRenderedContentOnSelectAll}
-    >
-      <FileSelectionCite
-        viewport={citeViewport}
-        capture={captureRenderedFileSelection(
-          { environmentId, path: resolveWorkspaceFilePath(relativePath, cwd) },
-          contents,
-        )}
-      />
-      <FileMarkdownPreview
-        text={contents}
-        cwd={cwd}
-        relativePath={relativePath}
-        threadRef={threadRef}
-        workspaceMutationId={workspaceMutationId}
-        onTaskListChange={onTaskListChange}
-      />
-    </ScrollArea>
+    <ChunkedMarkdown
+      {...splitMarkdown(contents)}
+      cwd={cwd}
+      relativePath={relativePath}
+      threadRef={threadRef}
+      workspaceMutationId={workspaceMutationId}
+      onTaskListChange={onTaskListChange}
+    />
   );
 }
 
@@ -1360,7 +1310,6 @@ function FilePreviewPanelContent({
   openInShortcutEnabled,
   revealLine,
   revealRequestId,
-  revealHeading = null,
   onOpenFile,
   onNavigateFolder,
   folderTrail,
@@ -1459,10 +1408,9 @@ function FilePreviewPanelContent({
     explorerOpen,
     attachmentOpen: attachment !== undefined,
   });
-  // Fork: Markdown opens rendered; upstream opens it as source.
   const [renderMarkdownPreferred, setRenderMarkdownPreferred] = useLocalStorage(
     RENDER_MARKDOWN_STORAGE_KEY,
-    true,
+    false,
     Schema.Boolean,
   );
   const [renderBrowserFilePreferred, setRenderBrowserFilePreferred] = useLocalStorage(
@@ -1493,20 +1441,7 @@ function FilePreviewPanelContent({
     revealLine === null ||
     (handledReveal?.path === relativePath && handledReveal.requestId === revealRequestId);
   const markdownRenderable = isMarkdown && (file.data?.byteLength ?? 0) <= FULL_TEXT_MAX_BYTES;
-  // Fork: a Markdown file that can be edited renders in the live editor. A phone stays view-only.
-  const narrowViewport = useMediaQuery("max-sm");
-  const coarsePointer = useMediaQuery({ pointer: "coarse" });
-  const liveMarkdown =
-    file.data !== null &&
-    !file.data.truncated &&
-    file.data.readOnly !== true &&
-    !readOnlyHostFile &&
-    canWriteFiles &&
-    !narrowViewport &&
-    !coarsePointer;
-  // Fork: the live editor scrolls to a linked line itself; the rendered view needs the source for it.
-  const renderMarkdown =
-    markdownRenderable && renderMarkdownPreferred && (revealHandled || liveMarkdown);
+  const renderMarkdown = markdownRenderable && renderMarkdownPreferred && revealHandled;
   const renderMermaid = isMermaid && renderMermaidPreferred && revealHandled;
   const renderBrowserFile = isPdf || (isHtml && renderBrowserFilePreferred && revealHandled);
   const renderTable = tableDelimiter !== null && renderTablePreferred && revealHandled;
@@ -1551,14 +1486,6 @@ function FilePreviewPanelContent({
     !renderMermaid &&
     !(isMarkdown && renderMarkdown) &&
     !(tableDelimiter && renderTable);
-  // Fork: the outline button lists the live editor's headings, or the ones the rendered view drew.
-  const [liveMarkdownOutline, setLiveMarkdownOutline] = useState<MarkdownOutlineSource | null>(
-    null,
-  );
-  const markdownContentRef = useRef<HTMLDivElement>(null);
-  // Fork: the live editor wears the fork's badge and pins its outline beside the page where it fits.
-  const liveMarkdownShown = isMarkdown && renderMarkdown && liveMarkdown;
-  const outlineColumn = useOutlineColumn(markdownContentRef, liveMarkdownShown);
   const copyableContents =
     previewPath !== null &&
     !isMedia &&
@@ -1796,7 +1723,6 @@ function FilePreviewPanelContent({
               />
             </div>
           </ScrollArea>
-          {liveMarkdownShown ? <ForkEditorBadge /> : null}
           {absolutePath &&
           (environmentId === primaryEnvironmentId ||
             environmentId === hostEnvironmentId ||
@@ -1820,13 +1746,6 @@ function FilePreviewPanelContent({
               environmentId={environmentId}
               absolutePath={absolutePath}
               availableEditors={availableEditors}
-            />
-          ) : null}
-          {isMarkdown && renderMarkdown && file.data !== null ? (
-            <MarkdownOutlineAction
-              live={liveMarkdownOutline}
-              rendered={markdownContentRef}
-              column={outlineColumn}
             />
           ) : null}
           {canToggleRendered && renderedMode ? (
@@ -1932,7 +1851,6 @@ function FilePreviewPanelContent({
       ) : null}
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <div
-          ref={markdownContentRef}
           className={cn("min-w-0 flex-1 flex-col overflow-hidden", previewPath ? "flex" : "hidden")}
         >
           {mayOpenEditor ? (
@@ -2083,25 +2001,6 @@ function FilePreviewPanelContent({
               <Suspense fallback={<FileSurfaceLoading />}>
                 <MermaidFilePreview text={file.data.contents} />
               </Suspense>
-            ) : liveMarkdownShown ? (
-              <Suspense fallback={<FileSurfaceLoading />}>
-                <LiveMarkdownSurface
-                  key={relativePath}
-                  environmentId={environmentId}
-                  cwd={cwd}
-                  relativePath={relativePath}
-                  hostFileThreadId={hostFileThreadId}
-                  threadRef={threadRef}
-                  contents={file.data.contents}
-                  workspaceMutationId={workspaceMutationId}
-                  revealLine={revealHandled ? null : revealLine}
-                  revealHeading={revealHeading}
-                  revealRequestId={revealRequestId}
-                  onPendingChange={onPendingChange}
-                  onOutlineSource={setLiveMarkdownOutline}
-                  showOutline={outlineColumn.shown}
-                />
-              </Suspense>
             ) : isMarkdown && renderMarkdown ? (
               <RenderedMarkdownSurface
                 key={relativePath}
@@ -2120,8 +2019,6 @@ function FilePreviewPanelContent({
                   !canWriteFiles
                 }
                 onPendingChange={onPendingChange}
-                revealHeading={revealHeading}
-                revealRequestId={revealRequestId}
               />
             ) : tableDelimiter && renderTable ? (
               <DelimitedTablePreview

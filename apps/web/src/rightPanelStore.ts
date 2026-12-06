@@ -77,8 +77,6 @@ export type RightPanelSurface =
       attachment?: ChatFileAttachment;
       /** Deepest workspace path retained for navigating back down after moving up. */
       folderTrail?: string;
-      /** Fork: the heading a link named, scrolled to with the reveal request. */
-      revealHeading?: string;
     }
   | {
       id: `pull-request:${string}`;
@@ -227,8 +225,7 @@ interface RightPanelStoreState {
   openDevice: (ref: ScopedThreadRef, target: DeviceTabTarget, automatic?: boolean) => void;
   renameDevice: (ref: ScopedThreadRef, surfaceId: string, title: string) => void;
   openBrowser: (ref: ScopedThreadRef, tabId: string | null) => void;
-  /** Fork: heading names a heading to scroll to, from a link such as `notes.md#setup`. */
-  openFile: (ref: ScopedThreadRef, relativePath: string, line?: number, heading?: string) => void;
+  openFile: (ref: ScopedThreadRef, relativePath: string, line?: number) => void;
   /** Moves in place; "" opens the root explorer. folderTrail keeps the return path; keepSource opens beside the source. */
   navigateFolder: (
     ref: ScopedThreadRef,
@@ -381,14 +378,12 @@ const fileSurface = (
   relativePath: string,
   revealLine: number | null,
   revealRequestId: number,
-  revealHeading?: string,
 ): RightPanelSurface => ({
   id: `file:${relativePath}`,
   kind: "file",
   relativePath,
   revealLine,
   revealRequestId,
-  ...(revealHeading === undefined ? {} : { revealHeading }),
 });
 
 const attachmentSurface = (attachment: ChatFileAttachment): RightPanelSurface => ({
@@ -799,15 +794,7 @@ export function migratePersistedRightPanelState(persistedState: unknown): {
                         surface.revealRequestId >= 0
                           ? surface.revealRequestId
                           : 0;
-                      const { revealHeading, ...rest } = surface;
-                      return [
-                        {
-                          ...rest,
-                          revealLine,
-                          revealRequestId,
-                          ...(typeof revealHeading === "string" ? { revealHeading } : {}),
-                        },
-                      ];
+                      return [{ ...surface, revealLine, revealRequestId }];
                     }
                     if (surface.kind === "pull-request") {
                       if (
@@ -1200,7 +1187,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             ),
           }));
         }),
-      openFile: (ref, requestedPath, line, heading) =>
+      openFile: (ref, requestedPath, line) =>
         set((state) =>
           userAction(state, scopedThreadKey(ref), (current) => {
             if (requestedPath === ".") {
@@ -1222,7 +1209,6 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
               relativePath,
               normalizeRevealLine(line),
               ++lastFileRevealRequestId,
-              heading,
             );
             return {
               ...current,

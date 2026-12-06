@@ -139,16 +139,6 @@ describe("relative links inside a rendered host file", () => {
         { filePath: "/tmp/report/src/main.ts", workspaceRelativePath: null },
       ],
       [
-        "heading in another file",
-        resolveMarkdownFileLinkMeta("notes.md#part-two", "/ws", "/ws/docs"),
-        { filePath: "/ws/docs/notes.md", heading: "part-two" },
-      ],
-      [
-        "heading that starts like a line",
-        resolveMarkdownFileLinkMeta("notes.md#l2-regularization", "/ws", "/ws/docs"),
-        { filePath: "/ws/docs/notes.md", heading: "l2-regularization" },
-      ],
-      [
         "chat message",
         resolveInlineCodeFileLinkMeta("src/main.ts", "/ws"),
         { filePath: "/ws/src/main.ts", workspaceRelativePath: "src/main.ts" },
@@ -158,9 +148,6 @@ describe("relative links inside a rendered host file", () => {
       expect(meta, label).toMatchObject(expected);
     }
     expect(resolveMarkdownFileLinkMeta("https://example.com/a.md", "/ws", "/ws/docs")).toBeNull();
-    expect(resolveMarkdownFileLinkMeta("notes.md#L3", "/ws", "/ws/docs")).not.toHaveProperty(
-      "heading",
-    );
   });
 
   it("search the workspace for a missed path only from chat", async () => {

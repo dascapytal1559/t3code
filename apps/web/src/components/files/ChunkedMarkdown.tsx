@@ -280,7 +280,6 @@ export function ChunkedMarkdown(props: {
                 threadRef={props.threadRef}
                 workspaceMutationId={props.workspaceMutationId}
                 className="mx-auto max-w-4xl px-6"
-                citable={false}
                 extensions={extensions}
                 onTaskListChange={
                   onTaskListChange &&

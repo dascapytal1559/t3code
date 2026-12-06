@@ -1,16 +1,9 @@
-import {
-  EnvironmentId,
-  MessageId,
-  ThreadId,
-  type AssistantCitation,
-  type FileCitation,
-} from "@t3tools/contracts";
+import { EnvironmentId, MessageId, ThreadId, type AssistantCitation } from "@t3tools/contracts";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import {
   clearPendingCite,
   heldCiteSelectionIn,
-  pendingFileCiteIn,
   readPendingCite,
   setPendingCiteComment,
   startPendingCite,
@@ -33,14 +26,6 @@ function quote(messageId: string, text: string): AssistantCitation {
     suffix: "",
   };
 }
-
-const fileQuote: FileCitation = {
-  environmentId: EnvironmentId.make("environment-1"),
-  path: "/repo/docs/notes.md",
-  startLine: 4,
-  endLine: 6,
-  text: "The harbour opens at dawn.",
-};
 
 const held: HeldCiteSelection = {
   width: 320,
@@ -97,27 +82,5 @@ describe("pending cite", () => {
     expect(heldCiteSelectionIn(cite, MessageId.make("message-1"))).toBe(held);
     expect(heldCiteSelectionIn(cite, MessageId.make("message-2"))).toBeNull();
     expect(heldCiteSelectionIn(null, MessageId.make("message-1"))).toBeNull();
-  });
-
-  it("holds a passage of a file as the thread's quote, marked only in that file", () => {
-    startPendingCite(THREAD, { citation: fileQuote, held });
-    setPendingCiteComment(THREAD, "still true?");
-    const cite = readPendingCite(THREAD);
-
-    expect(cite).toEqual({ citation: fileQuote, comment: "still true?", held });
-    expect(pendingFileCiteIn(cite, fileQuote)).toEqual({ citation: fileQuote, held });
-    expect(pendingFileCiteIn(cite, { ...fileQuote, path: "/repo/docs/other.md" })).toBeNull();
-    expect(
-      pendingFileCiteIn(cite, { ...fileQuote, environmentId: EnvironmentId.make("environment-2") }),
-    ).toBeNull();
-    expect(pendingFileCiteIn(cite, null)).toBeNull();
-    // No message holds a file's mark.
-    expect(heldCiteSelectionIn(cite, MessageId.make("message-1"))).toBeNull();
-  });
-
-  it("does not show a reply's quote in a file", () => {
-    startPendingCite(THREAD, { citation: quote("message-1", "quick brown"), held });
-
-    expect(pendingFileCiteIn(readPendingCite(THREAD), fileQuote)).toBeNull();
   });
 });
