@@ -1,0 +1,484 @@
+import {
+  type OrchestrationV2DomainEvent,
+  PhonePushDeviceRegistration,
+  PhonePushError,
+  type PhonePushRegisterResult,
+  type PhonePushSendResult,
+  type PhonePushSetKeyInput,
+  type PhonePushStatus,
+  type RunId,
+  type ThreadId,
+} from "@t3tools/contracts";
+import {
+  type AgentAwarenessPhase,
+  isTopLevelThread,
+  projectThreadAwarenessV2,
+} from "@t3tools/shared/agentAwareness";
+import * as Config from "effect/Config";
+import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
+import type * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
+import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
+
+import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import { isSessionRotationMessage } from "../orchestration-v2/ColdClear.ts";
+import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
+import { expandHomePath } from "../os-jank.ts";
+import * as ProjectService from "../project/ProjectService.ts";
+import { forkParked } from "../serverActivation.ts";
+import * as ServerSettings from "../serverSettings.ts";
+import {
+  APNS_ORIGINS,
+  type ApnsAlert,
+  type ApnsKey,
+  type ApnsResponse,
+  apnsAlertPayload,
+  apnsDeviceGone,
+  makeProviderTokenCache,
+  parseApnsPrivateKey,
+  sendApnsAlerts,
+} from "./apns.ts";
+import { completedReplyText, phaseAlert, runEndAlert } from "./phoneAlerts.ts";
+
+/**
+ * Fork: pushes to the user's phones straight from this server, signed with an APNs key from the
+ * user's own Apple team. Upstream sends through T3 Connect's relay, which signs with upstream's
+ * team key and so can never reach the fork's app. See fork/README.md, "Phone notifications".
+ */
+export class PhonePushService extends Context.Service<
+  PhonePushService,
+  {
+    readonly registerDevice: (
+      device: PhonePushDeviceRegistration,
+    ) => Effect.Effect<PhonePushRegisterResult, PhonePushError>;
+    readonly unregisterDevice: (deviceId: string) => Effect.Effect<void, PhonePushError>;
+    readonly status: Effect.Effect<PhonePushStatus, PhonePushError>;
+    /** The status now, then again after every change to the key or the phones. */
+    readonly statusChanges: Stream.Stream<PhonePushStatus, PhonePushError>;
+    readonly setKey: (
+      input: PhonePushSetKeyInput,
+    ) => Effect.Effect<PhonePushStatus, PhonePushError>;
+    /** Pushes one alert to every registered phone; a tap opens `threadId`. */
+    readonly notify: (input: {
+      readonly threadId: ThreadId;
+      readonly title: string;
+      readonly body: string;
+    }) => Effect.Effect<PhonePushSendResult, PhonePushError>;
+    /** Proves the key and the phones: a push that opens no thread. */
+    readonly sendTest: Effect.Effect<PhonePushSendResult, PhonePushError>;
+    /** Pushes the marked threads' replies and, when the setting is on, every thread's state alerts. */
+    readonly start: () => Effect.Effect<void, never, Scope.Scope>;
+  }
+>()("t3/phonePush/PhonePushService") {}
+
+const KEY_SECRET = "phone-push-apns-key";
+const DEVICES_SECRET = "phone-push-devices";
+
+const StoredKey = Schema.Struct({
+  keyId: Schema.String,
+  teamId: Schema.String,
+  privateKeyPem: Schema.String,
+});
+const StoredDevice = Schema.Struct({
+  ...PhonePushDeviceRegistration.fields,
+  registeredAt: Schema.String,
+});
+type StoredDevice = typeof StoredDevice.Type;
+const StoredKeyJson = Schema.fromJsonString(StoredKey);
+const StoredDevicesJson = Schema.fromJsonString(Schema.Array(StoredDevice));
+
+const storeError = (detail: string) => () => new PhonePushError({ reason: "store", detail });
+
+const MAX_REMEMBERED_RUNS = 500;
+
+export const make = Effect.fn("PhonePushService.make")(function* (options?: {
+  /** Tests point every push at a stand-in for Apple. */
+  readonly apnsOrigin?: string;
+}) {
+  const secrets = yield* ServerSecretStore.ServerSecretStore;
+  const settings = yield* ServerSettings.ServerSettingsService;
+  const serverEnvironment = yield* ServerEnvironment.ServerEnvironment;
+  const threads = yield* ThreadManagement.ThreadManagementService;
+  const projects = yield* ProjectService.ProjectService;
+  const fileSystem = yield* FileSystem.FileSystem;
+  const pathContext = yield* Effect.context<Effect.Services<ReturnType<typeof expandHomePath>>>();
+  const apnsOrigin =
+    options?.apnsOrigin ??
+    Option.getOrUndefined(yield* Config.String("T3CODE_APNS_ORIGIN").pipe(Config.option));
+  const writes = Semaphore.makeUnsafe(1);
+  const version = yield* SubscriptionRef.make(0);
+  const providerToken = makeProviderTokenCache();
+
+  const readSecret = <A>(name: string, schema: Schema.Codec<A, string>) =>
+    secrets.get(name).pipe(
+      Effect.mapError(storeError(`Could not read ${name}.`)),
+      Effect.flatMap(
+        Option.match({
+          onNone: () => Effect.succeed(Option.none<A>()),
+          onSome: (bytes) =>
+            Schema.decodeEffect(schema)(new TextDecoder().decode(bytes)).pipe(
+              Effect.asSome,
+              Effect.mapError(storeError(`${name} is damaged.`)),
+            ),
+        }),
+      ),
+    );
+  const writeSecret = <A>(name: string, schema: Schema.Codec<A, string>, value: A) =>
+    Schema.encodeEffect(schema)(value).pipe(
+      Effect.flatMap((text) => secrets.set(name, new TextEncoder().encode(text))),
+      Effect.mapError(storeError(`Could not save ${name}.`)),
+    );
+
+  const keyRef = yield* Ref.make<Option.Option<ApnsKey> | undefined>(undefined);
+  const loadKey = Effect.gen(function* () {
+    const cached = yield* Ref.get(keyRef);
+    if (cached !== undefined) return cached;
+    const stored = yield* readSecret(KEY_SECRET, StoredKeyJson);
+    const key = yield* Option.match(stored, {
+      onNone: () => Effect.succeed(Option.none<ApnsKey>()),
+      onSome: (value) =>
+        Effect.try({
+          try: () =>
+            Option.some<ApnsKey>({
+              keyId: value.keyId,
+              teamId: value.teamId,
+              privateKey: parseApnsPrivateKey(value.privateKeyPem),
+            }),
+          catch: storeError("The saved APNs key is damaged. Set it again."),
+        }),
+    });
+    yield* Ref.set(keyRef, key);
+    return key;
+  });
+
+  const devicesRef = yield* Ref.make<ReadonlyArray<StoredDevice> | undefined>(undefined);
+  const loadDevices = Effect.gen(function* () {
+    const cached = yield* Ref.get(devicesRef);
+    if (cached !== undefined) return cached;
+    const devices = Option.getOrElse(
+      yield* readSecret(DEVICES_SECRET, StoredDevicesJson),
+      () => [],
+    );
+    yield* Ref.set(devicesRef, devices);
+    return devices;
+  });
+  const updateDevices = (
+    change: (devices: ReadonlyArray<StoredDevice>) => ReadonlyArray<StoredDevice>,
+  ) =>
+    writes.withPermits(1)(
+      Effect.gen(function* () {
+        const before = yield* loadDevices;
+        const after = change(before);
+        if (after === before) return;
+        yield* writeSecret(DEVICES_SECRET, StoredDevicesJson, after);
+        yield* Ref.set(devicesRef, after);
+        yield* SubscriptionRef.update(version, (n) => n + 1);
+      }),
+    );
+
+  const status: PhonePushService["Service"]["status"] = Effect.gen(function* () {
+    const key = yield* loadKey;
+    const devices = yield* loadDevices;
+    return {
+      key: Option.match(key, {
+        onNone: () => null,
+        onSome: ({ keyId, teamId }) => ({ keyId, teamId }),
+      }),
+      devices: devices.map(({ deviceId, label, apsEnvironment, registeredAt }) => ({
+        deviceId,
+        label,
+        apsEnvironment,
+        registeredAt,
+      })),
+    };
+  });
+
+  const statusChanges: PhonePushService["Service"]["statusChanges"] = SubscriptionRef.changes(
+    version,
+  ).pipe(Stream.mapEffect(() => status));
+
+  const registerDevice: PhonePushService["Service"]["registerDevice"] = Effect.fn(
+    "PhonePushService.registerDevice",
+  )(function* (device) {
+    const registeredAt = DateTime.formatIso(yield* DateTime.now);
+    yield* updateDevices((devices) => {
+      const existing = devices.find((entry) => entry.deviceId === device.deviceId);
+      if (
+        existing !== undefined &&
+        existing.pushToken === device.pushToken &&
+        existing.label === device.label &&
+        existing.bundleId === device.bundleId &&
+        existing.apsEnvironment === device.apsEnvironment
+      ) {
+        return devices;
+      }
+      // A reinstall can bring an old token back under a new id; the token names the phone.
+      return [
+        ...devices.filter(
+          (entry) => entry.deviceId !== device.deviceId && entry.pushToken !== device.pushToken,
+        ),
+        { ...device, registeredAt },
+      ];
+    });
+    return { keyConfigured: Option.isSome(yield* loadKey) };
+  });
+
+  const unregisterDevice: PhonePushService["Service"]["unregisterDevice"] = Effect.fn(
+    "PhonePushService.unregisterDevice",
+  )(function* (deviceId) {
+    yield* updateDevices((devices) =>
+      devices.some((entry) => entry.deviceId === deviceId)
+        ? devices.filter((entry) => entry.deviceId !== deviceId)
+        : devices,
+    );
+  });
+
+  const setKey: PhonePushService["Service"]["setKey"] = Effect.fn("PhonePushService.setKey")(
+    function* ({ key }) {
+      if (key === null) {
+        yield* writes.withPermits(1)(
+          secrets.remove(KEY_SECRET).pipe(Effect.mapError(storeError("Could not remove the key."))),
+        );
+      } else {
+        const path = yield* expandHomePath(key.keyFilePath).pipe(
+          Effect.provideContext(pathContext),
+        );
+        const pem = yield* fileSystem.readFileString(path).pipe(
+          Effect.mapError(
+            () =>
+              new PhonePushError({
+                reason: "unreadable-key-file",
+                detail: `Could not read ${path} on this computer.`,
+              }),
+          ),
+        );
+        yield* Effect.try({
+          try: () => parseApnsPrivateKey(pem),
+          catch: () =>
+            new PhonePushError({
+              reason: "bad-key",
+              detail: `${path} is not an APNs key (.p8) file.`,
+            }),
+        });
+        yield* writes.withPermits(1)(
+          writeSecret(KEY_SECRET, StoredKeyJson, {
+            keyId: key.keyId,
+            teamId: key.teamId,
+            privateKeyPem: pem,
+          }),
+        );
+      }
+      yield* Ref.set(keyRef, undefined);
+      yield* SubscriptionRef.update(version, (n) => n + 1);
+      return yield* status;
+    },
+  );
+
+  const send = Effect.fn("PhonePushService.send")(function* (alert: ApnsAlert) {
+    const key = yield* loadKey;
+    if (Option.isNone(key)) {
+      return yield* new PhonePushError({
+        reason: "no-key",
+        detail: "This computer has no APNs key yet. Set one in Settings → Notifications.",
+      });
+    }
+    const devices = yield* loadDevices;
+    if (devices.length === 0) {
+      return yield* new PhonePushError({
+        reason: "no-devices",
+        detail: "No phone has registered with this computer. Open T3 Fork and allow notifications.",
+      });
+    }
+    const token = providerToken(
+      key.value,
+      Math.floor((yield* DateTime.now).epochMilliseconds / 1000),
+    );
+    const payload = apnsAlertPayload(alert);
+    const failures: Array<{ readonly device: string; readonly reason: string }> = [];
+    const gone = new Set<string>();
+    let delivered = 0;
+    for (const environment of ["production", "sandbox"] as const) {
+      const targets = devices.filter((device) => device.apsEnvironment === environment);
+      if (targets.length === 0) continue;
+      const responses = yield* Effect.tryPromise({
+        try: () =>
+          sendApnsAlerts({
+            origin: apnsOrigin ?? APNS_ORIGINS[environment],
+            providerToken: token,
+            requests: targets.map((device) => ({
+              topic: device.bundleId,
+              deviceToken: device.pushToken,
+              payload,
+            })),
+          }),
+        catch: (cause) => (cause instanceof Error ? cause.message : "unreachable"),
+      }).pipe(
+        Effect.catch((reason) =>
+          Effect.succeed(targets.map((): ApnsResponse => ({ status: 0, reason }))),
+        ),
+      );
+      responses.forEach((response, index) => {
+        const device = targets[index]!;
+        if (response.status === 200) {
+          delivered += 1;
+          return;
+        }
+        if (apnsDeviceGone(response)) gone.add(device.deviceId);
+        failures.push({
+          device: device.label,
+          reason: response.reason ?? `APNs answered ${response.status}.`,
+        });
+      });
+    }
+    if (gone.size > 0) {
+      yield* updateDevices((current) => current.filter((device) => !gone.has(device.deviceId)));
+    }
+    if (failures.length > 0) {
+      yield* Effect.logWarning("phone push not delivered to every device", { failures });
+    }
+    return { delivered, failures };
+  });
+
+  const notify: PhonePushService["Service"]["notify"] = Effect.fn("PhonePushService.notify")(
+    function* (input) {
+      const environmentId = yield* serverEnvironment.getEnvironmentId;
+      return yield* send({ ...input, environmentId });
+    },
+  );
+
+  const sendTest: PhonePushService["Service"]["sendTest"] = Effect.gen(function* () {
+    const environmentId = yield* serverEnvironment.getEnvironmentId;
+    return yield* send({
+      environmentId,
+      threadId: null,
+      title: "T3 Code",
+      body: "Phone notifications work.",
+    });
+  }).pipe(Effect.withSpan("PhonePushService.sendTest"));
+
+  // The latest finished reply of each marked thread's running run; read when the run ends.
+  const replies = new Map<RunId, string>();
+  const endedRuns = new Set<RunId>();
+  const phases = new Map<ThreadId, AgentAwarenessPhase | null>();
+
+  const rememberEnded = (runId: RunId) => {
+    endedRuns.add(runId);
+    replies.delete(runId);
+    if (endedRuns.size > MAX_REMEMBERED_RUNS) {
+      endedRuns.delete(endedRuns.values().next().value!);
+    }
+  };
+
+  const notifyQuietly = (input: Parameters<typeof notify>[0]) =>
+    notify(input).pipe(
+      Effect.catch((error) =>
+        Effect.logWarning("phone push failed", { threadId: input.threadId, error: error.detail }),
+      ),
+    );
+
+  const checkPhase = Effect.fnUntraced(function* (
+    threadId: ThreadId,
+    marked: boolean,
+    stateAlerts: boolean,
+  ) {
+    const thread = (yield* threads.getAgentAwarenessSnapshot(threadId)).threads[0];
+    // Crew, subagents and side chats stay quiet, as in upstream's relay.
+    if (thread === undefined || thread.archivedAt !== null || !isTopLevelThread(thread)) {
+      phases.delete(threadId);
+      return;
+    }
+    const project = yield* projects.getById(thread.projectId);
+    if (Option.isNone(project)) return;
+    const environmentId = yield* serverEnvironment.getEnvironmentId;
+    const state = projectThreadAwarenessV2({ environmentId, project: project.value, thread });
+    const next = state?.phase ?? null;
+    const previous = phases.has(threadId) ? phases.get(threadId) : undefined;
+    phases.set(threadId, next);
+    const alert = phaseAlert({ previous, next, marked, stateAlerts });
+    if (alert === null || state === null) return;
+    yield* notifyQuietly({
+      threadId,
+      title: thread.title,
+      body: `${state.headline}: ${project.value.title}`,
+    });
+  });
+
+  const handleEvent = Effect.fnUntraced(function* (event: OrchestrationV2DomainEvent) {
+    if (
+      event.type !== "turn-item.updated" &&
+      event.type !== "run.updated" &&
+      event.type !== "runtime-request.updated"
+    ) {
+      return;
+    }
+    // Nothing can be sent before a key and a phone exist, so skip the reads.
+    if (Option.isNone(yield* loadKey) || (yield* loadDevices).length === 0) return;
+    const current = yield* settings.getSettings;
+    const marked = current.phoneAlertThreadIds.includes(event.threadId);
+    if (event.type === "turn-item.updated") {
+      const text = marked ? completedReplyText(event.payload) : null;
+      if (text !== null && event.payload.runId !== null && !endedRuns.has(event.payload.runId)) {
+        replies.set(event.payload.runId, text);
+      }
+      return;
+    }
+    if (marked && event.type === "run.updated" && !endedRuns.has(event.payload.id)) {
+      const run = event.payload;
+      if (ThreadManagement.isTerminalRunStatus(run.status)) {
+        const alert = runEndAlert({
+          run,
+          reply: replies.get(run.id) ?? null,
+          sessionRotation: isSessionRotationMessage(run.userMessageId),
+        });
+        rememberEnded(run.id);
+        if (alert !== null) {
+          const thread = yield* threads.getThreadShell(event.threadId);
+          yield* notifyQuietly({
+            threadId: event.threadId,
+            title: thread?.title ?? "T3 Code",
+            body: alert.body,
+          });
+        }
+      }
+    }
+    if (marked || current.phoneThreadStateAlerts) {
+      yield* checkPhase(event.threadId, marked, current.phoneThreadStateAlerts);
+    }
+  });
+
+  const start: PhonePushService["Service"]["start"] = Effect.fn("PhonePushService.start")(
+    function* () {
+      yield* forkParked(
+        Stream.runForEach(threads.streamDomainEvents, (event) =>
+          handleEvent(event).pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning("phone push could not read a thread event", { cause }),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+
+  return PhonePushService.of({
+    registerDevice,
+    unregisterDevice,
+    status,
+    statusChanges,
+    setKey,
+    notify,
+    sendTest,
+    start,
+  });
+});
+
+export const layer = Layer.effect(PhonePushService, make());

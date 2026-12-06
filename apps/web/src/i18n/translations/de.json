@@ -8519,6 +8519,8 @@
   "b0ee53f27b5d15c8": ["Neuer Thread auf ", ["branch"]],
   "b57c98da94af259e": "Thread loslösen",
   "2d8ddf92810b7fc5": "Thread anheften",
+  "5c0ce7d1d7528397": "Handy nicht mehr benachrichtigen",
+  "f1523b936e5c5166": "Handy benachrichtigen",
   "5595a915354168f9": "Thread ausparken",
   "b4ed06cfd051c3f4": "Thread wecken",
   "05c1a270adf3cba8": "Zurückstellen",
@@ -8821,6 +8823,7 @@
   "540d71acaee1e158": "T3 Code konnte keinen neuen Thread öffnen.",
   "6e01e12de3f3f856": "Dieser Rechner kann keine Threads ohne Projekt starten.",
   "2154e532c4f5d9e7": "Einordnung wird gestartet…",
+  "60f683909c89d088": "Handy-Benachrichtigungen konnten nicht geändert werden",
   "73a5d7d37a9886ae": "Thread-Aktionen nicht verfügbar",
   "26510fdbb3f18bcb": "Dieser Thread wurde noch nicht geladen.",
   "2fe165f267edbf80": "Der Server dieser Umgebung unterstützt das Zurückstellen noch nicht. Aktualisiere den Server, um „Zurückstellen“ zu nutzen.",
@@ -17703,6 +17706,51 @@
   "dfabc4c20ab78d41": "Keine Lizenzen entsprechen dieser Suche.",
   "a6f0345697704afa": "Open-Source-Hinweise werden geladen…",
   "b52370a0dcac31a2": "Vorschau der Panel-Animation erneut abspielen",
+  "430986b484008e16": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["An ", ["count"], " Handy gesendet"],
+        "other": ["An ", ["count"], " Handys gesendet"]
+      }
+    ]
+  ],
+  "599105b2476446ca": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Handy hat sie nicht erhalten"],
+        "other": [["count"], " Handys haben sie nicht erhalten"]
+      }
+    ]
+  ],
+  "548e4077ac55d0a6": "Test senden",
+  "4d29dc272fa0bac6": "Entfernen",
+  "9e7eb61d594f6a7b": "Schlüssel festlegen…",
+  "5868a45d4f27fd19": "Pfad zur .p8-Datei auf diesem Computer",
+  "003d0cccff68d829": "Schlüssel-ID",
+  "e362aa3976abf782": "Team-ID",
+  "b71b1fe1f4de1c14": "Noch keine. Öffne T3 Fork auf deinem Handy, während es mit diesem Computer verbunden ist, und erlaube Benachrichtigungen.",
+  "57c02ff7f295da96": "Handys, die Benachrichtigungen dieses Computers erhalten. Ein hier entferntes Handy kommt bei seiner nächsten Verbindung zurück, außer die Handy-Benachrichtigungen sind in seinen Einstellungen aus.",
+  "124017e523264821": "Entfernen",
+  "90c36a2979dac90e": "Aus: Nur Threads, die du mit „Handy benachrichtigen“ markierst, melden sich mit jeder Antwort. An: Jeder Thread meldet sich zusätzlich, wenn er eine Freigabe oder Antwort braucht, fertig ist oder fehlschlägt.",
+  "c3918e6c4dc8ee1d": "Handy-Benachrichtigungen für jeden Thread",
+  "3313452337ffdc14": [
+    "Schlüssel ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " aus Team ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    ". Dieser Computer signiert jede Benachrichtigung und sendet sie an Apple, das sie überall an dein Handy zustellt."
+  ],
+  "eccc943276a0c99b": "Nötig, um T3 Fork auf deinem Handy zu benachrichtigen. Erstelle in deinem Apple-Entwicklerkonto einen Apple-Push-Notifications-Schlüssel und gib hier seine heruntergeladene .p8-Datei an.",
   "1ecf552066a9867c": [["signal"], " senden"],
   "7048eb1a797cac72": [
     {
@@ -21038,6 +21086,11 @@
   "06fc34ffaa476b64": "benachrichtigung ton hinweis abschluss eingabe genehmigung desktop",
   "bafd715761c36406": "notification sound firstmate coordinator mute silent threads",
   "e53926e46882fb86": "benachrichtigung toast popup abschluss eingabe genehmigung fehler",
+  "9d318e41228087c6": "Push-Schlüssel fürs Handy",
+  "855d326bc3b461b1": "Handy iPhone Push Benachrichtigung APNs Apple Schlüssel p8 T3 Fork",
+  "777d1d6ce3190f7d": "Handys",
+  "81e731c0aa2aadc6": "Handy iPhone Push Benachrichtigung registrierte Geräte",
+  "eda9e1be9c5f2a34": "Handy iPhone Push Benachrichtigung Freigabe Frage fertig fehlgeschlagen",
   "5ac8ffe5a0115823": "locale translation english deutsch german español spanish français french português portuguese brasil brazilian chinese 中文 japanese 日本語 korean 한국어 russian русский schwedisch swedish svenska sprache idioma langue 语言 言語 언어 язык",
   "c07429ef849c64c3": "zeitstempel uhr gebietsschema system browser betriebssystem 12 stunden 24 stunden",
   "91e5a5c66217e7d0": "ausgabe token absatz gepuffert warten turn runde legacy",

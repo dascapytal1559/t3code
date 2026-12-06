@@ -12,6 +12,8 @@ export type ThreadActionMenuId =
   | "project-settings"
   | "pin"
   | "unpin"
+  | "phone-alerts-on"
+  | "phone-alerts-off"
   | "snooze"
   | `snooze:${string}`
   | "unsnooze"
@@ -102,6 +104,8 @@ export interface ThreadActionMenuState {
     readonly isActive: boolean;
   } | null;
   readonly isPinned: boolean;
+  /** Fork: whether each reply pushes to the user's phone; null where the menu does not offer it. */
+  readonly phoneAlerts?: boolean | null;
   readonly isSnoozed: boolean;
   /** Snoozed with no wake time, so its way out reads Unpark rather than Wake. */
   readonly isParked: boolean;
@@ -134,6 +138,9 @@ export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean
     "project-settings",
     "mark-unread",
     "share-guest",
+    // A settings write: the server checks that grant.
+    "phone-alerts-on",
+    "phone-alerts-off",
     "copy",
     "copy-path",
     "copy-branch",
@@ -180,6 +187,21 @@ export function buildThreadActionMenuItems(
             : { id: "pin" as const, label: resolve(msg("Pin thread")), icon: "pin" },
         ]
       : []),
+    ...(state.phoneAlerts == null
+      ? []
+      : [
+          state.phoneAlerts
+            ? {
+                id: "phone-alerts-off" as const,
+                label: resolve(msg("Stop alerting my phone")),
+                icon: "smartphone",
+              }
+            : {
+                id: "phone-alerts-on" as const,
+                label: resolve(msg("Alert my phone")),
+                icon: "smartphone",
+              },
+        ]),
     // Fork: no Settle or Un-settle; the fork has no Settle (fork/README.md).
     ...(state.supports.snooze
       ? [

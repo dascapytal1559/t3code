@@ -71,7 +71,11 @@ vi.mock("../state/threadHandoff", () => ({
   openThreadHandoffDialog: () => {},
   readCanMoveThreads: () => false,
 }));
-vi.mock("../state/environments", () => ({ usePrimaryEnvironmentId: () => "primary" }));
+vi.mock("../state/environments", () => ({
+  usePrimaryEnvironmentId: () => "primary",
+  readEnvironment: () => null,
+}));
+vi.mock("../state/server", () => ({ serverEnvironment: { updateSettings: "updateSettings" } }));
 vi.mock("../state/threads", () => ({ threadEnvironment: { updateMetadata: "metadata" } }));
 vi.mock("../state/use-atom-command", () => ({
   useAtomCommand: () => async () => {

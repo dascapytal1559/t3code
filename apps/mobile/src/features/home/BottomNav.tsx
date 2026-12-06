@@ -50,6 +50,7 @@ import {
   phoneThreadMenuItems,
   type BottomNavCurrent,
 } from "./phone-thread-menu";
+import { usePhoneAlertToggle } from "./usePhoneAlertToggle";
 import { useThreadListActions } from "./useThreadListActions";
 
 // The colours of the statuses a thread row names, as the seat's dot; a quiet status shows none.
@@ -156,9 +157,11 @@ export function usePhoneThreadMenuItems(
   const selectTab = useSelectWorkspaceTab();
   const openThread = useOpenNavThread();
   const unpin = useUnpinAgent();
+  const phoneAlertToggle = usePhoneAlertToggle();
   const voiceMode = useAtomValue(voiceModeAtom);
   const { pinningEnvironmentIds } = useAtomValue(threadListEnvironmentsAtom);
   const openAgent = agents.find((agent) => agent.key === threadKey);
+  const phoneAlert = openAgent ? phoneAlertToggle(openAgent) : null;
   const voiceAgent = agents.find((agent) => agent.key === voiceMode?.threadKey);
   return phoneThreadMenuItems({
     endVoiceMode: voiceMode
@@ -176,6 +179,9 @@ export function usePhoneThreadMenuItems(
             onPress: () => unpin(openAgent),
           }
         : null,
+    phoneAlert: phoneAlert
+      ? { title: gt`Alert my phone`, on: phoneAlert.on, onPress: phoneAlert.toggle }
+      : null,
     workers: options.workers
       ? {
           title: gt({ context: "thread list section" })`Workers`,
@@ -260,6 +266,7 @@ export function BottomNavSeats(props: { readonly current: BottomNavCurrent }) {
   const voiceMode = useAtomValue(voiceModeAtom);
   const { pinningEnvironmentIds } = useAtomValue(threadListEnvironmentsAtom);
   const unpin = useUnpinAgent();
+  const phoneAlertToggle = usePhoneAlertToggle();
   const bottomSafeArea = useWindowBottomSafeArea();
   const seated = agents.slice(0, BOTTOM_NAV_AGENT_SEATS);
   const selectedSeat = bottomNavSelectedSeat(
@@ -270,9 +277,11 @@ export function BottomNavSeats(props: { readonly current: BottomNavCurrent }) {
     typeof selectedSeat === "object" ? (selectedSeat?.threadKey ?? null) : selectedSeat;
   const unpinTitle = gt({ context: "verb, thread action" })`Unpin`;
   const endVoiceModeTitle = gt`End voice mode`;
+  const phoneAlertTitle = gt`Alert my phone`;
 
   // An agent's seat offers on a long press what its home tile did.
   const seatMenu = (agent: AgentTab) => {
+    const phoneAlert = phoneAlertToggle(agent);
     const runs = new Map<string, () => void>();
     const entry = (id: string, action: Omit<MenuAction, "id">, run: () => void) => {
       runs.set(id, run);
@@ -300,6 +309,15 @@ export function BottomNavSeats(props: { readonly current: BottomNavCurrent }) {
                   environmentId: agent.environmentId,
                   threadId: agent.threadId,
                 }),
+            ),
+          ]
+        : []),
+      ...(phoneAlert
+        ? [
+            entry(
+              "phone-alert",
+              { title: phoneAlertTitle, image: "iphone", state: phoneAlert.on ? "on" : "off" },
+              phoneAlert.toggle,
             ),
           ]
         : []),

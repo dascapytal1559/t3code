@@ -49,6 +49,7 @@ describe("phoneThreadMenuItems", () => {
         { id: "terminal", title: "Terminal", items: [] },
       ],
       unpin: { title: "Unpin", onPress: noop },
+      phoneAlert: { title: "Alert my phone", on: true, onPress: noop },
       workers: { title: "Workers", onPress: noop },
       agents: [{ key: "env:third", title: "Third", selected: true, onPress: noop }],
     });
@@ -58,6 +59,7 @@ describe("phoneThreadMenuItems", () => {
       "thread",
       "files",
       "terminal",
+      "phone-alert",
       "unpin",
       "places",
       "workers",
@@ -70,6 +72,7 @@ describe("phoneThreadMenuItems", () => {
       endVoiceMode: null,
       tools: [],
       unpin: null,
+      phoneAlert: null,
       workers: { title: "Workers", onPress: noop },
       agents: [],
     });
@@ -82,6 +85,7 @@ describe("phoneThreadMenuItems", () => {
       endVoiceMode: null,
       tools: [{ id: "files", title: "Files", onPress: noop }],
       unpin: { title: "Unpin", onPress: noop },
+      phoneAlert: null,
       workers: null,
       agents: [{ key: "env:third", title: "Third", selected: false, onPress: noop }],
     });
@@ -94,6 +98,7 @@ describe("phoneThreadMenuItems", () => {
       endVoiceMode: null,
       tools: [{ id: "files", title: "Files", onPress: noop }],
       unpin: null,
+      phoneAlert: null,
       workers: null,
       agents: [],
     });

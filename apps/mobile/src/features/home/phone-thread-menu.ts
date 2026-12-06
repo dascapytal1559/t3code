@@ -29,7 +29,7 @@ export function bottomNavSelectedSeat(
 
 /**
  * Fork: an iPhone thread's options menu without a home, top right. It holds what the bottom nav's
- * More used to: ending voice mode, the thread's own tools and Unpin, then the places the nav has
+ * More used to: ending voice mode, the thread's own tools, Alert my phone and Unpin, then the places the nav has
  * no seat for (Workers and the agents past the nav's two). A coordinator's thread leaves Workers
  * out: its bar's workers mini-map opens them.
  */
@@ -42,6 +42,11 @@ export function phoneThreadMenuItems(input: {
   /** The thread's files and terminal. */
   readonly tools: ReadonlyArray<AppBarMenuItem>;
   readonly unpin: { readonly title: string; readonly onPress: () => void } | null;
+  readonly phoneAlert: {
+    readonly title: string;
+    readonly on: boolean;
+    readonly onPress: () => void;
+  } | null;
   readonly workers: { readonly title: string; readonly onPress: () => void } | null;
   readonly agents: ReadonlyArray<{
     readonly key: string;
@@ -52,6 +57,17 @@ export function phoneThreadMenuItems(input: {
 }): AppBarMenuItem[] {
   const thread: AppBarMenuItem[] = [
     ...input.tools,
+    ...(input.phoneAlert
+      ? [
+          {
+            id: "phone-alert",
+            title: input.phoneAlert.title,
+            icon: "iphone",
+            selected: input.phoneAlert.on,
+            onPress: input.phoneAlert.onPress,
+          },
+        ]
+      : []),
     ...(input.unpin
       ? [{ id: "unpin", title: input.unpin.title, icon: "pin.slash", onPress: input.unpin.onPress }]
       : []),

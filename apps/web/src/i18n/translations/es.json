@@ -8471,6 +8471,8 @@
   "b0ee53f27b5d15c8": ["Nuevo hilo en ", ["branch"]],
   "b57c98da94af259e": "Desfijar hilo",
   "2d8ddf92810b7fc5": "Fijar hilo",
+  "5c0ce7d1d7528397": "Dejar de avisar a mi teléfono",
+  "f1523b936e5c5166": "Avisar a mi teléfono",
   "5595a915354168f9": "Retomar hilo",
   "b4ed06cfd051c3f4": "Reactivar hilo",
   "05c1a270adf3cba8": "Posponer",
@@ -8740,6 +8742,7 @@
   "540d71acaee1e158": "T3 Code no pudo abrir un hilo nuevo.",
   "6e01e12de3f3f856": "Esta máquina no puede iniciar hilos sin un proyecto.",
   "2154e532c4f5d9e7": "Iniciando el análisis…",
+  "60f683909c89d088": "No se pudieron cambiar los avisos al teléfono",
   "73a5d7d37a9886ae": "Acciones del hilo no disponibles",
   "26510fdbb3f18bcb": "Este hilo aún no se ha cargado.",
   "2fe165f267edbf80": "El servidor de este entorno aún no permite posponer hilos. Actualiza el servidor para usar Posponer.",
@@ -17633,6 +17636,51 @@
   "dfabc4c20ab78d41": "Ninguna licencia coincide con esa búsqueda.",
   "a6f0345697704afa": "Cargando avisos de código abierto…",
   "b52370a0dcac31a2": "Repetir la vista previa de la animación del panel",
+  "430986b484008e16": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Enviado a ", ["count"], " teléfono"],
+        "other": ["Enviado a ", ["count"], " teléfonos"]
+      }
+    ]
+  ],
+  "599105b2476446ca": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " teléfono no lo recibió"],
+        "other": [["count"], " teléfonos no lo recibieron"]
+      }
+    ]
+  ],
+  "548e4077ac55d0a6": "Enviar prueba",
+  "4d29dc272fa0bac6": "Quitar",
+  "9e7eb61d594f6a7b": "Configurar clave…",
+  "5868a45d4f27fd19": "Ruta al archivo .p8 en este ordenador",
+  "003d0cccff68d829": "ID de clave",
+  "e362aa3976abf782": "ID de equipo",
+  "b71b1fe1f4de1c14": "Ninguno todavía. Abre T3 Fork en tu teléfono mientras esté conectado a este ordenador y permite las notificaciones.",
+  "57c02ff7f295da96": "Teléfonos que reciben los avisos de este ordenador. Un teléfono que quites aquí vuelve cuando se conecte de nuevo, salvo que tenga los avisos desactivados en sus Ajustes.",
+  "124017e523264821": "Quitar",
+  "90c36a2979dac90e": "Desactivado: solo los hilos que marques con Avisar a mi teléfono le llegan, con cada respuesta. Activado: además, cualquier hilo avisa cuando necesita aprobación o una respuesta, termina o falla.",
+  "c3918e6c4dc8ee1d": "Avisos al teléfono para todos los hilos",
+  "3313452337ffdc14": [
+    "Clave ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " del equipo ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    ". Este ordenador firma cada aviso y lo envía a Apple, que lo entrega en tu teléfono estés donde estés."
+  ],
+  "eccc943276a0c99b": "Necesaria para avisar a T3 Fork en tu teléfono. Crea una clave de Apple Push Notifications en tu cuenta de desarrollador de Apple y luego indica aquí su archivo .p8 descargado.",
   "1ecf552066a9867c": ["Enviar ", ["signal"]],
   "7048eb1a797cac72": [
     "Enviar ",
@@ -20964,6 +21012,11 @@
   "06fc34ffaa476b64": "notificación sonido alerta finalización respuesta aprobación escritorio",
   "bafd715761c36406": "notification sound firstmate coordinator mute silent threads",
   "e53926e46882fb86": "notificación aviso emergente finalización respuesta aprobación error",
+  "9d318e41228087c6": "Clave push del teléfono",
+  "855d326bc3b461b1": "teléfono iPhone push notificación APNs Apple clave p8 T3 Fork aviso",
+  "777d1d6ce3190f7d": "Teléfonos",
+  "81e731c0aa2aadc6": "teléfono iPhone push notificación dispositivos registrados",
+  "eda9e1be9c5f2a34": "teléfono iPhone push notificación aprobación pregunta terminado fallido",
   "5ac8ffe5a0115823": "locale traducción english inglés deutsch alemán español spanish français francés português portugués brasil brasileño chino 中文 japonés 日本語 coreano 한국어 ruso русский sueco swedish svenska sprache idioma langue 语言 言語 언어 язык",
   "c07429ef849c64c3": "marca de tiempo reloj configuración regional sistema navegador so 12 horas 24 horas",
   "91e5a5c66217e7d0": "salida token párrafo en búfer esperar turno heredado",

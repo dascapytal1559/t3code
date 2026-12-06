@@ -8520,6 +8520,8 @@
   "b0ee53f27b5d15c8": ["Nouveau fil sur ", ["branch"]],
   "b57c98da94af259e": "Désépingler le fil",
   "2d8ddf92810b7fc5": "Épingler le fil",
+  "5c0ce7d1d7528397": "Ne plus alerter mon téléphone",
+  "f1523b936e5c5166": "Alerter mon téléphone",
   "5595a915354168f9": "Reprendre le fil",
   "b4ed06cfd051c3f4": "Réveiller le fil",
   "05c1a270adf3cba8": "Reporter",
@@ -8798,6 +8800,7 @@
   "540d71acaee1e158": "T3 Code n’a pas pu ouvrir de nouveau fil.",
   "6e01e12de3f3f856": "Cette machine ne peut pas démarrer de fils sans projet.",
   "2154e532c4f5d9e7": "Lancement du tri…",
+  "60f683909c89d088": "Impossible de modifier les alertes du téléphone",
   "73a5d7d37a9886ae": "Actions sur le fil indisponibles",
   "26510fdbb3f18bcb": "Ce fil n’est pas encore chargé.",
   "2fe165f267edbf80": "Le serveur de cet environnement ne permet pas encore de reporter les fils. Mettez à jour le serveur pour utiliser Reporter.",
@@ -17725,6 +17728,51 @@
   "dfabc4c20ab78d41": "Aucune licence ne correspond à cette recherche.",
   "a6f0345697704afa": "Chargement des mentions open source…",
   "b52370a0dcac31a2": "Rejouer l’aperçu de l’animation du panneau",
+  "430986b484008e16": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Envoyé à ", ["count"], " téléphone"],
+        "other": ["Envoyé à ", ["count"], " téléphones"]
+      }
+    ]
+  ],
+  "599105b2476446ca": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " téléphone ne l’a pas reçue"],
+        "other": [["count"], " téléphones ne l’ont pas reçue"]
+      }
+    ]
+  ],
+  "548e4077ac55d0a6": "Envoyer un test",
+  "4d29dc272fa0bac6": "Supprimer",
+  "9e7eb61d594f6a7b": "Définir la clé…",
+  "5868a45d4f27fd19": "Chemin du fichier .p8 sur cet ordinateur",
+  "003d0cccff68d829": "ID de clé",
+  "e362aa3976abf782": "ID d’équipe",
+  "b71b1fe1f4de1c14": "Aucun pour l’instant. Ouvrez T3 Fork sur votre téléphone pendant qu’il est connecté à cet ordinateur et autorisez les notifications.",
+  "57c02ff7f295da96": "Téléphones qui reçoivent les alertes de cet ordinateur. Un téléphone supprimé ici revient à sa prochaine connexion, sauf si ses alertes sont désactivées dans ses Réglages.",
+  "124017e523264821": "Supprimer",
+  "90c36a2979dac90e": "Désactivé : seuls les fils marqués avec Alerter mon téléphone y arrivent, à chaque réponse. Activé : chaque fil alerte aussi quand il attend une approbation ou une réponse, se termine ou échoue.",
+  "c3918e6c4dc8ee1d": "Alertes téléphone pour tous les fils",
+  "3313452337ffdc14": [
+    "Clé ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " de l’équipe ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    ". Cet ordinateur signe chaque alerte et l’envoie à Apple, qui la livre à votre téléphone où qu’il soit."
+  ],
+  "eccc943276a0c99b": "Nécessaire pour alerter T3 Fork sur votre téléphone. Créez une clé Apple Push Notifications dans votre compte développeur Apple, puis indiquez ici son fichier .p8 téléchargé.",
   "1ecf552066a9867c": ["Envoyer ", ["signal"]],
   "7048eb1a797cac72": [
     "Envoyer ",
@@ -21096,6 +21144,11 @@
   "06fc34ffaa476b64": "notification son alerte fin saisie approbation bureau",
   "bafd715761c36406": "notification sound firstmate coordinator mute silent threads",
   "e53926e46882fb86": "notification toast popup fin saisie approbation échec",
+  "9d318e41228087c6": "Clé push du téléphone",
+  "855d326bc3b461b1": "téléphone iPhone push notification APNs Apple clé p8 T3 Fork alerte",
+  "777d1d6ce3190f7d": "Téléphones",
+  "81e731c0aa2aadc6": "téléphone iPhone push notification appareils enregistrés",
+  "eda9e1be9c5f2a34": "téléphone iPhone push notification approbation question terminé échec",
   "5ac8ffe5a0115823": "langue traduction locale english anglais deutsch allemand español espagnol français french português portugais brasil brésilien chinois 中文 japonais 日本語 coréen 한국어 russe русский suédois swedish svenska sprache idioma langue 语言 言語 언어 язык",
   "c07429ef849c64c3": "horodatage horloge locale système navigateur os 12 heures 24 heures",
   "91e5a5c66217e7d0": "sortie jeton paragraphe mis en tampon attendre tour ancien",

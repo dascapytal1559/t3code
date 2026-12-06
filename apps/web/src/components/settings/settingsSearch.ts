@@ -816,6 +816,27 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("notification toast popup completion input approval failure")],
   },
   {
+    id: "phone-push-key",
+    title: msg("Phone push key"),
+    to: "/settings/general",
+    primaryEnvironmentOnly: true,
+    searchTerms: [msg("phone iPhone push notification APNs Apple key p8 T3 Fork alert")],
+  },
+  {
+    id: "phone-push-devices",
+    title: msg("Phones"),
+    to: "/settings/general",
+    primaryEnvironmentOnly: true,
+    searchTerms: [msg("phone iPhone push notification registered devices")],
+  },
+  {
+    id: "phone-thread-state-alerts",
+    title: msg("Phone alerts for every thread"),
+    to: "/settings/general",
+    primaryEnvironmentOnly: true,
+    searchTerms: [msg("phone iPhone push notification approval question finished failed")],
+  },
+  {
     id: "language",
     title: msg("Language"),
     to: "/settings/general",

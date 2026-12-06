@@ -9,6 +9,7 @@ import { msg, type Msg } from "gt-react-native";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 
+import { forgetPhonePushEnvironment } from "../features/agent-awareness/environmentPushRegistration";
 import { hasCloudPublicConfig } from "../features/cloud/publicConfig";
 import { m } from "../i18n/messages";
 import { useConnectionController } from "../features/connection/useConnectionController";
@@ -187,7 +188,9 @@ export function useRemoteConnections() {
       text: m(msg("Remove")),
       style: "destructive",
       onPress: () => {
-        void controller.removeEnvironment(environmentId);
+        void forgetPhonePushEnvironment(environmentId).then(() =>
+          controller.removeEnvironment(environmentId),
+        );
       },
     } as const;
     if (environment.isRelayManaged) {

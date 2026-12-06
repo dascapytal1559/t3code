@@ -8411,6 +8411,8 @@
   "b0ee53f27b5d15c8": ["Ny tråd på ", ["branch"]],
   "b57c98da94af259e": "Lossa tråd",
   "2d8ddf92810b7fc5": "Fäst tråd",
+  "5c0ce7d1d7528397": "Sluta avisera min telefon",
+  "f1523b936e5c5166": "Avisera min telefon",
   "5595a915354168f9": "Återuppta tråd",
   "b4ed06cfd051c3f4": "Väck tråd",
   "05c1a270adf3cba8": "Snooza",
@@ -8687,6 +8689,7 @@
   "540d71acaee1e158": "T3 Code kunde inte öppna en ny tråd.",
   "6e01e12de3f3f856": "Den här datorn kan inte starta trådar utan ett projekt.",
   "2154e532c4f5d9e7": "Startar felsökning…",
+  "60f683909c89d088": "Det gick inte att ändra telefonaviseringar",
   "73a5d7d37a9886ae": "Trådåtgärder är inte tillgängliga",
   "26510fdbb3f18bcb": "Den här tråden har inte lästs in än.",
   "2fe165f267edbf80": "Den här miljöns server stöder inte snooze än. Uppdatera servern för att använda Snooza.",
@@ -17527,6 +17530,51 @@
   "dfabc4c20ab78d41": "Inga licenser matchar sökningen.",
   "a6f0345697704afa": "Läser in meddelanden om öppen källkod…",
   "b52370a0dcac31a2": "Spela upp förhandsvisningen av panelanimeringen igen",
+  "430986b484008e16": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Skickat till ", ["count"], " telefon"],
+        "other": ["Skickat till ", ["count"], " telefoner"]
+      }
+    ]
+  ],
+  "599105b2476446ca": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " telefon fick den inte"],
+        "other": [["count"], " telefoner fick den inte"]
+      }
+    ]
+  ],
+  "548e4077ac55d0a6": "Skicka test",
+  "4d29dc272fa0bac6": "Ta bort",
+  "9e7eb61d594f6a7b": "Ange nyckel…",
+  "5868a45d4f27fd19": "Sökväg till .p8-filen på den här datorn",
+  "003d0cccff68d829": "Nyckel-ID",
+  "e362aa3976abf782": "Team-ID",
+  "b71b1fe1f4de1c14": "Inga än. Öppna T3 Fork på telefonen medan den är ansluten till den här datorn och tillåt aviseringar.",
+  "57c02ff7f295da96": "Telefoner som får aviseringar från den här datorn. En telefon du tar bort här kommer tillbaka nästa gång den ansluter, om inte telefonaviseringar är av i dess inställningar.",
+  "124017e523264821": "Ta bort",
+  "90c36a2979dac90e": "Av: bara trådar du markerar med Avisera min telefon når den, med varje svar. På: alla trådar aviserar också när de behöver godkännande eller svar, blir klara eller misslyckas.",
+  "c3918e6c4dc8ee1d": "Telefonaviseringar för alla trådar",
+  "3313452337ffdc14": [
+    "Nyckel ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " från team ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    ". Den här datorn signerar varje avisering och skickar den till Apple, som levererar den till din telefon var du än är."
+  ],
+  "eccc943276a0c99b": "Behövs för att avisera T3 Fork på telefonen. Skapa en Apple Push Notifications-nyckel i ditt Apple-utvecklarkonto och ange sedan den nedladdade .p8-filen här.",
   "1ecf552066a9867c": ["Skicka ", ["signal"]],
   "7048eb1a797cac72": [
     "Skicka ",
@@ -20863,6 +20911,11 @@
   "06fc34ffaa476b64": "avisering ljud varning slutförd indata godkännande skrivbord",
   "bafd715761c36406": "notification sound firstmate coordinator mute silent threads",
   "e53926e46882fb86": "avisering toast popup slutförd indata godkännande fel",
+  "9d318e41228087c6": "Push-nyckel för telefon",
+  "855d326bc3b461b1": "telefon iPhone push avisering APNs Apple nyckel p8 T3 Fork",
+  "777d1d6ce3190f7d": "Telefoner",
+  "81e731c0aa2aadc6": "telefon iPhone push avisering registrerade enheter",
+  "eda9e1be9c5f2a34": "telefon iPhone push avisering godkännande fråga klar misslyckades",
   "5ac8ffe5a0115823": "språk lokal översättning svenska swedish english engelska deutsch tyska español spanska français franska português portugisiska brasil brasiliansk kinesiska 中文 japanska 日本語 koreanska 한국어 ryska русский sprache idioma langue 语言 言語 언어 язык",
   "c07429ef849c64c3": "tidsstämpel klocka språk system webbläsare os 12 timmar 24 timmar",
   "91e5a5c66217e7d0": "utdata token stycke buffrad vänta omgång äldre",

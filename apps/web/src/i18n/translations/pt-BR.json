@@ -8501,6 +8501,8 @@
   "b0ee53f27b5d15c8": ["Nova thread em ", ["branch"]],
   "b57c98da94af259e": "Desafixar thread",
   "2d8ddf92810b7fc5": "Fixar thread",
+  "5c0ce7d1d7528397": "Parar de alertar meu celular",
+  "f1523b936e5c5166": "Alertar meu celular",
   "5595a915354168f9": "Retomar thread",
   "b4ed06cfd051c3f4": "Despertar thread",
   "05c1a270adf3cba8": "Adiar",
@@ -8779,6 +8781,7 @@
   "540d71acaee1e158": "O T3 Code não conseguiu abrir uma nova thread.",
   "6e01e12de3f3f856": "Esta máquina não pode iniciar threads sem projeto.",
   "2154e532c4f5d9e7": "Iniciando a triagem…",
+  "60f683909c89d088": "Não foi possível alterar os alertas do celular",
   "73a5d7d37a9886ae": "Ações de thread indisponíveis",
   "26510fdbb3f18bcb": "Esta thread ainda não foi carregada.",
   "2fe165f267edbf80": "O servidor deste ambiente ainda não permite adiar threads. Atualize o servidor para usar Adiar.",
@@ -17672,6 +17675,51 @@
   "dfabc4c20ab78d41": "Nenhuma licença corresponde a essa pesquisa.",
   "a6f0345697704afa": "Carregando avisos de código aberto…",
   "b52370a0dcac31a2": "Repetir a pré-visualização da animação do painel",
+  "430986b484008e16": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Enviado para ", ["count"], " celular"],
+        "other": ["Enviado para ", ["count"], " celulares"]
+      }
+    ]
+  ],
+  "599105b2476446ca": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " celular não recebeu"],
+        "other": [["count"], " celulares não receberam"]
+      }
+    ]
+  ],
+  "548e4077ac55d0a6": "Enviar teste",
+  "4d29dc272fa0bac6": "Remover",
+  "9e7eb61d594f6a7b": "Definir chave…",
+  "5868a45d4f27fd19": "Caminho do arquivo .p8 neste computador",
+  "003d0cccff68d829": "ID da chave",
+  "e362aa3976abf782": "ID da equipe",
+  "b71b1fe1f4de1c14": "Nenhum ainda. Abra o T3 Fork no celular enquanto ele estiver conectado a este computador e permita notificações.",
+  "57c02ff7f295da96": "Celulares que recebem os alertas deste computador. Um celular removido aqui volta na próxima conexão, a menos que os alertas estejam desativados nos Ajustes dele.",
+  "124017e523264821": "Remover",
+  "90c36a2979dac90e": "Desligado: só as threads marcadas com Alertar meu celular chegam a ele, a cada resposta. Ligado: toda thread também alerta quando precisa de aprovação ou resposta, termina ou falha.",
+  "c3918e6c4dc8ee1d": "Alertas no celular para todas as threads",
+  "3313452337ffdc14": [
+    "Chave ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " da equipe ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    ". Este computador assina cada alerta e o envia à Apple, que o entrega no seu celular em qualquer lugar."
+  ],
+  "eccc943276a0c99b": "Necessária para alertar o T3 Fork no seu celular. Crie uma chave do Apple Push Notifications na sua conta de desenvolvedor Apple e depois informe aqui o arquivo .p8 baixado.",
   "1ecf552066a9867c": ["Enviar ", ["signal"]],
   "7048eb1a797cac72": [
     "Enviar ",
@@ -21004,6 +21052,11 @@
   "06fc34ffaa476b64": "notificação som alerta conclusão resposta aprovação desktop",
   "bafd715761c36406": "notification sound firstmate coordinator mute silent threads",
   "e53926e46882fb86": "notificação aviso pop-up conclusão resposta aprovação falha",
+  "9d318e41228087c6": "Chave push do celular",
+  "855d326bc3b461b1": "celular iPhone push notificação APNs Apple chave p8 T3 Fork alerta",
+  "777d1d6ce3190f7d": "Celulares",
+  "81e731c0aa2aadc6": "celular iPhone push notificação dispositivos registrados",
+  "eda9e1be9c5f2a34": "celular iPhone push notificação aprovação pergunta concluído falhou",
   "5ac8ffe5a0115823": "idioma localidade tradução inglês english deutsch alemão español espanhol français francês português portuguese brasil brasileiro chinês 中文 japonês 日本語 coreano 한국어 russo русский sueco swedish svenska sprache idioma langue 语言 言語 언어 язык",
   "c07429ef849c64c3": "horário relógio localidade sistema navegador so 12 horas 24 horas",
   "91e5a5c66217e7d0": "saída token parágrafo em buffer aguardar turno legado",

@@ -1616,6 +1616,12 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.serverGetStorageCleanupReport,
       idleTtlMs: 0,
     }),
+    /** Fork: this server's APNs key and the phones registered for its pushes. */
+    phonePushStatus: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:phone-push-status",
+      tag: WS_METHODS.phonePushSubscribeStatus,
+      idleTtlMs: 0,
+    }),
     updateStateAtom,
     settingsValueAtom,
     hiddenThreadTagsAtom,
@@ -2163,6 +2169,22 @@ export function createServerEnvironmentAtoms<R, E>(
     checkSecretSource: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:check-secret-source",
       tag: WS_METHODS.serverCheckSecretSource,
+    }),
+    registerPhonePushDevice: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:register-phone-push-device",
+      tag: WS_METHODS.phonePushRegisterDevice,
+    }),
+    unregisterPhonePushDevice: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:unregister-phone-push-device",
+      tag: WS_METHODS.phonePushUnregisterDevice,
+    }),
+    setPhonePushKey: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:set-phone-push-key",
+      tag: WS_METHODS.phonePushSetKey,
+    }),
+    sendPhonePushTest: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:send-phone-push-test",
+      tag: WS_METHODS.phonePushSendTest,
     }),
     listTextGeneratorModels: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:list-text-generator-models",

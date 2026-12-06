@@ -59,6 +59,14 @@ import {
 import { SecretSourceCheckResult } from "./settingsSecretValue.ts";
 import { SecretReference } from "./secretReference.ts";
 import {
+  PhonePushDeviceRegistration,
+  PhonePushError,
+  PhonePushRegisterResult,
+  PhonePushSendResult,
+  PhonePushSetKeyInput,
+  PhonePushStatus,
+} from "./phonePush.ts";
+import {
   ProviderAuthCancelInput,
   ProviderAuthCompleteInput,
   ProviderAuthState,
@@ -640,6 +648,12 @@ export const WS_METHODS = {
   serverUpdateSettings: "server.updateSettings",
   serverDiscoverSourceControl: "server.discoverSourceControl",
   serverCheckSecretSource: "server.checkSecretSource",
+  // Fork: phone pushes sent straight to Apple with this server's own APNs key.
+  phonePushRegisterDevice: "phonePush.registerDevice",
+  phonePushUnregisterDevice: "phonePush.unregisterDevice",
+  phonePushSubscribeStatus: "phonePush.subscribeStatus",
+  phonePushSetKey: "phonePush.setKey",
+  phonePushSendTest: "phonePush.sendTest",
   serverSearchAcpRegistry: "server.searchAcpRegistry",
   serverPrepareAcpRegistryAgent: "server.prepareAcpRegistryAgent",
   serverUninstallAcpRegistryManagedBinary: "server.uninstallAcpRegistryManagedBinary",
@@ -1147,6 +1161,36 @@ const WsServerCheckSecretSourceRpc = Rpc.make(WS_METHODS.serverCheckSecretSource
   payload: Schema.Struct({ source: SecretReference }),
   success: SecretSourceCheckResult,
   error: EnvironmentAuthorizationError,
+});
+
+const WsPhonePushRegisterDeviceRpc = Rpc.make(WS_METHODS.phonePushRegisterDevice, {
+  payload: PhonePushDeviceRegistration,
+  success: PhonePushRegisterResult,
+  error: Schema.Union([PhonePushError, EnvironmentAuthorizationError]),
+});
+
+const WsPhonePushUnregisterDeviceRpc = Rpc.make(WS_METHODS.phonePushUnregisterDevice, {
+  payload: Schema.Struct({ deviceId: Schema.String }),
+  error: Schema.Union([PhonePushError, EnvironmentAuthorizationError]),
+});
+
+const WsPhonePushSubscribeStatusRpc = Rpc.make(WS_METHODS.phonePushSubscribeStatus, {
+  payload: Schema.Struct({}),
+  success: PhonePushStatus,
+  stream: true,
+  error: Schema.Union([PhonePushError, EnvironmentAuthorizationError]),
+});
+
+const WsPhonePushSetKeyRpc = Rpc.make(WS_METHODS.phonePushSetKey, {
+  payload: PhonePushSetKeyInput,
+  success: PhonePushStatus,
+  error: Schema.Union([PhonePushError, EnvironmentAuthorizationError]),
+});
+
+const WsPhonePushSendTestRpc = Rpc.make(WS_METHODS.phonePushSendTest, {
+  payload: Schema.Struct({}),
+  success: PhonePushSendResult,
+  error: Schema.Union([PhonePushError, EnvironmentAuthorizationError]),
 });
 
 const WsServerSearchAcpRegistryRpc = Rpc.make(WS_METHODS.serverSearchAcpRegistry, {
@@ -2696,6 +2740,11 @@ export const WsRpcGroup = RpcGroup.make(
   WsPeerLinksPairLinkRpc,
   WsServerDiscoverSourceControlRpc,
   WsServerCheckSecretSourceRpc,
+  WsPhonePushRegisterDeviceRpc,
+  WsPhonePushUnregisterDeviceRpc,
+  WsPhonePushSubscribeStatusRpc,
+  WsPhonePushSetKeyRpc,
+  WsPhonePushSendTestRpc,
   WsServerSearchAcpRegistryRpc,
   WsServerPrepareAcpRegistryAgentRpc,
   WsServerUninstallAcpRegistryManagedBinaryRpc,

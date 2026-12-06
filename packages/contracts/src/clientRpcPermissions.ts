@@ -31,6 +31,11 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.serverReclaimDatabaseSpace]: AuthEnvironmentMaintainScope,
   [WS_METHODS.serverCheckOtlpEndpoint]: AuthSettingsWriteScope,
   [WS_METHODS.serverCheckSecretSource]: AuthSettingsWriteScope,
+  // Fork: a registered phone receives the text of this server's threads, so reading them is the bar.
+  [WS_METHODS.phonePushRegisterDevice]: AuthOrchestrationReadScope,
+  [WS_METHODS.phonePushUnregisterDevice]: AuthOrchestrationReadScope,
+  [WS_METHODS.phonePushSetKey]: AuthSettingsWriteScope,
+  [WS_METHODS.phonePushSendTest]: AuthSettingsWriteScope,
   // Listing models spends the stored API key, so only those who can choose a model may.
   [WS_METHODS.serverListTextGeneratorModels]: AuthSettingsWriteScope,
   [WS_METHODS.serverRefreshProviders]: AuthOrchestrationReadScope,

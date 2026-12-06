@@ -65,6 +65,18 @@ describe("buildThreadActionMenuItems", () => {
     }
   });
 
+  // Fork: "Alert my phone" shows only on pinned agents, and reverses once on.
+  it.each([
+    [null, []],
+    [false, ["phone-alerts-on"]],
+    [true, ["phone-alerts-off"]],
+  ] as const)("offers the phone alert switch for phoneAlerts %s", (phoneAlerts, expected) => {
+    const items = buildThreadActionMenuItems({ ...baseState, isPinned: true, phoneAlerts });
+    expect(items.map((item) => item.id).filter((id) => id.startsWith("phone-alerts"))).toEqual(
+      expected,
+    );
+  });
+
   it("disables moving and turning into a project while the thread is running", () => {
     const items = buildThreadActionMenuItems({
       ...baseState,

@@ -82,7 +82,8 @@ upstream's ids. No variant carries upstream's Expo owner and project, its
 associated domains (`clerk.t3.codes` and `app.t3.codes` list only upstream's
 apps, so a copied `https://app.t3.codes/threads/…` link opens the browser) or
 Sign in with Apple. With no `.env`, T3 Connect is compiled out, so the app has
-no T3 Connect sign-in and no push.
+no T3 Connect sign-in; its notifications come straight from your own computer
+([Phone notifications](#phone-notifications)).
 
 Links: the app opens `t3code-fork://` links and also understands `t3code://`
 ones handed to it, such as widget taps, but does not register `t3code://`, so
@@ -100,6 +101,7 @@ project's agent name heading its thread cards ([Agent names on cards](#agent-nam
 a worker's thread answering FirstMate ([Reply box goes to FirstMate](#reply-box-goes-to-firstmate)),
 T3's restart notice ([Clean restarts](#clean-restarts)),
 reading an agent aloud with replies by headphone ([Voice mode](#voice-mode)),
+notifications from your own computer ([Phone notifications](#phone-notifications)),
 and screens whose parts share their edges ([Shared edges on the phone](#shared-edges-on-the-phone)).
 
 ### Phone without a home
@@ -874,6 +876,76 @@ leaves off, and its saved events cannot be read from JavaScript, so this sits in
 front of it rather than reusing it. Native crashes, which kill the app before
 JavaScript runs, still reach only App Store Connect's TestFlight crash feedback.
 In a release build an unhandled promise rejection is saved too, as non-fatal.
+
+### Phone notifications
+
+T3 Fork gets notifications without T3 Connect. Each paired computer sends them
+straight to Apple, signed with an APNs key from your own Apple developer team,
+and Apple delivers them to the phone wherever it is.
+
+What reaches the phone:
+
+- **Alert my phone**, a switch on each pinned agent (the thread's menu on the
+  desktop; on the phone, the seat's long press and the thread's options menu).
+  A marked thread pushes the final reply of each run when it ends, as plain
+  text with code blocks left out (a banner shows no Markdown), "The run
+  failed." when one fails, and a push when it waits for an approval or an
+  answer. Narration between tool calls and T3's own new-session note push
+  nothing. The marks are `phoneAlertThreadIds` in that computer's server
+  settings, so every client shows the same switch.
+- **Phone alerts for every thread** (desktop Settings, Notifications; off by
+  default) adds upstream's alerts for every top-level thread: it needs an
+  approval or an answer, it finished, or it failed. Crew, subagents and side
+  chats stay quiet, as in [Quiet workers, quiet wakes](#quiet-workers-quiet-wakes).
+- `notify_phone`, an MCP tool an agent calls for a briefing, reminder or nudge:
+  a title, a body and the thread a tap opens, its own by default. It is
+  `PhonePushService.notify`, so scheduled tasks reach it too. Outside MCP
+  clients do not see it.
+
+A tap opens the thread. While that thread is on screen, its push shows no
+banner. That check is upstream's, fixed here for thread ids with `:` (such as
+`mcp:` threads): navigation leaves `:` unescaped in the path while the push's
+link escapes it (`threadDeepLinkOnScreen` in
+`apps/mobile/src/features/agent-awareness/notificationPayload.ts`).
+
+To set it up:
+
+1. In the Apple Developer site, Certificates, IDs & Profiles, Keys, add a key
+   with Apple Push Notifications service (APNs). Configure it for the
+   Production environment, topic-specific, limited to
+   `capytal.phoneapps.t3fork`. Download the `.p8` file (Apple offers it once)
+   and keep it somewhere safe.
+2. In the desktop's Settings, Notifications, **Phone push key**, choose
+   **Set key…** and give the file's path, its Key ID (filled from the
+   `AuthKey_<id>.p8` name) and your Team ID. The server reads the file and keeps
+   the key in its secret store; the key never crosses the wire. **Remove**
+   deletes it.
+3. On the phone, Settings, Notifications, turn on **Phone alerts**. The phone
+   hands its push token to every computer it is connected to, again on each
+   reconnect and when Apple changes the token, and lists each computer's
+   state.
+
+The desktop lists the phones it sends to, with **Send test**. **Remove** drops a
+phone you no longer use; a phone you still use comes back at its next
+connection unless its **Phone alerts** switch is off. Turning that switch off,
+or removing the computer from the phone, takes the phone off that computer.
+Registration needs a direct or tailnet connection; delivery works anywhere. A
+computer that is asleep or off sends nothing. Android is not supported (the
+fork has no Firebase project).
+
+Each upstream sync carries: the server sender in `apps/server/src/phonePush/`
+(HTTP/2 to Apple, a provider token cached for 50 minutes, a device dropped when
+Apple calls its token gone), the `phonePush.*` RPCs in
+`packages/contracts/src/phonePush.ts`, `notify_phone` in
+`apps/server/src/mcp/toolkits/phone/`, and the phone's own branch in
+`apps/mobile/src/features/agent-awareness/environmentPushRegistration.ts` and
+`apps/mobile/src/features/settings/PhoneAlertsSettingsScreen.tsx`. That branch
+runs only in a build without T3 Connect, so upstream's relay path in
+`remoteRegistration.ts` is untouched and works again if a `.env` is added.
+`T3CODE_APNS_ORIGIN` points the sender at a stand-in for tests.
+
+Upstream: none. It pushes only through its T3 Connect relay. The on-screen
+check fix would suit upstream as is.
 
 ### Phone screen check
 

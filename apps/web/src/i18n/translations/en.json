@@ -8315,6 +8315,8 @@
   "b0ee53f27b5d15c8": ["New thread on ", ["branch"]],
   "b57c98da94af259e": "Unpin thread",
   "2d8ddf92810b7fc5": "Pin thread",
+  "5c0ce7d1d7528397": "Stop alerting my phone",
+  "f1523b936e5c5166": "Alert my phone",
   "5595a915354168f9": "Unpark thread",
   "b4ed06cfd051c3f4": "Wake thread",
   "05c1a270adf3cba8": "Snooze",
@@ -8588,6 +8590,7 @@
   "540d71acaee1e158": "T3 Code could not open a new thread.",
   "6e01e12de3f3f856": "This machine cannot start threads without a project.",
   "2154e532c4f5d9e7": "Starting triage…",
+  "60f683909c89d088": "Failed to change phone alerts",
   "73a5d7d37a9886ae": "Thread actions unavailable",
   "26510fdbb3f18bcb": "This thread has not loaded yet.",
   "2fe165f267edbf80": "This environment's server does not support snoozing yet. Update the server to use Snooze.",
@@ -17407,6 +17410,53 @@
   "dfabc4c20ab78d41": "No licenses match that search.",
   "a6f0345697704afa": "Loading open-source notices…",
   "b52370a0dcac31a2": "Replay panel animation preview",
+  "430986b484008e16": [
+    "Sent to ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " phone"],
+        "other": [["count"], " phones"]
+      }
+    ]
+  ],
+  "599105b2476446ca": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " phone"],
+        "other": [["count"], " phones"]
+      }
+    ],
+    " didn't get it"
+  ],
+  "548e4077ac55d0a6": "Send test",
+  "4d29dc272fa0bac6": "Remove",
+  "9e7eb61d594f6a7b": "Set key…",
+  "5868a45d4f27fd19": "Path to the .p8 file on this computer",
+  "003d0cccff68d829": "Key ID",
+  "e362aa3976abf782": "Team ID",
+  "b71b1fe1f4de1c14": "None yet. Open T3 Fork on your phone while it is connected to this computer and allow notifications.",
+  "57c02ff7f295da96": "Phones that receive this computer's alerts. A phone you remove here comes back when it next connects, unless phone alerts are off in its Settings.",
+  "124017e523264821": "Remove",
+  "90c36a2979dac90e": "Off: only threads you mark with Alert my phone reach it, with each reply. On: every thread also alerts when it needs approval or an answer, finishes, or fails.",
+  "c3918e6c4dc8ee1d": "Phone alerts for every thread",
+  "3313452337ffdc14": [
+    "Key ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " from team ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    ". This computer signs each alert and sends it to Apple, which delivers it to your phone anywhere."
+  ],
+  "eccc943276a0c99b": "Needed to alert T3 Fork on your phone. Create an Apple Push Notifications key in your Apple developer account, then give its downloaded .p8 file here.",
   "1ecf552066a9867c": ["Send ", ["signal"]],
   "7048eb1a797cac72": [
     "Send ",
@@ -20700,6 +20750,11 @@
   "06fc34ffaa476b64": "notification sound alert completion input approval desktop",
   "bafd715761c36406": "notification sound firstmate coordinator mute silent threads",
   "e53926e46882fb86": "notification toast popup completion input approval failure",
+  "9d318e41228087c6": "Phone push key",
+  "855d326bc3b461b1": "phone iPhone push notification APNs Apple key p8 T3 Fork alert",
+  "777d1d6ce3190f7d": "Phones",
+  "81e731c0aa2aadc6": "phone iPhone push notification registered devices",
+  "eda9e1be9c5f2a34": "phone iPhone push notification approval question finished failed",
   "5ac8ffe5a0115823": "locale translation english deutsch german español spanish français french português portuguese brasil brazilian chinese 中文 japanese 日本語 korean 한국어 russian русский swedish svenska sprache idioma langue 语言 言語 언어 язык",
   "c07429ef849c64c3": "timestamp clock locale system browser os 12 hour 24 hour",
   "91e5a5c66217e7d0": "output token paragraph buffered wait turn legacy",

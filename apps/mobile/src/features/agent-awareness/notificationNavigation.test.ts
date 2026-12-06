@@ -6,6 +6,7 @@ import { consumeLastAgentNotificationResponse } from "./notificationResponseCons
 import {
   extractAgentNotificationDeepLink,
   routeAgentNotificationResponseOnce,
+  threadDeepLinkOnScreen,
 } from "./notificationPayload";
 
 function responseWithData(data: Record<string, unknown>, identifier = "notification-1") {
@@ -101,6 +102,21 @@ describe("extractAgentNotificationDeepLink", () => {
       extractAgentNotificationDeepLink(responseWithData({ deepLink: "/threads/env/thread?x=1" })),
     ).toBeNull();
     expect(extractAgentNotificationDeepLink({})).toBeNull();
+  });
+});
+
+describe("threadDeepLinkOnScreen", () => {
+  // Navigation writes `:` unescaped; the server's deep link escapes it.
+  it("matches a notification for the thread on screen whatever the escaping", () => {
+    const fromPush = extractAgentNotificationDeepLink(
+      responseWithData({ deepLink: "/threads/env-1/mcp%3Athread-1" }),
+    );
+    expect(threadDeepLinkOnScreen("/threads/env-1/mcp:thread-1")).toBe(fromPush);
+    expect(threadDeepLinkOnScreen("/threads/env-1/mcp:thread-1/files")).toBe(fromPush);
+  });
+
+  it("is null away from a thread", () => {
+    expect(threadDeepLinkOnScreen("/settings/notifications")).toBeNull();
   });
 });
 

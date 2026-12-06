@@ -40,6 +40,7 @@ import { threadTriagePermitted, useOrchestrationCommand } from "../state/use-orc
 import { readEnvironmentScope } from "../state/session";
 import { readEnvironmentServerConfigLoaded, readThreadShell, useProjects } from "../state/entities";
 import { usePrimaryEnvironmentId } from "../state/environments";
+import { readThreadPhoneAlerts, useSetThreadPhoneAlerts } from "../state/phoneAlerts";
 import { readLocalApi } from "../localApi";
 import { configuredHostedAppUrl } from "../hostedPairing";
 import {
@@ -91,6 +92,7 @@ export function useThreadActionMenu(input: {
     markThreadUnread,
     turnThreadIntoProject,
   } = useThreadActions();
+  const setThreadPhoneAlerts = useSetThreadPhoneAlerts();
   const regenerateThreadTitle = useOrchestrationCommand(threadEnvironment.regenerateTitle, {
     reportFailure: false,
   });
@@ -134,6 +136,7 @@ export function useThreadActionMenu(input: {
       branch: thread.branch ?? null,
       projectFilter: null,
       isPinned: thread.pinnedAt != null,
+      phoneAlerts: readThreadPhoneAlerts(thread, threadRef),
       isSnoozed: supports.snooze && effectiveSnoozed(thread, { now: now.toISOString() }),
       isParked: isIndefiniteSnooze(thread.snoozedUntil),
       canSnoozeNow: canSnooze(thread, { now: now.toISOString() }),
@@ -244,6 +247,13 @@ export function useThreadActionMenu(input: {
         case "unpin": {
           await reportFailure(m(msg("Failed to unpin thread")), () =>
             confirmAndUnpinThread(threadRef),
+          );
+          return;
+        }
+        case "phone-alerts-on":
+        case "phone-alerts-off": {
+          await reportFailure(m(msg("Failed to change phone alerts")), () =>
+            setThreadPhoneAlerts(threadRef, action === "phone-alerts-on"),
           );
           return;
         }

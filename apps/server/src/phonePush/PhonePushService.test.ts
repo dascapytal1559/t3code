@@ -1,0 +1,285 @@
+// @effect-diagnostics nodeBuiltinImport:off -- A stand-in for Apple's HTTP/2 endpoint and a stand-in signing key.
+import * as NodeCrypto from "node:crypto";
+import * as NodeFS from "node:fs";
+import * as NodeHttp2 from "node:http2";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { assert, it } from "@effect/vitest";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  EnvironmentId,
+  MessageId,
+  type OrchestrationV2DomainEvent,
+  RunId,
+  ThreadId,
+} from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
+import * as Stream from "effect/Stream";
+
+import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import { SESSION_ROTATION_MESSAGE_PREFIX } from "../orchestration-v2/ColdClear.ts";
+import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
+import * as ProjectService from "../project/ProjectService.ts";
+import * as ServerSettings from "../serverSettings.ts";
+import * as PhonePushService from "./PhonePushService.ts";
+
+const environmentId = EnvironmentId.make("environment-phone");
+const albert = ThreadId.make("thread-albert");
+const worker = ThreadId.make("thread-worker");
+const PRODUCTION_TOKEN = "a".repeat(64);
+const SANDBOX_TOKEN = "b".repeat(64);
+
+interface ApnsRequest {
+  readonly headers: NodeHttp2.IncomingHttpHeaders;
+  readonly payload: {
+    readonly aps: { readonly alert: { readonly title: string; readonly body: string } };
+    readonly body?: { readonly deepLink: string };
+  };
+}
+
+/** Answers every push with `answer(token)`, and hands each request to the test in order. */
+const standInApple = (answer: (deviceToken: string) => number) =>
+  Effect.gen(function* () {
+    const requests = yield* Queue.unbounded<ApnsRequest>();
+    const server = NodeHttp2.createServer();
+    server.on("stream", (stream, headers) => {
+      let text = "";
+      stream.setEncoding("utf8");
+      stream.on("data", (chunk: string) => (text += chunk));
+      stream.on("end", () => {
+        const status = answer(String(headers[":path"]).split("/").at(-1) ?? "");
+        Queue.offerUnsafe(requests, { headers, payload: JSON.parse(text) });
+        stream.respond({ ":status": status });
+        stream.end(status === 410 ? JSON.stringify({ reason: "Unregistered" }) : "");
+      });
+    });
+    yield* Effect.acquireRelease(
+      Effect.callback<void>((resume) => {
+        server.listen(0, "127.0.0.1", () => resume(Effect.void));
+      }),
+      () => Effect.sync(() => server.close()),
+    );
+    const address = server.address();
+    if (address === null || typeof address === "string") return yield* Effect.die("no port");
+    return { origin: `http://127.0.0.1:${address.port}`, requests };
+  });
+
+const standInKey = () => {
+  const { privateKey, publicKey } = NodeCrypto.generateKeyPairSync("ec", {
+    namedCurve: "prime256v1",
+  });
+  const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "phone-push-"));
+  const keyFilePath = NodePath.join(dir, "AuthKey_KEY1234567.p8");
+  NodeFS.writeFileSync(keyFilePath, privateKey.export({ type: "pkcs8", format: "pem" }));
+  const notAKey = NodePath.join(dir, "notes.p8");
+  NodeFS.writeFileSync(notAKey, "not a key");
+  return { keyFilePath, notAKey, publicKey };
+};
+
+const verifiesWith = (publicKey: NodeCrypto.KeyObject, authorization: unknown) => {
+  const [header, claims, signature] = String(authorization).replace("bearer ", "").split(".");
+  const valid = NodeCrypto.verify(
+    "sha256",
+    Buffer.from(`${header}.${claims}`),
+    { key: publicKey, dsaEncoding: "ieee-p1363" },
+    Buffer.from(signature!, "base64url"),
+  );
+  return {
+    valid,
+    header: JSON.parse(Buffer.from(header!, "base64url").toString()),
+    claims: JSON.parse(Buffer.from(claims!, "base64url").toString()),
+  };
+};
+
+const runEvent = (
+  threadId: ThreadId,
+  run: { readonly id: string; readonly status: string; readonly userMessageId?: string },
+) =>
+  ({
+    type: "run.updated",
+    threadId,
+    payload: {
+      id: RunId.make(run.id),
+      threadId,
+      status: run.status,
+      userMessageId: MessageId.make(run.userMessageId ?? `message-${run.id}`),
+    },
+  }) as unknown as OrchestrationV2DomainEvent;
+
+const replyEvent = (
+  threadId: ThreadId,
+  runId: string,
+  text: string,
+  options?: { readonly phase?: string; readonly streaming?: boolean },
+) =>
+  ({
+    type: "turn-item.updated",
+    threadId,
+    payload: {
+      type: "assistant_message",
+      threadId,
+      runId: RunId.make(runId),
+      status: "completed",
+      streaming: options?.streaming ?? false,
+      text,
+      ...(options?.phase === undefined ? {} : { phase: options.phase }),
+    },
+  }) as unknown as OrchestrationV2DomainEvent;
+
+const makeService = (input: {
+  readonly origin: string;
+  readonly events: Queue.Queue<OrchestrationV2DomainEvent>;
+  readonly markedThreadIds: ReadonlyArray<ThreadId>;
+}) => {
+  const store = new Map<string, Uint8Array>();
+  return PhonePushService.make({ apnsOrigin: input.origin }).pipe(
+    Effect.provide(
+      Layer.mergeAll(
+        NodeServices.layer,
+        Layer.mock(ServerSecretStore.ServerSecretStore)({
+          get: (name) => Effect.succeed(Option.fromNullishOr(store.get(name))),
+          set: (name, value) => Effect.sync(() => void store.set(name, value)),
+          remove: (name) => Effect.sync(() => void store.delete(name)),
+        }),
+        Layer.mock(ServerSettings.ServerSettingsService)({
+          getSettings: Effect.succeed({
+            ...DEFAULT_SERVER_SETTINGS,
+            phoneAlertThreadIds: [...input.markedThreadIds],
+          }),
+        }),
+        Layer.mock(ServerEnvironment.ServerEnvironment)({
+          getEnvironmentId: Effect.succeed(environmentId),
+        }),
+        Layer.mock(ThreadManagement.ThreadManagementService)({
+          streamDomainEvents: Stream.fromQueue(input.events),
+          getThreadShell: (threadId) =>
+            Effect.succeed({ title: threadId === albert ? "Albert" : "Worker" } as never),
+          getAgentAwarenessSnapshot: () => Effect.succeed({ threads: [] } as never),
+        }),
+        Layer.mock(ProjectService.ProjectService)({}),
+      ),
+    ),
+  );
+};
+
+const device = (deviceId: string, pushToken: string, apsEnvironment: "production" | "sandbox") => ({
+  deviceId,
+  label: `${deviceId}'s iPhone`,
+  bundleId: "capytal.phoneapps.t3fork",
+  apsEnvironment,
+  pushToken,
+});
+
+it.live("signs pushes with the saved key and sends them to every registered phone", () =>
+  Effect.gen(function* () {
+    const apple = yield* standInApple((token) => (token === SANDBOX_TOKEN ? 410 : 200));
+    const events = yield* Queue.unbounded<OrchestrationV2DomainEvent>();
+    const phonePush = yield* makeService({ origin: apple.origin, events, markedThreadIds: [] });
+    const key = standInKey();
+
+    assert.deepStrictEqual(
+      yield* phonePush.registerDevice(device("phone", PRODUCTION_TOKEN, "production")),
+      {
+        keyConfigured: false,
+      },
+    );
+    yield* phonePush.registerDevice(device("simulator", SANDBOX_TOKEN, "sandbox"));
+    const noKey = yield* Effect.flip(phonePush.sendTest);
+    assert.strictEqual(noKey.reason, "no-key");
+
+    const badKey = yield* Effect.flip(
+      phonePush.setKey({
+        key: { keyId: "KEY1234567", teamId: "TEAM123456", keyFilePath: key.notAKey },
+      }),
+    );
+    assert.strictEqual(badKey.reason, "bad-key");
+    const status = yield* phonePush.setKey({
+      key: { keyId: "KEY1234567", teamId: "TEAM123456", keyFilePath: key.keyFilePath },
+    });
+    assert.deepStrictEqual(status.key, { keyId: "KEY1234567", teamId: "TEAM123456" });
+
+    const result = yield* phonePush.notify({ threadId: albert, title: "Albert", body: "Morning." });
+    assert.strictEqual(result.delivered, 1);
+    assert.deepStrictEqual(result.failures, [
+      { device: "simulator's iPhone", reason: "Unregistered" },
+    ]);
+
+    const first = yield* Queue.take(apple.requests);
+    const second = yield* Queue.take(apple.requests);
+    const production = [first, second].find((request) =>
+      String(request.headers[":path"]).endsWith(PRODUCTION_TOKEN),
+    )!;
+    assert.strictEqual(production.headers["apns-topic"], "capytal.phoneapps.t3fork");
+    assert.strictEqual(production.headers["apns-push-type"], "alert");
+    const token = verifiesWith(key.publicKey, production.headers.authorization);
+    assert.isTrue(token.valid);
+    assert.deepStrictEqual(token.header, { alg: "ES256", kid: "KEY1234567" });
+    assert.strictEqual(token.claims.iss, "TEAM123456");
+    assert.deepStrictEqual(production.payload.aps.alert, { title: "Albert", body: "Morning." });
+    assert.strictEqual(production.payload.body?.deepLink, `/threads/${environmentId}/${albert}`);
+
+    // Apple said the simulator's token is gone, so it was dropped.
+    const after = yield* phonePush.status;
+    assert.deepStrictEqual(
+      after.devices.map((entry) => entry.deviceId),
+      ["phone"],
+    );
+    yield* phonePush.setKey({ key: null });
+    assert.isNull((yield* phonePush.status).key);
+  }).pipe(Effect.scoped),
+);
+
+it.live("pushes each reply of a marked thread when its run ends, and nothing else", () =>
+  Effect.gen(function* () {
+    const apple = yield* standInApple(() => 200);
+    const events = yield* Queue.unbounded<OrchestrationV2DomainEvent>();
+    const phonePush = yield* makeService({
+      origin: apple.origin,
+      events,
+      markedThreadIds: [albert],
+    });
+    const key = standInKey();
+    yield* phonePush.setKey({
+      key: { keyId: "KEY1234567", teamId: "TEAM123456", keyFilePath: key.keyFilePath },
+    });
+    yield* phonePush.registerDevice(device("phone", PRODUCTION_TOKEN, "production"));
+    yield* phonePush.start();
+
+    yield* Queue.offerAll(events, [
+      // An unmarked thread's reply stays quiet.
+      replyEvent(worker, "run-worker", "Done with the build."),
+      runEvent(worker, { id: "run-worker", status: "completed" }),
+      replyEvent(albert, "run-1", "Here is today's briefing."),
+      // Narration and streaming text are not the reply.
+      replyEvent(albert, "run-1", "Saving it to your notes.", { phase: "commentary" }),
+      replyEvent(albert, "run-1", "Here is tomorrow", { streaming: true }),
+      runEvent(albert, { id: "run-1", status: "running" }),
+      runEvent(albert, { id: "run-1", status: "completed" }),
+      // A repeated end of the same run pushes once.
+      runEvent(albert, { id: "run-1", status: "completed" }),
+      // T3's own new-session note is not his message.
+      replyEvent(albert, "run-2", "Ready."),
+      runEvent(albert, {
+        id: "run-2",
+        status: "completed",
+        userMessageId: `${SESSION_ROTATION_MESSAGE_PREFIX}note`,
+      }),
+      runEvent(albert, { id: "run-3", status: "failed" }),
+    ]);
+
+    const briefing = yield* Queue.take(apple.requests);
+    assert.deepStrictEqual(briefing.payload.aps.alert, {
+      title: "Albert",
+      body: "Here is today's briefing.",
+    });
+    const failure = yield* Queue.take(apple.requests);
+    assert.deepStrictEqual(failure.payload.aps.alert, { title: "Albert", body: "The run failed." });
+    assert.strictEqual(yield* Queue.size(apple.requests), 0);
+  }).pipe(Effect.scoped),
+);

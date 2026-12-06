@@ -38,6 +38,7 @@ import {
   installAgentNotificationNavigation,
   setAgentNotificationPathname,
 } from "./features/agent-awareness/notificationNavigation";
+import { installEnvironmentPushRegistration } from "./features/agent-awareness/environmentPushRegistration";
 import {
   installAppShortcuts,
   republishAppShortcuts,
@@ -223,6 +224,7 @@ const appServiceDisposers = [
   installComposerAttachmentUploads(),
   startIncomingShareInbox(),
   installAgentNotificationNavigation(linkToAppPath),
+  installEnvironmentPushRegistration(),
   installAppShortcuts(linkToAppPath),
   installAppUpdateChecks(),
   installVoiceModeLiveActivity(),

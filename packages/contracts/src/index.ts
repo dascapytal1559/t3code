@@ -78,6 +78,7 @@ export * from "./resourceTelemetry.ts";
 export * from "./rpc.ts";
 export * from "./worktreeSetup.ts";
 export * from "./secretRequest.ts";
+export * from "./phonePush.ts";
 export * from "./agentFeedback.ts";
 export * from "./mobileErrors.ts";
 export * from "./secretReference.ts";

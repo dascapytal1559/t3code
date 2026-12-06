@@ -9350,6 +9350,8 @@
   "b0ee53f27b5d15c8": ["Nowy wątek na ", ["branch"]],
   "b57c98da94af259e": "Odepnij wątek",
   "2d8ddf92810b7fc5": "Przypnij wątek",
+  "5c0ce7d1d7528397": "Przestań powiadamiać mój telefon",
+  "f1523b936e5c5166": "Powiadamiaj mój telefon",
   "5595a915354168f9": "Przywróć wątek",
   "b4ed06cfd051c3f4": "Wybudź wątek",
   "05c1a270adf3cba8": "Uśpij",
@@ -9658,6 +9660,7 @@
   "540d71acaee1e158": "T3 Code nie mógł otworzyć nowego wątku.",
   "6e01e12de3f3f856": "Ten komputer nie może rozpoczynać wątków bez projektu.",
   "2154e532c4f5d9e7": "Rozpoczynanie triażu…",
+  "60f683909c89d088": "Nie udało się zmienić powiadomień na telefon",
   "73a5d7d37a9886ae": "Działania na wątkach niedostępne",
   "26510fdbb3f18bcb": "Ten wątek nie został jeszcze wczytany.",
   "2fe165f267edbf80": "Serwer tego środowiska nie obsługuje jeszcze usypiania. Zaktualizuj serwer, aby używać funkcji Uśpij.",
@@ -19024,6 +19027,55 @@
   "dfabc4c20ab78d41": "Żadna licencja nie pasuje do tego wyszukiwania.",
   "a6f0345697704afa": "Wczytywanie uwag open source…",
   "b52370a0dcac31a2": "Podgląd animacji panelu powtórek",
+  "430986b484008e16": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Wysłano na ", ["count"], " telefon"],
+        "few": ["Wysłano na ", ["count"], " telefony"],
+        "many": ["Wysłano na ", ["count"], " telefonów"],
+        "other": ["Wysłano na ", ["count"], " telefonu"]
+      }
+    ]
+  ],
+  "599105b2476446ca": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " telefon jej nie otrzymał"],
+        "few": [["count"], " telefony jej nie otrzymały"],
+        "many": [["count"], " telefonów jej nie otrzymało"],
+        "other": [["count"], " telefonu jej nie otrzymało"]
+      }
+    ]
+  ],
+  "548e4077ac55d0a6": "Wyślij test",
+  "4d29dc272fa0bac6": "Usuń",
+  "9e7eb61d594f6a7b": "Ustaw klucz…",
+  "5868a45d4f27fd19": "Ścieżka do pliku .p8 na tym komputerze",
+  "003d0cccff68d829": "ID klucza",
+  "e362aa3976abf782": "ID zespołu",
+  "b71b1fe1f4de1c14": "Jeszcze żadnego. Otwórz T3 Fork na telefonie, gdy jest połączony z tym komputerem, i zezwól na powiadomienia.",
+  "57c02ff7f295da96": "Telefony, które otrzymują powiadomienia z tego komputera. Usunięty tu telefon wróci przy następnym połączeniu, chyba że ma wyłączone powiadomienia w swoich Ustawieniach.",
+  "124017e523264821": "Usuń",
+  "90c36a2979dac90e": "Wyłączone: tylko wątki oznaczone opcją Powiadamiaj mój telefon docierają do niego, z każdą odpowiedzią. Włączone: każdy wątek powiadamia też, gdy potrzebuje zatwierdzenia lub odpowiedzi, kończy się albo kończy się błędem.",
+  "c3918e6c4dc8ee1d": "Powiadomienia na telefon dla każdego wątku",
+  "3313452337ffdc14": [
+    "Klucz ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " z zespołu ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    ". Ten komputer podpisuje każde powiadomienie i wysyła je do Apple, które dostarcza je na telefon, gdziekolwiek jesteś."
+  ],
+  "eccc943276a0c99b": "Potrzebny, by powiadamiać T3 Fork na telefonie. Utwórz klucz Apple Push Notifications na swoim koncie dewelopera Apple, a potem wskaż tutaj pobrany plik .p8.",
   "1ecf552066a9867c": ["Wyślij ", ["signal"]],
   "7048eb1a797cac72": [
     "Wyślij ",
@@ -22436,6 +22488,11 @@
   "06fc34ffaa476b64": "powiadomienie dźwięk alert zakończenie wejście zatwierdzenie pulpit",
   "bafd715761c36406": "notification sound firstmate coordinator mute silent threads",
   "e53926e46882fb86": "powiadomienie toast wyskakujące zakończenie wejście zatwierdzenie niepowodzenie",
+  "9d318e41228087c6": "Klucz push telefonu",
+  "855d326bc3b461b1": "telefon iPhone push powiadomienie APNs Apple klucz p8 T3 Fork",
+  "777d1d6ce3190f7d": "Telefony",
+  "81e731c0aa2aadc6": "telefon iPhone push powiadomienie zarejestrowane urządzenia",
+  "eda9e1be9c5f2a34": "telefon iPhone push powiadomienie zatwierdzenie pytanie zakończono błąd",
   "5ac8ffe5a0115823": "locale translation english deutsch german español spanish français french português portuguese brasil brazilian chinese 中文 japanese 日本語 korean 한국어 russian русский swedish svenska sprache idioma langue 语言 言語 언어 язык",
   "c07429ef849c64c3": "znacznik czasu zegar ustawienia regionalne system przeglądarka system operacyjny 12 godzinny 24 godzinny",
   "91e5a5c66217e7d0": "wyjście token akapit buforowany czekaj tura starszy tryb",
