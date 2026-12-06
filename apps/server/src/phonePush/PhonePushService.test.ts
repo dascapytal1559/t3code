@@ -15,7 +15,9 @@ import {
   RunId,
   ThreadId,
 } from "@t3tools/contracts";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
@@ -142,7 +144,8 @@ const makeService = (input: {
   readonly events: Queue.Queue<OrchestrationV2DomainEvent>;
   readonly markedThreadIds: ReadonlyArray<ThreadId>;
   readonly store?: Map<string, Uint8Array>;
-  readonly onSecretRead?: (name: string) => void;
+  /** Runs after a read takes its snapshot of the store, before the reader gets it. */
+  readonly onSecretRead?: (name: string) => Effect.Effect<void>;
 }) => {
   const store = input.store ?? new Map<string, Uint8Array>();
   return PhonePushService.make({ apnsOrigin: input.origin }).pipe(
@@ -151,9 +154,9 @@ const makeService = (input: {
         NodeServices.layer,
         Layer.mock(ServerSecretStore.ServerSecretStore)({
           get: (name) =>
-            Effect.sync(() => {
-              input.onSecretRead?.(name);
-              return Option.fromNullishOr(store.get(name));
+            Effect.suspend(() => {
+              const value = Option.fromNullishOr(store.get(name));
+              return (input.onSecretRead?.(name) ?? Effect.void).pipe(Effect.as(value));
             }),
           set: (name, value) => Effect.sync(() => void store.set(name, value)),
           remove: (name) => Effect.sync(() => void store.delete(name)),
@@ -286,9 +289,10 @@ it.live("reads a damaged saved key once, until a new key replaces it", () =>
       events,
       markedThreadIds: [],
       store,
-      onSecretRead: (name) => {
-        if (name === "phone-push-apns-key") keyReads += 1;
-      },
+      onSecretRead: (name) =>
+        Effect.sync(() => {
+          if (name === "phone-push-apns-key") keyReads += 1;
+        }),
     });
 
     for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -302,6 +306,73 @@ it.live("reads a damaged saved key once, until a new key replaces it", () =>
       key: { keyId: "KEY1234567", teamId: "TEAM123456", keyFilePath: key.keyFilePath },
     });
     assert.deepStrictEqual(status.key, { keyId: "KEY1234567", teamId: "TEAM123456" });
+  }).pipe(Effect.scoped),
+);
+
+/** Holds the first read of `held` until released; `started` resolves once it has its snapshot. */
+const holdFirstRead = (held: string) =>
+  Effect.gen(function* () {
+    const started = yield* Deferred.make<void>();
+    const release = yield* Deferred.make<void>();
+    let reads = 0;
+    const onSecretRead = (name: string) =>
+      name === held && ++reads === 1
+        ? Deferred.succeed(started, undefined).pipe(Effect.andThen(Deferred.await(release)))
+        : Effect.void;
+    return { started, release, onSecretRead };
+  });
+
+it.live("keeps a phone that registers while the phones are first being read", () =>
+  Effect.gen(function* () {
+    const apple = yield* standInApple(() => 200);
+    const events = yield* Queue.unbounded<OrchestrationV2DomainEvent>();
+    const hold = yield* holdFirstRead("phone-push-devices");
+    const phonePush = yield* makeService({
+      origin: apple.origin,
+      events,
+      markedThreadIds: [],
+      onSecretRead: hold.onSecretRead,
+    });
+
+    const firstLook = yield* Effect.forkChild(phonePush.status);
+    yield* Deferred.await(hold.started);
+    yield* phonePush.registerDevice(device("phone", PRODUCTION_TOKEN, "production"));
+    yield* Deferred.succeed(hold.release, undefined);
+    yield* Fiber.join(firstLook);
+
+    yield* phonePush.registerDevice(device("simulator", SANDBOX_TOKEN, "sandbox"));
+    assert.deepStrictEqual(
+      (yield* phonePush.status).devices.map((entry) => entry.deviceId),
+      ["phone", "simulator"],
+    );
+  }).pipe(Effect.scoped),
+);
+
+it.live("keeps a new key saved while the key is first being read", () =>
+  Effect.gen(function* () {
+    const apple = yield* standInApple(() => 200);
+    const events = yield* Queue.unbounded<OrchestrationV2DomainEvent>();
+    const hold = yield* holdFirstRead("phone-push-apns-key");
+    const phonePush = yield* makeService({
+      origin: apple.origin,
+      events,
+      markedThreadIds: [],
+      onSecretRead: hold.onSecretRead,
+    });
+
+    const firstLook = yield* Effect.forkChild(phonePush.status);
+    yield* Deferred.await(hold.started);
+    const key = standInKey();
+    yield* phonePush.setKey({
+      key: { keyId: "KEY1234567", teamId: "TEAM123456", keyFilePath: key.keyFilePath },
+    });
+    yield* Deferred.succeed(hold.release, undefined);
+    yield* Fiber.join(firstLook);
+
+    assert.deepStrictEqual((yield* phonePush.status).key, {
+      keyId: "KEY1234567",
+      teamId: "TEAM123456",
+    });
   }).pipe(Effect.scoped),
 );
 

@@ -168,10 +168,12 @@ const FORGET_TIMEOUT_MS = 3_000;
 
 /** Unpairing removes this phone from that environment first, if it can still be reached. */
 export async function forgetPhonePushEnvironment(environmentId: EnvironmentId): Promise<void> {
-  const deviceId = registration?.deviceId;
-  if (!phonePushThroughEnvironments() || deviceId === undefined) return;
+  if (!phonePushThroughEnvironments()) return;
   await Promise.race([
-    unregisterFrom(environmentId, deviceId),
+    schedule(async () => {
+      const deviceId = registration?.deviceId ?? (await loadOrCreateAgentAwarenessDeviceId());
+      await unregisterFrom(environmentId, deviceId);
+    }),
     new Promise<void>((resolve) => setTimeout(resolve, FORGET_TIMEOUT_MS)),
   ]);
 }

@@ -101,3 +101,11 @@ it("keeps the phone on its computers when it cannot read its push token", async 
   expect(mocks.calls).toEqual([{ command: "register", environmentId: desk }]);
   uninstall();
 });
+
+it("removes the phone from a computer it unpairs before it has read its own registration", async () => {
+  vi.resetModules();
+  const fresh = await import("./environmentPushRegistration");
+  mocks.calls.length = 0;
+  await fresh.forgetPhonePushEnvironment(desk);
+  expect(mocks.calls).toEqual([{ command: "unregister", environmentId: desk }]);
+});

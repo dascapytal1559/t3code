@@ -18,7 +18,7 @@ import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import type * as Exit from "effect/Exit";
+import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -171,8 +171,9 @@ export const make = Effect.fn("PhonePushService.make")(function* (options?: {
           ),
       }),
     );
-    yield* Ref.set(keyRef, key);
-    return yield* key;
+    return yield* yield* Ref.modify(keyRef, (current) =>
+      current === undefined ? [key, key] : [current, current],
+    );
   });
 
   const devicesRef = yield* Ref.make<ReadonlyArray<StoredDevice> | undefined>(undefined);
@@ -183,8 +184,9 @@ export const make = Effect.fn("PhonePushService.make")(function* (options?: {
       yield* readSecret(DEVICES_SECRET, StoredDevicesJson),
       () => [],
     );
-    yield* Ref.set(devicesRef, devices);
-    return devices;
+    return yield* Ref.modify(devicesRef, (current) =>
+      current === undefined ? [devices, devices] : [current, current],
+    );
   });
   const updateDevices = (
     change: (devices: ReadonlyArray<StoredDevice>) => ReadonlyArray<StoredDevice>,
@@ -261,7 +263,12 @@ export const make = Effect.fn("PhonePushService.make")(function* (options?: {
     function* ({ key }) {
       if (key === null) {
         yield* writes.withPermits(1)(
-          secrets.remove(KEY_SECRET).pipe(Effect.mapError(storeError("Could not remove the key."))),
+          secrets
+            .remove(KEY_SECRET)
+            .pipe(
+              Effect.mapError(storeError("Could not remove the key.")),
+              Effect.andThen(Ref.set(keyRef, Exit.succeed(Option.none<ApnsKey>()))),
+            ),
         );
       } else {
         const path = yield* expandHomePath(key.keyFilePath).pipe(
@@ -276,7 +283,7 @@ export const make = Effect.fn("PhonePushService.make")(function* (options?: {
               }),
           ),
         );
-        yield* Effect.try({
+        const privateKey = yield* Effect.try({
           try: () => parseApnsPrivateKey(pem),
           catch: () =>
             new PhonePushError({
@@ -284,15 +291,15 @@ export const make = Effect.fn("PhonePushService.make")(function* (options?: {
               detail: `${path} is not an APNs key (.p8) file.`,
             }),
         });
+        const saved = Option.some<ApnsKey>({ keyId: key.keyId, teamId: key.teamId, privateKey });
         yield* writes.withPermits(1)(
           writeSecret(KEY_SECRET, StoredKeyJson, {
             keyId: key.keyId,
             teamId: key.teamId,
             privateKeyPem: pem,
-          }),
+          }).pipe(Effect.andThen(Ref.set(keyRef, Exit.succeed(saved)))),
         );
       }
-      yield* Ref.set(keyRef, undefined);
       yield* SubscriptionRef.update(version, (n) => n + 1);
       return yield* status;
     },
