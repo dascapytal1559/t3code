@@ -8,9 +8,6 @@
 #   apps/mobile/scripts/release-ios.sh --check       generate and archive unsigned, with
 #                                                    no account or key; nothing uploaded
 #
-# Run it behind the Mac-wide lock so heavy builds take turns:
-#   /usr/bin/lockf -k -t 3600 ~/.local/state/heavy-test.lock apps/mobile/scripts/release-ios.sh
-#
 # Private config, shared with the phone-apps repository (default
 # ~/.config/phone-apps/release.env, or the path in PHONE_APPS_CONFIG):
 #   APPLE_TEAM_ID=ABCDE12345

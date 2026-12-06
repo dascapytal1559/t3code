@@ -829,7 +829,7 @@ Upstream: none.
 ### Release to TestFlight
 
 ```bash
-/usr/bin/lockf -k -t 3600 ~/.local/state/heavy-test.lock apps/mobile/scripts/release-ios.sh
+apps/mobile/scripts/release-ios.sh
 ```
 
 It generates the iOS project, installs pods, archives signed, checks that the
@@ -895,8 +895,9 @@ The after side is the checkout as it is, uncommitted edits included;
 `--after <commit>` pictures a commit instead. `--only
 workers/four-two-line,context/near-full` and `--themes light` narrow a run, and
 `vp run mobile:screens list` prints every screen and state with what it guards.
-The run takes the heavy-test lock (`~/.local/state/heavy-test.lock`) itself and
-waits up to 20 minutes for it; `--lock none` skips that when the caller holds it.
+The run takes the simulator lock (`~/.local/state/simulator.lock`) itself, so
+phone checks take turns on the one simulator, and waits up to 20 minutes for it;
+`--lock none` skips that when the caller holds it.
 A full run takes about 9 minutes: per side, a 40-second seed, a bundle build
 and 12 states in light and dark. It exits non-zero when a picture could not be
 taken.

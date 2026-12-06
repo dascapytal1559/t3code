@@ -25,7 +25,7 @@ import { startScreensServer } from "./mobile-screens/seed.ts";
 
 const REPO_ROOT = NodePath.resolve(import.meta.dirname, "..");
 const DEFAULT_HOME = NodePath.join(REPO_ROOT, ".t3/screens");
-const DEFAULT_LOCK = NodePath.join(NodeOS.homedir(), ".local/state/heavy-test.lock");
+const DEFAULT_LOCK = NodePath.join(NodeOS.homedir(), ".local/state/simulator.lock");
 // Set on the copy of this command that runs under the lock, so it does not take it again.
 const LOCK_HELD = "T3_SCREENS_LOCK_HELD";
 
@@ -75,7 +75,7 @@ const listCommand = Command.make("list", {}, () =>
   ),
 );
 
-/** Runs this same command again under `lockf`, so only one heavy test drives the simulator. */
+/** Runs this same command again under `lockf`, so only one check drives the simulator at a time. */
 function rerunUnderLock(lock: string) {
   const result = NodeChildProcess.spawnSync(
     "/usr/bin/lockf",
@@ -126,7 +126,7 @@ const runCommand = Command.make(
     ),
     lock: Flag.String("lock").pipe(
       Flag.withDescription(
-        `Heavy-test lock to hold while running, or "none". Default: ${DEFAULT_LOCK.replace(NodeOS.homedir(), "~")}.`,
+        `Simulator lock to hold while running, or "none". Default: ${DEFAULT_LOCK.replace(NodeOS.homedir(), "~")}.`,
       ),
       Flag.withDefault(DEFAULT_LOCK),
     ),
