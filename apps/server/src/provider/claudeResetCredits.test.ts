@@ -7,6 +7,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { HttpClient, HttpClientResponse, UrlParams } from "effect/http";
@@ -166,7 +167,12 @@ describe("claudeResetCreditsToContract", () => {
   });
 });
 
-effectIt.layer(NodeServices.layer)("readClaudeOauthUsage", (it) => {
+const readOnce = (configDir: string, version: string, environment: NodeJS.ProcessEnv) =>
+  ClaudeResetCredits.makeClaudeOauthUsageReader(configDir, environment).pipe(
+    Effect.flatMap((read) => read(version, "alice@example.com")),
+  );
+
+effectIt.layer(NodeServices.layer)("makeClaudeOauthUsageReader", (it) => {
   it.effect("reads the windows and grants with the CLI's request", () =>
     Effect.gen(function* () {
       const { configDir } = yield* writeLogin;
@@ -187,16 +193,12 @@ effectIt.layer(NodeServices.layer)("readClaudeOauthUsage", (it) => {
           ),
         );
       });
-      const linux = yield* ClaudeResetCredits.readClaudeOauthUsage(
-        configDir,
-        "2.1.0",
-        CLI_ENV,
-      ).pipe(
+      const linux = yield* readOnce(configDir, "2.1.0", CLI_ENV).pipe(
         Effect.provideService(HostProcess.Platform, "linux"),
         Effect.provideService(HttpClient.HttpClient, client),
       );
       const login = keychain('{"claudeAiOauth":{"accessToken":"oauth-token","refreshToken":"r"}}');
-      const darwin = yield* ClaudeResetCredits.readClaudeOauthUsage("/nowhere", "2.1.0", {
+      const darwin = yield* readOnce("/nowhere", "2.1.0", {
         USER: "alice",
         CLAUDE_CONFIG_DIR: "/Users/alice/.claude-work",
       }).pipe(
@@ -230,7 +232,7 @@ effectIt.layer(NodeServices.layer)("readClaudeOauthUsage", (it) => {
     Effect.gen(function* () {
       const { configDir } = yield* writeLogin;
       const darwin = (stdout: string) =>
-        ClaudeResetCredits.readClaudeOauthUsage(configDir, "2.1.0", CLI_ENV).pipe(
+        readOnce(configDir, "2.1.0", CLI_ENV).pipe(
           Effect.provideService(HostProcess.Platform, "darwin"),
           Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, keychain(stdout).spawner),
           Effect.provideService(HttpClient.HttpClient, refuseRequests),
@@ -238,11 +240,7 @@ effectIt.layer(NodeServices.layer)("readClaudeOauthUsage", (it) => {
       const missing = yield* darwin("");
       const malformed = yield* darwin("not json");
       const tokenless = yield* darwin('{"claudeAiOauth":{"refreshToken":"r"}}');
-      const limited = yield* ClaudeResetCredits.readClaudeOauthUsage(
-        configDir,
-        "2.1.0",
-        CLI_ENV,
-      ).pipe(
+      const limited = yield* readOnce(configDir, "2.1.0", CLI_ENV).pipe(
         Effect.provideService(HostProcess.Platform, "linux"),
         Effect.provideService(HttpClient.HttpClient, respond(429, {})),
       );
@@ -252,6 +250,72 @@ effectIt.layer(NodeServices.layer)("readClaudeOauthUsage", (it) => {
         undefined,
         undefined,
       ]);
+    }),
+  );
+
+  // The live server read 200 then 429 seconds apart, and each 429 dropped resets that existed.
+  it.effect("keeps the account's last read resets with that read's time when a read fails", () =>
+    Effect.gen(function* () {
+      const { configDir } = yield* writeLogin;
+      const answers: Array<readonly [number, unknown]> = [
+        [
+          200,
+          {
+            five_hour: { utilization: 40, resets_at: null },
+            cedar_ember: {
+              eligible: true,
+              next_grant_id: "grant_b",
+              grants: [
+                grant({ id: "grant_a", type: "weekly", ends_at: "1970-01-01T00:10:00Z" }),
+                grant({ id: "grant_b", type: "session" }),
+              ],
+            },
+          },
+        ],
+        [429, {}],
+        [429, {}],
+        [429, {}],
+        [200, { five_hour: { utilization: 50, resets_at: null }, cedar_ember: null }],
+        [429, {}],
+      ];
+      const client = HttpClient.make((request) => {
+        const [status, body] = answers.shift() ?? [500, {}];
+        return Effect.succeed(HttpClientResponse.fromWeb(request, Response.json(body, { status })));
+      });
+      const read = yield* ClaudeResetCredits.makeClaudeOauthUsageReader(configDir, CLI_ENV);
+      const check = (account: string | undefined) =>
+        read("2.1.0", account).pipe(
+          Effect.provideService(HostProcess.Platform, "linux"),
+          Effect.provideService(HttpClient.HttpClient, client),
+        );
+      const kinds = (usage: ClaudeResetCredits.ClaudeOauthUsage | undefined) =>
+        usage && [
+          usage.checkedAt,
+          usage.rateLimits === undefined,
+          usage.resetCredits?.options?.map((option) => option.kind),
+        ];
+
+      expect(kinds(yield* check("Alice@example.com"))).toEqual([
+        "1970-01-01T00:00:00.000Z",
+        false,
+        ["session", "weekly"],
+      ]);
+      yield* TestClock.adjust("1 minute");
+      expect(kinds(yield* check("alice@example.com"))).toEqual([
+        "1970-01-01T00:00:00.000Z",
+        true,
+        ["session", "weekly"],
+      ]);
+      expect(yield* check("bob@example.com")).toBeUndefined();
+      yield* TestClock.adjust("20 minutes");
+      expect(kinds(yield* check("alice@example.com"))).toEqual([
+        "1970-01-01T00:00:00.000Z",
+        true,
+        ["session"],
+      ]);
+      // A read that answers with no resets replaces them.
+      expect((yield* check("alice@example.com"))?.resetCredits).toBeUndefined();
+      expect(yield* check("alice@example.com")).toBeUndefined();
     }),
   );
 });

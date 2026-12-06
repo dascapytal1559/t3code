@@ -13,6 +13,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
@@ -254,31 +255,82 @@ const withClaudeHeaders = (token: string, version: string) =>
     "user-agent": `claude-cli/${version} (external, cli)`,
   });
 
-/** One usage read yields both the account's windows and its banked resets. */
-export const readClaudeOauthUsage = Effect.fn("readClaudeOauthUsage")(
+interface ClaudeOauthUsageRead {
+  readonly at: DateTime.Utc;
+  readonly body: unknown;
+}
+
+const fetchClaudeOauthUsage = Effect.fn("readClaudeOauthUsage")(
   function* (configDir: string, version: string, cliEnvironment: NodeJS.ProcessEnv) {
     const token = yield* readAccessToken(configDir, cliEnvironment);
     if (!token) return undefined;
     const client = yield* HttpClient.HttpClient;
-    const now = yield* DateTime.now;
+    const at = yield* DateTime.now;
     const response = yield* client.execute(
       HttpClientRequest.get(`${API_BASE}/api/oauth/usage`, {
         urlParams: { cedar_ember: "1", skip_spend: "1" },
       }).pipe(withClaudeHeaders(token, version)),
     );
-    const body = yield* (yield* HttpClientResponse.filterStatusOk(response)).json;
-    return {
-      checkedAt: DateTime.formatIso(now),
-      rateLimits: claudeOauthUsageRateLimits(body),
-      resetCredits: claudeResetCreditsToContract(
-        Option.getOrUndefined(decodeUsageResponse(body))?.cedar_ember,
-        DateTime.toEpochMillis(now),
-      ),
-    };
+    const body: unknown = yield* (yield* HttpClientResponse.filterStatusOk(response)).json;
+    return { at, body } satisfies ClaudeOauthUsageRead;
   },
   Effect.timeout("10 seconds"),
   Effect.orElseSucceed(() => undefined),
 );
+
+const resetCreditsAt = (read: ClaudeOauthUsageRead, now: DateTime.Utc) =>
+  claudeResetCreditsToContract(
+    Option.getOrUndefined(decodeUsageResponse(read.body))?.cedar_ember,
+    DateTime.toEpochMillis(now),
+  );
+
+export interface ClaudeOauthUsage {
+  readonly checkedAt: string;
+  /** Absent when this check's read failed and only an earlier read's banked resets are known. */
+  readonly rateLimits: ReturnType<typeof claudeOauthUsageRateLimits>;
+  readonly resetCredits: ServerProviderResetCredits | undefined;
+}
+
+/** One usage read yields both the account's windows and its banked resets. */
+const toClaudeOauthUsage = (read: ClaudeOauthUsageRead): ClaudeOauthUsage => ({
+  checkedAt: DateTime.formatIso(read.at),
+  rateLimits: claudeOauthUsageRateLimits(read.body),
+  resetCredits: resetCreditsAt(read, read.at),
+});
+
+/**
+ * Reads one Claude login's usage on every check. Claude rate limits this read, and banked resets
+ * change only when claimed or granted, so a failed read keeps the same account's last read resets
+ * (expired grants dropped), stamped with that read's time and without its windows.
+ */
+export const makeClaudeOauthUsageReader = Effect.fn("makeClaudeOauthUsageReader")(function* (
+  configDir: string,
+  cliEnvironment: NodeJS.ProcessEnv,
+) {
+  const lastRead = yield* Ref.make<
+    { readonly account: string | undefined; readonly read: ClaudeOauthUsageRead } | undefined
+  >(undefined);
+  return Effect.fn("ClaudeOauthUsageReader.read")(function* (
+    version: string,
+    account: string | undefined,
+  ) {
+    const accountKey = account?.toLowerCase();
+    const read = yield* fetchClaudeOauthUsage(configDir, version, cliEnvironment);
+    if (read) {
+      yield* Ref.set(lastRead, { account: accountKey, read });
+      return toClaudeOauthUsage(read);
+    }
+    const last = yield* Ref.get(lastRead);
+    if (last === undefined || last.account !== accountKey) return undefined;
+    const resetCredits = resetCreditsAt(last.read, yield* DateTime.now);
+    if (!resetCredits) return undefined;
+    return {
+      checkedAt: DateTime.formatIso(last.read.at),
+      rateLimits: undefined,
+      resetCredits,
+    } satisfies ClaudeOauthUsage;
+  });
+});
 
 export const readClaudeOauthAccount = (accountConfigPath: string) =>
   readJson(Config, accountConfigPath).pipe(

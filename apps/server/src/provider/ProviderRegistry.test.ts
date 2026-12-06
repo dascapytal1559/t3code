@@ -84,6 +84,7 @@ import {
   writeProviderStatusCache,
 } from "./providerStatusCache.ts";
 import { COMPACT_SLASH_COMMAND } from "@t3tools/provider-core/server/snapshotProbe";
+import { resolveUsageLimitsAfterProbe } from "@t3tools/provider-core/server/usageLimits";
 import type {
   AnyProviderDriver,
   ProviderInstance,
@@ -5498,6 +5499,50 @@ it.layer(
           });
           assert.deepStrictEqual(alone, (yield* check({ windows: true })).usageLimits);
           assert.deepStrictEqual(readVersions, ["1.0.0"]);
+
+          // A rate-limited read used to publish the CLI's newer windows with no resets, dropping
+          // resets that existed. The last read's resets now stay, aged as of that read.
+          const credits = { availableCount: 2, nextCreditId: "grant_a" };
+          const published = {
+            ...(yield* check({ windows: true })).usageLimits!,
+            resetCredits: credits,
+          };
+          const accounts: Array<string | undefined> = [];
+          const limited = yield* claudeUsageLimits({
+            capabilities: {
+              ...(yield* capabilities()),
+              email: "alice@example.com",
+              usageCheckedAt: "2026-11-16T02:06:00.000Z",
+            },
+            version: "1.0.0",
+            checkedAt: "2026-11-16T02:06:00.000Z",
+            scopedLimitNames: undefined,
+            resolveOauthUsage: (_version, account) => {
+              accounts.push(account);
+              return Effect.succeed({
+                checkedAt: "2026-11-16T02:04:00.000Z",
+                rateLimits: undefined,
+                resetCredits: credits,
+              });
+            },
+          });
+          assert.deepStrictEqual(accounts, ["alice@example.com"]);
+          assert.deepStrictEqual(
+            [limited.checkedAt, limited.windows.map((entry) => [entry.id, entry.usedPercent])],
+            [
+              "2026-11-16T02:04:00.000Z",
+              [
+                ["five_hour", 10],
+                ["seven_day", 20],
+                ["seven_day_fable", 40],
+                ["monthly_spend", 30],
+              ],
+            ],
+          );
+          assert.deepStrictEqual(
+            resolveUsageLimitsAfterProbe({ published, probed: limited })?.resetCredits,
+            credits,
+          );
         }).pipe(
           Effect.provide(
             layerMockSpawner((args) => {

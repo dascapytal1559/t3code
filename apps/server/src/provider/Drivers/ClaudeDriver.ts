@@ -300,12 +300,14 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
 
     // Fork: Claude's limits and reset credits from its OAuth usage read. The read needs Claude's
     // sign-in token, which T3 reads only with usage access.
-    const readOauthUsage = (version: string) =>
+    const oauthUsageReader = yield* ClaudeResetCredits.makeClaudeOauthUsageReader(
+      configDir,
+      cliEnvironment,
+    );
+    const readOauthUsage = (version: string, account: string | undefined) =>
       usageAccess.pipe(
         Effect.flatMap((allowed) =>
-          allowed
-            ? ClaudeResetCredits.readClaudeOauthUsage(configDir, version, cliEnvironment)
-            : Effect.undefined,
+          allowed ? oauthUsageReader(version, account) : Effect.undefined,
         ),
         Effect.provideService(HttpClient.HttpClient, httpClient),
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),

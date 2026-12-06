@@ -56,7 +56,7 @@ import {
 } from "./Drivers/ClaudeSkills.ts";
 import type { ProviderWorkspaceSnapshot } from "@t3tools/provider-core/server/driver";
 import { makeUnavailableUsageLimits } from "@t3tools/provider-core/server/usageLimits";
-import type { readClaudeOauthUsage } from "./claudeResetCredits.ts";
+import type { ClaudeOauthUsage } from "./claudeResetCredits.ts";
 import {
   type ClaudeScopedLimitNames,
   claudeUsageResponseToLimits,
@@ -664,7 +664,8 @@ export const probeClaudeWorkspaceSnapshot = Effect.fn("probeClaudeWorkspaceSnaps
 
 type ResolveClaudeOauthUsage = (
   version: string,
-) => Effect.Effect<Effect.Success<ReturnType<typeof readClaudeOauthUsage>>>;
+  account: string | undefined,
+) => Effect.Effect<ClaudeOauthUsage | undefined>;
 
 export const claudeUsageLimits = Effect.fn("claudeUsageLimits")(function* (input: {
   readonly capabilities: ClaudeCapabilitiesProbe;
@@ -682,7 +683,7 @@ export const claudeUsageLimits = Effect.fn("claudeUsageLimits")(function* (input
     probedUsage?.rate_limits_available &&
     probedUsage.rate_limits &&
     version
-      ? yield* resolveOauthUsage(version)
+      ? yield* resolveOauthUsage(version, capabilities.email)
       : undefined;
   const usage =
     oauthUsage?.rateLimits && probedUsage?.rate_limits
@@ -702,8 +703,13 @@ export const claudeUsageLimits = Effect.fn("claudeUsageLimits")(function* (input
     : scopedLimitNames
       ? yield* recordClaudeUsageResponse(scopedLimitNames, usage)
       : claudeUsageResponseToLimits(usage).limits;
-  const resetCredits = oauthUsage?.resetCredits;
-  return resetCredits ? { ...usageLimits, resetCredits } : usageLimits;
+  if (!oauthUsage?.resetCredits) return usageLimits;
+  // Resets kept from an earlier read show that read's age, never this check's.
+  const oldest =
+    Date.parse(oauthUsage.checkedAt) < Date.parse(usageLimits.checkedAt)
+      ? oauthUsage.checkedAt
+      : usageLimits.checkedAt;
+  return { ...usageLimits, checkedAt: oldest, resetCredits: oauthUsage.resetCredits };
 });
 
 export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(function* (
