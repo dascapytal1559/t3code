@@ -1,18 +1,24 @@
-import { isPinnedAgentThread, type ScopedThreadRef } from "@t3tools/contracts";
+import {
+  AuthSettingsWriteScope,
+  isPinnedAgentThread,
+  type ScopedThreadRef,
+} from "@t3tools/contracts";
 
 import { readEnvironment } from "./environments";
 import { serverEnvironment } from "./server";
+import { readEnvironmentScope } from "./session";
 import { useAtomCommand } from "./use-atom-command";
 
 /**
  * Fork: "Alert my phone" on a pinned agent thread. Null hides the menu item: the thread is not a
- * pinned agent, or its environment's settings have not loaded.
+ * pinned agent, this client may not change its environment's settings, or they have not loaded.
  */
 export function readThreadPhoneAlerts(
   thread: Parameters<typeof isPinnedAgentThread>[0],
   threadRef: ScopedThreadRef,
 ): boolean | null {
   if (!isPinnedAgentThread(thread)) return null;
+  if (!readEnvironmentScope(threadRef.environmentId, AuthSettingsWriteScope)) return null;
   return (
     readEnvironment(threadRef.environmentId)?.serverConfig?.settings.phoneAlertThreadIds.includes(
       threadRef.threadId,

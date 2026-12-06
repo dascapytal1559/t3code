@@ -1,9 +1,9 @@
-import { resolveThreadCardHeading } from "@t3tools/client-runtime/thread-card-heading";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
 import { environmentProjects } from "../../state/projects";
 import { environmentThreadShells } from "../../state/threads";
+import { resolveThreadListV2CardHeading } from "../threads/threadListV2";
 import { voiceModeAtom } from "./voiceModeAtom";
 
 type Read = <A>(atom: Atom.Atom<A>) => A;
@@ -18,11 +18,7 @@ export function readAgentName(get: Read, threadRef: ScopedThreadRef): string | n
       projectId: thread.projectId,
     }),
   );
-  return resolveThreadCardHeading({
-    title: thread.title,
-    agentName: project?.agentName,
-    projectDisplayName: project?.title ?? null,
-  }).heading;
+  return resolveThreadListV2CardHeading(thread.title, project).heading;
 }
 
 /** The name of the agent voice mode belongs to; null while voice mode is off or its thread unknown. */

@@ -106,13 +106,14 @@ describe("extractAgentNotificationDeepLink", () => {
 });
 
 describe("threadDeepLinkOnScreen", () => {
-  // Navigation writes `:` unescaped; the server's deep link escapes it.
+  // Navigation writes `:` unescaped; the server's deep link escapes it with encodeURIComponent.
   it("matches a notification for the thread on screen whatever the escaping", () => {
-    const fromPush = extractAgentNotificationDeepLink(
-      responseWithData({ deepLink: "/threads/env-1/mcp%3Athread-1" }),
-    );
+    const fromPush = "/threads/env-1/mcp%3Athread-1";
     expect(threadDeepLinkOnScreen("/threads/env-1/mcp:thread-1")).toBe(fromPush);
     expect(threadDeepLinkOnScreen("/threads/env-1/mcp:thread-1/files")).toBe(fromPush);
+    expect(extractAgentNotificationDeepLink(responseWithData({ deepLink: fromPush }))).toBe(
+      fromPush,
+    );
   });
 
   it("is null away from a thread", () => {

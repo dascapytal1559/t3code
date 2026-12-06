@@ -123,22 +123,22 @@ describe("finalizePendingCite", () => {
 });
 
 describe("addPendingCiteToDraft", () => {
-  it("puts the quote into the draft, closes it and counts the quotes now waiting there", () => {
+  it("puts each quote into the draft and closes it", () => {
     startPendingCite(THREAD, { citation: replyQuote, held: null });
-    expect(addPendingCiteToDraft(THREAD, THREAD)).toBe(1);
+    expect(addPendingCiteToDraft(THREAD, THREAD)).toBe(true);
     expect(readPendingCite(THREAD)).toBeNull();
 
     startPendingCite(THREAD, {
       citation: { ...replyQuote, start: 60, end: 70, text: "Book ahead" },
       held: null,
     });
-    expect(addPendingCiteToDraft(THREAD, THREAD)).toBe(2);
+    expect(addPendingCiteToDraft(THREAD, THREAD)).toBe(true);
     expect(readPendingCite(THREAD)).toBeNull();
     expect(collectAssistantCitations(harness.drafts[THREAD]!)).toHaveLength(2);
   });
 
   it("adds nothing when no quote is open", () => {
-    expect(addPendingCiteToDraft(THREAD, THREAD)).toBeNull();
+    expect(addPendingCiteToDraft(THREAD, THREAD)).toBe(true);
     expect(harness.drafts).toEqual({});
   });
 
@@ -146,7 +146,7 @@ describe("addPendingCiteToDraft", () => {
     harness.drafts[THREAD] = "a".repeat(PROVIDER_SEND_TURN_MAX_INPUT_CHARS);
     startPendingCite(THREAD, { citation: replyQuote, held: null });
 
-    expect(addPendingCiteToDraft(THREAD, THREAD)).toBeNull();
+    expect(addPendingCiteToDraft(THREAD, THREAD)).toBe(false);
 
     expect(readPendingCite(THREAD)).not.toBeNull();
     expect(harness.alerts).toEqual(["Could not add quote"]);

@@ -107,10 +107,13 @@ export function withCuesInHeadphones(audio: VoiceModeAudio): VoiceModeAudio {
   let output: VoiceModeOutput | null = null;
   let changes = 0;
   let unsubscribe: (() => void) | null = null;
+  let stops = 0;
   return {
     ...audio,
     start: async () => {
+      const stopsBefore = stops;
       await audio.start();
+      if (stops !== stopsBefore) return;
       unsubscribe ??= audio.subscribe((signal) => {
         if (
           signal.type === "outputLost" ||
@@ -124,9 +127,10 @@ export function withCuesInHeadphones(audio: VoiceModeAudio): VoiceModeAudio {
       const before = changes;
       const current = await audio.output().catch(() => null);
       // A change that arrived during the read is newer than it.
-      if (current !== null && changes === before) output = current;
+      if (current !== null && changes === before && stops === stopsBefore) output = current;
     },
     stop: async () => {
+      stops += 1;
       unsubscribe?.();
       unsubscribe = null;
       output = null;

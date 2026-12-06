@@ -1,6 +1,7 @@
-// Fork: limits are read as host work on the provider-health interval, because that interval's full
-// check runs only while a client window wants provider status. Skipped while a window drives that
-// check, which reads limits too; new readings reach clients through the provider stream.
+// Fork: limits are read as host work on the provider-health interval, whose full check runs only
+// while a client window wants provider status. Skipped while a window drives that check, which reads
+// limits too, except a healthy OpenCode instance's: it skips the check, so its limits are not read
+// here while a window is open. Readings reach clients through the provider stream.
 import { resolveServerBackgroundActivitySettings } from "@t3tools/shared/backgroundActivitySettings";
 import { DEFAULT_PROVIDER_HEALTH_REFRESH_INTERVAL } from "@t3tools/contracts";
 import * as Duration from "effect/Duration";

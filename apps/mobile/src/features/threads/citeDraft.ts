@@ -1,8 +1,5 @@
 import { ASSISTANT_CITATION_MAX_COMMENT_LENGTH, type AssistantCitation } from "@t3tools/contracts";
-import {
-  collectAssistantCitations,
-  withAssistantCitationComment,
-} from "@t3tools/shared/assistantCitations";
+import { withAssistantCitationComment } from "@t3tools/shared/assistantCitations";
 import { msg } from "gt-react-native";
 
 import * as Dialog from "../../components/ui/Dialog";
@@ -12,7 +9,6 @@ import { citeCommentVoiceKey } from "../../state/cite-comment-voice-key";
 import { clearPendingCite, readPendingCite } from "../../state/pending-cite";
 import {
   captureComposerDraftInsertion,
-  getComposerDraftSnapshot,
   insertComposerDraftText,
 } from "../../state/use-composer-drafts";
 import { useGlobalVoiceInput } from "../voice-input/VoiceInputProvider";
@@ -43,13 +39,12 @@ export function finalizePendingCite(threadKey: string, draftKey: string | null):
 
 /**
  * Fork: a quote finished from outside its thread's screen (voice mode): the quote goes into the
- * draft and closes. Returns how many quotes the draft now holds; null, with the quote left open,
- * when it did not fit.
+ * draft and closes. False, with the quote left open and the reason shown, when it does not fit.
  */
-export function addPendingCiteToDraft(threadKey: string, draftKey: string): number | null {
-  if (readPendingCite(threadKey) === null || !finalizePendingCite(threadKey, draftKey)) return null;
+export function addPendingCiteToDraft(threadKey: string, draftKey: string): boolean {
+  if (!finalizePendingCite(threadKey, draftKey)) return false;
   clearPendingCite(threadKey);
-  return collectAssistantCitations(getComposerDraftSnapshot(draftKey).text).length;
+  return true;
 }
 
 /** Fork: whether a quote can start being cited into the draft; says why when it cannot. */

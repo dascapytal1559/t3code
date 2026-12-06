@@ -16,7 +16,6 @@ import {
 } from "../../lib/audioSession";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { voiceModeNative } from "../../native/voiceMode";
-import { readPendingCite } from "../../state/pending-cite";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { mobilePreferencesAtom } from "../../state/preferences";
 import { environmentPresentations } from "../../state/presentation";
@@ -406,12 +405,7 @@ async function startVoiceMode(threadRef: ScopedThreadRef): Promise<void> {
         send: () => {
           const open = host();
           if (open) return open.send();
-          if (
-            readPendingCite(threadKey) !== null &&
-            addPendingCiteToDraft(threadKey, draftKey) === null
-          ) {
-            return Promise.resolve(false);
-          }
+          if (!addPendingCiteToDraft(threadKey, draftKey)) return Promise.resolve(false);
           return sendVoiceReply(threadRef, draftKey);
         },
         prepare: (markdown, agent) => spokenText(markdown, agent ?? threadRef),
