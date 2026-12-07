@@ -102,7 +102,7 @@ export const layer: Layer.Layer<ThreadForkServiceV2> = Layer.succeed(
           cause: forkableSourceRunStatusError(sourceRun),
         });
       }
-      // The coordinator pin (one per project), the crew link, its card label, the remote
+      // The coordinator pin (one per project), the crew link, its card label and panel file, the remote
       // parent's delegation and where its launch counted name the source thread's role only.
       // Nor is a fork a step of the run its source was one of, or part of its move.
       const {
@@ -111,6 +111,7 @@ export const layer: Layer.Layer<ThreadForkServiceV2> = Layer.succeed(
         statusLabel: _statusLabel,
         statusLabelSince: _statusLabelSince,
         alertRunId: _alertRunId,
+        panelFile: _panelFile,
         delegatedFrom: _delegatedFrom,
         causedBy: _causedBy,
         usageOrigin: _usageOrigin,

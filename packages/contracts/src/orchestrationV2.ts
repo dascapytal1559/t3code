@@ -644,6 +644,14 @@ const LenientThreadOpens = Schema.NullOr(OrchestrationV2ThreadOpens).pipe(
 
 export const ThreadStatusLabel = TrimmedNonEmptyString.check(Schema.isMaxLength(32));
 
+/** Fork: a host file an agent asked clients to show in the thread's side panel. The newest wins. */
+export const OrchestrationV2ThreadPanelFile = Schema.Struct({
+  path: TrimmedNonEmptyString,
+  /** Each client opens a request once, so the user's own panel choices win until the next. */
+  requestId: CommandId,
+});
+export type OrchestrationV2ThreadPanelFile = typeof OrchestrationV2ThreadPanelFile.Type;
+
 const OrchestrationV2LastTitleRegeneration = Schema.Struct({
   ...ThreadTitleRegenerationOutcome.fields,
   requestId: CommandId,
@@ -707,6 +715,7 @@ export const OrchestrationV2AppThread = Schema.Struct({
   statusLabelSince: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   /** The run whose end alerts the user although it is a coordinator's supervision run. */
   alertRunId: Schema.optional(RunId),
+  panelFile: Schema.optional(OrchestrationV2ThreadPanelFile),
   workflowRun: Schema.optional(OrchestrationV2WorkflowOrigin),
   handoff: Schema.optional(OrchestrationV2ThreadHandoff),
   lineage: OrchestrationV2AppThreadLineage,
@@ -2756,6 +2765,7 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   crewOf: OrchestrationV2AppThread.fields.crewOf,
   statusLabel: OrchestrationV2AppThread.fields.statusLabel,
   statusLabelSince: OrchestrationV2AppThread.fields.statusLabelSince,
+  panelFile: OrchestrationV2AppThread.fields.panelFile,
   forkedFrom: Schema.NullOr(OrchestrationV2AppThread.fields.forkedFrom),
   activeProviderThreadId: Schema.NullOr(ProviderThreadId),
   historyOrigin: Schema.optional(OrchestrationV2ThreadHistoryOrigin),
@@ -3912,6 +3922,8 @@ export const OrchestrationV2Command = Schema.Union([
     /** Set (string) or clear (null) the label; absent leaves it unchanged. */
     statusLabel: OrchestrationV2AppThread.fields.statusLabel,
     alertRunId: OrchestrationV2AppThread.fields.alertRunId,
+    /** Fork: a host path for clients to open in the thread's side panel. */
+    panelFile: Schema.optional(TrimmedNonEmptyString),
   }),
   Schema.Struct({
     type: Schema.Literal("thread.pull-request.link"),

@@ -74,6 +74,7 @@ Every difference from upstream, in the order [fork/README.md](fork/README.md) de
 - [Hide the timeline minimap](fork/README.md#hide-the-timeline-minimap): a setting hides the tick marks beside the conversation.
 - [Wide tables](fork/README.md#wide-tables): a wide table in an assistant message uses the whole message pane instead of the text column.
 - [Recording across app switches](fork/README.md#recording-across-app-switches): a voice recording on the iPhone keeps going when you switch apps or lock the screen.
+- [Agents open files in the side panel](fork/README.md#agents-open-files-in-the-side-panel): an agent can put a file, such as a morning report, up in a thread's side panel, and it stays up for the next time you open the app.
 
 Details and pictures: [fork/README.md](fork/README.md).
 

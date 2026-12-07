@@ -4187,6 +4187,35 @@ keeps the background mode.
 
 Upstream: none.
 
+## Agents open files in the side panel
+
+An agent can put a file up in a thread's side panel, such as FirstMate's
+morning report, and it is showing when you next open the app on that thread.
+
+`t3_panel_open_file` (MCP) takes an absolute `path` and a `threadId` (the
+calling thread when left out; `environmentId` for a linked environment). It
+opens the file in the viewer a clicked file link uses, as a tab of its own. The
+server holds the request on the thread (`panelFile` on the thread and its
+shell), so a desktop or web client open now shows it and one that opens the
+thread later does too. Each client opens a request once: closing the tab or
+picking another stands until the agent's next call, which replaces the tab the
+last request opened. The phone ignores it.
+
+The tool refuses a relative path, a missing file, a folder, and what a clicked
+link could not open, by reading the file through the same server read the
+viewer uses (`WorkspaceFileSystem.readFile` against the thread's folder): T3's
+own state files, network paths outside the folder, and files the server cannot
+read. Each refusal says why.
+
+Carry forward: `apps/server/src/mcp/toolkits/panel/`, `panelFile` in
+`packages/contracts/src/orchestrationV2.ts` and on `thread.metadata.update` in
+`Orchestrator.ts`, its shell fields in `ProjectionStore.ts`,
+`openAgentFile` and `agentFile` in `apps/web/src/rightPanelStore.ts`, and
+`apps/web/src/hooks/useAgentPanelFile.ts`, called from `ChatView.tsx`.
+
+Upstream: none. Its agents can open a browser tab in the panel
+(`preview_open`), not a file.
+
 ## Version
 
 The fork keeps upstream's version number. The desktop app sets up an SSH or

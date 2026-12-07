@@ -1640,3 +1640,50 @@ describe("rightPanelStore", () => {
     expect(store.getUserActionRevision(refA)).toBe(revision);
   });
 });
+
+describe("agent file requests", () => {
+  const report = (day: string) => `data/morning/${day}.md`;
+  const surfaceIds = () =>
+    selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA).surfaces.map(
+      (surface) => surface.id,
+    );
+
+  it("opens a request on a thread with no panel yet, as a client that connects later sees it", () => {
+    useRightPanelStore.getState().openAgentFile(refA, report("2026-12-07"), "request-1");
+
+    const state = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+    expect(state.isOpen).toBe(true);
+    expect(state.activeSurfaceId).toBe(`file:${report("2026-12-07")}`);
+    expect(useRightPanelStore.getState().getUserActionRevision(refA)).toBe(0);
+  });
+
+  it("opens each request once, so closing it stands until the next, across reloads", async () => {
+    const store = useRightPanelStore.getState();
+    store.openAgentFile(refA, report("2026-12-07"), "request-1");
+    store.closeAllSurfaces(refA);
+    await reloadRightPanelStore();
+
+    useRightPanelStore.getState().openAgentFile(refA, report("2026-12-07"), "request-1");
+    expect(surfaceIds()).toEqual([]);
+
+    useRightPanelStore.getState().openAgentFile(refA, report("2026-12-08"), "request-2");
+    expect(surfaceIds()).toEqual([`file:${report("2026-12-08")}`]);
+  });
+
+  it("replaces the tab the last request opened and leaves the user's own tabs", () => {
+    const store = useRightPanelStore.getState();
+    store.openFile(refA, "notes.md");
+    store.openAgentFile(refA, report("2026-12-07"), "request-1");
+    store.activateSurface(refA, "file:notes.md");
+    store.openAgentFile(refA, report("2026-12-07"), "request-1");
+    expect(selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, refA)?.id).toBe(
+      "file:notes.md",
+    );
+
+    store.openAgentFile(refA, report("2026-12-08"), "request-2");
+    expect(surfaceIds()).toEqual(["file:notes.md", `file:${report("2026-12-08")}`]);
+    expect(selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, refA)?.id).toBe(
+      `file:${report("2026-12-08")}`,
+    );
+  });
+});

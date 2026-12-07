@@ -2630,10 +2630,12 @@ const upstreamShaped = <
     readonly lineage: Schema.Top;
     readonly statusLabel: Schema.Top;
     readonly statusLabelSince: Schema.Top;
+    readonly panelFile: Schema.Top;
   },
 >({
   statusLabel: _statusLabel,
   statusLabelSince: _statusLabelSince,
+  panelFile: _panelFile,
   ...fields
 }: F) => ({
   ...fields,
@@ -2796,6 +2798,61 @@ it.effect("a status label sets and clears without counting as activity or upsett
     assert.equal(cleared.shell.statusLabelSince ?? null, null);
     assert.deepEqual(cleared.shell.updatedAt, unlabeled.updatedAt);
   }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect(
+  "a panel file is held on the thread for clients that connect later, and the newest replaces it",
+  () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const threadId = ThreadId.make("thread:panel-file");
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        commandId: CommandId.make("create:panel-file"),
+        threadId,
+        projectId: ProjectId.make("project:crew"),
+        title: "Coordinator",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: null,
+        createdBy: "agent",
+        creationSource: "mcp",
+      });
+      const { shell: before } = yield* crewReadsDecodeUpstream(threadId, "active");
+      assert.equal(before.panelFile, undefined);
+
+      const open = (day: string) =>
+        TestClock.adjust("1 day").pipe(
+          Effect.andThen(
+            orchestrator.dispatch({
+              type: "thread.metadata.update",
+              commandId: CommandId.make(`panel:${day}`),
+              threadId,
+              panelFile: `/home/user/firstmate/data/morning/${day}.md`,
+            }),
+          ),
+          // A shell snapshot is what a client that connects later reads first.
+          Effect.andThen(crewReadsDecodeUpstream(threadId, "active")),
+        );
+
+      const monday = yield* open("2026-12-07");
+      const mondayFile = {
+        path: "/home/user/firstmate/data/morning/2026-12-07.md",
+        requestId: CommandId.make("panel:2026-12-07"),
+      };
+      assert.deepEqual(monday.thread.panelFile, mondayFile);
+      assert.deepEqual(monday.shell.panelFile, mondayFile);
+      assert.deepEqual(monday.shell.updatedAt, before.updatedAt);
+
+      const tuesday = yield* open("2026-12-08");
+      assert.deepEqual(tuesday.shell.panelFile, {
+        path: "/home/user/firstmate/data/morning/2026-12-08.md",
+        requestId: CommandId.make("panel:2026-12-08"),
+      });
+      assert.deepEqual(tuesday.shell.updatedAt, before.updatedAt);
+    }).pipe(Effect.provide(layerTest)),
 );
 
 it.effect("reads a crew thread stored with legacy crew lineage as crewOf", () =>

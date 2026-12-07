@@ -5968,6 +5968,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                         : now,
                 }),
             ...(command.alertRunId === undefined ? {} : { alertRunId: command.alertRunId }),
+            ...(command.panelFile === undefined
+              ? {}
+              : { panelFile: { path: command.panelFile, requestId: command.commandId } }),
             ...(command.linkedPullRequest === undefined
               ? {}
               : {
@@ -6000,9 +6003,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               : command.regenerateTitle === false || title !== undefined
                 ? { titleRegeneration: null }
                 : {}),
-            // A label or alert is not activity: it must not reorder cards or reset a thread's age.
+            // A label, alert or panel file is not activity: it must not reorder cards or reset a thread's age.
             updatedAt:
-              command.statusLabel === undefined && command.alertRunId === undefined
+              command.statusLabel === undefined &&
+              command.alertRunId === undefined &&
+              command.panelFile === undefined
                 ? now
                 : thread.updatedAt,
           };

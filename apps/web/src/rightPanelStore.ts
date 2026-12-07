@@ -182,6 +182,13 @@ export interface ThreadRightPanelState {
   dismissedDeviceSurfaceIds?: string[];
   maximized?: true;
   proactiveDiffTurnId?: RunId;
+  /** Fork: the last agent file request this client opened and its tab, so each opens once. */
+  agentFile?: AgentFileRequest;
+}
+
+export interface AgentFileRequest {
+  requestId: string;
+  surfaceId: string;
 }
 
 export interface ThreadPanelVisibility {
@@ -226,6 +233,11 @@ interface RightPanelStoreState {
   renameDevice: (ref: ScopedThreadRef, surfaceId: string, title: string) => void;
   openBrowser: (ref: ScopedThreadRef, tabId: string | null) => void;
   openFile: (ref: ScopedThreadRef, relativePath: string, line?: number) => void;
+  /**
+   * Fork: opens a file an agent held on the thread, once per `requestId`, in place of the tab
+   * its last request opened. Not a user action, so the user's later panel choices stand.
+   */
+  openAgentFile: (ref: ScopedThreadRef, relativePath: string, requestId: string) => void;
   /** Moves in place; "" opens the root explorer. folderTrail keeps the return path; keepSource opens beside the source. */
   navigateFolder: (
     ref: ScopedThreadRef,
@@ -537,7 +549,8 @@ const updateThreadStateMap = (
     next.activeSurfaceId === null &&
     next.surfaces.length === 0 &&
     !next.dismissedDeviceSurfaceIds?.length &&
-    next.proactiveDiffTurnId === undefined
+    next.proactiveDiffTurnId === undefined &&
+    next.agentFile === undefined
   ) {
     if (!(threadKey in byThreadKey)) return byThreadKey;
     const { [threadKey]: _removed, ...rest } = byThreadKey;
@@ -905,6 +918,15 @@ export function migratePersistedRightPanelState(persistedState: unknown): {
                       }
                     : {}),
                   ...(validThreadState?.maximized === true ? { maximized: true as const } : {}),
+                  ...(typeof validThreadState?.agentFile?.requestId === "string" &&
+                  typeof validThreadState.agentFile.surfaceId === "string"
+                    ? {
+                        agentFile: {
+                          requestId: validThreadState.agentFile.requestId,
+                          surfaceId: validThreadState.agentFile.surfaceId,
+                        },
+                      }
+                    : {}),
                 },
               ];
             }),
@@ -930,6 +952,35 @@ export function migratePersistedRightPanelState(persistedState: unknown): {
 
 // One counter for every file tab, so a reopened tab never reuses a request a viewer already handled.
 let lastFileRevealRequestId = 0;
+
+const withFileOpened = (
+  current: ThreadRightPanelState,
+  requestedPath: string,
+  line?: number,
+): ThreadRightPanelState => {
+  if (requestedPath === ".") {
+    return upsertSurface(current, singletonSurface("files"));
+  }
+  // Workspace entry paths use '/', including on Windows.
+  const relativePath = /^[A-Za-z]:\/+$/.test(requestedPath)
+    ? requestedPath
+    : requestedPath.replace(/\/+$/, "") || requestedPath;
+  const withoutStandaloneExplorer = current.surfaces.filter((surface) => surface.kind !== "files");
+  const surfaceId = `file:${relativePath}` as const;
+  const existing = withoutStandaloneExplorer.find(
+    (surface): surface is Extract<RightPanelSurface, { kind: "file" }> =>
+      surface.id === surfaceId && surface.kind === "file",
+  );
+  const surface = fileSurface(relativePath, normalizeRevealLine(line), ++lastFileRevealRequestId);
+  return {
+    ...current,
+    isOpen: true,
+    activeSurfaceId: surface.id,
+    surfaces: existing
+      ? withoutStandaloneExplorer.map((entry) => (entry.id === surface.id ? surface : entry))
+      : [...withoutStandaloneExplorer, surface],
+  };
+};
 
 export const useRightPanelStore = create<RightPanelStoreState>()(
   persist(
@@ -1189,39 +1240,29 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
         }),
       openFile: (ref, requestedPath, line) =>
         set((state) =>
-          userAction(state, scopedThreadKey(ref), (current) => {
-            if (requestedPath === ".") {
-              return upsertSurface(current, singletonSurface("files"));
-            }
-            // Workspace entry paths use '/', including on Windows.
-            const relativePath = /^[A-Za-z]:\/+$/.test(requestedPath)
-              ? requestedPath
-              : requestedPath.replace(/\/+$/, "") || requestedPath;
-            const withoutStandaloneExplorer = current.surfaces.filter(
-              (surface) => surface.kind !== "files",
-            );
-            const surfaceId = `file:${relativePath}` as const;
-            const existing = withoutStandaloneExplorer.find(
-              (surface): surface is Extract<RightPanelSurface, { kind: "file" }> =>
-                surface.id === surfaceId && surface.kind === "file",
-            );
-            const surface = fileSurface(
-              relativePath,
-              normalizeRevealLine(line),
-              ++lastFileRevealRequestId,
-            );
-            return {
-              ...current,
-              isOpen: true,
-              activeSurfaceId: surface.id,
-              surfaces: existing
-                ? withoutStandaloneExplorer.map((entry) =>
-                    entry.id === surface.id ? surface : entry,
-                  )
-                : [...withoutStandaloneExplorer, surface],
-            };
-          }),
+          userAction(state, scopedThreadKey(ref), (current) =>
+            withFileOpened(current, requestedPath, line),
+          ),
         ),
+      openAgentFile: (ref, relativePath, requestId) =>
+        set((state) => {
+          const threadKey = scopedThreadKey(ref);
+          if (state.byThreadKey[threadKey]?.agentFile?.requestId === requestId) return state;
+          return automaticUpdate(state, threadKey, (current) => {
+            const previous = current.agentFile?.surfaceId;
+            const opened = withFileOpened(
+              {
+                ...current,
+                surfaces: current.surfaces.filter((surface) => surface.id !== previous),
+              },
+              relativePath,
+            );
+            const surfaceId = opened.activeSurfaceId;
+            return surfaceId === null
+              ? current
+              : { ...opened, agentFile: { requestId, surfaceId } };
+          });
+        }),
       navigateFolder: (ref, surfaceId, relativePath, folderTrail, keepSource = false) =>
         set((state) =>
           userAction(state, scopedThreadKey(ref), (current) => {
