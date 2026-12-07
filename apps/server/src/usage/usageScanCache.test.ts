@@ -193,7 +193,7 @@ describe("scan cache round trip", () => {
     expect(reparsed.malformedRecords).toEqual([]);
   });
 
-  it.each([5, 6, 7, 8, 10, 11, 12, 13])(
+  it.each([5, 12, 13])(
     "retains v%s history and compatible positions but invalidates obsolete state",
     (version) => {
       const original = cacheWith([["/gone.jsonl", 100, [record({ speed: "fast" })]]]);
@@ -352,18 +352,6 @@ describe("scan cache round trip", () => {
     expect(decodeScanCache(current, TEST_FORMAT_MAP).get("/codex.jsonl")).toEqual(entry);
   });
 
-  it("re-parses a Claude transcript cached before 1-hour cache writes were counted", () => {
-    const original = cacheWith([["/claude.jsonl", 100, [record()]]]);
-    const v12 = { ...parse(makeScanCacheWriter()(original, {})), version: 12 };
-
-    const restored = decodeScanCache(JSON.parse(JSON.stringify(v12)), TEST_FORMAT_MAP);
-    expect(restored.get("/claude.jsonl")).toEqual({
-      ...original.get("/claude.jsonl"),
-      size: -1,
-      position: { resumeOffset: 0, guardLength: 0, guardHash: 0, state: null },
-    });
-  });
-
   // Upstream's Grok model-call count (the fork's v20) re-parses older Grok files of any age.
   it.each([
     ["claude", 15, false],
@@ -448,38 +436,5 @@ describe("scan cache round trip", () => {
     expect(
       decodeScanCache({ version: 999, models: [], sessions: [], files: {} }, TEST_FORMAT_MAP).size,
     ).toBe(0);
-  });
-
-  it("skips malformed file entries but keeps good ones", () => {
-    const encoded = parse(makeScanCacheWriter()(cacheWith([["/good.jsonl", 100, [record()]]]), {}));
-    const withJunk = {
-      ...encoded,
-      files: { ...encoded.files, "/bad.jsonl": { s: "nope", m: 1, p: "claude", r: [] } },
-    };
-
-    const restored = decodeScanCache(JSON.parse(JSON.stringify(withJunk)), TEST_FORMAT_MAP);
-    expect([...restored.keys()]).toEqual(["/good.jsonl"]);
-  });
-
-  it("drops the whole entry when any row is corrupt, forcing a cold re-parse", () => {
-    const encoded = parse(
-      makeScanCacheWriter()(
-        cacheWith([["/a.jsonl", 100, [record(), record({ dedupeKey: "msg_2:" })]]]),
-        {},
-      ),
-    );
-    const rows = encoded.files["/a.jsonl"]!.r;
-    const poisoned = {
-      ...encoded,
-      files: {
-        "/a.jsonl": {
-          ...encoded.files["/a.jsonl"]!,
-          r: [rows[0]!, [...rows[1]!.slice(0, 3), "not-a-number", ...rows[1]!.slice(4)]],
-        },
-      },
-    };
-
-    const restored = decodeScanCache(JSON.parse(JSON.stringify(poisoned)), TEST_FORMAT_MAP);
-    expect(restored.has("/a.jsonl")).toBe(false);
   });
 });

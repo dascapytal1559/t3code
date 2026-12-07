@@ -146,7 +146,6 @@ export function WorkersDropDown(props: {
                 selectedProjectKey={null}
                 onSelectThread={selectThread}
                 onContentHeightChange={setContentHeight}
-                noticeClearance={0}
                 visible
               />
             )}

@@ -81,6 +81,8 @@ import { useSettingsProjectGroups } from "./useSettingsProjectGroups";
 import { readUnloadedThreadCount } from "../../state/olderSettledShelf";
 import { settingsScopeEnvironmentLabels } from "./settingsScopeAxis";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { TooltipPath } from "../ui/tooltip";
+import { useFormattingLocale } from "~/i18n/I18nProvider";
 
 const ProjectIconPickerDialog = lazy(() =>
   import("./ProjectIconPickerDialog").then((module) => ({
@@ -285,6 +287,7 @@ function ProjectDetail({
   hasOtherMembers: boolean;
 }) {
   const gt = useGT();
+  const formattingLocale = useFormattingLocale();
   const messages = useMessages();
   const navigate = useNavigate({ from: "/settings" });
   const primaryEnvironmentId = usePrimaryEnvironmentId();
@@ -575,7 +578,7 @@ function ProjectDetail({
                 {!hasMultiple ? (
                   <SharedTooltipTrigger
                     render={<span className="block truncate" />}
-                    label={firstMember.workspaceRoot}
+                    label={<TooltipPath>{firstMember.workspaceRoot}</TooltipPath>}
                   >
                     {firstMember.workspaceRoot}
                   </SharedTooltipTrigger>
@@ -595,7 +598,7 @@ function ProjectDetail({
                       render={
                         <span className="min-w-0 max-w-full truncate text-xs text-muted-foreground/80" />
                       }
-                      label={member.workspaceRoot}
+                      label={<TooltipPath>{member.workspaceRoot}</TooltipPath>}
                     >
                       {member.workspaceRoot}
                     </SharedTooltipTrigger>
@@ -702,7 +705,7 @@ function ProjectDetail({
           />
           <SettingsRow
             title={gt`Fresh session after quiet`}
-            description={gt`Once a thread here has been quiet this long, its next new message starts a fresh session; a pinned agent starts one there and then. A session under ${{ tokens: formatContextWindowTokens(NEW_SESSION_COLD_MIN_TOKENS) }} keeps going. Only Claude reports cache expiry, so other providers clear only after a set time.`}
+            description={gt`Once a thread here has been quiet this long, its next new message starts a fresh session; a pinned agent starts one there and then. A session under ${{ tokens: formatContextWindowTokens(NEW_SESSION_COLD_MIN_TOKENS, formattingLocale) }} keeps going. Only Claude reports cache expiry, so other providers clear only after a set time.`}
             resetAction={
               clearAfterQuiet !== null ? (
                 <SettingResetButton

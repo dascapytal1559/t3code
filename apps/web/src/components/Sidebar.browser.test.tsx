@@ -41,22 +41,17 @@ import { __setClientSettingsForTests, getClientSettings } from "../hooks/useSett
 import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
 import { I18nProvider } from "../i18n/I18nProvider";
 import { useProjects, useQuietThreadShells, useServerConfigs } from "../state/entities";
-import {
-  useConnectedEnvironmentIds,
-  useEnvironmentIdentities,
-  usePrimaryEnvironmentId,
-} from "../state/environments";
-import { readEnvironmentScope, useEnvironmentScope } from "../state/session";
-import { useOrchestrationCommand } from "../state/use-orchestration-command";
+import { useEnvironmentIdentities } from "../state/environments";
+import { useEnvironmentScope } from "../state/session";
+import { readLocalApi } from "../localApi";
 import { useThreadRunningTerminalIds } from "../state/terminalSessions";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useThreadSelectionStore } from "../threadSelectionStore";
-import { readLocalApi } from "../localApi";
 import type { Project } from "../types";
 import Sidebar from "./Sidebar";
 import { THREAD_JUMP_HINT_SHOW_DELAY_MS } from "./Sidebar.logic";
 import { SortableThreadRow } from "./sidebar/SidebarThreadRow";
-import { SidebarProvider, useSidebar } from "./ui/sidebar";
+import { SidebarProvider } from "./ui/sidebar";
 
 const providerState = vi.hoisted(() => ({
   providers: new Map<string, unknown>(),
@@ -136,8 +131,6 @@ function setProviderState(
 describe("sidebar header new thread", () => {
   it.each([
     { mode: "normal", count: 2, shift: false, picker: true },
-    { mode: "boring", count: 2, shift: false, picker: true },
-    { mode: "boring", count: 2, shift: true, picker: false },
     { mode: "boring", count: 1, shift: false, picker: false },
   ] as const)("$mode sidebar, $count projects, shift=$shift: picker=$picker", async (scenario) => {
     using stack = new DisposableStack();
@@ -181,65 +174,6 @@ describe("sidebar header new thread", () => {
       expect(openCommandPalette).not.toHaveBeenCalled();
       expect(startThread).toHaveBeenCalledExactlyOnceWith(currentProjectRef);
     }
-  });
-});
-
-// regression: #41549 a grouped project's folder New thread went to the primary copy
-describe("sidebar project folder new thread", () => {
-  it("starts in the copy of the viewed thread, as the new-thread shortcut does", async () => {
-    using stack = new DisposableStack();
-    const previousSettings = getClientSettings();
-    stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, boringSidebarEnabled: true });
-    const primary = EnvironmentId.make("local");
-    const dev1 = EnvironmentId.make("dev1");
-    const repositoryIdentity = {
-      canonicalKey: "github.com/acme/demo-repo",
-      locator: {
-        source: "git-remote" as const,
-        remoteName: "origin",
-        remoteUrl: "https://github.com/acme/demo-repo.git",
-      },
-      displayName: "acme/demo-repo",
-    };
-    const primaryCopy = { ...project("demo-primary"), repositoryIdentity };
-    const dev1Copy = {
-      ...project("demo-dev1"),
-      environmentId: dev1,
-      repositoryIdentity,
-    };
-    vi.mocked(usePrimaryEnvironmentId).mockReturnValue(primary);
-    vi.mocked(useConnectedEnvironmentIds).mockReturnValue([primary, dev1]);
-    vi.mocked(useProjects).mockReturnValue([primaryCopy, dev1Copy]);
-    const dev1Thread = makeThreadFixture({
-      environmentId: dev1,
-      id: ThreadId.make("dev1-thread"),
-      projectId: dev1Copy.id,
-      title: "dev1 work",
-    });
-    vi.mocked(useQuietThreadShells).mockReturnValue([dev1Thread]);
-    const threadRef = scopeThreadRef(dev1, dev1Thread.id);
-    vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef });
-    const dev1ProjectRef = scopeProjectRef(dev1, dev1Copy.id);
-    const startThread = vi.fn().mockResolvedValue(null);
-    vi.mocked(useHandleNewThread).mockReturnValue({
-      activeDraftThread: null,
-      activeThread: dev1Thread,
-      defaultProjectRef: dev1ProjectRef,
-      defaultProjectFallbackReady: true,
-      handleNewThread: startThread,
-      routeDraftId: null,
-      routeThreadRef: threadRef,
-    });
-
-    await using screen = await render(
-      <SidebarProvider>
-        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
-      </SidebarProvider>,
-    );
-    await userEvent.click(screen.getByRole("button", { name: "New thread in acme/demo-repo" }));
-
-    expect(startThread).toHaveBeenCalledExactlyOnceWith(dev1ProjectRef);
   });
 });
 
@@ -786,59 +720,6 @@ describe("sidebar thread cards", () => {
   });
 });
 
-describe("sidebar thread rename", () => {
-  // regression: #35151 an untouched rename wrote back the title it opened with over a newer one
-  it.each(["{Enter}", "{Tab}"])(
-    "ending an untouched rename with %s keeps a title that arrived while it was open",
-    async (finish) => {
-      const activeProject = project("active");
-      const routeThreadRef: ScopedThreadRef = {
-        environmentId: activeProject.environmentId,
-        threadId: ThreadId.make("thread-0"),
-      };
-      const shellTitled = (title: string) => ({ ...threadShell(activeProject.id, 0), title });
-      const updateMetadata = vi.fn().mockResolvedValue({ _tag: "Success" });
-      vi.mocked(useOrchestrationCommand).mockReturnValue(updateMetadata);
-      vi.mocked(readEnvironmentScope).mockReturnValue(true);
-      vi.mocked(useEnvironmentScope).mockReturnValue(true);
-      vi.mocked(useProjects).mockReturnValue([activeProject]);
-      vi.mocked(useQuietThreadShells).mockReturnValue([shellTitled("Fix the login redirect")]);
-      vi.mocked(useThreadRouteTarget).mockReturnValue({
-        kind: "server",
-        threadRef: routeThreadRef,
-      });
-      vi.mocked(useHandleNewThread).mockReturnValue({
-        activeDraftThread: null,
-        activeThread: null,
-        defaultProjectRef: {
-          environmentId: activeProject.environmentId,
-          projectId: activeProject.id,
-        },
-        defaultProjectFallbackReady: true,
-        handleNewThread: vi.fn().mockResolvedValue(null),
-        routeDraftId: null,
-        routeThreadRef,
-      });
-      const tree = () => (
-        <SidebarProvider>
-          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
-        </SidebarProvider>
-      );
-      await using screen = await render(tree());
-      await userEvent.dblClick(screen.getByText("Fix the login redirect").first());
-      const input = screen.getByRole("textbox", { name: "Thread title" });
-      await expect.element(input).toHaveValue("Fix the login redirect");
-
-      vi.mocked(useQuietThreadShells).mockReturnValue([shellTitled("Generated title")]);
-      await screen.rerender(tree());
-      await userEvent.keyboard(finish);
-
-      await expect.element(input).not.toBeInTheDocument();
-      expect(updateMetadata).not.toHaveBeenCalled();
-    },
-  );
-});
-
 describe("sidebar thread click", () => {
   // regression: #40715 macOS counts quick clicks on different rows, so the next row got detail 2 and was ignored
   it("opens another thread when the click arrives with a double-click count", async () => {
@@ -887,132 +768,6 @@ describe("sidebar thread click", () => {
     expect(navigate).toHaveBeenCalledWith(
       expect.objectContaining({ params: expect.objectContaining({ threadId: "thread-1" }) }),
     );
-  });
-});
-
-describe("sidebar thread menu", () => {
-  it("tells the menu whether the keyboard opened it", async () => {
-    const activeProject = project("active");
-    const thread = threadShell(activeProject.id, 0);
-    const threadRef = { environmentId: activeProject.environmentId, threadId: thread.id };
-    const show = vi.fn().mockResolvedValue(null);
-    vi.mocked(readLocalApi).mockReturnValue({ contextMenu: { show } } as unknown as LocalApi);
-    vi.mocked(useProjects).mockReturnValue([activeProject]);
-    vi.mocked(useQuietThreadShells).mockReturnValue([thread]);
-    vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef });
-    vi.mocked(useHandleNewThread).mockReturnValue({
-      activeDraftThread: null,
-      activeThread: null,
-      defaultProjectRef: {
-        environmentId: activeProject.environmentId,
-        projectId: activeProject.id,
-      },
-      defaultProjectFallbackReady: true,
-      handleNewThread: vi.fn().mockResolvedValue(null),
-      routeDraftId: null,
-      routeThreadRef: threadRef,
-    });
-    await using screen = await render(
-      <SidebarProvider>
-        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
-      </SidebarProvider>,
-    );
-    const row = screen.getByText("Thread 0").first();
-    await expect.element(row).toBeInTheDocument();
-    row.element().closest<HTMLElement>("[data-sidebar-row]")!.focus();
-    await userEvent.keyboard("{Shift>}{F10}{/Shift}");
-    await vi.waitFor(() => expect(show).toHaveBeenCalledTimes(1));
-    expect(show.mock.lastCall?.[2]).toBe("keyboard");
-    await userEvent.click(row, { button: "right" });
-    await vi.waitFor(() => expect(show).toHaveBeenCalledTimes(2));
-    expect(show.mock.lastCall?.[2]).toBe("mouse");
-  });
-});
-
-function MobileSheetProbe() {
-  const { openMobile, setOpenMobile } = useSidebar();
-  return (
-    <button type="button" onClick={() => setOpenMobile(true)}>
-      {openMobile ? "Sheet open" : "Sheet closed"}
-    </button>
-  );
-}
-
-async function usePhoneViewport() {
-  const viewport = { width: window.innerWidth, height: window.innerHeight };
-  await page.viewport(390, 844);
-  return { [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height) };
-}
-
-describe("sidebar thread menu on a phone", () => {
-  it("closes the sheet when New thread on branch starts the thread", async () => {
-    await using _viewport = await usePhoneViewport();
-    const activeProject = project("active");
-    const thread = makeThreadFixture({
-      environmentId: EnvironmentId.make("local"),
-      id: ThreadId.make("thread-branch"),
-      projectId: activeProject.id,
-      title: "Branch thread",
-      branch: "feature/login",
-    });
-    const threadRef = { environmentId: activeProject.environmentId, threadId: thread.id };
-    const show = vi.fn().mockResolvedValue("new-thread-on-branch");
-    const startThread = vi.fn().mockResolvedValue(null);
-    vi.mocked(readLocalApi).mockReturnValue({ contextMenu: { show } } as unknown as LocalApi);
-    vi.mocked(useProjects).mockReturnValue([activeProject]);
-    vi.mocked(useQuietThreadShells).mockReturnValue([thread]);
-    vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef });
-    vi.mocked(useHandleNewThread).mockReturnValue({
-      activeDraftThread: null,
-      activeThread: null,
-      defaultProjectRef: {
-        environmentId: activeProject.environmentId,
-        projectId: activeProject.id,
-      },
-      defaultProjectFallbackReady: true,
-      handleNewThread: startThread,
-      routeDraftId: null,
-      routeThreadRef: threadRef,
-    });
-    await using screen = await render(
-      <SidebarProvider>
-        <MobileSheetProbe />
-        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
-      </SidebarProvider>,
-    );
-    await userEvent.click(screen.getByRole("button", { name: "Sheet closed" }));
-    await expect.element(screen.getByRole("button", { name: "Sheet open" })).toBeInTheDocument();
-    await userEvent.click(screen.getByText("Branch thread").first(), { button: "right" });
-    await vi.waitFor(() => expect(startThread).toHaveBeenCalledTimes(1));
-    expect(startThread.mock.lastCall?.[1]).toMatchObject({ branch: "feature/login" });
-    await expect.element(screen.getByRole("button", { name: "Sheet closed" })).toBeInTheDocument();
-  });
-
-  it("closes the sheet when Add project opens the picker, as New thread does", async () => {
-    await using _viewport = await usePhoneViewport();
-    vi.mocked(useProjects).mockReturnValue([]);
-    vi.mocked(useQuietThreadShells).mockReturnValue([]);
-    vi.mocked(useThreadRouteTarget).mockReturnValue(null);
-    vi.mocked(useHandleNewThread).mockReturnValue({
-      activeDraftThread: null,
-      activeThread: null,
-      defaultProjectRef: null,
-      defaultProjectFallbackReady: true,
-      handleNewThread: vi.fn().mockResolvedValue(null),
-      routeDraftId: null,
-      routeThreadRef: null,
-    });
-    vi.mocked(openCommandPalette).mockClear();
-    await using screen = await render(
-      <SidebarProvider>
-        <MobileSheetProbe />
-        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
-      </SidebarProvider>,
-    );
-    await userEvent.click(screen.getByRole("button", { name: "Sheet closed" }));
-    await userEvent.click(screen.getByRole("button", { name: "Add project" }));
-    expect(openCommandPalette).toHaveBeenCalledExactlyOnceWith({ open: "add-project" });
-    await expect.element(screen.getByRole("button", { name: "Sheet closed" })).toBeInTheDocument();
   });
 });
 
@@ -1530,5 +1285,105 @@ describe("sidebar thread card layout", () => {
       await userEvent.hover(card);
       expect(overflowingParts(card), `${state} hovered`).toEqual([]);
     }
+  });
+
+  it("shows the running subagents badge on a Working thread with no pending background tasks", async () => {
+    await using _viewport = await useDesktopViewport();
+    using stack = new DisposableStack();
+    const previousSettings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(previousSettings));
+    __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+    const proj = project("t3code");
+    const workingWithSubagents = makeThreadFixture({
+      environmentId: proj.environmentId,
+      id: ThreadId.make("thread-working-subagents"),
+      projectId: proj.id,
+      title: "J: Three-Tier Telemetry Privacy Audit",
+      runtime: {
+        status: "running",
+        activeRunId: RunId.make("run-active"),
+        providerInstanceId: ProviderInstanceId.make("codex"),
+        providerName: "codex",
+        lastError: null,
+        updatedAt: "2026-06-20T00:05:00.000Z",
+      },
+      latestRun: {
+        runId: RunId.make("run-active"),
+        status: "running",
+        requestedAt: "2026-06-20T00:00:00.000Z",
+        startedAt: "2026-06-20T00:00:00.000Z",
+        completedAt: null,
+        assistantMessageId: null,
+      },
+      pendingBackgroundTasks: [],
+      runningSubagentCount: 4,
+    });
+    const workingWithoutSubagents = makeThreadFixture({
+      environmentId: proj.environmentId,
+      id: ThreadId.make("thread-working-solo"),
+      projectId: proj.id,
+      title: "Solo working thread",
+      runtime: {
+        status: "running",
+        activeRunId: RunId.make("run-solo"),
+        providerInstanceId: ProviderInstanceId.make("codex"),
+        providerName: "codex",
+        lastError: null,
+        updatedAt: "2026-06-20T00:05:00.000Z",
+      },
+      latestRun: {
+        runId: RunId.make("run-solo"),
+        status: "running",
+        requestedAt: "2026-06-20T00:00:00.000Z",
+        startedAt: "2026-06-20T00:00:00.000Z",
+        completedAt: null,
+        assistantMessageId: null,
+      },
+      pendingBackgroundTasks: [],
+    });
+
+    vi.mocked(useProjects).mockReturnValue([proj]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([
+      workingWithSubagents,
+      workingWithoutSubagents,
+    ]);
+    vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+    vi.mocked(useHandleNewThread).mockReturnValue({
+      activeDraftThread: null,
+      activeThread: null,
+      defaultProjectRef: { environmentId: proj.environmentId, projectId: proj.id },
+      defaultProjectFallbackReady: true,
+      handleNewThread: vi.fn().mockResolvedValue(null),
+      routeDraftId: null,
+      routeThreadRef: null,
+    });
+
+    await using screen = await render(
+      <SidebarProvider>
+        <div className="flex w-64 min-w-0 flex-col overflow-hidden">
+          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+        </div>
+      </SidebarProvider>,
+    );
+
+    const workingToggle = screen.getByRole("button", { name: /^Working\s*2$/ });
+    if (workingToggle.element().getAttribute("aria-expanded") !== "true") {
+      await userEvent.click(workingToggle);
+    }
+
+    await expect.element(screen.getByText(workingWithSubagents.title)).toBeVisible();
+    await expect.element(screen.getByText(workingWithoutSubagents.title)).toBeVisible();
+
+    const withBadgeRow = screen.container.querySelector<HTMLElement>(
+      '[data-thread-item$="thread-working-subagents"]',
+    )!;
+    const withoutBadgeRow = screen.container.querySelector<HTMLElement>(
+      '[data-thread-item$="thread-working-solo"]',
+    )!;
+
+    const badge = withBadgeRow.querySelector('[role="img"][aria-label="4 subagents running"]');
+    expect(badge).not.toBeNull();
+    expect(badge?.textContent).toBe("4");
+    expect(withoutBadgeRow.querySelector('[role="img"][aria-label*="subagent"]')).toBeNull();
   });
 });

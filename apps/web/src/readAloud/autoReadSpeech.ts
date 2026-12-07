@@ -5,7 +5,7 @@ import {
   type ClipPlayer,
   type SpeechEngine,
   type SpeechEvent,
-} from "@t3tools/client-runtime/read-aloud";
+} from "@t3tools/client-runtime/read-aloud/voice";
 import {
   getEnvironmentSpeechSynthesisStatus,
   speakEnvironmentText,

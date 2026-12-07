@@ -4,7 +4,7 @@ import {
   isContextCompactionActivityGroup,
   isContextHandoffActivityGroup,
   type ThreadFeedEntry,
-} from "../../lib/threadActivity";
+} from "@t3tools/client-runtime/work-log/thread-feed";
 
 // Content-driven rows must be measured by LegendList: returning a fixed size
 // makes the list skip native measurement entirely.

@@ -45,7 +45,7 @@ vi.mock("../../state/threads", async () => {
 });
 
 import { usePullRequestAgentActions } from "./usePullRequestAgentActions";
-import { pullRequestAgentThread } from "./pullRequestAgentTasks";
+import { pullRequestAgentThread } from "@t3tools/client-runtime/pull-request-agent-tasks";
 
 const thread = (id: string) => ({
   id: ThreadId.make(id),

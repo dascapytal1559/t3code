@@ -6,6 +6,7 @@ import { msg } from "gt-react";
 import { useEffect } from "react";
 
 import { m } from "../../i18n/messages";
+import { getFormattingLocale } from "../../i18n/runtime";
 import { useEnvironmentShellStatus } from "../../state/shell";
 import { isThreadRouteSnapshotAuthoritative, isThreadRoutePathname } from "../../threadRoutes";
 import { stackedThreadToast, toastManager } from "../ui/toast";
@@ -37,7 +38,7 @@ export function ThreadLinkPrompt({ threadRef }: { readonly threadRef: ScopedThre
     if (!shellLive) return;
     if (!handledLinkKeys.has(location.key)) {
       handledLinkKeys.add(location.key);
-      const parsed = parseThreadLinkPrompt(location.search, m);
+      const parsed = parseThreadLinkPrompt(location.search, m, { locale: getFormattingLocale() });
       if (!parsed.ok) {
         toastManager.add(
           stackedThreadToast({

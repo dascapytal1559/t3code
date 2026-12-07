@@ -217,7 +217,7 @@ function WorkspaceRootContent() {
           workspaceUsesColumns(state.selectedTab) ? (
           <WorkspaceToolbar sidebar={sidebarNavigation} onNewTask={startNewTask} />
         ) : (
-          <WorkspaceSectionToolbar onNewTask={startNewTask} showCompose={false} />
+          <WorkspaceSectionToolbar />
         )}
       </View>
     </WorkspaceTabsContext>

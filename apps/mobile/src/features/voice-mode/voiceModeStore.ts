@@ -2,7 +2,7 @@ import {
   createAgentMessageTracker,
   prepareSpokenText,
   toSpeakableText,
-} from "@t3tools/client-runtime/read-aloud";
+} from "@t3tools/client-runtime/read-aloud/voice";
 import { rewriteEnvironmentMessageForListening } from "@t3tools/client-runtime/voice-input";
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import * as Option from "effect/Option";

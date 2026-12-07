@@ -51,6 +51,7 @@ it("shows only the model's icon and account badge, never its name, effort or a c
         <ComposerModelControl
           modelOption={{
             key: "claudeAgent:claude-opus-5-5",
+            slug: "claude-opus-5-5",
             label: "Claude Opus 5.5",
             shortName: "Opus 5.5",
             subtitle: "",

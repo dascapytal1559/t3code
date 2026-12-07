@@ -667,7 +667,8 @@ export function UsageStackedChart({
             ],
       )
     : scale.ticks.map((tick) => ({ key: String(tick), tick, y: valueToY(tick, scale.max) }));
-  const format = metric === "tokens" ? formatTokens : (value: number) => formatUsd(value, locale);
+  const format = (value: number) =>
+    metric === "tokens" ? formatTokens(value, locale) : formatUsd(value, locale);
   const formatPeriod = (period: string) =>
     resolution === "hour"
       ? breakdownHourLabel(period, periods, timeZone, hour12, locale)

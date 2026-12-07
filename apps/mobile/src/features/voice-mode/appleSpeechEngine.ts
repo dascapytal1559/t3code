@@ -1,5 +1,5 @@
 import type { VoiceModeNativeModule } from "../../native/voiceMode";
-import type { SpeechEngine, SpeechUtterance } from "@t3tools/client-runtime/read-aloud";
+import type { SpeechEngine, SpeechUtterance } from "@t3tools/client-runtime/read-aloud/voice";
 
 /**
  * iOS's built-in voices (AVSpeechSynthesizer): on the phone, free, and working while locked and

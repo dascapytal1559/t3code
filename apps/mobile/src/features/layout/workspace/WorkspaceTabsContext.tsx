@@ -7,9 +7,7 @@ import { useAtomCommand } from "../../../state/use-atom-command";
 import {
   FORK_HIDDEN_NAVIGATION_TABS,
   isSharedSlotTab,
-  sharedSlotAbsentee,
-  navigationCustomizationAvailable,
-  resolveHiddenNavigationTabs,
+  effectiveHiddenNavigationTabs,
   resolveSelectedNavigationTab,
 } from "./navigation-tab-order";
 import {
@@ -69,10 +67,11 @@ function resolveWorkspaceTabsSelection(
   const saved = AsyncResult.isSuccess(preferences) ? preferences.value : undefined;
   const order = resolveWorkspaceTabOrder(saved?.navigationTabOrder);
   const hidden = [
-    ...(navigationCustomizationAvailable()
-      ? resolveHiddenNavigationTabs(saved?.hiddenNavigationTabs)
-      : []),
-    sharedSlotAbsentee(state.selectedTab, saved?.sharedSlotTab),
+    ...effectiveHiddenNavigationTabs(
+      saved?.hiddenNavigationTabs,
+      state.selectedTab,
+      saved?.sharedSlotTab,
+    ),
     ...FORK_HIDDEN_NAVIGATION_TABS,
   ];
   const selected = resolveSelectedNavigationTab(order, hidden, state.selectedTab);

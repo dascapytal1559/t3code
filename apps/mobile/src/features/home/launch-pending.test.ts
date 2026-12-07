@@ -32,6 +32,7 @@ function environment(
     displayUrl: `https://${id}.example.test`,
     isRelayManaged: false,
     isEnabled: true,
+    isPinned: false,
     connectionState,
     connectionError: connectionState === "reconnecting" ? "Connection failed." : null,
     connectionErrorTraceId: null,

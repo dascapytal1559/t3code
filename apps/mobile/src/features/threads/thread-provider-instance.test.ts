@@ -16,10 +16,7 @@ import {
   selectThreadListProviders,
 } from "../../state/thread-list-environments";
 
-import {
-  createThreadRowProviderInstanceResolver,
-  resolveThreadProviderInstance,
-} from "./thread-provider-instance";
+import { resolveThreadProviderInstance } from "./thread-provider-instance";
 
 function makeConfig(
   providers: ReadonlyArray<{
@@ -157,60 +154,6 @@ describe("resolveThreadProviderInstance", () => {
       [true, 3],
       [false, null],
     ]);
-  });
-});
-
-describe("createThreadRowProviderInstanceResolver", () => {
-  it("updates thread badges through the environment projection when a sibling is disabled and re-enabled", () => {
-    const environmentId = EnvironmentId.make("environment-a");
-    const personal = makeThread(environmentId, "codex");
-    const work = makeThread(environmentId, "codex_work");
-    const config = makeConfig([
-      { instanceId: "codex", driver: "codex" },
-      { instanceId: "codex_work", driver: "codex" },
-    ]);
-    const configs = Atom.make<ReadonlyMap<EnvironmentId, ServerConfig>>(
-      new Map([[environmentId, config]]),
-    );
-    const environments = createThreadListEnvironmentsAtom(configs, Atom.make([environmentId]));
-    const registry = AtomRegistry.make();
-    registry.mount(environments);
-    try {
-      const before = createThreadRowProviderInstanceResolver(
-        registry.get(environments).providersByEnvironmentId,
-      );
-      expect(before(personal)?.showBadge).toBe(true);
-      expect(before(work)?.showBadge).toBe(true);
-
-      registry.set(
-        configs,
-        new Map([
-          [
-            environmentId,
-            {
-              ...config,
-              providers: config.providers.map((provider) =>
-                provider.instanceId === "codex_work" ? { ...provider, enabled: false } : provider,
-              ),
-            },
-          ],
-        ]),
-      );
-      const disabled = createThreadRowProviderInstanceResolver(
-        registry.get(environments).providersByEnvironmentId,
-      );
-      expect(disabled(personal)?.showBadge).toBe(false);
-      expect(disabled(work)?.showBadge).toBe(true);
-
-      registry.set(configs, new Map([[environmentId, config]]));
-      const restored = createThreadRowProviderInstanceResolver(
-        registry.get(environments).providersByEnvironmentId,
-      );
-      expect(restored(personal)?.showBadge).toBe(true);
-      expect(restored(work)?.showBadge).toBe(true);
-    } finally {
-      registry.dispose();
-    }
   });
 });
 

@@ -1,4 +1,4 @@
-import { sentenceStartBefore } from "@t3tools/client-runtime/read-aloud";
+import { sentenceStartBefore } from "@t3tools/client-runtime/read-aloud/voice";
 
 /**
  * Auto read on the desktop as a pure state machine: it reads an agent's new messages in order and

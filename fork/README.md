@@ -9,6 +9,11 @@ list current. Pictures live in `fork/media/` and show made-up data. Fork text on
 screen goes through upstream's translation calls, as
 [Translating the UI](../docs/internals/14_i18n.md) describes, or lint fails. The
 fork's keys show English in the other languages until someone translates them.
+A field the fork adds to a thread or project shell must also be listed in
+`OrchestrationV2ThreadShellPatch` (`packages/contracts/src/orchestrationV2.ts`)
+and, as `"keep"`, in upstream's compact shell wire policy
+(`orchestrationV2ShellWire.ts`, since 0.1.14); the typecheck names any that is
+missing.
 Earlier fork work is archived on the local branch
 `archive/fork-legacy-2026-10-19` and is out of scope for syncs; take from it
 only on request.
@@ -547,8 +552,8 @@ played on the phone.
   He then swapped Warm London for an Australian voice: "Yeah lets go with warm
   melbourne adapted for australian". Warm London stays in the list, and the
   phone's voice picker groups Warm Melbourne under Australian.
-  With an ElevenLabs key set on the environment (Settings → Voice → Read aloud
-  → ElevenLabs key, kept in the secret store like the transcription keys), the
+  With an ElevenLabs key set on the environment (Settings → Voice → Auto read and
+  phone voice → ElevenLabs key, kept in the secret store like the transcription keys), the
   voice list gains the ElevenLabs voices `voiceCatalog.json` names, and the
   threads of the project a voice names (Albert's) read in it until the agent
   picks another; the agent's voice list then offers Project's voice where Same
@@ -2507,6 +2512,19 @@ and `toggleShelfAndReveal` in `Sidebar.tsx`; the drag projection in
 `Sidebar.drag.ts`, which leaves the pinned headers where the browser put them;
 and `readTops` in `Sidebar.shiftGuard.ts`, which skips sticky rows.
 
+Since 0.1.14 upstream's phone has a multi-selection bar whose main button is
+Settle, Un-settle or Archive. Here Pin leads (Unpin when every selected thread is pinned),
+the More menu offers the other, and there is no bulk Settle, Un-settle or
+Archive: `BulkPrimaryThreadAction` in
+`packages/client-runtime/src/state/threadSelection.ts` and
+`features/threads/ThreadListSelectionBar.tsx`. Upstream also moved the
+phone's drag order into `client-runtime/src/state/threadOrder.ts`, whose move
+targets include `"settled"`; the phone's `threadOrder.ts` narrows
+`ThreadMoveDestination` to Pinned and Active. Upstream's trial phone app,
+`apps/mobile-nitro` (not shipped by the fork), has the same Settle actions
+removed so it builds against the fork's runtime; its Settled section and
+Auto-settle settings remain.
+
 ### Snoozing a worker tells FirstMate
 
 When the captain snoozes or wakes a crew thread (the membership the
@@ -3915,16 +3933,21 @@ since the camera gives no file name. Answers to an agent's question take photos
 the same way. Without file support on the server, the + button still opens a
 menu, with the two photo choices.
 
-Carry forward: `takeComposerPhoto` and `composerImageFromPickerAsset` in
-`apps/mobile/src/lib/composerImages.ts` (the library and the camera share the
-second), `ensureCameraAccess` in `apps/mobile/src/lib/cameraAccess.ts`, the
-`camera` action in `ComposerAttachmentButton.tsx`, `onTakeDraftPhoto` in
-`use-composer-attachment-actions.ts`, the `camera` kind in
-`question-attachment-preparation.ts`, and `CAMERA_USAGE` in
-`apps/mobile/app.config.ts`, which both expo-camera and expo-image-picker write
-as the camera prompt.
+Upstream added its own Take Photo in 0.1.14 (#50467), so the fork now rides
+upstream's camera path, `pickComposerMedia({ source: "camera" })`, with its
+iOS Simulator guard ("Could not open the camera."). The fork keeps only what
+upstream lacks: the Open Settings alert in place of upstream's plain error text,
+the time-stamped name, removing the camera's cached shot once attached, and the
+original kept for agents (see [Photo originals for agents](#photo-originals-for-agents)).
 
-Upstream: none. Its + button offers Photo Library and Choose Files.
+Carry forward: inside `pickComposerMedia` in
+`apps/mobile/src/lib/composerImages.ts`, the `ensureCameraAccess` call
+(`apps/mobile/src/lib/cameraAccess.ts`), the photo name and the cache cleanup;
+and `CAMERA_USAGE` in `apps/mobile/app.config.ts`, set on expo-camera and on
+expo-image-picker, since the later plugin writes the camera prompt last.
+
+Upstream: Take Photo since 0.1.14, with a plain error when camera access was
+refused and the picker's own file name.
 
 ## Telemetry off
 
@@ -4366,7 +4389,8 @@ OpenSuperWhisper), so T3 records nothing.
   in front of you. Messages are not marked `listening`, so replies keep their
   usual length.
 - **Automatic wake-ups stay silent,** as on the phone: Settings → Voice →
-  Read aloud → Read replies to automatic wake-ups reads those too.
+  Auto read and phone voice → Read replies to automatic wake-ups reads those
+  too.
 
 How the microphone is known: `t3-apple-speech microphone`
 ([MicrophoneActivity.swift](../native/apple-speech/MicrophoneActivity.swift),
@@ -4392,9 +4416,15 @@ with its row in `VoiceSettingsPanel.tsx` and search entry; the
 `microphoneActivity` bridge (`ipc.ts`, `preload.ts`, `channels.ts`,
 `methods/appleSpeech.ts`); and the shared code in
 [packages/client-runtime/src/read-aloud](../packages/client-runtime/src/read-aloud/),
-which the phone's voice mode uses too.
+which the phone's voice mode uses too, exported as
+`@t3tools/client-runtime/read-aloud/voice`, since upstream's own read aloud
+took `./read-aloud` for `src/readAloud.ts`.
 
-Upstream: none.
+Upstream: since 0.1.14 it has its own read aloud: you play a reply on demand,
+with word highlighting, in the voice set under Settings → Voice → Read aloud
+(off by default; a local model or a cloud voice). Nothing reads by itself. Both stay: upstream's section sits above the fork's
+"Auto read and phone voice" section, and both use the environment's one
+ElevenLabs key (`cloudSpeechCredentials.elevenlabs`).
 
 ## Version
 

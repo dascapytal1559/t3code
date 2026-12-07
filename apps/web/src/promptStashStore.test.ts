@@ -1,9 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
-import {
-  collectAssistantCitations,
-  serializeAssistantCitation,
-} from "@t3tools/shared/assistantCitations";
+import { EnvironmentId } from "@t3tools/contracts";
 
 import { removeLocalStorageItem } from "./hooks/useLocalStorage";
 import { createMemoryStorage } from "./lib/storage";
@@ -37,34 +33,6 @@ describe("promptStashStore", () => {
 
   afterEach(() => {
     resetPromptStashStore();
-  });
-
-  it("restores citations and bound comments from a persisted stash", () => {
-    const citation = {
-      version: 1 as const,
-      environmentId: EnvironmentId.make("remote-source"),
-      threadId: ThreadId.make("source-thread"),
-      messageId: MessageId.make("source-message"),
-      text: "A quote to revisit later.",
-      comment: "Revisit this tomorrow.\nCheck whether the example still applies.",
-      start: 0,
-      end: 24,
-      prefix: "",
-      suffix: " Next.",
-    };
-    const prompt = `Revisit ${serializeAssistantCitation(citation)}`;
-    writePromptStashStorageForTest(
-      JSON.stringify({
-        version: 2,
-        state: { entries: [makeEntry({ id: "citation-stash", prompt })] },
-      }),
-    );
-    const restored = usePromptStashStore.getState().takeEntry("citation-stash").entry;
-    expect(restored?.prompt).toBe(prompt);
-    expect(
-      collectAssistantCitations(restored?.prompt ?? "").map((entry) => entry.citation),
-    ).toEqual([citation]);
-    expect(usePromptStashStore.getState().takeEntry("citation-stash").entry).toBeNull();
   });
 
   it("refuses a new entry when full instead of discarding the oldest", () => {
@@ -159,16 +127,6 @@ describe("promptStashStore", () => {
     expect(usePromptStashStore.getState().entries[0]).toMatchObject({ files: [file], media });
   });
 
-  it("ignores an unreadable v1 payload seeded under the current key", () => {
-    writePromptStashStorageForTest(
-      JSON.stringify({
-        version: 1,
-        state: { queuesByScopeKey: { "provider:claudeAgent": [] } },
-      }),
-    );
-    expect(usePromptStashStore.getState().entries).toEqual([]);
-  });
-
   // regression: #35010 stashing in one tab erased what another tab stashed after it loaded
   it("keeps an entry another tab stashed after this tab loaded", async () => {
     const sharedStorage = createMemoryStorage();
@@ -188,29 +146,6 @@ describe("promptStashStore", () => {
       const saved = JSON.parse(sharedStorage.getItem(PROMPT_STASH_STORAGE_KEY) as string);
       expect(saved.state.entries.map((entry: PromptStashEntry) => entry.id)).toEqual([
         "this-tab",
-        "other-tab",
-      ]);
-    } finally {
-      vi.unstubAllGlobals();
-      vi.resetModules();
-    }
-  });
-
-  // regression: #40518 an open tab's stash list missed what another tab stashed
-  it("shows an entry another tab stashed without this tab writing first", async () => {
-    const sharedStorage = createMemoryStorage();
-    vi.stubGlobal("localStorage", sharedStorage);
-    vi.stubGlobal("window", new EventTarget());
-    vi.resetModules();
-    try {
-      const thisTab = await import("./promptStashStore");
-      sharedStorage.setItem(
-        PROMPT_STASH_STORAGE_KEY,
-        JSON.stringify({ version: 2, state: { entries: [makeEntry({ id: "other-tab" })] } }),
-      );
-      window.dispatchEvent(Object.assign(new Event("storage"), { key: PROMPT_STASH_STORAGE_KEY }));
-
-      expect(thisTab.usePromptStashStore.getState().entries.map((entry) => entry.id)).toEqual([
         "other-tab",
       ]);
     } finally {

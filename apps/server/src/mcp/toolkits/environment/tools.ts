@@ -33,6 +33,7 @@ import * as UsageOrigins from "../../../usage/UsageOrigins.ts";
 import * as UsageService from "../../../usage/UsageService.ts";
 import * as ServerEnvironment from "../../../environment/ServerEnvironment.ts";
 import * as Orchestrator from "../../../orchestration-v2/Orchestrator.ts";
+import * as McpSignIn from "../../../mcpApps/McpSignIn.ts";
 import * as HostResources from "../../../resourceTelemetry/HostResources.ts";
 import * as ThreadCommandExecutor from "../../../orchestration-v2/ThreadCommandExecutor.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
@@ -64,6 +65,7 @@ const shared = {
     ThreadCommandExecutor.ThreadCommandExecutor,
     Orchestrator.OrchestratorV2,
     HostResources.HostResources,
+    McpSignIn.McpSignIn,
   ],
 };
 const Machine = Schema.Struct({

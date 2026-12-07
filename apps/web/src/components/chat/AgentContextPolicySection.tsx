@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 
 import { formatContextWindowTokens } from "~/lib/contextWindow";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
+import { useFormattingLocale } from "~/i18n/I18nProvider";
 
 /** Fork: a pinned agent's two context events, as its project settings resolve them. */
 export interface AgentContextPolicyControl {
@@ -24,6 +25,7 @@ const CACHE_COLD_CHOICES: readonly AgentCacheColdChoice[] = ["compact", "newSess
 /** Fork: what a pinned agent does when its context fills or its cache goes cold, and the choice. */
 export function AgentContextPolicySection({ control }: { control: AgentContextPolicyControl }) {
   const gt = useGT();
+  const formattingLocale = useFormattingLocale();
   const { contextFull, cacheCold } = control.policy;
   const disabled = control.disabledReason !== null;
 
@@ -31,19 +33,19 @@ export function AgentContextPolicySection({ control }: { control: AgentContextPo
     contextFull.choice === "newSession"
       ? contextFull.newSessionAtTokens === null
         ? gt`A new session starts after a turn that ends near Claude's limit.`
-        : gt`A new session starts after a turn that ends past ~${{ tokens: formatContextWindowTokens(contextFull.newSessionAtTokens) }}.`
+        : gt`A new session starts after a turn that ends past ~${{ tokens: formatContextWindowTokens(contextFull.newSessionAtTokens, formattingLocale) }}.`
       : contextFull.autoCompactOff
         ? gt`Claude's auto-compact is off for this agent, so nothing happens.`
         : contextFull.compactAtTokens === null
           ? gt`Claude compacts when it nears its limit.`
-          : gt`Claude compacts at ~${{ tokens: formatContextWindowTokens(contextFull.compactAtTokens) }}.`;
+          : gt`Claude compacts at ~${{ tokens: formatContextWindowTokens(contextFull.compactAtTokens, formattingLocale) }}.`;
   const cacheColdDetail =
     cacheCold.choice === "compact"
-      ? gt`Compacts ${{ minutes: cacheCold.compactLeadMinutes }} min before the cache expires, once past ${{ tokens: formatContextWindowTokens(cacheCold.compactMinTokens) }}.`
+      ? gt`Compacts ${{ minutes: cacheCold.compactLeadMinutes }} min before the cache expires, once past ${{ tokens: formatContextWindowTokens(cacheCold.compactMinTokens, formattingLocale) }}.`
       : cacheCold.choice === "newSession"
         ? cacheCold.after === "cache" || cacheCold.after === null
-          ? gt`A new session starts when the cache expires, once past ${{ tokens: formatContextWindowTokens(cacheCold.newSessionMinTokens) }}.`
-          : gt`A new session starts after ${{ minutes: cacheCold.after }} min quiet, once past ${{ tokens: formatContextWindowTokens(cacheCold.newSessionMinTokens) }}.`
+          ? gt`A new session starts when the cache expires, once past ${{ tokens: formatContextWindowTokens(cacheCold.newSessionMinTokens, formattingLocale) }}.`
+          : gt`A new session starts after ${{ minutes: cacheCold.after }} min quiet, once past ${{ tokens: formatContextWindowTokens(cacheCold.newSessionMinTokens, formattingLocale) }}.`
         : gt`Nothing happens; the next turn re-reads the context uncached.`;
 
   const compactLabel = <T context="choice: compact the agent's context">Compact</T>;

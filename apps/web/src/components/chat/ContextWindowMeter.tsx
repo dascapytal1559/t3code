@@ -11,6 +11,7 @@ import {
   AgentContextPolicySection,
   type AgentContextPolicyControl,
 } from "./AgentContextPolicySection";
+import { useFormattingLocale } from "~/i18n/I18nProvider";
 
 function formatPercentage(value: number | null): string | null {
   if (value === null || !Number.isFinite(value)) {
@@ -43,6 +44,7 @@ export function ContextWindowMeter(props: {
     agentContextPolicy,
   } = props;
   const gt = useGT();
+  const formattingLocale = useFormattingLocale();
   const hasActions =
     onCompact !== undefined || onStartNewSession !== undefined || agentContextPolicy !== undefined;
   const usedPercentage = formatPercentage(usage.usedPercentage);
@@ -71,7 +73,7 @@ export function ContextWindowMeter(props: {
             aria-label={
               usage.maxTokens !== null && usedPercentage
                 ? gt`Context window ${{ used: usedPercentage }} used`
-                : gt`Context window ${{ tokens: formatContextWindowTokens(usage.usedTokens) }} tokens used`
+                : gt`Context window ${{ tokens: formatContextWindowTokens(usage.usedTokens, formattingLocale) }} tokens used`
             }
           >
             <span className="relative flex size-5 items-center justify-center">
@@ -124,13 +126,13 @@ export function ContextWindowMeter(props: {
                 <span>{usedPercentage}</span>
                 <span className="mx-1">·</span>
                 <span>
-                  {formatContextWindowTokens(usage.usedTokens)}/
-                  {formatContextWindowTokens(usage.maxTokens ?? null)}
+                  {formatContextWindowTokens(usage.usedTokens, formattingLocale)}/
+                  {formatContextWindowTokens(usage.maxTokens ?? null, formattingLocale)}
                 </span>
               </div>
             ) : (
               <div className="text-secondary-label text-2xs tabular-nums">
-                {formatContextWindowTokens(usage.usedTokens)}
+                {formatContextWindowTokens(usage.usedTokens, formattingLocale)}
               </div>
             )}
           </div>
@@ -155,7 +157,7 @@ export function ContextWindowMeter(props: {
                 <T>Total processed</T>
               </span>
               <span className="font-medium tabular-nums text-secondary-label">
-                {formatContextWindowTokens(totalProcessedTokens)}
+                {formatContextWindowTokens(totalProcessedTokens, formattingLocale)}
               </span>
             </div>
           ) : null}

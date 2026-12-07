@@ -25,9 +25,10 @@ the totals for Codex or Claude Code 2.0.63 and newer, because those runs save no
 T3 Code reads an agent's local history only for agents you have turned on and allowed. The first
 time you open Usage, it asks which agents to include; change your answer per agent in
 **Settings → Providers → Usage access** (web/desktop). Folders listed in `usageArchiveDirs` are
-copies you placed there, so they are read without asking. Grok, Grok Build and OpenCode Go limits, Claude reset
-credits, Claude's live limit reading, and matching Claude limits to your account read the agent's
-sign-in, so they also wait for this permission; until then Claude's limits come from the CLI alone.
+copies you placed there, so they are read without asking. Grok, Grok Build, OpenCode Go and
+Antigravity limits, Claude reset credits, Claude's live limit reading, and matching Claude limits to
+your account read the agent's sign-in, so they also wait for this permission; until then Claude's
+limits come from the CLI alone.
 
 The server keeps scanned usage history for 367 days by default, enough for the 12 months view.
 Claude Code deletes its own transcripts after 30 days, so for older Claude usage this history is the

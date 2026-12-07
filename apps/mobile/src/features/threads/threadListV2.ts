@@ -8,9 +8,6 @@ import {
   resolveSnoozePresets,
   snoozeWakeLabel,
   threadWokeAt,
-} from "@t3tools/client-runtime/state/thread-settled";
-import {
-  hasUnseenRunFailure,
   type SnoozePreset,
 } from "@t3tools/client-runtime/state/thread-settled";
 import type {
@@ -27,15 +24,12 @@ import {
   resolveAppCoordinatorGroup,
   resolveCrewStatusLabel,
 } from "@t3tools/client-runtime/coordinator-group";
+import { resolveThreadProviderStack } from "@t3tools/client-runtime/state/models";
 import {
-  resolveThreadConnectionStatus,
-  resolveThreadProviderStack,
-} from "@t3tools/client-runtime/state/models";
-import {
+  filterSearchableThreads,
   threadSearchMatchKey,
-  threadSearchSubject,
 } from "@t3tools/client-runtime/state/thread-search";
-import { foldSearchQuery, rankSearchItems, scoreThreadSearch } from "@t3tools/shared/paletteSearch";
+import { foldSearchQuery } from "@t3tools/shared/paletteSearch";
 import {
   createInboxReturnTracker,
   isThreadWorking,
@@ -43,16 +37,29 @@ import {
   sortWorkingThreadsBySend,
 } from "@t3tools/client-runtime/state/thread-inbox";
 import {
+  buildProjectFolderSections,
+  filterVisibleThreadListThreads,
+  projectFolderListItemsAreEqual,
+  searchThreadList,
+  spliceProjectFolderListItems,
+  type ThreadListV2ProjectFolder,
+  type ThreadListV2ProjectFolderListItem,
+  type ThreadListV2ProjectFolderMoreListItem,
+  type ThreadListV2ProjectFolders,
+  type ThreadListV2Variant,
+} from "@t3tools/client-runtime/state/thread-list";
+import {
+  hasUnseenCompletion,
+  resolveThreadListRowStatus,
+  resolveThreadListStatus,
+  type ThreadListStatus,
+} from "@t3tools/client-runtime/state/thread-status";
+import {
   sortActiveThreadsByOrderKey,
   resolveThreadActivityTimestamp,
   sortPinnedThreadsByOrderKey,
 } from "@t3tools/client-runtime/state/thread-sort";
-import {
-  isIndefiniteSnooze,
-  isListedThreadLineage,
-  type EnvironmentId,
-  type ProjectId,
-} from "@t3tools/contracts";
+import { isIndefiniteSnooze, type EnvironmentId, type ProjectId } from "@t3tools/contracts";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import type { MenuAction } from "@react-native-menu/menu";
 
@@ -83,18 +90,7 @@ export function resolveThreadListV2ProviderStack(
   return stack.at(-1)?.instanceId === currentInstanceId ? stack : [];
 }
 
-export type ThreadListV2Status =
-  | "connecting"
-  | "reconnecting"
-  | "offline"
-  | "approval"
-  | "input"
-  | "request"
-  | "working"
-  | "waiting"
-  | "failed"
-  | "limited"
-  | "ready";
+export type ThreadListV2Status = ThreadListStatus;
 export type ThreadListV2SwipeAction = "snooze" | "unsnooze";
 
 /**
@@ -266,20 +262,7 @@ export function threadListV2LayoutTime(input: {
   return new Date(previousWakeAt ?? (nextWakeAt === undefined ? 0 : nextWakeAt - 1)).toISOString();
 }
 
-export function threadHasUnseenCompletion(
-  thread: Pick<EnvironmentThreadShell, "latestRun" | "lastVisitedAt">,
-): boolean {
-  const completedAt = thread.latestRun?.completedAt;
-  if (!completedAt) return false;
-  const status = thread.latestRun?.status;
-  if (status === "interrupted" || status === "cancelled") return false;
-  const completedAtMs = Date.parse(completedAt);
-  if (Number.isNaN(completedAtMs)) return false;
-  if (!thread.lastVisitedAt) return false;
-  const lastVisitedAtMs = Date.parse(thread.lastVisitedAt);
-  if (Number.isNaN(lastVisitedAtMs)) return true;
-  return completedAtMs > lastVisitedAtMs;
-}
+export { hasUnseenCompletion as threadHasUnseenCompletion };
 
 export function resolveThreadListV2WokeAt(
   thread: EnvironmentThreadShell,
@@ -295,50 +278,7 @@ export function resolveThreadListV2WokeAt(
     : null;
 }
 
-export function resolveThreadListV2Status(
-  thread: Pick<
-    EnvironmentThreadShell,
-    | "hasPendingApprovals"
-    | "hasPendingUserInput"
-    | "pendingSubagentRequest"
-    | "pendingGuestMessageCount"
-    | "runtime"
-    | "blockedOnThreadWait"
-    | "connectionPhase"
-    | "pendingBackgroundTasks"
-    | "remoteWorking"
-  >,
-): ThreadListV2Status {
-  if (thread.hasPendingApprovals || thread.pendingSubagentRequest === "approval") {
-    return "approval";
-  }
-  if (thread.hasPendingUserInput || thread.pendingSubagentRequest === "user_input") {
-    return "input";
-  }
-  // A guest is waiting on the owner; the agent's own requests come first.
-  if ((thread.pendingGuestMessageCount ?? 0) > 0) {
-    return "request";
-  }
-  const connectionStatus = resolveThreadConnectionStatus(thread);
-  if (connectionStatus !== null) return connectionStatus;
-  if (thread.runtime?.status === "running" && thread.blockedOnThreadWait === true) {
-    return "waiting";
-  }
-  if (
-    thread.runtime !== null &&
-    ["preparing", "queued", "starting", "running", "waiting"].includes(thread.runtime.status)
-  ) {
-    return "working";
-  }
-  if (thread.runtime?.status === "idle") {
-    return "waiting";
-  }
-  if (thread.remoteWorking) return "working";
-  if (thread.runtime?.status === "failed") {
-    return thread.runtime.lastErrorClass === "usage_limit" ? "limited" : "failed";
-  }
-  return "ready";
-}
+export const resolveThreadListV2Status = resolveThreadListStatus;
 
 /** Fork: a project's agent name heads its thread cards in place of the title and project line. */
 export function resolveThreadListV2CardHeading(
@@ -355,7 +295,7 @@ export function resolveThreadListV2CardHeading(
 export function threadListV2RowAccessibilityLabel(
   input: {
     readonly title: string;
-    readonly variant: "card" | "slim";
+    readonly variant: ThreadListV2Variant;
     readonly woke: boolean;
     readonly statusLabel: string | undefined;
     readonly timeLabel: string;
@@ -384,32 +324,11 @@ export function threadListV2RowAccessibilityLabel(
     .join(", ");
 }
 
-/** Row status: a failure the user has already opened settles to ready, like Done. */
-export function resolveThreadListV2RowStatus(
-  thread: Parameters<typeof resolveThreadListV2Status>[0] &
-    Pick<EnvironmentThreadShell, "latestRun" | "lastVisitedAt">,
-): ThreadListV2Status {
-  const status = resolveThreadListV2Status(thread);
-  // A runtime failure without a failed run has nothing to date it, so it stays.
-  if (status !== "failed" || thread.latestRun?.status !== "failed") return status;
-  return hasUnseenRunFailure(thread) ? status : "ready";
-}
+export const resolveThreadListV2RowStatus = resolveThreadListRowStatus;
 
 function parseTimestampMs(isoDate: string): number {
   const parsed = Date.parse(isoDate);
   return Number.isNaN(parsed) ? 0 : parsed;
-}
-
-function sortThreadsForListV2<
-  T extends {
-    readonly id: string;
-    readonly createdAt: string;
-    readonly unsettledAt?: string | null | undefined;
-    readonly activeOrderKey?: string | null | undefined;
-    readonly environmentId?: string | undefined;
-  },
->(threads: readonly T[]): T[] {
-  return sortActiveThreadsByOrderKey(threads);
 }
 
 export function getThreadListV2OrderedSection(input: {
@@ -417,10 +336,13 @@ export function getThreadListV2OrderedSection(input: {
   readonly section: "pinned" | "active";
   readonly pendingOrder?: PendingThreadOrder | null;
   readonly now: string;
+  readonly delegatedUnderParent?: ReadonlySet<string>;
   readonly snoozeEnvironmentIds?: ReadonlySet<EnvironmentId>;
 }): EnvironmentThreadShell[] {
-  const threads = input.threads.filter((thread) => {
-    if (thread.archivedAt !== null || !isListedThreadLineage(thread.lineage)) return false;
+  const visible = filterVisibleThreadListThreads(input.threads, {
+    delegatedUnderParent: input.delegatedUnderParent,
+  });
+  const threads = visible.filter((thread) => {
     if (
       (input.snoozeEnvironmentIds?.has(thread.environmentId) ?? true) &&
       effectiveSnoozed(thread, { now: input.now })
@@ -455,6 +377,7 @@ export function resolveThreadListV2RowMoves(input: {
   readonly section: "pinned" | "active";
   readonly pendingOrder?: PendingThreadOrder | null;
   readonly now: string;
+  readonly delegatedUnderParent?: ReadonlySet<string>;
   readonly snoozeEnvironmentIds?: ReadonlySet<EnvironmentId>;
   readonly reorderableEnvironmentIds: ReadonlySet<EnvironmentId>;
   readonly agents?: ReadonlySet<EnvironmentThreadShell>;
@@ -488,7 +411,7 @@ export function resolveThreadListV2RowMoves(input: {
 
 export interface ThreadListV2Item {
   readonly thread: EnvironmentThreadShell;
-  readonly variant: "card" | "slim";
+  readonly variant: ThreadListV2Variant;
   readonly snoozed: boolean;
   readonly pinned: boolean;
   readonly wokeAt: string | null;
@@ -499,6 +422,7 @@ export interface ThreadListV2Item {
 
 export interface ThreadListV2Layout {
   readonly items: ThreadListV2Item[];
+  readonly projectFolders?: ReadonlyArray<ThreadListV2ProjectFolder> | null;
   /** Fork: every thread the layout places, shown or on a closed shelf. */
   readonly listedCount: number;
   readonly workingCount: number;
@@ -525,6 +449,7 @@ export interface ThreadListV2ThreadListItem {
   readonly showTrailingDivider: boolean;
   /** Include queued state in item equality; outbox writes do not update thread shells. */
   readonly hasQueuedMessages: boolean;
+  readonly reorderSupported: boolean;
   readonly moveUpTarget: string | null;
   readonly moveDownTarget: string | null;
 }
@@ -595,6 +520,8 @@ export type ThreadListV2ListItem =
   | ThreadListV2AgentTilesListItem
   | ThreadListV2WorkersShelfListItem
   | ThreadListV2PendingListItem
+  | ThreadListV2ProjectFolderListItem
+  | ThreadListV2ProjectFolderMoreListItem
   | ThreadListV2WorkingShelfListItem
   | ThreadListV2SnoozeShelfListItem;
 
@@ -619,6 +546,7 @@ export function threadListV2ListItemsAreEqual(
         previous.snoozePresetMinute === item.snoozePresetMinute &&
         previous.showTrailingDivider === item.showTrailingDivider &&
         previous.hasQueuedMessages === item.hasQueuedMessages &&
+        previous.reorderSupported === item.reorderSupported &&
         previous.moveUpTarget === item.moveUpTarget &&
         previous.moveDownTarget === item.moveDownTarget
       );
@@ -638,6 +566,9 @@ export function threadListV2ListItemsAreEqual(
         previous.expanded === item.expanded &&
         previous.disabled === item.disabled
       );
+    case "v2-project-folder":
+    case "v2-project-folder-more":
+      return projectFolderListItemsAreEqual(previous, item);
     case "v2-pending":
       return (
         previous.type === "v2-pending" &&
@@ -685,10 +616,10 @@ function resolveThreadListV2ItemTimeLabel(
   const { thread, variant } = item;
   if (showSnoozeWakeLabel) return "";
   if (
-    variant === "card" &&
+    variant !== "slim" &&
     (resolveThreadListV2RowStatus(thread) !== "ready" ||
       item.wokeAt !== null ||
-      threadHasUnseenCompletion(thread))
+      hasUnseenCompletion(thread))
   )
     return "";
   return relativeTime(
@@ -701,6 +632,7 @@ function resolveThreadListV2ItemTimeLabel(
 export function buildThreadListV2ListItems(input: {
   readonly items: ReadonlyArray<ThreadListV2Item>;
   readonly pendingTasks: ReadonlyArray<PendingNewTask>;
+  readonly projectFolders?: ThreadListV2Layout["projectFolders"];
   /** Fork: the agent tiles, which lead the list. */
   readonly agents?: ReadonlyArray<ThreadListV2Item>;
   /** Fork: the Workers section, which holds the rest of the list; none while searching. */
@@ -717,6 +649,9 @@ export function buildThreadListV2ListItems(input: {
   readonly parkedShelfHeaderIndex?: number | null;
   readonly snoozeLabelNow?: string;
   readonly snoozeEnvironmentIds?: ReadonlySet<EnvironmentId>;
+  readonly pinReorderEnvironmentIds?: ReadonlySet<EnvironmentId>;
+  readonly activeReorderEnvironmentIds?: ReadonlySet<EnvironmentId>;
+  readonly workingShelfEnabled?: boolean;
   readonly queuedThreadKeys?: ReadonlySet<string>;
   readonly moveTargets?: ReadonlyMap<string, ThreadListV2RowMoves>;
   readonly shelfPreferencesLoading?: boolean;
@@ -741,6 +676,12 @@ export function buildThreadListV2ListItems(input: {
       item.variant === "card"
         ? input.moveTargets?.get(`${item.thread.environmentId}:${item.thread.id}`)
         : undefined;
+    const reorderSupported =
+      !item.snoozed &&
+      (item.pinned
+        ? input.pinReorderEnvironmentIds?.has(item.thread.environmentId) === true
+        : input.workingShelfEnabled !== true &&
+          input.activeReorderEnvironmentIds?.has(item.thread.environmentId) === true);
     return {
       type: "v2-thread",
       key: `v2-thread:${item.thread.environmentId}:${item.thread.id}`,
@@ -751,6 +692,7 @@ export function buildThreadListV2ListItems(input: {
       showTrailingDivider: false,
       hasQueuedMessages:
         queuedThreadKeys?.has(`${item.thread.environmentId}:${item.thread.id}`) === true,
+      reorderSupported,
       moveUpTarget: move?.moveUpTarget ?? null,
       moveDownTarget: move?.moveDownTarget ?? null,
     };
@@ -771,8 +713,13 @@ export function buildThreadListV2ListItems(input: {
   const scheduledEnd = parkedShelfHeaderIndex ?? threadItems.length;
   const workingEnd = scheduledShelfHeaderIndex ?? scheduledEnd;
   const activeEnd = workingShelfHeaderIndex ?? workingEnd;
-  const result: ThreadListV2ListItem[] = [...pendingItems, ...threadItems.slice(0, activeEnd)];
   const shelfDisabled = input.shelfPreferencesLoading === true;
+  const result: ThreadListV2ListItem[] = [
+    ...pendingItems,
+    ...(input.projectFolders != null
+      ? spliceProjectFolderListItems(threadItems, activeEnd, input.projectFolders, shelfDisabled)
+      : threadItems.slice(0, activeEnd)),
+  ];
   if (workingShelfHeaderIndex !== null && workingCount > 0) {
     result.push({
       type: "v2-working-shelf",
@@ -857,12 +804,16 @@ export function buildThreadListV2Items(input: {
     readonly environmentId: EnvironmentId;
     readonly projectId: ProjectId;
   }> | null;
+  readonly delegatedUnderParent?: ReadonlySet<string>;
   readonly searchQuery: string;
   readonly matchedThreadKeys?: ReadonlySet<string>;
+  readonly projectTitleByKey?: ReadonlyMap<string, string>;
+  readonly environmentLabelById?: ReadonlyMap<EnvironmentId, string>;
   readonly snoozeEnvironmentIds?: ReadonlySet<EnvironmentId>;
   readonly now: string;
   readonly workingShelfEnabled?: boolean;
   readonly workingShelfExpanded?: boolean;
+  readonly projectFolders?: ThreadListV2ProjectFolders | null;
   readonly isWorking?: (thread: EnvironmentThreadShell) => boolean;
   readonly inboxReturnAt?: (thread: EnvironmentThreadShell) => number | undefined;
   readonly scheduledShelfExpanded?: boolean;
@@ -873,7 +824,7 @@ export function buildThreadListV2Items(input: {
   /**
    * Fork: the Workers page orders by what each thread is doing (`resolveThreadListV2WorkerRank`)
    * instead of a Working shelf; within a rank the list keeps its own order. Scheduled and Parked
-   * stay last.
+   * stay last. Project folders keep their own order.
    */
   readonly ranked?: boolean;
   /**
@@ -894,51 +845,25 @@ export function buildThreadListV2Items(input: {
             pendingOrder: null,
           }),
         );
-  const query = foldSearchQuery(input.searchQuery);
-  const nowMs = Date.parse(now);
   const projectKeys = input.projectRefs
     ? new Set(input.projectRefs.map((ref) => `${ref.environmentId}:${ref.projectId}`))
     : null;
-
-  const workingShelfEnabled = input.workingShelfEnabled === true;
+  const projectFolders = input.projectFolders ?? null;
+  const workingShelfEnabled = input.workingShelfEnabled === true && projectFolders === null;
   const pinned: EnvironmentThreadShell[] = [];
   const active: EnvironmentThreadShell[] = [];
   const working: EnvironmentThreadShell[] = [];
   const scheduled: EnvironmentThreadShell[] = [];
   const parked: EnvironmentThreadShell[] = [];
   let nextSnoozeWakeAt: string | null = null;
-  const listedThreads = input.threads.filter(
-    (thread) =>
-      thread.archivedAt === null &&
-      isListedThreadLineage(thread.lineage) &&
-      (input.environmentId === null || thread.environmentId === input.environmentId) &&
-      (projectKeys === null || projectKeys.has(`${thread.environmentId}:${thread.projectId}`)),
-  );
-  // The same matches as the command palette, typo fallback included. Only
-  // listed threads are ranked: a hidden exact match must not turn typos off.
-  const rankedMatches =
-    query.length > 0
-      ? rankSearchItems(listedThreads, (thread, options) =>
-          scoreThreadSearch(query, threadSearchSubject(thread, null), nowMs, {
-            ...options,
-            picks: false,
-          }),
-        ).map(({ item }) => item)
-      : null;
-  const matchingThreads = rankedMatches === null ? null : new Set(rankedMatches);
+  const listedThreads = filterVisibleThreadListThreads(input.threads, {
+    environmentId: input.environmentId,
+    scopedProjectKeys: projectKeys,
+    delegatedUnderParent: input.delegatedUnderParent,
+  });
   const crew = resolveAppCoordinatorGroup(listedThreads).crew;
-  // Threads listed only because their messages match; only their rows show
-  // the message and open at it.
-  const contentOnlyThreadKeys = new Set<string>();
+  // Fork: no Settled section; a settled thread lists wherever it would otherwise go.
   for (const thread of listedThreads) {
-    if (matchingThreads !== null && !matchingThreads.has(thread)) {
-      const key = threadSearchMatchKey({
-        environmentId: thread.environmentId,
-        threadId: thread.id,
-      });
-      if (input.matchedThreadKeys?.has(key) !== true) continue;
-      contentOnlyThreadKeys.add(key);
-    }
     if (input.agents?.has(thread) === true) continue;
     if (
       input.scopeThreadKeys !== undefined &&
@@ -971,23 +896,38 @@ export function buildThreadListV2Items(input: {
     }
   }
 
-  if (rankedMatches !== null) {
+  if (foldSearchQuery(input.searchQuery).length > 0) {
     // Searching lists every match by rank across shelves, as the palette and
     // the web sidebar do, then threads listed for their messages in the
     // server's order. Each row keeps its shelf's look.
+    const { titleMatches, contentMatches } = searchThreadList(
+      filterSearchableThreads(listedThreads),
+      input.searchQuery,
+      input.matchedThreadKeys,
+      Date.parse(now),
+      {
+        ...(input.projectTitleByKey === undefined
+          ? {}
+          : {
+              projectTitleOf: (thread) =>
+                input.projectTitleByKey?.get(`${thread.environmentId}:${thread.projectId}`) ?? null,
+            }),
+        ...(input.environmentLabelById === undefined
+          ? {}
+          : {
+              environmentLabelOf: (thread) =>
+                input.environmentLabelById?.get(thread.environmentId) ?? null,
+            }),
+      },
+    );
+    const contentOnlyThreadKeys = new Set(
+      contentMatches.map((thread) =>
+        threadSearchMatchKey({ environmentId: thread.environmentId, threadId: thread.id }),
+      ),
+    );
     const snoozedThreads = new Set([...scheduled, ...parked]);
     const pinnedThreads = new Set(pinned);
-    const threadByKey = new Map(
-      listedThreads.map((thread) => [
-        threadSearchMatchKey({ environmentId: thread.environmentId, threadId: thread.id }),
-        thread,
-      ]),
-    );
-    const contentOnly = [...(input.matchedThreadKeys ?? [])].flatMap((key) => {
-      const thread = contentOnlyThreadKeys.has(key) ? threadByKey.get(key) : undefined;
-      return thread ? [thread] : [];
-    });
-    const results = [...rankedMatches, ...contentOnly];
+    const results = [...titleMatches, ...contentMatches];
     return {
       items: results.map((thread, index) => ({
         thread,
@@ -1010,9 +950,12 @@ export function buildThreadListV2Items(input: {
     };
   }
 
-  const orderedActive = workingShelfEnabled
-    ? sortInboxThreadsByReturn(active, input.inboxReturnAt)
-    : applyPendingThreadOrder(sortThreadsForListV2(active), "active", pending);
+  const orderedActive =
+    projectFolders !== null
+      ? sortWorkingThreadsBySend(active)
+      : workingShelfEnabled
+        ? sortInboxThreadsByReturn(active, input.inboxReturnAt)
+        : applyPendingThreadOrder(sortActiveThreadsByOrderKey(active), "active", pending);
   const orderedWorking = sortWorkingThreadsBySend(working);
   const orderedScheduled = [...scheduled].sort(
     (left, right) =>
@@ -1041,10 +984,19 @@ export function buildThreadListV2Items(input: {
     "pinned",
     pending,
   );
-  const unshelved = [...orderedPinned, ...orderedActive];
+  const builtFolders =
+    projectFolders === null
+      ? null
+      : buildProjectFolderSections({
+          projectFolders,
+          activeThreads: orderedActive,
+          startIndex: orderedPinned.length,
+          selectedThreadKey,
+        });
+  const unshelved = builtFolders ? orderedPinned : [...orderedPinned, ...orderedActive];
   const rankOf = (thread: EnvironmentThreadShell) =>
     resolveThreadListV2WorkerRank(thread, { now, crew: crew.has(thread) });
-  for (const thread of input.ranked
+  for (const thread of input.ranked && builtFolders === null
     ? unshelved
         .map((thread, index) => ({ thread, index, rank: rankOf(thread) }))
         .sort((left, right) => left.rank - right.rank || left.index - right.index)
@@ -1055,6 +1007,16 @@ export function buildThreadListV2Items(input: {
       variant: "card",
       snoozed: false,
       pinned: thread.pinnedAt != null,
+      wokeAt: resolveThreadListV2WokeAt(thread, { now }),
+      isLast: false,
+    });
+  }
+  for (const thread of builtFolders?.visibleThreads ?? []) {
+    items.push({
+      thread,
+      variant: "folder",
+      snoozed: false,
+      pinned: false,
       wokeAt: resolveThreadListV2WokeAt(thread, { now }),
       isLast: false,
     });
@@ -1096,6 +1058,7 @@ export function buildThreadListV2Items(input: {
       : items.map((item) => (crew.has(item.thread) ? { ...item, crew: true } : item));
   return {
     items: crewItems,
+    projectFolders: builtFolders?.folders ?? null,
     listedCount: pinned.length + active.length + working.length + scheduled.length + parked.length,
     workingCount: orderedWorking.length,
     workingShelfHeaderIndex,
@@ -1104,7 +1067,7 @@ export function buildThreadListV2Items(input: {
     parkedCount: orderedParked.length,
     parkedShelfHeaderIndex,
     nextSnoozeWakeAt,
-    contentOnlyThreadKeys,
+    contentOnlyThreadKeys: new Set<string>(),
   };
 }
 
@@ -1115,9 +1078,7 @@ export function buildThreadListV2Items(input: {
 export function resolveThreadListV2AgentThreads(
   threads: ReadonlyArray<EnvironmentThreadShell>,
 ): EnvironmentThreadShell[] {
-  const listed = threads.filter(
-    (thread) => thread.archivedAt === null && isListedThreadLineage(thread.lineage),
-  );
+  const listed = filterVisibleThreadListThreads(threads);
   const crew = resolveAppCoordinatorGroup(listed).crew;
   return sortPinnedThreadsByOrderKey(
     listed.filter((thread) => thread.pinnedAt != null && !crew.has(thread)),
@@ -1187,9 +1148,7 @@ export function resolveThreadListV2CoordinatorCrew(input: {
   /** Working first, then for the captain, then waiting: the mini-map's order. */
   readonly states: ReadonlyArray<ThreadListV2CrewState>;
 } | null {
-  const listed = input.threads.filter(
-    (thread) => thread.archivedAt === null && isListedThreadLineage(thread.lineage),
-  );
+  const listed = filterVisibleThreadListThreads(input.threads);
   const coordinator = listed.find(
     (thread) => thread.environmentId === input.environmentId && thread.id === input.threadId,
   );

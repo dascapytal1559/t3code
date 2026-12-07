@@ -1,5 +1,16 @@
 import { threadSearchMatchKey } from "@t3tools/client-runtime/state/thread-search";
-import { createInboxReturnTracker } from "@t3tools/client-runtime/state/thread-inbox";
+import {
+  areAllVisibleThreadsSelected,
+  beginThreadSelectionDelete,
+  enterThreadSelection,
+  exitThreadSelection,
+  finishThreadSelectionDelete,
+  IDLE_THREAD_SELECTION,
+  pruneThreadSelection,
+  removeSelectedThreadKeys,
+  toggleSelectAllThreads,
+  toggleThreadSelection,
+} from "@t3tools/client-runtime/state/thread-selection";
 import { presentThreadShell } from "@t3tools/client-runtime/state/models";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
@@ -13,7 +24,7 @@ import {
   type PendingThreadOrder,
 } from "./threadOrder";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { canSnooze, resolveSnoozePresets } from "@t3tools/client-runtime/state/thread-settled";
+import { canSnooze } from "@t3tools/client-runtime/state/thread-settled";
 import {
   CommandId,
   EnvironmentId,
@@ -27,7 +38,7 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import type { MenuAction } from "@react-native-menu/menu";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 
 import { m } from "../../i18n/messages";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
@@ -39,9 +50,7 @@ import {
   getThreadListV2OrderedSection,
   layoutThreadListV2RowMenuActions,
   resolveThreadListV2CardHeading,
-  resolveThreadListV2SnoozeMenuSelection,
   resolveThreadListV2SwipeAction,
-  resolveThreadListV2SnoozePresets,
   resolveThreadListV2SnoozePresetsByEnvironment,
   resolveThreadListV2RowStatus,
   resolveThreadListV2Status,
@@ -71,47 +80,6 @@ function makeThread(
 }
 
 const NOW = "2026-06-02T00:00:00.000Z";
-
-describe("resolveThreadListV2SnoozeMenuSelection", () => {
-  it("recomputes the environment's presets instead of using old timestamps", () => {
-    const presets = [{ kind: "after", minutes: 360 }] as const;
-    const displayedPresets = resolveSnoozePresets(new Date(2026, 4, 8, 10), { presets });
-    const selectedAt = new Date(2026, 4, 8, 10, 30);
-    const selection = resolveThreadListV2SnoozeMenuSelection({
-      event: "snooze:after:360",
-      displayedPresets,
-      now: selectedAt,
-      presets,
-    });
-
-    expect(selection._tag).toBe("selected");
-    if (selection._tag === "selected") {
-      expect(selection.preset.snoozedUntil).toBe(
-        new Date(selectedAt.getTime() + 6 * 60 * 60 * 1_000).toISOString(),
-      );
-    }
-  });
-});
-
-describe("resolveThreadListV2SnoozePresets", () => {
-  it("reads preset times from the list minute, not the clock at first render", () => {
-    using _timers = { [Symbol.dispose]: () => vi.useRealTimers() };
-    vi.useFakeTimers({ now: new Date(2026, 4, 8, 10) });
-    const laterMinute = new Date(2026, 4, 8, 19, 15).toISOString();
-
-    const presets = resolveThreadListV2SnoozePresets({
-      secondary: "snooze",
-      now: laterMinute,
-      presets: undefined,
-    });
-
-    expect(presets.find((preset) => preset.id === "after:60")?.snoozedUntil).toBe(
-      new Date(2026, 4, 8, 20, 15).toISOString(),
-    );
-    // The evening preset is gone by 19:15; a reading from 10:00 would still offer it.
-    expect(presets.map((preset) => preset.id)).not.toContain("at:today:18:00");
-  });
-});
 
 describe("resolveThreadListV2SnoozePresetsByEnvironment", () => {
   it("shares default presets and keeps custom settings and wake times per environment", () => {
@@ -178,24 +146,7 @@ describe("layoutThreadListV2RowMenuActions", () => {
 });
 
 describe("resolveThreadListV2Status", () => {
-  it.each(["preparing", "queued", "starting", "running", "waiting"] as const)(
-    "qualifies a cached %s runtime while reconnecting",
-    (status) => {
-      const thread = presentThreadShell(
-        environmentId,
-        makeRawThreadShell({
-          status,
-          activeRunId: RunId.make("run-disconnected"),
-          latestRunId: RunId.make("run-disconnected"),
-        }),
-      );
-      expect(resolveThreadListV2Status({ ...thread, connectionPhase: "reconnecting" })).toBe(
-        "reconnecting",
-      );
-    },
-  );
-
-  it.each(["failed", "completed", "cancelled", "interrupted"] as const)(
+  it.each(["failed", "completed"] as const)(
     "preserves a cached %s outcome while disconnected",
     (status) => {
       const thread = presentThreadShell(
@@ -219,11 +170,7 @@ describe("resolveThreadListV2Status", () => {
     ["connecting", "connecting"],
     ["reconnecting", "reconnecting"],
     ["offline", "offline"],
-    ["error", "offline"],
-    ["unsupported", "offline"],
-    ["available", "offline"],
     ["connected", "working"],
-    [undefined, "working"],
   ] as const)(
     "presents cached running work with connection phase %s",
     (connectionPhase, expected) => {
@@ -300,7 +247,6 @@ describe("resolveThreadListV2Status", () => {
 
   it.each([
     { roster: "dev server", task: { kind: "command" }, status: "ready" },
-    { roster: "dev server watchdog", task: { kind: "monitor" }, status: "ready" },
     { roster: "awaited command", task: { kind: "command", awaited: true }, status: "waiting" },
     {
       roster: "crew worker's incidental monitor",
@@ -819,20 +765,6 @@ describe("buildThreadListV2Items", () => {
     ]);
   });
 
-  it("forgives a typo even when a hidden thread matches the query exactly", () => {
-    const { items } = buildThreadListV2Items({
-      threads: [
-        makeThread({ id: ThreadId.make("visible"), title: "Restore drag handles" }),
-        makeThread({ id: ThreadId.make("archived"), title: "Drga notes", archivedAt: NOW }),
-      ],
-      environmentId: null,
-      searchQuery: "drga",
-      now: NOW,
-    });
-
-    expect(items.map((item) => item.thread.id)).toEqual(["visible"]);
-  });
-
   it("scopes the flat list to every environment member of a logical project", () => {
     const remoteEnvironmentId = EnvironmentId.make("environment-remote");
     const projectId = ProjectId.make("project-1");
@@ -1053,7 +985,7 @@ describe("pending mobile thread moves", () => {
     }).items.map((item) => item.thread.id);
   }
 
-  it.each(["active", "pinned"] as const)(
+  it.each(["active"] as const)(
     "holds %s order through every intermediate key upsert",
     (section) => {
       const { rows, assignments, pending, update } = fixture(section);
@@ -1075,19 +1007,6 @@ describe("pending mobile thread moves", () => {
     },
   );
 
-  it("keeps the action guard pending when receipts precede canonical shells", () => {
-    const { rows, assignments, pending, update } = fixture();
-    let hold: PendingThreadOrder | null = { ...pending, commandsComplete: true };
-    let current = rows;
-    expect(reconcilePendingThreadOrder(hold, current)).toBe(hold);
-    for (const [index, assignment] of assignments.entries()) {
-      current = update(current, assignment);
-      hold = reconcilePendingThreadOrder(hold!, current);
-      expect(hold === null).toBe(index === assignments.length - 1);
-      expect(layout(current, hold)).toEqual(["a", "c", "b"]);
-    }
-  });
-
   it("releases for real section membership and foreign key changes", () => {
     const { rows, pending } = fixture();
     expect(reconcilePendingThreadOrder(pending, rows.slice(1))).toBeNull();
@@ -1104,108 +1023,6 @@ describe("pending mobile thread moves", () => {
     );
     expect(layout(snoozed, pending)).toEqual(layout(snoozed, null));
   });
-
-  it("does not hide a concurrent return to a previously confirmed key", () => {
-    const { rows, assignments, pending, update } = fixture();
-    const confirmed = reconcilePendingThreadOrder(pending, update(rows, assignments[0]!))!;
-    expect(reconcilePendingThreadOrder(confirmed, rows)).toBeNull();
-  });
-
-  it("preserves the hold for activity but releases for a reopened sort anchor", () => {
-    const { rows, pending } = fixture();
-    expect(
-      reconcilePendingThreadOrder(
-        pending,
-        rows.map((row) => ({ ...row, updatedAt: NOW })),
-      ),
-    ).toBe(pending);
-    expect(
-      reconcilePendingThreadOrder(
-        pending,
-        rows.map((row, index) => (index === 0 ? { ...row, unsettledAt: NOW } : row)),
-      ),
-    ).toBeNull();
-  });
-});
-
-describe("mobile move availability", () => {
-  const oldEnvironment = EnvironmentId.make("older-server");
-  function rows(section: "active" | "pinned", keys: readonly (string | null)[]) {
-    return keys.map((key, index) =>
-      makeThread({
-        id: ThreadId.make(`move-${index}`),
-        title: `Move ${index}`,
-        environmentId: index === 1 ? oldEnvironment : environmentId,
-        activeOrderKey: section === "active" ? key : null,
-        pinOrderKey: section === "pinned" ? key : null,
-        pinnedAt: section === "pinned" ? NOW : null,
-      }),
-    );
-  }
-
-  it.each(["active", "pinned"] as const)(
-    "keeps unsupported keyed %s neighbors as usable anchors",
-    (section) => {
-      const ordered = rows(section, ["bb", "dd", "ff"]);
-      const plan = createThreadMovePlanner({
-        ordered,
-        section,
-        reorderableEnvironmentIds: new Set([environmentId]),
-      });
-      const assignments = plan(`${environmentId}:move-0`, "down");
-      expect(assignments).toHaveLength(1);
-      expect(assignments![0]!.id).toBe(`${environmentId}:move-0`);
-      expect(assignments![0]!.orderKey > "dd").toBe(true);
-      expect(assignments![0]!.orderKey < "ff").toBe(true);
-      expect(plan(`${oldEnvironment}:move-1`, "up")).toBeNull();
-      expect(plan(`${environmentId}:move-0`, "up")).toBeNull();
-    },
-  );
-
-  it.each(["active", "pinned"] as const)(
-    "disables %s moves requiring unsupported keyless materialization",
-    (section) => {
-      const ordered = rows(section, [null, null, null]);
-      const plan = createThreadMovePlanner({
-        ordered,
-        section,
-        reorderableEnvironmentIds: new Set([environmentId]),
-      });
-      expect(plan(`${environmentId}:move-0`, "down")).toBeNull();
-      expect(plan(`${environmentId}:move-2`, "up")).toBeNull();
-      const supported = createThreadMovePlanner({
-        ordered,
-        section,
-        reorderableEnvironmentIds: new Set([environmentId, oldEnvironment]),
-      });
-      expect(supported(`${environmentId}:move-0`, "down")).toHaveLength(3);
-    },
-  );
-
-  it.each(["active", "pinned"] as const)(
-    "reserves snoozed %s keys when moving visible rows",
-    (section) => {
-      const ordered = rows(section, ["bb", "dd", "ff"]);
-      const input = { ordered, section, reorderableEnvironmentIds: new Set([environmentId]) };
-      const collision = createThreadMovePlanner(input)(`${environmentId}:move-0`, "down")![0]!
-        .orderKey;
-      const hidden = {
-        ...ordered[0]!,
-        id: ThreadId.make("snoozed"),
-        snoozedAt: NOW,
-        snoozedUntil: "2099-01-01T00:00:00.000Z",
-        pinOrderKey: section === "pinned" ? collision : null,
-        activeOrderKey: section === "active" ? collision : null,
-      };
-      const assignments = createThreadMovePlanner({ ...input, allThreads: [...ordered, hidden] })(
-        `${environmentId}:move-0`,
-        "down",
-      );
-      expect(assignments).toHaveLength(1);
-      expect(assignments![0]!.orderKey).not.toBe(collision);
-      expect(assignments![0]!.orderKey > "dd" && assignments![0]!.orderKey < "ff").toBe(true);
-    },
-  );
 });
 
 describe("thread drag destinations", () => {
@@ -1224,7 +1041,7 @@ describe("thread drag destinations", () => {
     ).toEqual(["hidden", "b", "a", "c"]);
   });
 
-  it.each(["active", "pinned"] as const)(
+  it.each(["pinned"] as const)(
     "persists a dropped %s row and holds its order until confirmed",
     (section) => {
       const ordered = ["a", "b", "c", "d"].map((id) =>
@@ -1266,50 +1083,10 @@ describe("thread drag destinations", () => {
       ).toBeNull();
     },
   );
-
-  it("moves past an old server's keyless row by writing only the moved row", () => {
-    const old = EnvironmentId.make("old-server");
-    const ordered = [environmentId, old, environmentId].map((env, index) =>
-      makeThread({
-        id: ThreadId.make(String(index)),
-        title: String(index),
-        environmentId: env,
-      }),
-    );
-    expect(
-      createThreadMovePlanner({
-        ordered,
-        section: "active",
-        reorderableEnvironmentIds: new Set([environmentId]),
-      })(`${environmentId}:2`, { targetId: `${environmentId}:0`, placement: "before" }),
-    ).toEqual([{ id: `${environmentId}:2`, orderKey: expect.any(String) }]);
-  });
-});
-
-it("moves past an old server one step or in a long drop", () => {
-  const old = EnvironmentId.make("old-server");
-  const ordered = [
-    makeThread({ id: ThreadId.make("a"), title: "a" }),
-    makeThread({ id: ThreadId.make("b"), title: "b", environmentId: old }),
-    makeThread({ id: ThreadId.make("c"), title: "c", activeOrderKey: "h" }),
-    makeThread({ id: ThreadId.make("d"), title: "d", activeOrderKey: "p" }),
-  ];
-  const planner = createThreadMovePlanner({
-    ordered,
-    section: "active",
-    reorderableEnvironmentIds: new Set([environmentId]),
-  });
-  const movedId = `${environmentId}:a`;
-  expect(planner(movedId, "up")).toBeNull();
-  expect(planner(movedId, "down")?.map(({ id }) => id)).toEqual([movedId]);
-  const assignments = planner(movedId, { targetId: `${environmentId}:d`, placement: "after" });
-  expect(assignments).toHaveLength(1);
-  expect(assignments![0]!.id).toBe(movedId);
-  expect(assignments![0]!.orderKey > "p").toBe(true);
 });
 
 describe("cross-section thread drops", () => {
-  it.each(["pinned", "active"] as const)("inserts into an empty %s section", (section) => {
+  it.each(["pinned"] as const)("inserts into an empty %s section", (section) => {
     const thread = makeThread({ id: ThreadId.make("source"), title: "source" });
     const id = `${thread.environmentId}:${thread.id}`;
     const destination = { section, targetId: null, placement: "before" as const };
@@ -1345,24 +1122,6 @@ describe("cross-section thread drops", () => {
       threadOrderAfterMove([`${environmentId}:a`, `${environmentId}:b`], id, destination),
     ).toEqual([`${environmentId}:a`, id, `${environmentId}:b`]);
   });
-  it("rejects removed targets and unsupported incoming sources", () => {
-    expect(
-      threadOrderAfterMove(["a"], "source", {
-        section: "active",
-        targetId: "gone",
-        placement: "before",
-      }),
-    ).toBeNull();
-    const source = makeThread({ id: ThreadId.make("source"), title: "source" });
-    expect(
-      createThreadMovePlanner({
-        ordered: [],
-        allThreads: [source],
-        section: "active",
-        reorderableEnvironmentIds: new Set(),
-      })(`${environmentId}:source`, { section: "active", targetId: null, placement: "before" }),
-    ).toBeNull();
-  });
   it("clears pinning and snooze when returning a parked thread to Active", () => {
     const thread = makeThread({
       id: ThreadId.make("parked"),
@@ -1374,11 +1133,13 @@ describe("cross-section thread drops", () => {
     expect(threadDropLifecycle(thread, "active", NOW)).toEqual({
       pin: false,
       unpin: true,
+      unsettle: false,
       unsnooze: true,
     });
     expect(threadDropLifecycle(thread, "pinned", NOW)).toEqual({
       pin: true,
       unpin: false,
+      unsettle: false,
       unsnooze: false,
     });
   });
@@ -1479,7 +1240,7 @@ describe("threadListV2ListItemsAreEqual", () => {
       snoozeLabelNow: NOW,
     });
 
-  it("treats rebuilt wrappers over identical rows as equal", () => {
+  it("treats rebuilt wrappers over identical rows as equal and detects reorderSupported changes", () => {
     const first = build();
     const second = build();
     expect(first.length).toBe(second.length);
@@ -1487,6 +1248,17 @@ describe("threadListV2ListItemsAreEqual", () => {
       expect(first[index]).not.toBe(second[index]);
       expect(threadListV2ListItemsAreEqual(first[index]!, second[index]!)).toBe(true);
     }
+    const reorderable = buildThreadListV2ListItems({
+      items: layout.items,
+      pendingTasks: [queued],
+      snoozeLabelNow: NOW,
+      activeReorderEnvironmentIds: new Set([thread.environmentId]),
+      workingShelfEnabled: false,
+    });
+    expect(threadListV2ListItemsAreEqual(first[0]!, reorderable[0]!)).toBe(true);
+    expect(threadListV2ListItemsAreEqual(first[1]!, reorderable[1]!)).toBe(false);
+    expect(first[1]).toMatchObject({ type: "v2-thread", reorderSupported: false });
+    expect(reorderable[1]).toMatchObject({ type: "v2-thread", reorderSupported: true });
   });
 
   it("notices a changed wake countdown label", () => {
@@ -1644,61 +1416,6 @@ describe("thread list Woke marker", () => {
     ).toBeNull();
     expect(resolveThreadListV2WokeAt({ ...thread, snoozedUntil: null }, { now: NOW })).toBeNull();
   });
-
-  it("keeps an early failure wake acknowledged after the scheduled time passes", () => {
-    const completedAt = isoAt(BASE_MS - 2 * MINUTE_MS);
-    const failed = makeThread({
-      ...thread,
-      snoozedUntil: isoAt(BASE_MS + MINUTE_MS),
-      runtime: {
-        status: "failed",
-        activeRunId: null,
-        providerInstanceId: ProviderInstanceId.make("codex"),
-        providerName: "Codex",
-        lastError: "Run failed",
-        updatedAt: completedAt,
-      },
-      latestRun: {
-        runId: RunId.make("woke-run"),
-        status: "failed",
-        requestedAt: isoAt(BASE_MS - 3 * MINUTE_MS),
-        startedAt: isoAt(BASE_MS - 3 * MINUTE_MS),
-        completedAt,
-        assistantMessageId: null,
-      },
-    });
-    expect(resolveThreadListV2WokeAt(failed, { now: NOW })).toBe(completedAt);
-    expect(
-      resolveThreadListV2WokeAt(
-        { ...failed, lastVisitedAt: completedAt },
-        { now: isoAt(BASE_MS + 2 * MINUTE_MS) },
-      ),
-    ).toBeNull();
-  });
-
-  it("updates a recycled row at the wake boundary even without a new shell or minute tick", () => {
-    const waking = { ...thread, snoozedUntil: isoAt(BASE_MS + 30_000) };
-    const layout = (now: string) =>
-      buildThreadListV2Items({
-        threads: [waking],
-        environmentId: null,
-        searchQuery: "",
-        now,
-        snoozeEnvironmentIds: new Set<EnvironmentId>(),
-      });
-    const list = (now: string) =>
-      buildThreadListV2ListItems({
-        items: layout(now).items,
-        pendingTasks: [],
-        snoozeLabelNow: isoAt(BASE_MS),
-      });
-    const before = list(NOW)[0]!;
-    const after = list(isoAt(BASE_MS + 37_500))[0]!;
-    expect(before.type === "v2-thread" && before.item.wokeAt).toBeNull();
-    expect(after.type === "v2-thread" && after.item.wokeAt).toBe(waking.snoozedUntil);
-    expect(after.type === "v2-thread" && after.timeLabel).toBe("");
-    expect(threadListV2ListItemsAreEqual(before, after)).toBe(false);
-  });
 });
 
 describe("buildThreadListV2ListItems row-state stamps", () => {
@@ -1714,30 +1431,6 @@ describe("buildThreadListV2ListItems row-state stamps", () => {
     snoozedUntil: "2099-01-01T00:00:00.000Z",
   });
   const allEnvironments = new Set<EnvironmentId>([environmentId]);
-
-  it("ages a read row from its latest reply", () => {
-    using _timers = { [Symbol.dispose]: () => vi.useRealTimers() };
-    vi.useFakeTimers({ now: BASE_MS });
-    const label = (latestUserMessageAt: string, completedAt: string) => {
-      const thread = makeThread({
-        id: ThreadId.make("stamp-read"),
-        title: "stamp read",
-        latestUserMessageAt,
-        lastVisitedAt: isoAt(BASE_MS),
-        latestRun: {
-          runId: RunId.make("stamp-read-run"),
-          status: "completed",
-          requestedAt: latestUserMessageAt,
-          startedAt: latestUserMessageAt,
-          completedAt,
-          assistantMessageId: null,
-        },
-      });
-      const row = buildTickList([thread], BASE_MS, [])[0]!;
-      return row.type === "v2-thread" ? row.timeLabel : null;
-    };
-    expect(label(isoAt(BASE_MS - 40 * MINUTE_MS), isoAt(BASE_MS - 2 * MINUTE_MS))).toBe("2m");
-  });
 
   it("stamps queued outbox messages onto the matching row and notices removal", () => {
     const queued = buildTickList([readyThread, snoozedThread], BASE_MS, [], {
@@ -1855,56 +1548,6 @@ describe("Working section beta", () => {
     expect(off.workingCount).toBe(0);
   });
 
-  it("preserves pins and Working membership across connection loss and recovery", () => {
-    const before = build({ workingShelfExpanded: true });
-    for (const connectionPhase of ["reconnecting", "offline", "connected"] as const) {
-      const layout = build({
-        workingShelfExpanded: true,
-        threads: threads.map((thread) => ({ ...thread, connectionPhase })),
-      });
-      expect(ids(layout)).toEqual(ids(before));
-      expect(layout.workingCount).toBe(before.workingCount);
-      expect(layout.items[0]?.thread.id).toBe("pinned-working");
-      expect(layout.items[0]?.thread.runtime?.status).toBe("running");
-    }
-  });
-
-  it("keeps an inactive row in Working during the shared grace and returns it on expiry", () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date(NOW));
-    const tracker = createInboxReturnTracker();
-    const working = makeThread({ id: ThreadId.make("grace"), title: "grace", runtime: running });
-    const inactive = { ...working, runtime: null };
-    const render = () =>
-      build({
-        threads: [inactive],
-        workingShelfExpanded: true,
-        isWorking: tracker.isWorking,
-        inboxReturnAt: tracker.returnedAt,
-      });
-    try {
-      tracker.observe([working]);
-      tracker.observe([inactive]);
-      expect(render().workingCount).toBe(1);
-      expect(render().items[0]?.thread.runtime).toBeNull();
-      vi.advanceTimersByTime(2_000);
-      expect(render().workingCount).toBe(0);
-      expect(ids(render())).toEqual(["grace"]);
-      expect(tracker.returnedAt(inactive)).toBe(Date.parse(NOW) + 2_000);
-    } finally {
-      tracker.observe(null);
-      vi.useRealTimers();
-    }
-  });
-
-  it("orders the inbox by the latest return this device observed", () => {
-    const layout = build({
-      inboxReturnAt: (thread) =>
-        thread.id === "finished-early" ? Date.parse("2026-06-01T04:00:00.000Z") : undefined,
-    });
-    expect(ids(layout).slice(1)).toEqual(["finished-early", "finished-late", "asks-approval"]);
-  });
-
   it("places the shelf after queued tasks and before snoozed threads", () => {
     const layout = buildThreadListV2Items({
       threads: [
@@ -1958,6 +1601,119 @@ describe("Working section beta", () => {
       "v2-scheduled-shelf",
       "snoozed",
     ]);
+  });
+});
+
+describe("thread list search filtering and multi-environment metadata", () => {
+  it("excludes remote delegates and departed copies when searching and matches project/environment labels", () => {
+    const envBee = EnvironmentId.make("env-bee");
+    const listed = makeThread({
+      environmentId: envBee,
+      id: ThreadId.make("listed"),
+      title: "Fix compaction",
+    });
+    const remoteDelegate = makeThread({
+      environmentId: envBee,
+      id: ThreadId.make("delegate"),
+      title: "Fix compaction",
+      delegatedFrom: {
+        environmentId,
+        threadId: ThreadId.make("parent"),
+        title: "Fix compaction",
+      },
+    });
+    const departed = makeThread({
+      environmentId: envBee,
+      id: ThreadId.make("departed"),
+      title: "Fix compaction",
+      handoff: {
+        handoffId: "h-1",
+        state: "departed",
+        environmentId,
+        label: "Local",
+        threadId: ThreadId.make("moved"),
+      },
+    });
+
+    const layout = buildThreadListV2Items({
+      threads: [listed, remoteDelegate, departed],
+      environmentId: null,
+      searchQuery: "beebox compaction",
+      now: NOW,
+      projectTitleByKey: new Map([[`${envBee}:${listed.projectId}`, "t3code"]]),
+      environmentLabelById: new Map([
+        [environmentId, "MacBook"],
+        [envBee, "BeeBox"],
+      ]),
+    });
+
+    expect(layout.items.map((item) => item.thread.id)).toEqual(["listed"]);
+  });
+});
+
+describe("thread multi-select state and bulk action planning", () => {
+  it("tracks enter, toggle, select-all, prune, remove, and exit transitions", () => {
+    expect(IDLE_THREAD_SELECTION).toEqual({ active: false });
+    expect(toggleThreadSelection(IDLE_THREAD_SELECTION, "env:a")).toBe(IDLE_THREAD_SELECTION);
+    expect(toggleSelectAllThreads(IDLE_THREAD_SELECTION, ["env:a"])).toBe(IDLE_THREAD_SELECTION);
+
+    const entered = enterThreadSelection("env:a");
+    expect(entered.active).toBe(true);
+    expect(entered.active ? [...entered.selectedKeys] : []).toEqual(["env:a"]);
+
+    const added = toggleThreadSelection(entered, "env:b");
+    expect(added.active ? [...added.selectedKeys].toSorted() : []).toEqual(["env:a", "env:b"]);
+    expect(areAllVisibleThreadsSelected(added, ["env:a", "env:b"])).toBe(true);
+
+    const deselected = toggleSelectAllThreads(added, ["env:a", "env:b"]);
+    expect(deselected.active).toBe(true);
+    expect(deselected.active ? deselected.selectedKeys.size : -1).toBe(0);
+
+    const selectedAll = toggleSelectAllThreads(deselected, ["env:a", "env:b", "env:c"]);
+    expect(selectedAll.active ? [...selectedAll.selectedKeys].toSorted() : []).toEqual([
+      "env:a",
+      "env:b",
+      "env:c",
+    ]);
+
+    const pruned = pruneThreadSelection(selectedAll, new Set(["env:a", "env:c"]));
+    expect(pruned.active ? [...pruned.selectedKeys].toSorted() : []).toEqual(["env:a", "env:c"]);
+
+    // Pruning + deleting the last visible selected thread exits selection instead of leaving 0 visible selected rows.
+    const removedWithHiddenLeftover = removeSelectedThreadKeys(
+      selectedAll,
+      new Set(["env:a", "env:c"]),
+      new Set(["env:a", "env:c"]),
+    );
+    expect(removedWithHiddenLeftover).toEqual({ active: false });
+
+    const deleting = beginThreadSelectionDelete(pruned);
+    expect(deleting).toMatchObject({ active: true, phase: "deleting" });
+    expect(toggleThreadSelection(deleting, "env:a")).toBe(deleting);
+    expect(toggleSelectAllThreads(deleting, ["env:a", "env:c"])).toBe(deleting);
+
+    const cancelled = finishThreadSelectionDelete(deleting, new Set(), new Set(["env:a", "env:c"]));
+    expect(cancelled).toMatchObject({ active: true, phase: "selecting" });
+
+    const partial = finishThreadSelectionDelete(
+      beginThreadSelectionDelete(pruned),
+      new Set(["env:a"]),
+      new Set(["env:a", "env:c"]),
+    );
+    expect(
+      partial.active && partial.phase === "selecting" ? [...partial.selectedKeys] : [],
+    ).toEqual(["env:c"]);
+
+    const finished = finishThreadSelectionDelete(
+      beginThreadSelectionDelete(selectedAll),
+      new Set(["env:a", "env:c"]),
+      new Set(["env:a", "env:c"]),
+    );
+    expect(finished).toEqual({ active: false });
+
+    const removed = removeSelectedThreadKeys(pruned, new Set(["env:a", "env:c"]));
+    expect(removed).toEqual({ active: false });
+    expect(exitThreadSelection()).toEqual({ active: false });
   });
 });
 

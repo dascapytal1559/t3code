@@ -45,7 +45,7 @@ export function UsageHeadline({
         >
           {metric === "cost"
             ? formatUsdShort(merged.costUsd, locale)
-            : formatTokens(merged.totalTokens)}
+            : formatTokens(merged.totalTokens, locale)}
         </Animated.Text>
         {metric === "cost" ? (
           <Text className="text-xs text-foreground-muted">{gt`API estimate`}</Text>
@@ -56,7 +56,7 @@ export function UsageHeadline({
         className="font-sans text-xs tabular-nums text-foreground-muted"
       >
         {metric === "cost"
-          ? gt`${plural({ count: merged.sessions }, { one: part`${{ sessions: formatCount(merged.sessions, locale) }} session · ${{ tokens: formatTokens(merged.totalTokens) }} tokens`, other: part`${{ sessions: formatCount(merged.sessions, locale) }} sessions · ${{ tokens: formatTokens(merged.totalTokens) }} tokens` })}`
+          ? gt`${plural({ count: merged.sessions }, { one: part`${{ sessions: formatCount(merged.sessions, locale) }} session · ${{ tokens: formatTokens(merged.totalTokens, locale) }} tokens`, other: part`${{ sessions: formatCount(merged.sessions, locale) }} sessions · ${{ tokens: formatTokens(merged.totalTokens, locale) }} tokens` })}`
           : gt`${plural({ count: merged.sessions }, { one: part`${{ formatted: formatCount(merged.sessions, locale) }} session`, other: part`${{ formatted: formatCount(merged.sessions, locale) }} sessions` })}`}
       </Animated.Text>
       {/* The desktop keeps this behind a hover; a phone has none, so it is a line of its own. */}

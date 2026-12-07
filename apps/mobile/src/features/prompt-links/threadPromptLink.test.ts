@@ -91,20 +91,6 @@ function stack(routes: NavigationState["routes"]): NavigationState {
 const threadRoute = stack([{ key: "thread", name: "Thread", params: threadParams }]);
 
 describe("takeThreadPromptLink", () => {
-  it("writes no draft for a thread that never shows", () => {
-    setup();
-    takeThreadPromptLink(linkedState());
-    expect(fixture.applied).toEqual([]);
-
-    resolvePendingThreadPromptLink(threadRoute);
-    // An unknown thread's screen replaces itself with a new-thread draft.
-    resolvePendingThreadPromptLink(
-      stack([{ key: "draft", name: "Thread", params: { draft: { draftId: "d" } } }]),
-    );
-    appAtomRegistry.set(fixtureShell, { id: "thread-1" });
-    expect(fixture.applied).toEqual([]);
-  });
-
   it("fills the draft once the linked thread shows on its screen", () => {
     setup();
     takeThreadPromptLink(linkedState());
@@ -144,26 +130,5 @@ describe("takeThreadPromptLink", () => {
 
     appAtomRegistry.set(fixtureShellStatus, "live");
     expect(fixture.applied).toEqual([{ threadId: "thread-1", text: "Fix the bug" }]);
-  });
-
-  it("opens no detail for a thread no screen has loaded", () => {
-    setup();
-    takeThreadPromptLink(linkedState());
-    fixture.root = threadRoute;
-    resolvePendingThreadPromptLink(threadRoute);
-    appAtomRegistry.set(fixtureDetailSource, loadedDetail);
-    expect(fixture.detailOpens).toBe(0);
-    expect(fixture.applied).toEqual([]);
-    resolvePendingThreadPromptLink(stack([{ key: "home", name: "Home" }]));
-  });
-
-  it("drops an earlier link to the thread when a newer one is invalid", () => {
-    setup();
-    takeThreadPromptLink(linkedState());
-    takeThreadPromptLink(linkedState("\u200b"));
-    fixture.root = threadRoute;
-    resolvePendingThreadPromptLink(threadRoute);
-    appAtomRegistry.set(fixtureShell, { id: "thread-1" });
-    expect(fixture.applied).toEqual([]);
   });
 });

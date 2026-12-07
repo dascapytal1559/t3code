@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import type { SpeechEvent } from "@t3tools/client-runtime/read-aloud";
+import type { SpeechEvent } from "@t3tools/client-runtime/read-aloud/voice";
 import {
   headphonePressesBlocked,
   isHeadphones,

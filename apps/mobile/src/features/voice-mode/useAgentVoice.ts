@@ -7,7 +7,7 @@ import type { Preferences } from "../../persistence/mobile-preferences";
 import { mobilePreferencesAtom } from "../../state/preferences";
 import { environmentThreadShells } from "../../state/threads";
 import { phoneVoices } from "./activeSpeechEngine";
-import { projectVoice } from "@t3tools/client-runtime/read-aloud";
+import { projectVoice } from "@t3tools/client-runtime/read-aloud/voice";
 import { readAloudVoices } from "./agentVoice";
 import { environmentVoiceConnectionAtom, environmentVoiceStatusAtom } from "./environmentVoice";
 import { deviceLanguage, pickDefaultVoice } from "./speechEngine";

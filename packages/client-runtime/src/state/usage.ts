@@ -134,7 +134,10 @@ export const LIMITS_LIVE_REFRESH_INTERVAL_MS = 5 * 60_000;
 const LIMITS_AUTOMATIC_REFRESH_GAP_MS = 4 * 60_000;
 
 const limitsRefreshStartedAt = new Map<EnvironmentId, number>();
-const limitsRefreshes = new Map<EnvironmentId, Promise<unknown>>();
+const limitsRefreshes = new Map<
+  EnvironmentId,
+  { readonly done: Promise<unknown>; readonly automatic: boolean }
+>();
 
 export async function refreshUsageLimits<A>(
   environmentId: EnvironmentId,
@@ -142,8 +145,8 @@ export async function refreshUsageLimits<A>(
   automatic = false,
 ): Promise<A | undefined> {
   const pending = limitsRefreshes.get(environmentId);
-  if (pending !== undefined) {
-    return automatic ? undefined : ((await pending) as A);
+  if (pending !== undefined && (automatic || !pending.automatic)) {
+    return automatic ? undefined : ((await pending.done) as A);
   }
   // @effect-diagnostics-next-line globalDate:off
   const now = Date.now();
@@ -152,11 +155,17 @@ export async function refreshUsageLimits<A>(
     return;
   }
   limitsRefreshStartedAt.set(environmentId, now);
-  const current = Promise.resolve()
-    .then(refresh)
-    .finally(() => limitsRefreshes.delete(environmentId));
-  limitsRefreshes.set(environmentId, current);
-  return await current;
+  // A manual refresh asks providers to read again, so it runs after an automatic one, not with it.
+  const entry = {
+    done: (pending?.done.catch(() => undefined) ?? Promise.resolve()).then(refresh),
+    automatic,
+  };
+  limitsRefreshes.set(environmentId, entry);
+  try {
+    return await entry.done;
+  } finally {
+    if (limitsRefreshes.get(environmentId) === entry) limitsRefreshes.delete(environmentId);
+  }
 }
 
 export async function refreshUsage({

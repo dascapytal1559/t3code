@@ -25,10 +25,13 @@ function editsText(event: KeyboardEvent) {
 function readTops(list: HTMLElement) {
   const view = list.ownerDocument.defaultView;
   const tops = new Map<HTMLElement, number>();
+  // Include list.offsetTop so hiding the empty state above the list keeps bottom-aligned rows invariant.
+  const listTop = list.offsetTop;
   for (const child of list.children) {
     if (!(child instanceof HTMLElement)) continue;
-    const top = child.offsetTop;
-    if (view?.getComputedStyle(child).position !== "sticky") tops.set(child, top);
+    if (view?.getComputedStyle(child).position !== "sticky") {
+      tops.set(child, listTop + child.offsetTop);
+    }
   }
   return tops;
 }

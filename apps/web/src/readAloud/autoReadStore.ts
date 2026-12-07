@@ -3,7 +3,7 @@ import {
   prepareSpokenText,
   toSpeakableText,
   type SpeechEngine,
-} from "@t3tools/client-runtime/read-aloud";
+} from "@t3tools/client-runtime/read-aloud/voice";
 import type { EnvironmentThread } from "@t3tools/client-runtime/state/shell";
 import { resolveThreadCardHeading } from "@t3tools/client-runtime/thread-card-heading";
 import { rewriteEnvironmentMessageForListening } from "@t3tools/client-runtime/voice-input";

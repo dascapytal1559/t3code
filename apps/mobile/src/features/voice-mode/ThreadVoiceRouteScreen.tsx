@@ -17,7 +17,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { SettingsSection } from "../settings/components/SettingsSection";
 import { phoneVoices, speechEngine } from "./activeSpeechEngine";
-import { projectVoice } from "@t3tools/client-runtime/read-aloud";
+import { projectVoice } from "@t3tools/client-runtime/read-aloud/voice";
 import { type AgentVoice, agentVoiceKey, withAgentVoice } from "./agentVoice";
 import { ENVIRONMENT_VOICE_SAMPLE, useEnvironmentVoice } from "./environmentVoice";
 import { deviceLanguage, offeredVoices, pickDefaultVoice } from "./speechEngine";

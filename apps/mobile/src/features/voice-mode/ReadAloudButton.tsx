@@ -7,7 +7,7 @@ import { Pressable, type ColorValue } from "react-native";
 
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { SymbolView } from "../../components/ui/AppSymbol";
-import { isNoOpReply } from "@t3tools/client-runtime/read-aloud";
+import { isNoOpReply } from "@t3tools/client-runtime/read-aloud/voice";
 import { readAloudPhaseAtom, readAloudSupported, toggleReadAloud } from "./voiceModeStore";
 
 /** Reads one message aloud; a second tap stops it. */

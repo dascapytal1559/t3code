@@ -4,7 +4,7 @@ import {
   untilAborted,
   type EnvironmentSpeechDependencies,
   type SpeechEngine,
-} from "@t3tools/client-runtime/read-aloud";
+} from "@t3tools/client-runtime/read-aloud/voice";
 import { speakEnvironmentText } from "@t3tools/client-runtime/voice-input";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";

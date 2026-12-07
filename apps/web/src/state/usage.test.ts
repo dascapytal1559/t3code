@@ -53,6 +53,7 @@ const environment = {
   label: "Environment A",
   isPending: false,
   canReadDiagnostics: true,
+  pinned: false,
   isConnected: true,
   error: null,
   accessRequests: [],

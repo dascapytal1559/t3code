@@ -8,7 +8,10 @@ import {
 import * as DateTime from "effect/DateTime";
 import { expect, it } from "vite-plus/test";
 
-import { buildThreadFeed, deriveThreadFeedPresentation } from "../../lib/threadActivity";
+import {
+  buildThreadFeed,
+  deriveThreadFeedPresentation,
+} from "@t3tools/client-runtime/work-log/thread-feed";
 import { activityGroupHasCollapsedSize } from "./thread-feed-item-size";
 
 const threadId = ThreadId.make("thread-firstmate");

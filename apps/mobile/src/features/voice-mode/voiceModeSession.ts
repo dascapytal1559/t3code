@@ -1,4 +1,4 @@
-import type { SpeechEngine } from "@t3tools/client-runtime/read-aloud";
+import type { SpeechEngine } from "@t3tools/client-runtime/read-aloud/voice";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 
 import { firstPressActsAtOnce, gestureOfPresses, pressLimit } from "./countedPresses";
