@@ -5838,6 +5838,8 @@
   "ca91bde751481f6e": "Sidan hittades inte",
   "fa7ad42d8043440e": "Gå till start",
   "76039f6be23b0a56": "Citat",
+  "dcc15fa74f4d89d9": [["name"], " · rad ", ["line"]],
+  "99d547ca079134b1": [["name"], " · rader ", ["start"], "–", ["end"]],
   "2b9c5e85ef930e1e": "Kommentar",
   "398d542a78877bd4": "Kommentera citatet",
   "fc064ca26ee7531b": "Lägg till en valfri kommentar…",
@@ -6158,6 +6160,7 @@
       "v": "v"
     }
   ],
+  "2d6eab2352b98c72": "Filcitat",
   "53f8c86c48b6c357": "Citat från assistenten",
   "6c2de1d96da46394": "Öppna citatet",
   "08423c29da470aa7": "Skicka meddelande",
@@ -7671,6 +7674,17 @@
   "c8d9ad531533cb32": [["status"], " pull request ", ["number"], ", ", ["title"]],
   "29a923a7d62653b4": "stänger",
   "d35e15e79ab8b8eb": "Namnlös tråd",
+  "b284660dae24522e": "Citat tillagt",
+  "f41c1e4d55b2e088": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " citat väntar i tråden"],
+        "other": [["count"], " citat väntar i tråden"]
+      }
+    ]
+  ],
   "ef739f0494c3851b": ["Öppna tråden ", ["title"]],
   "76a4114404a71d1e": "Någon",
   "ccb1bd8c7385aa66": "Läser in ärende",

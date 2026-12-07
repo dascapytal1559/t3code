@@ -23,6 +23,7 @@ import { Platform, StyleSheet } from "react-native";
 
 import {
   composerChipSizeSuffix,
+  citationChipIcon,
   contextChipIcon,
   contextChipAccent,
   contextChipLabel,
@@ -197,10 +198,13 @@ export function ComposerEditor({
           token.type === "context" ? token.kind : token.type,
           record,
         );
-        const icon = contextChipIcon(
-          presentation,
-          token.type === "mention" ? token.value : contextRecordFileName(record),
-        );
+        const icon =
+          token.type === "citation"
+            ? citationChipIcon(token.citation)
+            : contextChipIcon(
+                presentation,
+                token.type === "mention" ? token.value : contextRecordFileName(record),
+              );
         return {
           // Android taps only known token types; a model chip opens like a skill chip.
           type:

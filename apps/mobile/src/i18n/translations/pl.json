@@ -6514,6 +6514,8 @@
   "ca91bde751481f6e": "Nie znaleziono trasy",
   "fa7ad42d8043440e": "Wróć na stronę główną",
   "76039f6be23b0a56": "Cytat",
+  "dcc15fa74f4d89d9": [["name"], " · wiersz ", ["line"]],
+  "99d547ca079134b1": [["name"], " · wiersze ", ["start"], "–", ["end"]],
   "2b9c5e85ef930e1e": "Komentarz",
   "398d542a78877bd4": "Skomentuj cytat",
   "fc064ca26ee7531b": "Dodaj opcjonalny komentarz…",
@@ -6843,6 +6845,7 @@
       "v": "v"
     }
   ],
+  "2d6eab2352b98c72": "Cytat z pliku",
   "53f8c86c48b6c357": "Cytat asystenta",
   "6c2de1d96da46394": "Otwórz cytat",
   "08423c29da470aa7": "Wyślij wiadomość",
@@ -8636,6 +8639,19 @@
   "c8d9ad531533cb32": [["status"], " pull request ", ["number"], ", ", ["title"]],
   "29a923a7d62653b4": "zamyka",
   "d35e15e79ab8b8eb": "Wątek bez tytułu",
+  "b284660dae24522e": "Dodano cytat",
+  "f41c1e4d55b2e088": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " cytat czeka w wątku"],
+        "few": [["count"], " cytaty czekają w wątku"],
+        "many": [["count"], " cytatów czeka w wątku"],
+        "other": [["count"], " cytatu czeka w wątku"]
+      }
+    ]
+  ],
   "ef739f0494c3851b": ["Otwórz wątek ", ["title"]],
   "76a4114404a71d1e": "Ktoś",
   "ccb1bd8c7385aa66": "Wczytywanie zgłoszenia",

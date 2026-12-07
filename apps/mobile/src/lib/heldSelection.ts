@@ -14,6 +14,18 @@ export interface HeldSelection {
   readonly rects: ReadonlyArray<SelectionRect>;
 }
 
+/** The text on each side of a selection, in the view it was made in: enough to tell it from a passage like it. */
+export interface SelectionContext {
+  readonly before: string;
+  readonly after: string;
+}
+
+/** What the platform can say of a selection as it is cited; each part is null where it cannot. */
+export interface TextSelectionReading {
+  readonly held: HeldSelection | null;
+  readonly context: SelectionContext | null;
+}
+
 const SAME_LINE_OVERLAP = 0.5;
 const JOIN_GAP = 2;
 

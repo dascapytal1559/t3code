@@ -96,10 +96,14 @@ import React, {
   useState,
   type ReactNode,
 } from "react";
-import { parseAssistantCitationHref } from "@t3tools/shared/assistantCitations";
+import { isFileCitation, parseCitationHref } from "@t3tools/shared/assistantCitations";
 import { parseComposerContextHref } from "@t3tools/shared/composerContextReferences";
 import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
-import { AssistantCitationEmbed } from "./chat/AssistantCitationChip";
+import {
+  AssistantCitationEmbed,
+  FileCitationEmbed,
+  fileCitationPanelPath,
+} from "./chat/AssistantCitationChip";
 import { MarkdownThreadLink } from "./chat/MarkdownThreadLink";
 import { artifactTemplateFromHastProperties } from "@t3tools/shared/codexArtifactTemplates";
 import {
@@ -289,6 +293,8 @@ interface ChatMarkdownProps {
   /** The change request's repository, when it can differ from the checkout at `cwd`. */
   sourceControlMediaRepository?: string | undefined;
   headingLevelOffset?: number | undefined;
+  /** Marks rendered blocks with the source lines they came from, for citing a file. */
+  sourceLines?: boolean | undefined;
 }
 
 export interface ChatMarkdownContextReference {
@@ -461,7 +467,7 @@ function safeUrl(value: string): string {
 }
 
 function markdownUrlTransform(href: string) {
-  if (parseAssistantCitationHref(href)) return href;
+  if (parseCitationHref(href)) return href;
   if (parseComposerContextHref(href)) return href;
   if (parseThreadLinkHref(href)) return href;
   if (isWindowsDrivePathHref(href)) return href;
@@ -1412,11 +1418,28 @@ const CHAT_MARKDOWN_COMPONENTS = {
       renderContextReference,
     } = use(ChatMarkdownRendererContext);
     const text = use(ChatMarkdownTextContext);
-    const citation = href ? parseAssistantCitationHref(href) : null;
+    const citation = href ? parseCitationHref(href) : null;
     const before = node?.position?.start.offset;
     const after = node?.position?.end.offset;
     const leading = before !== undefined && CITATION_LEADS_BLOCK.test(text.slice(0, before));
     const trailing = after !== undefined && CITATION_ENDS_BLOCK.test(text.slice(after));
+    if (citation && isFileCitation(citation)) {
+      const onOpen =
+        threadRef?.environmentId === citation.environmentId
+          ? () =>
+              useRightPanelStore
+                .getState()
+                .openFile(threadRef, fileCitationPanelPath(citation, cwd), citation.startLine)
+          : undefined;
+      return (
+        <FileCitationEmbed
+          citation={citation}
+          leading={leading}
+          trailing={trailing}
+          onOpen={onOpen}
+        />
+      );
+    }
     if (citation) {
       return <AssistantCitationEmbed citation={citation} leading={leading} trailing={trailing} />;
     }
@@ -2090,7 +2113,7 @@ function wordsOptions(
 ): WordsHastOptions {
   let byFlags = markdownOptions.get(extensions);
   if (!byFlags) markdownOptions.set(extensions, (byFlags = new Map()));
-  const key = `${+flags.math}${+flags.breaks}${+flags.escapeHtml}${+flags.insights}`;
+  const key = `${+flags.math}${+flags.breaks}${+flags.escapeHtml}${+flags.insights}${+(flags.sourceLines === true)}`;
   let options = byFlags.get(key);
   if (!options) byFlags.set(key, (options = { ...flags, extensions }));
   return options;
@@ -2256,6 +2279,7 @@ function ChatMarkdown({
   parseRawHtml = true,
   extensions = NO_EXTENSIONS,
   renderInsights = false,
+  sourceLines = false,
   ...props
 }: ChatMarkdownProps) {
   const { isStreaming, streamingId } = props;
@@ -2284,6 +2308,7 @@ function ChatMarkdown({
     breaks: lineBreaks,
     escapeHtml: !parseRawHtml,
     insights: renderInsights && text.includes("★ Insight"),
+    sourceLines,
   });
   const blocks = streamingBlocks ?? [text];
 

@@ -95,7 +95,8 @@ agent's thread with the agents, Usage and Settings under the reply box
 ([Phone without a home](#phone-without-a-home)), or, when picked, a home of agent
 tiles over a Workers section ([Phone home](#phone-home)) and agent tabs in a
 thread's bar ([Phone thread bar](#phone-thread-bar)), a quote that takes over
-the message box while it is cited ([Cite on the phone](#cite-on-the-phone)), a
+the message box while it is cited ([Cite on the phone](#cite-on-the-phone)),
+Cite in a Markdown file ([Cite from a Markdown file](#cite-from-a-markdown-file)), a
 project's agent name heading its thread cards ([Agent names on cards](#agent-names-on-cards)),
 a worker's thread answering FirstMate ([Reply box goes to FirstMate](#reply-box-goes-to-firstmate)),
 T3's restart notice ([Clean restarts](#clean-restarts)),
@@ -4026,6 +4027,101 @@ field in `ProjectWriteFileInput`, the `projects.writeFile` handler in
 `apps/server/src/workspace/WorkspaceFileSystem.ts`.
 
 Upstream: none.
+
+## Cite from a Markdown file
+
+Text selected in a Markdown file's rendered view can be cited into the thread,
+on the desktop and the phone, the way a passage of an agent's reply is. The
+quote becomes the thread's citation chip in the message box, with the file's
+icon, and the agent gets the file's path and the lines the quote came from.
+
+The captain's words (7 Dec): "i missing being able to "cite" on markdown viewer
+in t3. lets bring that back". It is a layer on upstream's own viewer, which
+opens Markdown as source: switch the file to its rendered view to cite from it.
+
+![A Markdown file in the side panel with a passage selected and the floating Cite button beside it](media/markdown-file-cite.jpg)
+
+- **Desktop:** select text and choose the floating Cite button, or right-click
+  the selection and choose Cite (the menu also has Copy). The chip gets the
+  thread's comment box, the 8,000 character limit ("Shorten selection") and
+  the Escape-removes rule for a fresh one. The chip and the card in a sent
+  message open the file at the first quoted line; a quote from another
+  environment's file does not open.
+- **Phone:** open the file from the thread, switch it to Preview in its menu,
+  select text and tap Cite. The passage stays marked and the quote's box from
+  [Cite on the phone](#cite-on-the-phone) appears at the foot of the file; if
+  it or the keyboard would cover the passage, the page scrolls it clear. The
+  tick puts the quote into the thread's draft and stays in the file, with a
+  notice of how many quotes now wait in the thread; the bin drops it. Leaving
+  the file with a quote open keeps it in the thread's box. Tapping the chip
+  shows the quote, the file's name and lines, the comment, and Open file.
+
+<img src="media/phone-file-cite.png" width="300" alt="A Markdown file on the phone, rendered, with part of a sentence marked in blue and the quote's box at the foot of the page">
+
+- **What the agent gets:** each file quote is `[file-quote-N]` in the message
+  and an entry in a `<file_citations>` block after it, framed like upstream's
+  `<assistant_citations>` as quoted reference material, not instructions:
+  the environment, the file's full path, `startLine` and `endLine`, the quoted
+  text as shown and the comment. A message with only thread citations is sent
+  byte for byte as upstream sends it. In the stored message a file quote is a
+  link labelled `File quote` to `t3-citation://v1/file/<environment>?path=…`.
+- **Lines:** upstream renders a file in pieces, so each piece knows the file
+  line it starts on. On the desktop each rendered block carries its lines in
+  its piece, and each end of the selection maps to its line by matching words;
+  a block drawn by its own renderer (a code block, a table) takes the lines
+  between its neighbours. The phone is told only the selected text, so it
+  matches the selection's words against its piece's source, using the text
+  around the selection to pick between repeats (iOS only; Android takes the
+  wider range).
+- **Not there:** the source view (upstream's own line comments, [#3115](https://github.com/pingdotgg/t3code/pull/3115), cover
+  it), an attachment (no file at a path the agent can open), a file too large
+  to load whole, a file opened while drafting a new task (no thread), and, on
+  the phone, a file with a single block over 128 KB, which upstream shows as
+  source.
+
+Upstream's viewer has no hook for a selection, so the fork adds the smallest
+ones: a `sourceLines` switch that marks each rendered block with its lines
+(`markSourceLines` in `apps/web/src/markdown/sourceLines.ts`, run by
+`wordsHast.ts` before a footnote mode drops its seed paragraph), passed through
+`ChatMarkdown.tsx` and `FileMarkdownPreview.tsx`; in `ChunkedMarkdown.tsx`, each
+piece's `firstLine` and its `data-source-line-shift` (that line less the shared
+link definitions prefixed to the piece); and one wrapper in
+`RenderedMarkdownSurface` in `FilePreviewPanel.tsx` that mounts
+`FileSelectionCite.tsx`. The phone needs no change to upstream's viewer beyond
+the `cite` and `bottomInset` props on its `FileMarkdownPreview.tsx`, since its
+pieces already carry their lines.
+
+Code, desktop: the selection reader and right-click menu in
+`apps/web/src/components/files/FileSelectionCite.tsx`, the line matching in
+`fileCitation.ts`, the composer target in `citeInComposerContext.ts` provided
+by `ChatView.tsx`. Phone: the box and cite target in
+[FileCiteDock.tsx](../apps/mobile/src/features/files/FileCiteDock.tsx), the
+selection and scroll in
+[FileMarkdownPreview.tsx](../apps/mobile/src/features/files/FileMarkdownPreview.tsx),
+the line matching in
+[fileCitation.ts](../apps/mobile/src/features/files/fileCitation.ts), the text
+around a selection from `readTextSelection` in
+[T3TextSelectionRects.swift](../apps/mobile/modules/t3-native-controls/ios/T3TextSelectionRects.swift),
+the sheet in
+[AssistantCitationSheet.tsx](../apps/mobile/src/components/AssistantCitationSheet.tsx)
+and the icon in `citationChipIcon` in
+[composerChipPresentation.ts](../apps/mobile/src/lib/composerChipPresentation.ts).
+Shared files it touches, for syncs: `FileCitation` and `Citation` in
+`packages/contracts/src/assistantCitations.ts`; the file link format,
+`<file_citations>` and `parseCitationHref` in
+`packages/shared/src/assistantCitations.ts`; `threadFindText.ts`; the
+`capture` prop on `AssistantSelectionToolbar.tsx`; the file chip and card in
+`AssistantCitationChip.tsx`, `AssistantCitationSource.tsx` and
+`AssistantCitationCommentEditor.tsx`; `Citation` in place of
+`AssistantCitation` along the composer path (`ChatView.tsx`, `ChatComposer.tsx`,
+`MessagesTimeline.tsx`, `ComposerPromptEditorTiptap.tsx`, `composer-logic.ts`,
+`composer-editor-mentions.ts`); the line argument of `openMention` in
+`composerContextActions.ts`; the evals in
+`evals/mcp-tool-use/cases/file-citations.ndjson`; and a paragraph in
+`docs/user/composer.md`.
+
+Upstream: partly. Citing an agent's reply, and line comments from the source
+view ([#3115](https://github.com/pingdotgg/t3code/pull/3115)), are upstream's.
 
 ## Citation chips
 

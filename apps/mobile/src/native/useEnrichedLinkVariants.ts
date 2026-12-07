@@ -1,14 +1,15 @@
 import { modelChipIcon } from "../lib/contextChipIconSource";
 import { useMemo } from "react";
-import {
-  assistantCitationLabel,
-  parseAssistantCitationHref,
-} from "@t3tools/shared/assistantCitations";
+import { assistantCitationLabel, parseCitationHref } from "@t3tools/shared/assistantCitations";
 import { Image } from "react-native";
 import type { LinkPillContent, MarkdownStyle } from "react-native-enriched-markdown";
 import type { ComposerContextRecord } from "@t3tools/contracts";
 import type { MessageResolver } from "../i18n/messages";
-import { contextChipAccent, contextChipPresentation } from "../lib/composerChipPresentation";
+import {
+  citationChipIcon,
+  contextChipAccent,
+  contextChipPresentation,
+} from "../lib/composerChipPresentation";
 import { CONTEXT_CHIP_ICON_SOURCES } from "../lib/contextChipIcons.generated";
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
 import { contextChipIconSource } from "../lib/contextChipIconSource";
@@ -72,13 +73,18 @@ function presentation(
 ): MarkdownLinkCustomization | undefined {
   const custom = props.linkCustomization?.(url);
   if (custom) return custom;
-  const citation = parseAssistantCitationHref(url);
-  if (citation)
+  const citation = parseCitationHref(url);
+  if (citation) {
+    const icon = citationChipIcon(citation);
     return {
       label: assistantCitationLabel(citation),
-      icon: CONTEXT_CHIP_ICON_SOURCES["message-circle"],
-      chip: { accent: contextChipPresentation("citation").accent, tintsIcon: true },
+      icon: contextChipIconSource(icon),
+      chip: {
+        accent: contextChipPresentation("citation").accent,
+        tintsIcon: icon.kind === "chip",
+      },
     };
+  }
   const context = enrichedContextLinkCustomization(url);
   if (context) return context;
   const skill = enrichedSkillReference(url, props.skills);

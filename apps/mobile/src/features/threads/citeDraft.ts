@@ -1,4 +1,9 @@
-import { ASSISTANT_CITATION_MAX_COMMENT_LENGTH, type AssistantCitation } from "@t3tools/contracts";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import {
+  ASSISTANT_CITATION_MAX_COMMENT_LENGTH,
+  type Citation,
+  isProviderNativeSubagentThread,
+} from "@t3tools/contracts";
 import {
   collectAssistantCitations,
   withAssistantCitationComment,
@@ -8,14 +13,20 @@ import { msg } from "gt-react-native";
 import * as Dialog from "../../components/ui/Dialog";
 import { m } from "../../i18n/messages";
 import { assistantCitationDraftInsertion } from "../../lib/composerContext";
+import { scopedThreadKey } from "../../lib/scopedEntities";
 import { citeCommentVoiceKey } from "../../state/cite-comment-voice-key";
+import { crewReplyDraftKey } from "../../state/crew-reply-draft-key";
 import { clearPendingCite, readPendingCite } from "../../state/pending-cite";
+import { queuedEditDraftKey } from "../../state/queued-edit-draft-key";
+import { useQueuedRunEdit } from "../../state/queued-run-edit";
 import {
   captureComposerDraftInsertion,
   getComposerDraftSnapshot,
   insertComposerDraftText,
 } from "../../state/use-composer-drafts";
+import { useSelectedThreadPendingRequests } from "../../state/use-thread-detail";
 import { useGlobalVoiceInput } from "../voice-input/VoiceInputProvider";
+import { useCrewReplyCoordinator } from "./useCrewReplyCoordinator";
 
 /**
  * Fork: puts the quote a thread is citing into the draft as a chip. The quote stays open: the
@@ -42,9 +53,9 @@ export function finalizePendingCite(threadKey: string, draftKey: string | null):
 }
 
 /**
- * Fork: a quote finished from outside its thread's screen (voice mode): the quote goes into the
- * draft and closes. Returns how many quotes the draft now holds; null, with the quote left open,
- * when it did not fit.
+ * Fork: the tick on a quote cited outside its thread's screen: the quote goes into the draft and
+ * closes. Returns how many quotes the draft now holds, to tell the user who cannot see it; null,
+ * with the quote left open, when it did not fit.
  */
 export function addPendingCiteToDraft(threadKey: string, draftKey: string): number | null {
   if (readPendingCite(threadKey) === null || !finalizePendingCite(threadKey, draftKey)) return null;
@@ -53,7 +64,7 @@ export function addPendingCiteToDraft(threadKey: string, draftKey: string): numb
 }
 
 /** Fork: whether a quote can start being cited into the draft; says why when it cannot. */
-export function citationFitsDraft(draftKey: string, citation: AssistantCitation): boolean {
+export function citationFitsDraft(draftKey: string, citation: Citation): boolean {
   if (assistantCitationDraftInsertion(captureComposerDraftInsertion(draftKey), citation).fits) {
     return true;
   }
@@ -66,6 +77,26 @@ export function citationFitsDraft(draftKey: string, citation: AssistantCitation)
     ),
   );
   return false;
+}
+
+/**
+ * Fork: the draft a quote cited outside the thread's own screen lands in, which is the one that
+ * screen's message box shows: the reply to FirstMate in a worker's thread, the queued message
+ * being edited, else the thread's draft. Null for a thread with no message box.
+ */
+export function useThreadCiteDraftKey(thread: EnvironmentThreadShell | null): string | null {
+  const requests = useSelectedThreadPendingRequests();
+  const coordinator = useCrewReplyCoordinator(
+    thread,
+    (requests?.approvals.length ?? 0) > 0 || (requests?.userInputs.length ?? 0) > 0,
+  );
+  const threadKey = thread === null ? null : scopedThreadKey(thread.environmentId, thread.id);
+  const queuedRunEdit = useQueuedRunEdit(threadKey);
+  if (thread === null || threadKey === null || isProviderNativeSubagentThread(thread.source)) {
+    return null;
+  }
+  if (coordinator !== null) return crewReplyDraftKey(threadKey);
+  return queuedRunEdit === null ? threadKey : queuedEditDraftKey(threadKey, queuedRunEdit.runId);
 }
 
 /**

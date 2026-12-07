@@ -5933,6 +5933,8 @@
   "ca91bde751481f6e": "Route nicht gefunden",
   "fa7ad42d8043440e": "Zur Startseite",
   "76039f6be23b0a56": "Zitat",
+  "dcc15fa74f4d89d9": [["name"], " · Zeile ", ["line"]],
+  "99d547ca079134b1": [["name"], " · Zeilen ", ["start"], "–", ["end"]],
   "2b9c5e85ef930e1e": "Kommentar",
   "398d542a78877bd4": "Kommentar zum Zitat",
   "fc064ca26ee7531b": "Optionalen Kommentar hinzufügen…",
@@ -6258,6 +6260,7 @@
       "v": "v"
     }
   ],
+  "2d6eab2352b98c72": "Dateizitat",
   "53f8c86c48b6c357": "Zitat des Assistenten",
   "6c2de1d96da46394": "Zitat öffnen",
   "08423c29da470aa7": "Nachricht senden",
@@ -7801,6 +7804,17 @@
   "c8d9ad531533cb32": [["status"], " Pull Request ", ["number"], ", ", ["title"]],
   "29a923a7d62653b4": "schließt",
   "d35e15e79ab8b8eb": "Unbenannter Thread",
+  "b284660dae24522e": "Zitat hinzugefügt",
+  "f41c1e4d55b2e088": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Zitat wartet im Thread"],
+        "other": [["count"], " Zitate warten im Thread"]
+      }
+    ]
+  ],
   "ef739f0494c3851b": ["Thread ", ["title"], " öffnen"],
   "76a4114404a71d1e": "Jemand",
   "ccb1bd8c7385aa66": "Issue wird geladen",

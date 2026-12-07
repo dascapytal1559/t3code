@@ -13,6 +13,8 @@ export function FileMarkdownPreview(props: {
   readonly workspaceMutationId: string | null;
   readonly className?: string;
   readonly extensions?: MarkdownExtensions | undefined;
+  /** Fork: blocks carry the lines of `text` they came from, so a selection can be cited. */
+  readonly sourceLines?: boolean | undefined;
   readonly onTaskListChange?:
     | ((input: { readonly markerOffset: number; readonly checked: boolean }) => void)
     | undefined;
@@ -36,6 +38,7 @@ export function FileMarkdownPreview(props: {
       className={props.className ?? "mx-auto max-w-4xl px-6 py-5"}
       {...(props.extensions ? { extensions: props.extensions } : {})}
       onTaskListChange={props.onTaskListChange}
+      sourceLines={props.sourceLines}
     />
   );
 }

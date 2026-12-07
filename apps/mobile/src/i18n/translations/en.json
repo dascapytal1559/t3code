@@ -5765,6 +5765,8 @@
   "ca91bde751481f6e": "Route not found",
   "fa7ad42d8043440e": "Return home",
   "76039f6be23b0a56": "Quote",
+  "dcc15fa74f4d89d9": [["name"], " · line ", ["line"]],
+  "99d547ca079134b1": [["name"], " · lines ", ["start"], "–", ["end"]],
   "2b9c5e85ef930e1e": "Comment",
   "398d542a78877bd4": "Comment on quote",
   "fc064ca26ee7531b": "Add an optional comment…",
@@ -6075,6 +6077,7 @@
       "v": "v"
     }
   ],
+  "2d6eab2352b98c72": "File quote",
   "53f8c86c48b6c357": "Assistant quote",
   "6c2de1d96da46394": "Open quote",
   "08423c29da470aa7": "Send Message",
@@ -7579,6 +7582,17 @@
   "c8d9ad531533cb32": [["status"], " pull request ", ["number"], ", ", ["title"]],
   "29a923a7d62653b4": "closes",
   "d35e15e79ab8b8eb": "Untitled thread",
+  "b284660dae24522e": "Quote added",
+  "f41c1e4d55b2e088": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " quote waiting in the thread"],
+        "other": [["count"], " quotes waiting in the thread"]
+      }
+    ]
+  ],
   "ef739f0494c3851b": ["Open thread ", ["title"]],
   "76a4114404a71d1e": "Someone",
   "ccb1bd8c7385aa66": "Loading issue",

@@ -37,6 +37,8 @@ type ChunkItem =
       readonly kind: "chunk";
       readonly index: number;
       readonly start: number;
+      /** Fork: the file line the piece starts on. */
+      readonly firstLine: number;
       readonly chunk: MarkdownChunk;
     }
   | {
@@ -44,6 +46,12 @@ type ChunkItem =
       readonly index: number;
       readonly section: MarkdownFootnotesSection;
     };
+
+function lineBreaks(text: string): number {
+  let count = 0;
+  for (let at = text.indexOf("\n"); at !== -1; at = text.indexOf("\n", at + 1)) count += 1;
+  return count;
+}
 
 function findScopedFragmentTarget(
   container: HTMLElement,
@@ -71,13 +79,15 @@ export function ChunkedMarkdown(props: {
   readonly onTaskListChange?:
     | ((input: { readonly markerOffset: number; readonly checked: boolean }) => void)
     | undefined;
+  /** Fork: blocks carry the file lines they came from, so a selection can be cited. */
+  readonly sourceLines?: boolean;
 }) {
   const { chunks, onTaskListChange } = props;
   const items: ChunkItem[] = [];
   let start = 0;
   let lines = 0;
   for (const [index, chunk] of chunks.entries()) {
-    items.push({ kind: "chunk", index, start, chunk });
+    items.push({ kind: "chunk", index, start, firstLine: lines + 1, chunk });
     lines += chunk.lines;
     start += chunk.text.length + 1;
   }
@@ -251,7 +261,14 @@ export function ChunkedMarkdown(props: {
           }
           if (item.chunk.text.length > LARGE_MARKDOWN_CHUNK_MAX_CHARS) {
             return (
-              <div className="pb-5">
+              <div
+                className="pb-5"
+                data-source-lines={
+                  props.sourceLines
+                    ? `${item.firstLine}-${item.firstLine + item.chunk.lines - 1}`
+                    : undefined
+                }
+              >
                 {/* One block this long (a huge fence or HTML block) is too slow to parse. */}
                 <pre className="mx-auto max-w-4xl overflow-x-auto px-6 font-mono text-xs whitespace-pre">
                   {item.chunk.text}
@@ -272,7 +289,15 @@ export function ChunkedMarkdown(props: {
                 ? CHUNK_FOOTNOTES_OMIT
                 : undefined;
           return (
-            <div className="pb-5">
+            <div
+              className="pb-5"
+              // Fork: the piece marks its blocks from its own first line, after the shared prefix.
+              data-source-line-shift={
+                props.sourceLines
+                  ? item.firstLine - 1 - lineBreaks(prepared.text.slice(0, prepared.offsetShift))
+                  : undefined
+              }
+            >
               <FileMarkdownPreview
                 text={prepared.text}
                 cwd={props.cwd}
@@ -281,6 +306,7 @@ export function ChunkedMarkdown(props: {
                 workspaceMutationId={props.workspaceMutationId}
                 className="mx-auto max-w-4xl px-6"
                 extensions={extensions}
+                sourceLines={props.sourceLines}
                 onTaskListChange={
                   onTaskListChange &&
                   ((input) =>

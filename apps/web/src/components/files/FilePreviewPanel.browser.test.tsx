@@ -219,6 +219,7 @@ import { PREVIEW_PAGE_ROWS } from "./largeTextProtocol";
 import { PreviewPositionKey } from "./previewPosition";
 import VirtualTablePreview from "./VirtualTablePreview";
 import { ChunkedMarkdown } from "./ChunkedMarkdown";
+import { type CiteInComposer, CiteInComposerContext } from "./citeInComposerContext";
 import { splitMarkdown } from "@t3tools/shared/markdownChunks";
 
 const environmentId = EnvironmentId.make("markdown-preview-test");
@@ -1967,6 +1968,101 @@ describe("rendered Markdown footnotes across chunks", () => {
       expect(topRef).not.toBeNull();
       expect(topRef!.textContent).toBe("1");
       expect(scroller.scrollTop).toBeLessThan(200);
+    });
+  });
+});
+
+// Fork: a selection in a rendered Markdown file is cited with the file's own lines, though
+// upstream renders the file in pieces that each start their own line count.
+describe("Cite from a rendered Markdown file", () => {
+  const filler = Array.from(
+    { length: 80 },
+    (_, index) => `Filler paragraph ${index}. ${"Words to fill the piece. ".repeat(4)}`,
+  );
+  const contents = [
+    "# Notes",
+    "",
+    "See [the site][ref] for more.[^n]",
+    "",
+    ...filler.flatMap((paragraph) => [paragraph, ""]),
+    "A paragraph just before the target.[^n]",
+    "",
+    "The cited sentence starts here",
+    "and **ends** on the next line.",
+    "",
+    "After the target.",
+    "",
+    "[ref]: https://example.com",
+    "[^n]: The note.",
+    "",
+  ].join("\n");
+  const lineOf = (text: string) => contents.split("\n").indexOf(text) + 1;
+
+  // Each test opens its own path: the list keeps a path's reading position across renders.
+  async function renderCitable(relativePath: string) {
+    const cite = vi.fn<CiteInComposer>(() => true);
+    const screen = await render(
+      <CiteInComposerContext value={cite}>
+        {sized(markdownPreview(false, contents, relativePath))}
+      </CiteInComposerContext>,
+    );
+    return { screen, cite };
+  }
+
+  it("cites a passage in a later piece at its lines in the file", async () => {
+    using _settings = setup();
+    using _style = withAppCss();
+    expect(splitMarkdown(contents).chunks.length).toBeGreaterThan(2);
+    const { screen, cite } = await renderCitable("docs/notes.md");
+    await using _screen = screen;
+    const scroller = await vi.waitFor(
+      () => document.querySelector<HTMLElement>(".scrollbar-gutter-both") ?? expect.unreachable(),
+    );
+    const target = await vi.waitFor(() => {
+      scroller.scrollTop = scroller.scrollHeight;
+      const found = [...screen.container.querySelectorAll("p")].find((paragraph) =>
+        paragraph.textContent?.startsWith("The cited sentence"),
+      );
+      expect(found).toBeDefined();
+      return found!;
+    });
+    target.scrollIntoView({ block: "center" });
+
+    await userEvent.tripleClick(target);
+    await userEvent.click(page.getByRole("button", { name: "Cite selection in composer" }));
+    expect(cite).toHaveBeenCalledOnce();
+    expect(cite.mock.calls[0]![0]).toStrictEqual({
+      environmentId,
+      path: "/workspace/docs/notes.md",
+      startLine: lineOf("The cited sentence starts here"),
+      endLine: lineOf("and **ends** on the next line."),
+      text: "The cited sentence starts here and ends on the next line.",
+    });
+  });
+
+  it("cites a few words at the line they sit on", async () => {
+    using _settings = setup();
+    using _style = withAppCss();
+    const { screen, cite } = await renderCitable("docs/short.md");
+    await using _screen = screen;
+    const text = await vi.waitFor(() => {
+      const walker = document.createTreeWalker(screen.container, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (node.textContent?.includes("for more")) return node;
+      }
+      return expect.unreachable();
+    });
+    const at = text.textContent!.indexOf("for more");
+    await act(async () => {
+      window.getSelection()!.setBaseAndExtent(text, at, text, at + "for more".length);
+    });
+    await userEvent.click(page.getByRole("button", { name: "Cite selection in composer" }));
+    expect(cite.mock.calls[0]![0]).toStrictEqual({
+      environmentId,
+      path: "/workspace/docs/short.md",
+      startLine: 3,
+      endLine: 3,
+      text: "for more",
     });
   });
 });

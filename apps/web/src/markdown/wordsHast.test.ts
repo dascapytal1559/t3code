@@ -347,6 +347,33 @@ describe("wordsHast", () => {
     expect(slices).toEqual(["[a](u)", "- [ ] task", "```sh\nls\n```", "-      [b](./b.ts)"]);
   });
 
+  // Fork: citing a selection in a rendered file needs each block's lines in the file.
+  it("marks blocks with their source lines", () => {
+    const masked = "    \n    \n\n# Title\n\nFirst\nsecond\n\n- one\n- two\n\n```sh\nls\n```\n\n";
+    const markdown = `${masked}[ref]: https://example.com\n\n| a |\n|---|\n| [b][ref] |\n\nLast`;
+    const marks: Array<readonly [string, unknown]> = [];
+    const visit = (node: Root | Element) => {
+      for (const child of node.children) {
+        if (child.type !== "element") continue;
+        if (child.properties.dataSourceLines !== undefined) {
+          marks.push([child.tagName, child.properties.dataSourceLines]);
+        }
+        visit(child);
+      }
+    };
+    visit(wordsHast(markdown, { ...ASSISTANT, sourceLines: true }));
+    expect(marks).toEqual([
+      ["h1", "4-4"],
+      ["p", "6-10"],
+      ["ul", "6-10"],
+      ["li", "9-9"],
+      ["li", "10-10"],
+      ["pre", "12-14"],
+      ["table", "18-20"],
+      ["p", "22-22"],
+    ]);
+  });
+
   // Fork: the sanitizer reads `notes.md:3` as a `notes.md:` scheme.
   it("keeps a link to a file at a line", () => {
     expect(wordsHtml("[Line](notes.md:3)")).toContain('href="notes.md%3A3"');

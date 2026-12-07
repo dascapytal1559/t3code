@@ -1,13 +1,19 @@
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import {
+  ASSISTANT_CITATION_MAX_TEXT_LENGTH,
+  type EnvironmentId,
+  type FileCitation,
+  type ThreadId,
+} from "@t3tools/contracts";
 import { resolveMobileMarkdownMediaSource } from "../../lib/markdownMediaSource";
 import { getBrowseDirectoryPath } from "@t3tools/client-runtime/state/projects";
 import { maskMarkdownFrontmatter } from "@t3tools/shared/markdownFrontmatter";
 import { useGT } from "gt-react-native";
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { StackActions, useNavigation } from "@react-navigation/native";
-import { View } from "react-native";
-import { LegendList } from "@legendapp/list/react-native";
+import { View, type ViewInstance } from "react-native";
+import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
+import { useKeyboardState } from "react-native-keyboard-controller";
 import {
   LARGE_MARKDOWN_CHUNK_MAX_CHARS,
   splitMarkdown,
@@ -16,7 +22,14 @@ import {
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { RefreshControl } from "../../components/ui/RefreshControl";
 
+import * as Dialog from "../../components/ui/Dialog";
+import type { HeldSelection, SelectionContext } from "../../lib/heldSelection";
 import { tryOpenWebLink } from "../../lib/openExternalUrl";
+import {
+  useHeldFileCiteSelection,
+  type CitedFile,
+  type HeldCiteSelection,
+} from "../../state/pending-cite";
 import { resolveNativeMarkdownTypography } from "../../lib/appearancePreferences";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import {
@@ -45,7 +58,18 @@ import {
   resolveMarkdownFileLinkPath,
   resolveWorkspaceFilePath,
 } from "./filePath";
+import { buildFileCitation, citedSourceLines, splitSourceLines } from "./fileCitation";
 import { SourceFileSurface } from "./SourceFileSurface";
+
+// Clear space kept between a cited passage and what is docked under it.
+const CITED_PASSAGE_MARGIN = 16;
+
+/** Fork: where a passage selected in the rendered page is cited: the thread's open quote. */
+export interface FileCiteTarget {
+  readonly threadKey: string;
+  readonly file: CitedFile;
+  readonly onCite: (citation: FileCitation, held: HeldCiteSelection | null) => void;
+}
 
 interface MarkdownPreviewStyles {
   readonly nativeTextStyle: NativeMarkdownTextStyle;
@@ -97,8 +121,21 @@ export function FileMarkdownPreview(props: {
   readonly relativePath: string;
   readonly threadId: ThreadId | null;
   readonly onRefresh?: () => Promise<void> | void;
+  /** Fork: offers Cite on selected text and keeps the cited passage marked. */
+  readonly cite?: FileCiteTarget | null;
+  /** Fork: room at the foot of the page for what is docked over it. */
+  readonly bottomInset?: number;
 }) {
   const navigation = useNavigation();
+  const cite = props.cite ?? null;
+  const heldCite = useHeldFileCiteSelection(cite?.threadKey ?? null, cite?.file ?? null);
+  const listRef = useRef<LegendListRef>(null);
+  const pageRef = useRef<ViewInstance>(null);
+  // What is docked over the page rides the keyboard up, so both cover its foot.
+  const keyboardHeight = useKeyboardState((keyboard) => (keyboard.isVisible ? keyboard.height : 0));
+  const covered = props.bottomInset ? props.bottomInset + keyboardHeight : 0;
+  // The mark on a cited passage and the room under it change without the pieces changing.
+  const pieceState = useMemo(() => ({ heldCite, covered }), [heldCite, covered]);
   const gt = useGT();
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);
   const [expandedFile, setExpandedFile] = useState<FilePreviewSource | null>(null);
@@ -240,9 +277,21 @@ export function FileMarkdownPreview(props: {
   const refreshControl = props.onRefresh ? (
     <RefreshControl refreshing={isPullRefreshing} onRefresh={() => void handlePullToRefresh()} />
   ) : undefined;
-  const renderMarkdown = (markdown: string) => (
+  const renderMarkdown = (
+    markdown: string,
+    citing?: {
+      readonly onCiteText: (
+        text: string,
+        held: HeldSelection | null,
+        context: SelectionContext | null,
+      ) => void;
+      readonly heldSelection: HeldSelection | null;
+    },
+  ) => (
     <SelectableMarkdownText
       markdown={markdown}
+      onCiteText={citing?.onCiteText}
+      heldSelection={citing?.heldSelection}
       fileEmbedLabel={(href) =>
         markdownFileEmbedLabel(
           href,
@@ -281,13 +330,52 @@ export function FileMarkdownPreview(props: {
       />
     );
   }
+  // Fork: a piece is cited by the file lines it was cut from, so each knows where it starts.
+  const citeChunk =
+    cite === null
+      ? null
+      : (
+          index: number,
+          text: string,
+          held: HeldSelection | null,
+          context: SelectionContext | null,
+        ) => {
+          const chunk = chunks[index];
+          if (!chunk || !text.trim()) return;
+          if (text.trim().length > ASSISTANT_CITATION_MAX_TEXT_LENGTH) {
+            Dialog.alert(
+              gt`Quote is too long`,
+              gt`Select up to ${{ max: ASSISTANT_CITATION_MAX_TEXT_LENGTH.toLocaleString() }} characters to cite.`,
+            );
+            return;
+          }
+          const firstLine =
+            1 + chunks.slice(0, index).reduce((lines, earlier) => lines + earlier.lines, 0);
+          const citation = buildFileCitation({
+            ...cite.file,
+            lines: citedSourceLines({
+              lines: splitSourceLines(chunk.text),
+              firstLine,
+              text,
+              context,
+            }),
+            text,
+          });
+          if (citation === null) return;
+          cite.onCite(
+            citation,
+            held ? { ...held, path: String(index), markdown: chunk.text } : null,
+          );
+        };
   return (
-    <View className="flex-1 bg-sheet">
+    <View ref={pageRef} className="flex-1 bg-sheet">
       <LegendList
+        ref={listRef}
         renderScrollComponent={NativeScrollView}
         contentInsetAdjustmentBehavior="automatic"
         refreshControl={refreshControl}
         data={chunks}
+        extraData={pieceState}
         keyExtractor={(_chunk, index) => String(index)}
         estimatedItemSize={
           (styles.nativeTextStyle.lineHeight *
@@ -295,15 +383,69 @@ export function FileMarkdownPreview(props: {
           chunks.length
         }
         recycleItems={false}
-        contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 18 }}
+        contentContainerStyle={{
+          paddingHorizontal: 16,
+          paddingTop: 18,
+          paddingBottom: 18 + covered,
+        }}
         ItemSeparatorComponent={ChunkSeparator}
-        renderItem={({ item }) => (
-          <View className="mx-auto w-full max-w-[760px]">
-            {renderMarkdown(withMarkdownDefinitions(item.text, definitions))}
-          </View>
-        )}
+        renderItem={({ item, index }) => {
+          const held =
+            heldCite?.path === String(index) && heldCite.markdown === item.text ? heldCite : null;
+          return (
+            <MarkdownPiece held={held} covered={covered} pageRef={pageRef} listRef={listRef}>
+              {renderMarkdown(
+                withMarkdownDefinitions(item.text, definitions),
+                citeChunk
+                  ? {
+                      onCiteText: (text, selection, context) =>
+                        citeChunk(index, text, selection, context),
+                      heldSelection: held,
+                    }
+                  : undefined,
+              )}
+            </MarkdownPiece>
+          );
+        }}
       />
       {modals}
+    </View>
+  );
+}
+
+/**
+ * Fork: one piece of the page. While it holds the cited passage, it keeps that passage clear of
+ * what is docked over the page's foot, so the quote's box never hides what it quotes.
+ */
+function MarkdownPiece(props: {
+  readonly held: HeldSelection | null;
+  /** How much of the page's foot is covered. */
+  readonly covered: number;
+  readonly pageRef: RefObject<ViewInstance | null>;
+  readonly listRef: RefObject<LegendListRef | null>;
+  readonly children: ReactNode;
+}) {
+  const { held, covered, pageRef, listRef } = props;
+  const pieceRef = useRef<ViewInstance>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls the native list so the box docked over the page never hides the passage it quotes
+  useEffect(() => {
+    const page = pageRef.current;
+    const piece = pieceRef.current;
+    if (held === null || covered === 0 || page === null || piece === null) return;
+    page.measureInWindow((_x, pageTop, _width, pageHeight) => {
+      piece.measureInWindow((_pieceX, pieceTop) => {
+        const passageBottom =
+          pieceTop + Math.max(...held.rects.map((rect) => rect.y + rect.height));
+        const hidden = passageBottom + CITED_PASSAGE_MARGIN - (pageTop + pageHeight - covered);
+        const list = listRef.current;
+        if (hidden <= 0 || list === null) return;
+        void list.scrollToOffset({ offset: list.getState().scroll + hidden, animated: true });
+      });
+    });
+  }, [held, covered, pageRef, listRef]);
+  return (
+    <View ref={pieceRef} className="mx-auto w-full max-w-[760px]">
+      {props.children}
     </View>
   );
 }

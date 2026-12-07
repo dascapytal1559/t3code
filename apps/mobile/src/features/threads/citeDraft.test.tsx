@@ -1,9 +1,9 @@
 import {
-  type AssistantCitation,
   EnvironmentId,
   MessageId,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
   ThreadId,
+  type FileCitation,
 } from "@t3tools/contracts";
 import {
   collectAssistantCitations,
@@ -16,6 +16,10 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 const harness = vi.hoisted(() => ({
   drafts: {} as Record<string, string>,
   alerts: [] as string[],
+  coordinator: null as object | null,
+  composerNeeded: null as boolean | null,
+  queuedRunId: null as string | null,
+  requests: { approvals: [] as unknown[], userInputs: [] as unknown[] },
   voice: null as import("../voice-input/voiceInputSession").VoiceInputSession | null,
 }));
 
@@ -37,6 +41,12 @@ vi.mock("../../state/use-composer-drafts", () => ({
       target.text.slice(0, target.start) + value + target.text.slice(target.end);
   },
 }));
+vi.mock("../../state/queued-run-edit", () => ({
+  useQueuedRunEdit: () => (harness.queuedRunId === null ? null : { runId: harness.queuedRunId }),
+}));
+vi.mock("../../state/use-thread-detail", () => ({
+  useSelectedThreadPendingRequests: () => harness.requests,
+}));
 vi.mock("../voice-input/VoiceInputProvider", async () => {
   const { useSyncExternalStore } = await import("react");
   const { voiceInputBlocksSubmission } = await import("@t3tools/client-runtime/voice-input");
@@ -49,6 +59,12 @@ vi.mock("../voice-input/VoiceInputProvider", async () => {
     },
   };
 });
+vi.mock("./useCrewReplyCoordinator", () => ({
+  useCrewReplyCoordinator: (_thread: unknown, composerNeeded: boolean) => {
+    harness.composerNeeded = composerNeeded;
+    return composerNeeded ? null : harness.coordinator;
+  },
+}));
 
 import {
   clearPendingCite,
@@ -57,52 +73,56 @@ import {
   startPendingCite,
 } from "../../state/pending-cite";
 import { citeCommentVoiceKey } from "../../state/cite-comment-voice-key";
+import { crewReplyDraftKey } from "../../state/crew-reply-draft-key";
+import { queuedEditDraftKey } from "../../state/queued-edit-draft-key";
 import {
   addPendingCiteToDraft,
   citationFitsDraft,
   finalizePendingCite,
   useCiteDictationPending,
+  useThreadCiteDraftKey,
 } from "./citeDraft";
 import { createVoiceInputTarget, VoiceInputSession } from "../voice-input/voiceInputSession";
 
 const THREAD = "env-1:thread-1";
-const replyQuote: AssistantCitation = {
-  version: 1,
+const fileQuote: FileCitation = {
   environmentId: EnvironmentId.make("env-1"),
-  threadId: ThreadId.make("thread-1"),
-  messageId: MessageId.make("message-1"),
+  path: "/repo/docs/harbour notes.md",
+  startLine: 12,
+  endLine: 14,
   text: "The first boat leaves soon after dawn.",
-  start: 12,
-  end: 49,
-  prefix: "Timetable: ",
-  suffix: " Book ahead.",
 };
 
 afterEach(() => {
   clearPendingCite(THREAD);
   harness.drafts = {};
   harness.alerts = [];
+  harness.coordinator = null;
+  harness.queuedRunId = null;
+  harness.requests = { approvals: [], userInputs: [] };
 });
 
 describe("finalizePendingCite", () => {
-  it("puts the quote into the draft as a chip, with its comment", () => {
+  it("puts a file's passage into the draft as the desktop's file quote, with its comment", () => {
     harness.drafts[THREAD] = "Before we sail:";
-    startPendingCite(THREAD, { citation: replyQuote, held: null });
+    startPendingCite(THREAD, { citation: fileQuote, held: null });
     setPendingCiteComment(THREAD, "  Is this still the timetable? ");
 
     expect(finalizePendingCite(THREAD, THREAD)).toBe(true);
 
     const draft = harness.drafts[THREAD]!;
-    expect(draft.startsWith("Before we sail: [Assistant quote](t3-citation://v1/env-1/")).toBe(
+    expect(draft.startsWith("Before we sail: [File quote](t3-citation://v1/file/env-1?path=")).toBe(
       true,
     );
     expect(collectAssistantCitations(draft).map(({ citation }) => citation)).toStrictEqual([
-      { ...replyQuote, comment: "Is this still the timetable?" },
+      { ...fileQuote, comment: "Is this still the timetable?" },
     ]);
+    // What the agent is sent: the reference in the message and the file, lines and quote after it.
     const sent = expandAssistantCitationsForProvider(draft);
-    expect(sent.startsWith("Before we sail: [assistant-quote-1] \n\n<assistant_citations>")).toBe(
-      true,
-    );
+    expect(sent.startsWith("Before we sail: [file-quote-1] \n\n<file_citations>")).toBe(true);
+    expect(sent).toContain('"path": "/repo/docs/harbour notes.md"');
+    expect(sent).toContain('"startLine": 12');
+    expect(sent).toContain('"endLine": 14');
     expect(harness.alerts).toEqual([]);
   });
 
@@ -113,7 +133,7 @@ describe("finalizePendingCite", () => {
 
   it("keeps the quote open and says why when it would make the message too long", () => {
     harness.drafts[THREAD] = "a".repeat(PROVIDER_SEND_TURN_MAX_INPUT_CHARS);
-    startPendingCite(THREAD, { citation: replyQuote, held: null });
+    startPendingCite(THREAD, { citation: fileQuote, held: null });
 
     expect(finalizePendingCite(THREAD, THREAD)).toBe(false);
 
@@ -124,12 +144,12 @@ describe("finalizePendingCite", () => {
 
 describe("addPendingCiteToDraft", () => {
   it("puts the quote into the draft, closes it and counts the quotes now waiting there", () => {
-    startPendingCite(THREAD, { citation: replyQuote, held: null });
+    startPendingCite(THREAD, { citation: fileQuote, held: null });
     expect(addPendingCiteToDraft(THREAD, THREAD)).toBe(1);
     expect(readPendingCite(THREAD)).toBeNull();
 
     startPendingCite(THREAD, {
-      citation: { ...replyQuote, start: 60, end: 70, text: "Book ahead" },
+      citation: { ...fileQuote, startLine: 20, endLine: 20 },
       held: null,
     });
     expect(addPendingCiteToDraft(THREAD, THREAD)).toBe(2);
@@ -144,7 +164,7 @@ describe("addPendingCiteToDraft", () => {
 
   it("leaves the quote open when it would make the message too long", () => {
     harness.drafts[THREAD] = "a".repeat(PROVIDER_SEND_TURN_MAX_INPUT_CHARS);
-    startPendingCite(THREAD, { citation: replyQuote, held: null });
+    startPendingCite(THREAD, { citation: fileQuote, held: null });
 
     expect(addPendingCiteToDraft(THREAD, THREAD)).toBeNull();
 
@@ -155,12 +175,66 @@ describe("addPendingCiteToDraft", () => {
 
 describe("citationFitsDraft", () => {
   it("says why a quote cannot start when the draft has no room for it", () => {
-    expect(citationFitsDraft(THREAD, replyQuote)).toBe(true);
+    expect(citationFitsDraft(THREAD, fileQuote)).toBe(true);
     expect(harness.alerts).toEqual([]);
 
     harness.drafts[THREAD] = "a".repeat(PROVIDER_SEND_TURN_MAX_INPUT_CHARS);
-    expect(citationFitsDraft(THREAD, replyQuote)).toBe(false);
+    expect(citationFitsDraft(THREAD, fileQuote)).toBe(false);
     expect(harness.alerts).toEqual(["Could not add quote"]);
+  });
+});
+
+describe("useThreadCiteDraftKey", () => {
+  const thread = (
+    source: unknown = { lineage: { relationshipToParent: null }, creationSource: "user" },
+  ) =>
+    ({
+      environmentId: EnvironmentId.make("env-1"),
+      id: ThreadId.make("thread-1"),
+      source,
+    }) as unknown as Parameters<typeof useThreadCiteDraftKey>[0];
+
+  function draftKey(input: Parameters<typeof useThreadCiteDraftKey>[0]) {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    let key: string | null | undefined;
+    function Probe() {
+      key = useThreadCiteDraftKey(input);
+      return null;
+    }
+    const root = createRoot(document.createElement("div"));
+    act(() => root.render(<Probe />));
+    act(() => root.unmount());
+    return key;
+  }
+
+  it("is the thread's own draft", () => {
+    expect(draftKey(thread())).toBe(THREAD);
+  });
+
+  it("is the reply to FirstMate in a worker's thread", () => {
+    harness.coordinator = {};
+    expect(draftKey(thread())).toBe(crewReplyDraftKey(THREAD));
+  });
+
+  it("is the worker's own draft while a question or approval needs its composer", () => {
+    harness.coordinator = {};
+    harness.requests = { approvals: [], userInputs: [{ requestId: MessageId.make("question") }] };
+    expect(draftKey(thread())).toBe(THREAD);
+    expect(harness.composerNeeded).toBe(true);
+  });
+
+  it("is the queued message being edited", () => {
+    harness.queuedRunId = "run-7";
+    expect(draftKey(thread())).toBe(queuedEditDraftKey(THREAD, "run-7"));
+  });
+
+  it("is nothing without a thread, or in a provider's subagent thread, which has no message box", () => {
+    expect(draftKey(null)).toBeNull();
+    expect(
+      draftKey(
+        thread({ lineage: { relationshipToParent: "subagent" }, creationSource: "provider" }),
+      ),
+    ).toBeNull();
   });
 });
 

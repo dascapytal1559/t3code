@@ -1,8 +1,8 @@
 import type { ViewInstance } from "react-native";
 
-import type { HeldSelection } from "../lib/heldSelection";
+import type { TextSelectionReading } from "../lib/heldSelection";
 
 /** Fork: only iOS reports where a selection sits; elsewhere a cited passage is not kept marked. */
-export function holdTextSelection(_anchor: ViewInstance | null): Promise<HeldSelection | null> {
-  return Promise.resolve(null);
+export function holdTextSelection(_anchor: ViewInstance | null): Promise<TextSelectionReading> {
+  return Promise.resolve({ held: null, context: null });
 }

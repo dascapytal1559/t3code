@@ -70,6 +70,7 @@ vi.mock("../settings/appearance/AppearancePreferencesProvider", () => ({
   }),
 }));
 vi.mock("../threads/ThreadRouteScreen", () => ({ ThreadRouteScreen: stub }));
+vi.mock("./FileCiteDock", () => ({ FileCiteDock: stub, useFileCite: () => null }));
 vi.mock("./workspaceFileAssetUrl", () => ({
   useWorkspaceFileAssetUrlState: (input: { relativePath: string | null }) =>
     input.relativePath === null

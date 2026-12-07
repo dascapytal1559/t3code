@@ -5885,6 +5885,8 @@
   "ca91bde751481f6e": "Rota não encontrada",
   "fa7ad42d8043440e": "Voltar ao início",
   "76039f6be23b0a56": "Citação",
+  "dcc15fa74f4d89d9": [["name"], " · linha ", ["line"]],
+  "99d547ca079134b1": [["name"], " · linhas ", ["start"], "–", ["end"]],
   "2b9c5e85ef930e1e": "Comentário",
   "398d542a78877bd4": "Comentar citação",
   "fc064ca26ee7531b": "Adicione um comentário opcional…",
@@ -6205,6 +6207,7 @@
       "v": "v"
     }
   ],
+  "2d6eab2352b98c72": "Citação de arquivo",
   "53f8c86c48b6c357": "Citação do assistente",
   "6c2de1d96da46394": "Abrir citação",
   "08423c29da470aa7": "Enviar mensagem",
@@ -7735,6 +7738,17 @@
   "c8d9ad531533cb32": ["Pull request ", ["number"], " ", ["status"], ", ", ["title"]],
   "29a923a7d62653b4": "fecha",
   "d35e15e79ab8b8eb": "Thread sem título",
+  "b284660dae24522e": "Citação adicionada",
+  "f41c1e4d55b2e088": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " citação aguardando na thread"],
+        "other": [["count"], " citações aguardando na thread"]
+      }
+    ]
+  ],
   "ef739f0494c3851b": ["Abrir a thread ", ["title"]],
   "76a4114404a71d1e": "Alguém",
   "ccb1bd8c7385aa66": "Carregando issue",

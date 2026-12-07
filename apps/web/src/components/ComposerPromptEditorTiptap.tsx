@@ -37,7 +37,7 @@ import {
   type ResolvedPos,
 } from "@tiptap/pm/model";
 import type {
-  AssistantCitation,
+  Citation,
   ComposerContextClipboardFragment,
   ServerProviderSkill,
 } from "@t3tools/contracts";
@@ -508,7 +508,7 @@ function lastCitationChipAction(chip: HTMLElement): HTMLElement | null {
 
 function ComposerCitationNodeView({ node, editor, getPos }: NodeViewProps) {
   const commentContext = use(ComposerCitationCommentContext);
-  const citation = node.attrs.citation as AssistantCitation;
+  const citation = node.attrs.citation as Citation;
   const citeKey = node.attrs.citeKey as string;
   const commentTarget =
     commentContext.openComment?.key === citeKey ? commentContext.openComment : null;
@@ -524,7 +524,7 @@ function ComposerCitationNodeView({ node, editor, getPos }: NodeViewProps) {
     if (pos === null) return false;
     const current = editor.state.doc.nodeAt(pos);
     if (!current || current.type.name !== "composer-citation") return false;
-    const currentCitation = current.attrs.citation as AssistantCitation;
+    const currentCitation = current.attrs.citation as Citation;
     const next = withAssistantCitationComment(currentCitation, comment);
     // An unchanged comment would still record an undo step that does nothing.
     if (next.comment === currentCitation.comment) return true;
@@ -1826,7 +1826,7 @@ function ComposerPromptEditorTiptapInner(
       );
       if (!target) return;
       const { node, pos } = target;
-      const citation = node.attrs.citation as AssistantCitation;
+      const citation = node.attrs.citation as Citation;
       const dismissal = resolveAssistantCitationCommentDismissal({
         reason: "none",
         draft: draft.comment,

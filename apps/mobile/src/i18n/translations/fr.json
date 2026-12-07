@@ -5912,6 +5912,8 @@
   "ca91bde751481f6e": "Route introuvable",
   "fa7ad42d8043440e": "Retour à l’accueil",
   "76039f6be23b0a56": "Citation",
+  "dcc15fa74f4d89d9": [["name"], " · ligne ", ["line"]],
+  "99d547ca079134b1": [["name"], " · lignes ", ["start"], "–", ["end"]],
   "2b9c5e85ef930e1e": "Commentaire",
   "398d542a78877bd4": "Commenter la citation",
   "fc064ca26ee7531b": "Ajouter un commentaire (facultatif)…",
@@ -6244,6 +6246,7 @@
       "v": "v"
     }
   ],
+  "2d6eab2352b98c72": "Citation de fichier",
   "53f8c86c48b6c357": "Citation de l’assistant",
   "6c2de1d96da46394": "Ouvrir la citation",
   "08423c29da470aa7": "Envoyer le message",
@@ -7786,6 +7789,17 @@
   "c8d9ad531533cb32": ["Pull request ", ["number"], " ", ["status"], ", ", ["title"]],
   "29a923a7d62653b4": "ferme",
   "d35e15e79ab8b8eb": "Fil sans titre",
+  "b284660dae24522e": "Citation ajoutée",
+  "f41c1e4d55b2e088": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " citation en attente dans le fil"],
+        "other": [["count"], " citations en attente dans le fil"]
+      }
+    ]
+  ],
   "ef739f0494c3851b": ["Ouvrir le fil ", ["title"]],
   "76a4114404a71d1e": "Quelqu’un",
   "ccb1bd8c7385aa66": "Chargement du ticket",
