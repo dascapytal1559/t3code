@@ -16,6 +16,7 @@ import { useNativeTitlebarHeight } from "../lib/windowControlsOverlay";
 import { cn } from "../lib/utils";
 import { requestWorkspaceContentFocus, requestWorkspaceFocus } from "../lib/workspaceFocus";
 import { useCloseAppModal } from "./sidebar/mainAppLocation";
+import { GlobalAutoReadIndicator } from "./chat/AutoReadControls";
 import { GlobalVoiceInputIndicator } from "./chat/GlobalVoiceInputIndicator";
 import { Button } from "./ui/button";
 import { DialogBackdrop } from "./ui/dialog";
@@ -182,6 +183,7 @@ export function AppRouteModal({
             />
             {children}
             <GlobalVoiceInputIndicator />
+            <GlobalAutoReadIndicator shownThreadRef={null} />
             {onHeightChange ? (
               <ModalHeightHandle popupRef={popupRef} onHeightChange={onHeightChange} />
             ) : null}

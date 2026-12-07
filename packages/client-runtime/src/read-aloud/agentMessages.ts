@@ -1,6 +1,6 @@
-import type { EnvironmentThread } from "@t3tools/client-runtime/state/shell";
+import type { EnvironmentThread } from "../state/shell.ts";
 
-import { isNoOpReply } from "./noOpReply";
+import { isNoOpReply } from "./noOpReply.ts";
 
 export interface AgentMessage {
   readonly id: string;

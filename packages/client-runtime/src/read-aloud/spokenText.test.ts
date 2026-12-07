@@ -1,7 +1,11 @@
-import type { PreparedConnection } from "@t3tools/client-runtime/connection";
+import type { PreparedConnection } from "../connection/index.ts";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { benefitsFromRewrite, prepareSpokenText, type SpokenTextDependencies } from "./spokenText";
+import {
+  benefitsFromRewrite,
+  prepareSpokenText,
+  type SpokenTextDependencies,
+} from "./spokenText.ts";
 
 const connection = {} as PreparedConnection;
 const LIST = "Results:\n\n- **lint** passed\n- tests passed";

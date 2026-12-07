@@ -263,6 +263,10 @@
       "types": "./src/providerSubProviders.ts",
       "default": "./src/providerSubProviders.ts"
     },
+    "./read-aloud": {
+      "types": "./src/read-aloud/index.ts",
+      "default": "./src/read-aloud/index.ts"
+    },
     "./voice-input": {
       "types": "./src/voice-input/index.ts",
       "default": "./src/voice-input/index.ts"

@@ -1,4 +1,4 @@
-import type { EnvironmentSpeechVoice, ProjectId, ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts";
 
 import { scopedThreadKey } from "../../lib/scopedEntities";
 
@@ -22,15 +22,6 @@ export interface ReadAloudVoicePreferences {
 
 export function agentVoiceKey(agent: ScopedThreadRef): string {
   return scopedThreadKey(agent.environmentId, agent.threadId);
-}
-
-/** The environment voice its catalog gives a project's threads, such as Albert's own. */
-export function projectVoice(
-  voices: ReadonlyArray<EnvironmentSpeechVoice> | undefined,
-  projectId: ProjectId | undefined,
-): string | undefined {
-  if (projectId === undefined) return undefined;
-  return voices?.find((voice) => voice.defaultForProjects?.includes(projectId))?.id;
 }
 
 /**

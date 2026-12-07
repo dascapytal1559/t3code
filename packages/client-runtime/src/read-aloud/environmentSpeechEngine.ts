@@ -1,7 +1,7 @@
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { keepSpeechCues } from "@t3tools/shared/speech";
 
-import type { SpeechEngine, SpeechEvent, SpeechUtterance } from "./speechEngine";
+import type { SpeechEngine, SpeechEvent, SpeechUtterance } from "./speechEngine.ts";
 
 /** A stretch of an utterance voiced in one request, with where it starts in the utterance. */
 export interface SpokenPiece {
@@ -91,7 +91,7 @@ export type VoiceRequest = (text: string) => Promise<Uint8Array>;
 
 export interface EnvironmentSpeechDependencies {
   readonly player: ClipPlayer;
-  /** The voice that speaks when the environment cannot: the phone's own. */
+  /** The voice that speaks when the environment cannot: the device's own. */
   readonly fallback: SpeechEngine;
   /**
    * How to ask an environment for the voice its agent reads in, or null when it has none to offer
@@ -113,7 +113,7 @@ interface Reading {
   readonly queued: Map<string, number>;
   /** False once every piece has been asked for, or asking was given up. */
   asking: boolean;
-  /** The piece the environment could not voice; the phone's voice reads on from there. */
+  /** The piece the environment could not voice; the device's voice reads on from there. */
   failedAt: number | null;
   /** Wakes the loop that asks for pieces when a clip ends. */
   wake: (() => void) | null;
@@ -124,7 +124,7 @@ const fallbackId = (id: string) => `${id}~phone`;
 /**
  * Reads aloud in the voice of the environment a message came from: asks it for the sound a piece
  * at a time, a few pieces ahead, and plays them in order. When the environment has no voice, cannot
- * be reached, or fails part way, the phone's own voice reads the rest, so a message is never left
+ * be reached, or fails part way, the device's own voice reads the rest, so a message is never left
  * unread.
  */
 export function createEnvironmentSpeechEngine(
@@ -135,11 +135,11 @@ export function createEnvironmentSpeechEngine(
   const emit = (event: SpeechEvent) => {
     for (const listener of listeners) listener(event);
   };
-  /** What is being read: by the environment's voice, or handed to the phone's from `base` on. */
+  /** What is being read: by the environment's voice, or handed to the device's from `base` on. */
   let current: Reading | { readonly id: string; readonly base: number } | null = null;
 
   /**
-   * The phone's voice reads on from `base`, in the voice the same agent has on the phone. It
+   * The device's voice reads on from `base`, in the voice the same agent has on the device. It
    * performs no cues, so none reach it.
    */
   const handToPhone = async (utterance: SpeechUtterance, base: number) => {
@@ -158,7 +158,7 @@ export function createEnvironmentSpeechEngine(
     }
   };
 
-  /** Ends the reading, or hands it to the phone's voice, once every clip made has played. */
+  /** Ends the reading, or hands it to the device's voice, once every clip made has played. */
   const settle = (reading: Reading) => {
     if (current !== reading || reading.asking || reading.queued.size > 0) return;
     if (reading.failedAt !== null) {

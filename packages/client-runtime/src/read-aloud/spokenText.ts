@@ -1,10 +1,12 @@
-import type { PreparedConnection } from "@t3tools/client-runtime/connection";
+// @effect-diagnostics globalTimers:off - Reading aloud runs in web and native clients, outside an Effect runtime.
+import { mFallback, type M } from "gt-i18n";
 
-import { isNoOpReply } from "./noOpReply";
-import { toSpeakableText } from "./speakableText";
-import { untilAborted } from "./untilAborted";
+import type { PreparedConnection } from "../connection/model.ts";
+import { isNoOpReply } from "./noOpReply.ts";
+import { toSpeakableText } from "./speakableText.ts";
+import { untilAborted } from "./untilAborted.ts";
 
-/** Long enough for a provider to answer; past it the message is read as cleaned up on the phone. */
+/** Long enough for a provider to answer; past it the message is read as cleaned up on the device. */
 const REWRITE_TIMEOUT_MS = 20_000;
 /**
  * A voice that performs cues has every message reworded, short ones included, so the wait is
@@ -37,17 +39,18 @@ export interface SpokenTextDependencies {
 }
 
 /**
- * A message's markdown as words to say. The phone always strips what a voice cannot read; with
+ * A message's markdown as words to say. The device always strips what a voice cannot read; with
  * rewording on, or for a voice that performs cues, the agent's environment first rewrites the
- * message for the ear. Never rejects: a failed or slow rewrite falls back to the phone's own
+ * message for the ear. Never rejects: a failed or slow rewrite falls back to the device's own
  * version. A no-op reply is nothing to say: it comes back empty, with no rewrite asked for.
  */
 export async function prepareSpokenText(
   markdown: string,
   dependencies: SpokenTextDependencies,
+  resolve: M = mFallback,
 ): Promise<string> {
   if (isNoOpReply(markdown)) return "";
-  const plain = toSpeakableText(markdown);
+  const plain = toSpeakableText(markdown, resolve);
   const performance = new AbortController();
   const rewording = new AbortController();
   const timeouts = [
@@ -65,6 +68,7 @@ export async function prepareSpokenText(
     const signal = performer === null ? rewording.signal : performance.signal;
     const rewritten = toSpeakableText(
       await dependencies.rewrite(prepared, markdown, performer ?? undefined, signal),
+      resolve,
     );
     return rewritten.trim().length > 0 ? rewritten : plain;
   } catch {

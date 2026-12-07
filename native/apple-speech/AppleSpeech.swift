@@ -1,6 +1,7 @@
 // t3-apple-speech available                      -> {"value":"en-US,fr-FR,..."}
 // t3-apple-speech prepare <locale>               -> {"value":"en-US"}  (resolved locale)
 // t3-apple-speech transcribe <locale> <wav-path> -> {"value":"..."}    (transcript)
+// t3-apple-speech microphone                     -> "1" or "0" per line while stdin stays open
 // Exit codes are consumed by AppleSpeech.ts; failures print one message line to stderr.
 
 import Foundation
@@ -22,6 +23,8 @@ struct AppleSpeech {
         try write(try await AppleSpeechEngine.supportedLocales().joined(separator: ","))
       case ("prepare", 2):
         try write(try await AppleSpeechEngine.prepare(arguments[1]))
+      case ("microphone", 1):
+        await MicrophoneActivity.watch()
       case ("transcribe", 3):
         try write(try await AppleSpeechEngine.transcribe(arguments[1], file: URL(fileURLWithPath: arguments[2])))
       default:

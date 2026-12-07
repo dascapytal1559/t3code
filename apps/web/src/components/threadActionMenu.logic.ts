@@ -14,6 +14,8 @@ export type ThreadActionMenuId =
   | "unpin"
   | "phone-alerts-on"
   | "phone-alerts-off"
+  | "read-aloud-on"
+  | "read-aloud-off"
   | "snooze"
   | `snooze:${string}`
   | "unsnooze"
@@ -106,6 +108,8 @@ export interface ThreadActionMenuState {
   readonly isPinned: boolean;
   /** Fork: whether each reply pushes to the user's phone; null where the menu does not offer it. */
   readonly phoneAlerts?: boolean | null;
+  /** Fork: whether auto read follows this thread; null where it is not offered (outside the desktop). */
+  readonly readAloud?: boolean | null;
   readonly isSnoozed: boolean;
   /** Snoozed with no wake time, so its way out reads Unpark rather than Wake. */
   readonly isParked: boolean;
@@ -141,6 +145,8 @@ export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean
     // A settings write: the server checks that grant.
     "phone-alerts-on",
     "phone-alerts-off",
+    "read-aloud-on",
+    "read-aloud-off",
     "copy",
     "copy-path",
     "copy-branch",
@@ -200,6 +206,21 @@ export function buildThreadActionMenuItems(
                 id: "phone-alerts-on" as const,
                 label: resolve(msg("Alert my phone")),
                 icon: "smartphone",
+              },
+        ]),
+    ...(state.readAloud == null
+      ? []
+      : [
+          state.readAloud
+            ? {
+                id: "read-aloud-off" as const,
+                label: resolve(msg("Stop reading replies aloud")),
+                icon: "headphones",
+              }
+            : {
+                id: "read-aloud-on" as const,
+                label: resolve(msg("Read replies aloud")),
+                icon: "headphones",
               },
         ]),
     // Fork: no Settle or Un-settle; the fork has no Settle (fork/README.md).

@@ -162,6 +162,7 @@ import { useDictationShortcut } from "../../speech/useDictationShortcut";
 import { useDictationSubmissionShortcut } from "../../speech/useDictationSubmissionShortcut";
 import { useEnvironmentSpeechInput } from "../../speech/useEnvironmentSpeechInput";
 import { ComposerSpeechButton, ComposerSpeechRecordingPill } from "./ComposerSpeechButton";
+import { ComposerAutoReadControl } from "./AutoReadControls";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { shortcutLabelForCommand, type ShortcutMatchContext } from "../../keybindings";
 import {
@@ -4423,6 +4424,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     startNewSessionDisabledReason={startNewSessionDisabledReason}
                     agentContextPolicy={agentContextPolicy}
                   >
+                    <ComposerAutoReadControl
+                      threadRef={routeKind === "server" ? routeThreadRef : null}
+                    />
                     {speechInput.available ? (
                       <>
                         <ComposerSpeechRecordingPill

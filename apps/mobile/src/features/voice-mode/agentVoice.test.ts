@@ -1,38 +1,11 @@
-import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import {
-  agentVoiceKey,
-  projectVoice,
-  readAloudVoices,
-  sanitizeAgentVoices,
-  withAgentVoice,
-} from "./agentVoice";
+import { agentVoiceKey, readAloudVoices, sanitizeAgentVoices, withAgentVoice } from "./agentVoice";
 
 const MAC = EnvironmentId.make("environment-mac");
 const FIRSTMATE = { environmentId: MAC, threadId: ThreadId.make("thread-firstmate") };
 const ALBERT = { environmentId: MAC, threadId: ThreadId.make("thread-albert") };
-
-describe("projectVoice", () => {
-  const voices = [
-    { id: "hugh", name: "Hugh", locale: "en-gb", description: "" },
-    { id: "warm-london", name: "Warm London", locale: "en-gb", description: "", cues: ["laughs"] },
-    {
-      id: "warm-melbourne",
-      name: "Warm Melbourne",
-      locale: "en-au",
-      description: "",
-      cues: ["laughs"],
-      defaultForProjects: [ProjectId.make("project-albert")],
-    },
-  ];
-
-  it("gives a project's threads the voice its environment names for it, and others none", () => {
-    expect(projectVoice(voices, ProjectId.make("project-albert"))).toBe("warm-melbourne");
-    expect(projectVoice(voices, ProjectId.make("project-firstmate"))).toBeUndefined();
-    expect(projectVoice(undefined, ProjectId.make("project-albert"))).toBeUndefined();
-  });
-});
 
 describe("readAloudVoices", () => {
   const preferences = {

@@ -1,6 +1,7 @@
 import { Outlet, createFileRoute, redirect } from "@tanstack/react-router";
 
 import { ThreadRouteView } from "../components/ThreadRouteView";
+import { GlobalAutoReadIndicator } from "../components/chat/AutoReadControls";
 import { GlobalVoiceInputIndicator } from "../components/chat/GlobalVoiceInputIndicator";
 import { isAppModalPage } from "../components/sidebar/mainAppLocation";
 import { SidebarInset } from "../components/ui/sidebar";
@@ -26,6 +27,10 @@ function ChatRouteLayout() {
       )}
       {modalOpen ? <Outlet /> : null}
       <GlobalVoiceInputIndicator hidden={modalOpen} />
+      <GlobalAutoReadIndicator
+        hidden={modalOpen}
+        shownThreadRef={shownTarget?.kind === "server" ? shownTarget.threadRef : null}
+      />
     </>
   );
 }

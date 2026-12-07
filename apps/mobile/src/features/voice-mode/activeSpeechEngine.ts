@@ -1,3 +1,10 @@
+import {
+  createEnvironmentSpeechEngine,
+  projectVoice,
+  untilAborted,
+  type EnvironmentSpeechDependencies,
+  type SpeechEngine,
+} from "@t3tools/client-runtime/read-aloud";
 import { speakEnvironmentText } from "@t3tools/client-runtime/voice-input";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
@@ -9,22 +16,16 @@ import { appAtomRegistry } from "../../state/atom-registry";
 import { mobilePreferencesAtom } from "../../state/preferences";
 import { environmentThreadShells } from "../../state/threads";
 import { runSpeech } from "../voice-input/voiceDestination";
-import { projectVoice, readAloudVoices } from "./agentVoice";
+import { readAloudVoices } from "./agentVoice";
 import { createAppleSpeechEngine } from "./appleSpeechEngine";
-import {
-  createEnvironmentSpeechEngine,
-  type EnvironmentSpeechDependencies,
-} from "./environmentSpeechEngine";
 import { environmentVoiceConnectionAtom, environmentVoiceStatusAtom } from "./environmentVoice";
 import {
   clipRate,
   deviceLanguage,
   resolveVoice,
   speechRate,
-  type SpeechEngine,
   type SpeechVoice,
 } from "./speechEngine";
-import { untilAborted } from "./untilAborted";
 
 /**
  * How long one piece of a message may take to come back before the phone's voice reads on. A

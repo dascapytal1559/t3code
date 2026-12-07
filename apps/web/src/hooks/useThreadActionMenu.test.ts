@@ -21,6 +21,7 @@ const state = vi.hoisted(() => ({
   granted: new Set<string>(),
   effects: [] as string[],
   latestRun: null as { readonly status: string; readonly completedAt: string | null } | null,
+  readAloud: null as boolean | null,
   completed: deferred<void>(),
   show: vi.fn<
     (
@@ -35,6 +36,11 @@ function recordEffect(action: string) {
   state.completed.resolve();
 }
 
+vi.mock("../readAloud/autoReadStore", () => ({
+  readAutoReadFollows: () => state.readAloud,
+  startAutoRead: () => recordEffect("read-aloud-on"),
+  stopAutoRead: () => recordEffect("read-aloud-off"),
+}));
 vi.mock("../components/CustomSnoozeDialog", () => ({ requestCustomSnooze: vi.fn() }));
 vi.mock("react", () => ({
   useCallback: (callback: unknown) => callback,
@@ -172,6 +178,7 @@ beforeEach(() => {
   state.granted = new Set(["primary"]);
   state.effects = [];
   state.latestRun = null;
+  state.readAloud = null;
   state.completed = deferred<void>();
   state.show.mockReset().mockResolvedValue(null);
 });
@@ -217,5 +224,26 @@ describe("thread menu mark unread", () => {
     createMenu().openMenu(position);
     const items = state.show.mock.calls[0]![0];
     expect(items.some((item) => item.id === "mark-unread")).toBe(offered);
+  });
+});
+
+describe("thread menu read aloud", () => {
+  it("offers nothing where auto read is unavailable", () => {
+    createMenu().openMenu(position);
+    const ids = state.show.mock.calls[0]![0].map((item) => item.id);
+    expect(ids).not.toContain("read-aloud-on");
+    expect(ids).not.toContain("read-aloud-off");
+  });
+
+  it.each([
+    [false, "read-aloud-on"],
+    [true, "read-aloud-off"],
+  ] as const)("a thread followed: %s offers and runs %s", async (followed, action) => {
+    state.readAloud = followed;
+    state.show.mockResolvedValue(action);
+    createMenu().openMenu(position);
+    await state.completed.promise;
+    expect(state.show.mock.calls[0]![0].some((item) => item.id === action)).toBe(true);
+    expect(state.effects).toEqual([action]);
   });
 });

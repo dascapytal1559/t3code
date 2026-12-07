@@ -1,3 +1,4 @@
+// @effect-diagnostics globalTimers:off - Reading aloud runs in web and native clients, outside an Effect runtime.
 import { EnvironmentId, ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -5,8 +6,8 @@ import {
   createEnvironmentSpeechEngine,
   splitForSpeech,
   type ClipPlayer,
-} from "./environmentSpeechEngine";
-import type { SpeechEngine, SpeechEvent, SpeechUtterance } from "./speechEngine";
+} from "./environmentSpeechEngine.ts";
+import type { SpeechEngine, SpeechEvent, SpeechUtterance } from "./speechEngine.ts";
 
 const MAC = EnvironmentId.make("environment-mac");
 const TEXT = "First one. Second one. Third one.\nA new paragraph here.";

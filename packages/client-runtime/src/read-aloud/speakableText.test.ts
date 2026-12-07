@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { sentenceStartBefore, toSpeakableText } from "./speakableText";
+import { sentenceStartBefore, toSpeakableText } from "./speakableText.ts";
 
 describe("toSpeakableText", () => {
   it.each([

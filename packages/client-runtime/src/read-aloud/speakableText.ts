@@ -1,10 +1,8 @@
 import type { PhrasingContent, RootContent } from "mdast";
-import { msg, plural, part } from "gt-react-native";
+import { mFallback, msg, part, plural, type M } from "gt-i18n";
 import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
-
-import { m, type MessageResolver } from "../../i18n/messages";
 
 const parser = unified().use(remarkParse).use(remarkGfm);
 
@@ -34,7 +32,7 @@ function speakInlineCode(value: string): string {
   return withoutPosition.split(/[/\\]/).findLast((segment) => segment.length > 0) ?? trimmed;
 }
 
-function speakInline(nodes: ReadonlyArray<PhrasingContent>, resolve: MessageResolver): string {
+function speakInline(nodes: ReadonlyArray<PhrasingContent>, resolve: M): string {
   let out = "";
   for (const node of nodes) {
     switch (node.type) {
@@ -76,7 +74,7 @@ function speakInline(nodes: ReadonlyArray<PhrasingContent>, resolve: MessageReso
   return out;
 }
 
-function speakBlock(node: RootContent, resolve: MessageResolver): ReadonlyArray<string> {
+function speakBlock(node: RootContent, resolve: M): ReadonlyArray<string> {
   switch (node.type) {
     case "paragraph":
     case "heading":
@@ -116,7 +114,7 @@ function speakBlock(node: RootContent, resolve: MessageResolver): ReadonlyArray<
  * Rewrites a chat message, written to be read, into text a voice can speak: no markup, no web
  * addresses or directory paths, and tables and long code named rather than recited.
  */
-export function toSpeakableText(markdown: string, resolve: MessageResolver = m): string {
+export function toSpeakableText(markdown: string, resolve: M = mFallback): string {
   const tree = parser.parse(markdown);
   return tree.children
     .flatMap((node) => speakBlock(node, resolve))

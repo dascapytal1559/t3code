@@ -82,6 +82,7 @@ import {
   useCleanupGrant,
 } from "../../speech/voiceConsent";
 import { updateClientSettings, useClientSettings } from "../../hooks/useSettings";
+import { autoReadAvailable } from "../../readAloud/autoReadStore";
 import { runEnvironmentSpeech } from "../../speech/runEnvironmentSpeech";
 import {
   getTextGenerationModelOptionsByInstance,
@@ -687,6 +688,26 @@ function CleanupModelRow() {
 }
 
 /** Fork: the key of the ElevenLabs account whose voices read aloud on the phone, such as Albert's. */
+function ReadAloudWakeUpsRow() {
+  const setting = useSearchableSetting();
+  const gt = useGT();
+  const wakeUps = useClientSettings((settings) => settings.readAloudWakeUps);
+  return (
+    <SettingsRow
+      {...setting("read-aloud-wake-ups")}
+      title={gt`Read replies to automatic wake-ups`}
+      description={gt`With the headphones on in a thread, also read what the agent writes after a scheduled task, another agent or a background job wakes it.`}
+      control={
+        <Switch
+          aria-label={gt`Read replies to automatic wake-ups`}
+          checked={wakeUps}
+          onCheckedChange={(checked) => void updateClientSettings({ readAloudWakeUps: checked })}
+        />
+      }
+    />
+  );
+}
+
 function ElevenLabsKeyRow() {
   const setting = useSearchableSetting();
   const gt = useGT();
@@ -2037,9 +2058,10 @@ export function VoiceSettingsPanel() {
         ) : null}
       </SettingsSection>
 
-      {settingsScope !== null ? (
+      {settingsScope !== null || autoReadAvailable ? (
         <SettingsSection id="voice-read-aloud" title={gt`Read aloud`}>
-          <ElevenLabsKeyRow />
+          {autoReadAvailable ? <ReadAloudWakeUpsRow /> : null}
+          {settingsScope !== null ? <ElevenLabsKeyRow /> : null}
         </SettingsSection>
       ) : null}
     </SettingsPageContainer>

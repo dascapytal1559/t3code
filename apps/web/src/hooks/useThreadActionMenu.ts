@@ -41,6 +41,7 @@ import { readEnvironmentScope } from "../state/session";
 import { readEnvironmentServerConfigLoaded, readThreadShell, useProjects } from "../state/entities";
 import { usePrimaryEnvironmentId } from "../state/environments";
 import { readThreadPhoneAlerts, useSetThreadPhoneAlerts } from "../state/phoneAlerts";
+import { readAutoReadFollows, startAutoRead, stopAutoRead } from "../readAloud/autoReadStore";
 import { readLocalApi } from "../localApi";
 import { configuredHostedAppUrl } from "../hostedPairing";
 import {
@@ -137,6 +138,7 @@ export function useThreadActionMenu(input: {
       projectFilter: null,
       isPinned: thread.pinnedAt != null,
       phoneAlerts: readThreadPhoneAlerts(thread, threadRef),
+      readAloud: readAutoReadFollows(threadRef),
       isSnoozed: supports.snooze && effectiveSnoozed(thread, { now: now.toISOString() }),
       isParked: isIndefiniteSnooze(thread.snoozedUntil),
       canSnoozeNow: canSnooze(thread, { now: now.toISOString() }),
@@ -257,6 +259,12 @@ export function useThreadActionMenu(input: {
           );
           return;
         }
+        case "read-aloud-on":
+          startAutoRead(threadRef);
+          return;
+        case "read-aloud-off":
+          stopAutoRead();
+          return;
         case "rename":
           onStartRename?.();
           return;

@@ -1,6 +1,6 @@
 import type { ScopedThreadRef } from "@t3tools/contracts";
 
-import { sentenceStartBefore } from "./speakableText";
+import { sentenceStartBefore } from "@t3tools/client-runtime/read-aloud";
 
 /**
  * Voice mode as a pure state machine: what each headphone gesture means in each situation.

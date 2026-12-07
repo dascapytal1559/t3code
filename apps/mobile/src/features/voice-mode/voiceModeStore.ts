@@ -1,3 +1,8 @@
+import {
+  createAgentMessageTracker,
+  prepareSpokenText,
+  toSpeakableText,
+} from "@t3tools/client-runtime/read-aloud";
 import { rewriteEnvironmentMessageForListening } from "@t3tools/client-runtime/voice-input";
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import * as Option from "effect/Option";
@@ -31,12 +36,9 @@ import { localVoiceTranscriberAtom } from "../voice-input/VoiceInputProvider";
 import { runSpeech, voiceRouteAtom } from "../voice-input/voiceDestination";
 import { addPendingCiteToDraft } from "../threads/citeDraft";
 import { voiceModeActionButtonWindow } from "./actionButtonWindow";
-import { createAgentMessageTracker } from "./agentMessages";
 import { createReplyRecorder, voiceModeMicrophone } from "./replyRecorder";
-import { toSpeakableText } from "./speakableText";
 import { environmentVoiceFor, readAloudPreferences, speechEngine } from "./activeSpeechEngine";
 import { sendVoiceReply } from "./sendVoiceReply";
-import { prepareSpokenText } from "./spokenText";
 import { readAgentName } from "./voiceModeAgent";
 import { voiceModeAtom } from "./voiceModeAtom";
 import { VOICE_MODE_DIAGNOSTICS } from "./voiceModeDiagnostics";
@@ -107,30 +109,34 @@ let requested: string | null = null;
 
 function spokenText(markdown: string, agent: ScopedThreadRef): Promise<string> {
   const { environmentId } = agent;
-  return prepareSpokenText(markdown, {
-    rewriteEnabled: () => readAloudPreferences().readAloudRewrite === true,
-    performer: async () => {
-      const voice = await environmentVoiceFor(environmentId, agent);
-      return voice.cues.length > 0 && voice.id !== undefined ? voice.id : null;
+  return prepareSpokenText(
+    markdown,
+    {
+      rewriteEnabled: () => readAloudPreferences().readAloudRewrite === true,
+      performer: async () => {
+        const voice = await environmentVoiceFor(environmentId, agent);
+        return voice.cues.length > 0 && voice.id !== undefined ? voice.id : null;
+      },
+      rewriteConnection: () => {
+        const environment = appAtomRegistry.get(
+          environmentPresentations.presentationAtom(environmentId),
+        );
+        if (
+          environment?.connection.phase !== "connected" ||
+          environment.serverConfig?.environment.capabilities.spokenRewrite !== true
+        ) {
+          return null;
+        }
+        return Option.getOrNull(
+          appAtomRegistry.get(environmentSession.preparedConnectionValueAtom(environmentId)),
+        );
+      },
+      rewrite: async (prepared, text, voiceId, signal) =>
+        (await runSpeech(rewriteEnvironmentMessageForListening(prepared, text, voiceId), signal))
+          .text,
     },
-    rewriteConnection: () => {
-      const environment = appAtomRegistry.get(
-        environmentPresentations.presentationAtom(environmentId),
-      );
-      if (
-        environment?.connection.phase !== "connected" ||
-        environment.serverConfig?.environment.capabilities.spokenRewrite !== true
-      ) {
-        return null;
-      }
-      return Option.getOrNull(
-        appAtomRegistry.get(environmentSession.preparedConnectionValueAtom(environmentId)),
-      );
-    },
-    rewrite: async (prepared, text, voiceId, signal) =>
-      (await runSpeech(rewriteEnvironmentMessageForListening(prepared, text, voiceId), signal))
-        .text,
-  });
+    m,
+  );
 }
 
 // One message read on its own, outside voice mode.
@@ -419,7 +425,7 @@ async function startVoiceMode(threadRef: ScopedThreadRef): Promise<void> {
         actionButtonWindow: () => voiceModeActionButtonWindow(readAloudPreferences()),
         onChange: (view) => publish(threadKey, view),
       },
-      latest && { id: latest.id, text: toSpeakableText(latest.markdown) },
+      latest && { id: latest.id, text: toSpeakableText(latest.markdown, m) },
     );
     const subscriptions = [
       // Held open so the agent's messages keep arriving with the thread off screen or the phone locked.

@@ -5,7 +5,9 @@ import {
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import * as ElectronWindow from "../../electron/ElectronWindow.ts";
 import * as AppleSpeech from "../../speech/AppleSpeech.ts";
+import * as MicrophoneActivity from "../../speech/MicrophoneActivity.ts";
 import * as IpcChannels from "../channels.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
 
@@ -33,5 +35,22 @@ export const appleSpeechTranscribe = DesktopIpc.makeIpcMethod({
   result: DesktopAppleSpeechResultSchema,
   handler: Effect.fn("desktop.ipc.appleSpeech.transcribe")(function* ({ locale, pcm }) {
     return yield* (yield* AppleSpeech.AppleSpeech).transcribe(locale, pcm);
+  }),
+});
+
+export const microphoneActivityWatch = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.MICROPHONE_ACTIVITY_WATCH_CHANNEL,
+  payload: Schema.Boolean,
+  result: Schema.NullOr(Schema.Boolean),
+  handler: Effect.fn("desktop.ipc.microphoneActivity.watch")(function* (on) {
+    const electronWindow = yield* ElectronWindow.ElectronWindow;
+    return yield* (yield* MicrophoneActivity.MicrophoneActivity).watch(
+      on
+        ? (recording) =>
+            electronWindow
+              .sendAll(IpcChannels.MICROPHONE_ACTIVITY_CHANNEL, recording)
+              .pipe(Effect.ignore)
+        : null,
+    );
   }),
 });

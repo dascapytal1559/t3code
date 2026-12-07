@@ -75,31 +75,37 @@ export class AppleSpeech extends Context.Service<
 const unavailable: DesktopAppleSpeechResult = { ok: false, code: "unavailable" };
 const failed: DesktopAppleSpeechResult = { ok: false, code: "failed" };
 
+/** The `t3-apple-speech` helper's path, or undefined where it cannot run or was not built. */
+export const helperPath = Effect.gen(function* () {
+  const environment = yield* DesktopEnvironment.DesktopEnvironment;
+  const fileSystem = yield* FileSystem.FileSystem;
+  const kernelRelease = yield* HostProcess.KernelRelease;
+  // macOS 26 is Darwin 25, the helper's minimum deployment target.
+  if (environment.platform !== "darwin" || Number.parseInt(kernelRelease, 10) < 25) {
+    return undefined;
+  }
+  const candidate = environment.isPackaged
+    ? environment.path.join(environment.resourcesPath, "apple-speech", "t3-apple-speech")
+    : environment.path.join(
+        environment.rootDir,
+        "native",
+        "apple-speech",
+        "build",
+        environment.processArch,
+        "t3-apple-speech",
+      );
+  return (yield* fileSystem.exists(candidate).pipe(Effect.orElseSucceed(() => false)))
+    ? candidate
+    : undefined;
+});
+
 export const layer = Layer.effect(
   AppleSpeech,
   Effect.gen(function* () {
-    const environment = yield* DesktopEnvironment.DesktopEnvironment;
     const fileSystem = yield* FileSystem.FileSystem;
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const hostEnvironment = yield* HostProcess.Environment;
-    const kernelRelease = yield* HostProcess.KernelRelease;
-
-    let helper: string | undefined;
-    // macOS 26 is Darwin 25, the helper's minimum deployment target.
-    if (environment.platform === "darwin" && Number.parseInt(kernelRelease, 10) >= 25) {
-      const candidate = environment.isPackaged
-        ? environment.path.join(environment.resourcesPath, "apple-speech", "t3-apple-speech")
-        : environment.path.join(
-            environment.rootDir,
-            "native",
-            "apple-speech",
-            "build",
-            environment.processArch,
-            "t3-apple-speech",
-          );
-      if (yield* fileSystem.exists(candidate).pipe(Effect.orElseSucceed(() => false)))
-        helper = candidate;
-    }
+    const helper = yield* helperPath;
 
     const run = (args: readonly string[], timeout: Duration.Input) =>
       Effect.scoped(

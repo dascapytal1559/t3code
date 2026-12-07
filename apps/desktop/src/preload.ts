@@ -279,6 +279,18 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     transcribe: (input: { locale: string; pcm: Uint8Array }) =>
       ipcRenderer.invoke(IpcChannels.APPLE_SPEECH_TRANSCRIBE_CHANNEL, input),
   },
+  microphoneActivity: {
+    watch: (on: boolean) => ipcRenderer.invoke(IpcChannels.MICROPHONE_ACTIVITY_WATCH_CHANNEL, on),
+    onChange: (listener) => {
+      const wrappedListener = (_event: Electron.IpcRendererEvent, recording: unknown) => {
+        if (typeof recording === "boolean") listener(recording);
+      };
+      ipcRenderer.on(IpcChannels.MICROPHONE_ACTIVITY_CHANNEL, wrappedListener);
+      return () => {
+        ipcRenderer.removeListener(IpcChannels.MICROPHONE_ACTIVITY_CHANNEL, wrappedListener);
+      };
+    },
+  },
   openSystemSettings: (pane: string) =>
     ipcRenderer.invoke(IpcChannels.OPEN_SYSTEM_SETTINGS_CHANNEL, pane),
   probeRemoteEditors: () => ipcRenderer.invoke(IpcChannels.PROBE_REMOTE_EDITORS_CHANNEL, undefined),

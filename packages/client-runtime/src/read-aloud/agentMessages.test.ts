@@ -1,7 +1,7 @@
-import type { EnvironmentThread } from "@t3tools/client-runtime/state/shell";
+import type { EnvironmentThread } from "../state/shell.ts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { createAgentMessageTracker } from "./agentMessages";
+import { createAgentMessageTracker } from "./agentMessages.ts";
 
 type Row = {
   readonly id: string;

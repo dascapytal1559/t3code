@@ -1293,6 +1293,15 @@ export interface DesktopBridge {
     prepare: (locale: string) => Promise<DesktopAppleSpeechResult>;
     transcribe: (input: { locale: string; pcm: Uint8Array }) => Promise<DesktopAppleSpeechResult>;
   };
+  /**
+   * Whether any app on the Mac records, such as a dictation app. `watch(true)` starts following
+   * and resolves what is known now (null until the first answer, and where it cannot be told);
+   * `watch(false)` stops. Absent in older desktop builds.
+   */
+  microphoneActivity?: {
+    watch: (on: boolean) => Promise<boolean | null>;
+    onChange: (listener: (recording: boolean) => void) => () => void;
+  };
 }
 
 /** Renderer callback invoked by Electron with a fresh user gesture before display-media capture. */

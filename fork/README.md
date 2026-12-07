@@ -622,6 +622,14 @@ played on the phone.
 Not on Android: the native module is iOS only, so the buttons do not appear
 there.
 
+Shared with the desktop's [Auto read](#auto-read), in
+[packages/client-runtime/src/read-aloud](../packages/client-runtime/src/read-aloud/):
+[environmentSpeechEngine.ts](../packages/client-runtime/src/read-aloud/environmentSpeechEngine.ts)
+asks an environment for its voice a piece at a time with the device's own as
+fallback, `agentMessages.ts` reports each finished message of the agent once
+and whether the user asked for it, and `speakableText.ts` and `spokenText.ts`
+turn markdown into words to say.
+
 What a sync must carry forward, on the phone: the native module
 [t3-voice-mode](../apps/mobile/modules/t3-voice-mode/) (the phone's speech, the
 queue that plays the environment's clips, cue sounds, the reply recorder, the
@@ -631,9 +639,7 @@ locked, all on the app's one audio session); everything in
 [voiceModeMachine.ts](../apps/mobile/src/features/voice-mode/voiceModeMachine.ts)
 is the press map every control reads, as a pure reducer,
 [activeSpeechEngine.ts](../apps/mobile/src/features/voice-mode/activeSpeechEngine.ts)
-is the one file that picks the text-to-speech engine and
-[environmentSpeechEngine.ts](../apps/mobile/src/features/voice-mode/environmentSpeechEngine.ts)
-asks an environment for its voice with the phone's as fallback,
+is the one file that picks the text-to-speech engine,
 [agentVoice.ts](../apps/mobile/src/features/voice-mode/agentVoice.ts) picks an
 agent's voice and
 [voiceModeStore.ts](../apps/mobile/src/features/voice-mode/voiceModeStore.ts)
@@ -4215,6 +4221,84 @@ Carry forward: `apps/server/src/mcp/toolkits/panel/`, `panelFile` in
 
 Upstream: none. Its agents can open a browser tab in the panel
 (`preview_open`), not a file.
+
+## Auto read
+
+On the desktop app, the headphones in a thread's reply box read that agent's
+new replies aloud as each finishes arriving, in order, while you work
+elsewhere. It is the listening half of the phone's [Voice mode](#voice-mode):
+the same voice, made on the computer the thread runs on, and the same rules.
+Replies are dictated with your own dictation app (the captain uses
+OpenSuperWhisper), so T3 records nothing.
+
+- **On and off:** the headphones beside the dictation mic, or Read replies
+  aloud in the thread's menu (sidebar, header or command palette). Nothing
+  already on screen is read unasked. Turning it on in another thread moves it
+  there; opening other threads leaves it with its agent. It stays on until
+  turned off, but not across a restart of the app.
+- **Controls, kept quiet:** while on, the headphones become a small pill with
+  what it is doing (Reads new replies, Reading, Paused, Mic in use, Waits for
+  your reply, and +2 for replies waiting) and only the buttons that do
+  something now: Read again (the reply in hand from its start, or the last
+  one), Pause or Play, and Skip to the next reply. Pressing the headphones in
+  it turns auto read off. Viewing another thread or Settings, the same pill
+  sits at the top of the window with the agent's name, which opens its thread.
+  No speed control: the phone's speed setting is rarely changed, and the
+  pill stays small.
+- **Media keys and AirPods:** the voice plays through one audio element, so
+  the Mac's play/pause key and an AirPods press pause and play it (or read the
+  last reply again when nothing is waiting), next track skips, and previous
+  track reads again, through the browser's Media Session.
+- **Out of the way of dictation:** while any app on the Mac records, reading
+  stops at once, so it neither talks over you nor reaches the microphone; a
+  reply arriving then waits. When the recording cut a reply off (or replies
+  were waiting), it was most likely your answer: reading waits for your
+  message to reach the agent, which ends the reply it cut off as sending does
+  on the phone, and then goes on with any waiting. Play goes back to the reply
+  instead, for a recording meant for something else. A recording with
+  nothing to read leaves auto read as it was. The microphone is the one signal
+  a dictation app reliably gives away: its hotkeys never reach T3, and its
+  text lands in the reply box only after recording ends. Typing does not
+  pause reading, as on the phone. A message of yours from anywhere (typed,
+  dictated, from the phone) ends the reply being read.
+- **The voice:** the agent's environment speaks it a piece at a time, in the
+  voice its catalog gives the agent's project (Albert's own) or else the
+  environment's default; the phone's per-agent voice choices stay on the
+  phone. Without the model, a connection, or within ten seconds of a piece,
+  the Mac's own system voice reads on. A voice that performs cues gets the
+  phone's rewording; long messages are read as they are, since the screen is
+  in front of you. Messages are not marked `listening`, so replies keep their
+  usual length.
+- **Automatic wake-ups stay silent,** as on the phone: Settings → Voice →
+  Read aloud → Read replies to automatic wake-ups reads those too.
+
+How the microphone is known: `t3-apple-speech microphone`
+([MicrophoneActivity.swift](../native/apple-speech/MicrophoneActivity.swift),
+in the macOS speech helper the desktop already builds) follows CoreAudio's
+"running somewhere" flag on every input device and prints a line on each
+change, with no polling; it exits when the app closes its input.
+[MicrophoneActivity.ts](../apps/desktop/src/speech/MicrophoneActivity.ts) runs
+it only while auto read is on and sends each change to the window. Without the
+helper (macOS before 26, or a build without Xcode 26) auto read still works
+but cannot pause for dictation.
+
+Carry forward: [autoReadMachine.ts](../apps/web/src/readAloud/autoReadMachine.ts)
+(the pure reader), [autoReadStore.ts](../apps/web/src/readAloud/autoReadStore.ts)
+(following the thread, the microphone and the media keys),
+[autoReadSpeech.ts](../apps/web/src/readAloud/autoReadSpeech.ts) (clip player,
+system voice, the agent's voice), [AutoReadControls.tsx](../apps/web/src/components/chat/AutoReadControls.tsx)
+with its uses in `ChatComposer.tsx`, `routes/_chat.tsx` and `AppRouteModal.tsx`;
+the `read-aloud-on`/`read-aloud-off` thread menu items in
+`threadActionMenu.logic.ts`, `useThreadActionMenu.ts` and `Sidebar.tsx`, with
+the `headphones` icon in `contextMenuFallback.ts` and
+`CommandPaletteThreadActions.tsx`; `readAloudWakeUps` in `ClientSettings`
+with its row in `VoiceSettingsPanel.tsx` and search entry; the
+`microphoneActivity` bridge (`ipc.ts`, `preload.ts`, `channels.ts`,
+`methods/appleSpeech.ts`); and the shared code in
+[packages/client-runtime/src/read-aloud](../packages/client-runtime/src/read-aloud/),
+which the phone's voice mode uses too.
+
+Upstream: none.
 
 ## Version
 

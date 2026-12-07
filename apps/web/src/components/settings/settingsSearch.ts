@@ -698,6 +698,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("voice read aloud speech elevenlabs api key text to speech albert")],
   },
   {
+    id: "read-aloud-wake-ups",
+    title: msg("Read replies to automatic wake-ups"),
+    to: "/settings/voice",
+    searchTerms: [msg("voice auto read aloud headphones scheduled task agent background job")],
+    desktopOnly: true,
+  },
+  {
     id: "speech-correction-word",
     title: msg("Correction cue"),
     to: "/settings/voice",

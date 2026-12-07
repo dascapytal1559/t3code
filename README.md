@@ -75,6 +75,7 @@ Every difference from upstream, in the order [fork/README.md](fork/README.md) de
 - [Wide tables](fork/README.md#wide-tables): a wide table in an assistant message uses the whole message pane instead of the text column.
 - [Recording across app switches](fork/README.md#recording-across-app-switches): a voice recording on the iPhone keeps going when you switch apps or lock the screen.
 - [Agents open files in the side panel](fork/README.md#agents-open-files-in-the-side-panel): an agent can put a file, such as a morning report, up in a thread's side panel, and it stays up for the next time you open the app.
+- [Auto read](fork/README.md#auto-read): on the desktop, the headphones read an agent's new replies aloud, and step aside while your dictation app records.
 
 Details and pictures: [fork/README.md](fork/README.md).
 

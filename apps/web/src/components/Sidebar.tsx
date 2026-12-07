@@ -155,6 +155,7 @@ import {
 } from "../state/entities";
 import { environmentPresentations } from "../state/presentation";
 import { readThreadPhoneAlerts, useSetThreadPhoneAlerts } from "../state/phoneAlerts";
+import { readAutoReadFollows, startAutoRead, stopAutoRead } from "../readAloud/autoReadStore";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { environmentProjects } from "../state/projects";
 import { threadEnvironment } from "../state/threads";
@@ -2707,6 +2708,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   : null,
               isPinned,
               phoneAlerts: readThreadPhoneAlerts(thread, threadRef),
+              readAloud: readAutoReadFollows(threadRef),
               isSnoozed,
               isParked,
               canSnoozeNow: canSnooze(thread, { now: new Date().toISOString() }),
@@ -2802,6 +2804,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             return;
           case "unpin":
             attemptUnpin(threadRef);
+            return;
+          case "read-aloud-on":
+            startAutoRead(threadRef);
+            return;
+          case "read-aloud-off":
+            stopAutoRead();
             return;
           case "phone-alerts-on":
           case "phone-alerts-off": {
