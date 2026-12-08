@@ -8357,6 +8357,23 @@
   "19dd7c79d1e9f4bd": "Obserwowanie",
   "92e9afbfdc86045e": "Host tego serwera blokuje sandbox, w którym działa jego przeglądarka. Uruchom to raz na hoście, a potem spróbuj ponownie:",
   "edb75d060a9d1e01": "Hostowi tego serwera brakuje bibliotek, których potrzebuje jego przeglądarka. Uruchom to raz na hoście, a potem spróbuj ponownie:",
+  "6ae240de9adb8a6b": ["źródło: ", ["site"]],
+  "d3e0fe4ccb2250e7": ["źródła: ", ["first"], " i ", ["second"]],
+  "82fccb18c61625bb": ["źródła: ", ["first"], ", ", ["second"], " i inne"],
+  "626cb984953a108d": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Na ekranie jest źródło.",
+        "other": "Na ekranie są źródła."
+      }
+    ]
+  ],
+  "b1f903eb0d21e4f8": ["Na ekranie jest źródło z ", ["site"], "."],
+  "58ed1bf75a11bce0": ["Na ekranie są źródła z ", ["site"], "."],
+  "e752182b7bbb10b6": ["Na ekranie są źródła z ", ["first"], " i ", ["second"], "."],
+  "1d7a2c5b186f8eb0": ["Na ekranie są źródła z ", ["first"], ", ", ["second"], " i innych."],
   "9d46ccde88f9cf55": ["link do ", ["host"]],
   "1c09fc031958f038": "link",
   "a927ee39f81b6264": ["obraz: ", ["description"]],

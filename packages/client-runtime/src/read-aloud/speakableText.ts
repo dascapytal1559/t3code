@@ -1,4 +1,4 @@
-import type { PhrasingContent, RootContent } from "mdast";
+import type { Link, Nodes, PhrasingContent, RootContent } from "mdast";
 import { mFallback, msg, part, plural, type M } from "gt-i18n";
 import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
@@ -12,6 +12,17 @@ const SPOKEN_CODE_BLOCK_MAX_LENGTH = 80;
 const SENTENCE_END = /[.!?:;…]["')\]]*$/;
 const URL_LIKE = /^(?:[a-z][a-z0-9+.-]*:\/\/|www\.)\S+$/i;
 const PATH_LIKE = /^[~.]?[\w@.-]*(?:[/\\][\w@.+-]+)+(?::\d+(?::\d+)?)?$/;
+/** A line that introduces the sources below it, such as "Sources:" or a "References" heading. */
+const SOURCES_LABEL = /^(?:sources?|references?|citations?|further reading)\s*:?$/i;
+/** The same label ending a run of text, with the sources it introduces after it. */
+const SOURCES_LABEL_AT_END = /\b(?:sources?|references?|citations?|further reading)\s*:\s*$/i;
+const SENTENCE_START = /(?:^|[.!?…]["')\]]*)$/;
+/** A cited link's label this short names where it comes from, such as "(ABC)"; longer is a title. */
+const CITED_NAME_MAX_WORDS = 3;
+/** Labels under a country code that a site's name sits beneath, as in abc.net.au or bbc.co.uk. */
+const SECOND_LEVEL = new Set(["ac", "asn", "co", "com", "edu", "gov", "govt", "id", "net", "org"]);
+/** Australian states, which sit between a site's name and gov.au, as in betterhealth.vic.gov.au. */
+const AU_STATES = new Set(["act", "nsw", "nt", "qld", "sa", "tas", "vic", "wa"]);
 
 function endSentence(text: string): string {
   const trimmed = text.trim();
@@ -24,6 +35,139 @@ function hostOf(url: string): string | null {
   return match?.[1] ?? null;
 }
 
+/**
+ * The site a web page belongs to, named as a listener would know it: "ABC" for
+ * www.abc.net.au/news/…, "Wikipedia" for en.wikipedia.org. Null for anything but a web page.
+ */
+function siteOf(url: string): string | null {
+  if (!/^(?:https?:\/\/|www\.)/i.test(url)) return null;
+  const host = hostOf(url)?.toLowerCase();
+  if (!host?.includes(".") || /^[\d.]+$/.test(host)) return null;
+  const labels = host.split(".");
+  let suffix = 1;
+  if (labels.at(-1)!.length === 2 && SECOND_LEVEL.has(labels.at(-2)!)) suffix += 1;
+  if (labels.at(-1) === "au" && AU_STATES.has(labels.at(-suffix - 1) ?? "")) suffix += 1;
+  const name = labels.at(-suffix - 1);
+  if (name === undefined) return host;
+  // A name of three letters or fewer is said as letters, as most are: ABC, TGA, BBC.
+  return name.length <= 3 ? name.toUpperCase() : name[0]!.toUpperCase() + name.slice(1);
+}
+
+function distinctSites(links: ReadonlyArray<Link>): ReadonlyArray<string> {
+  return [...new Set(links.flatMap((link) => siteOf(link.url) ?? []))];
+}
+
+/** Sources cited in brackets after a claim, said as where they come from: "(from ABC)". */
+function citedFrom(sites: ReadonlyArray<string>, resolve: M): string {
+  const [first, second] = sites;
+  if (second === undefined) {
+    return resolve(
+      msg({ context: "a source cited in brackets, by the website it comes from" })`from ${{
+        site: first,
+      }}`,
+    );
+  }
+  return sites.length === 2
+    ? resolve(
+        msg({ context: "sources cited in brackets, by the websites they come from" })`from ${{
+          first,
+        }} and ${{ second }}`,
+      )
+    : resolve(
+        msg({ context: "sources cited in brackets, by the websites they come from" })`from ${{
+          first,
+        }}, ${{ second }} and others`,
+      );
+}
+
+/** A message's list of sources, said in one sentence naming at most two of their sites. */
+function sourcesOnScreen(links: ReadonlyArray<Link>, resolve: M): string {
+  const sites = distinctSites(links);
+  const [first, second] = sites;
+  if (first === undefined) {
+    const count = links.length;
+    return resolve(
+      msg`${plural({ count }, { "=1": "A source is on screen.", other: "Sources are on screen." })}`,
+    );
+  }
+  if (second === undefined) {
+    return links.length === 1
+      ? resolve(msg`A source from ${{ site: first }} is on screen.`)
+      : resolve(msg`Sources from ${{ site: first }} are on screen.`);
+  }
+  return sites.length === 2
+    ? resolve(msg`Sources from ${{ first }} and ${{ second }} are on screen.`)
+    : resolve(msg`Sources from ${{ first }}, ${{ second }} and others are on screen.`);
+}
+
+function textOf(nodes: ReadonlyArray<PhrasingContent>): string {
+  return nodes
+    .map((node) => ("value" in node ? node.value : "children" in node ? textOf(node.children) : ""))
+    .join("");
+}
+
+function linksIn(node: Nodes): ReadonlyArray<Link> {
+  if (node.type === "link") return [node];
+  return "children" in node ? node.children.flatMap((child) => linksIn(child)) : [];
+}
+
+/**
+ * A paragraph that ends by citing its sources, such as "Source: [A](…), page 4.", as the words
+ * before the "Source:" label and the links after it. The label must start a sentence.
+ */
+function splitSources(
+  children: ReadonlyArray<PhrasingContent>,
+): { readonly head: ReadonlyArray<PhrasingContent>; readonly links: ReadonlyArray<Link> } | null {
+  for (let index = 0; index < children.length; index += 1) {
+    const child = children[index]!;
+    const before = children.slice(0, index);
+    let head: ReadonlyArray<PhrasingContent> | null = null;
+    if (child.type === "text") {
+      const label = SOURCES_LABEL_AT_END.exec(child.value);
+      if (label) head = [...before, { type: "text", value: child.value.slice(0, label.index) }];
+    } else if (
+      (child.type === "strong" || child.type === "emphasis") &&
+      SOURCES_LABEL.test(textOf(child.children).trim())
+    ) {
+      head = before;
+    }
+    if (head === null || !SENTENCE_START.test(textOf(head).trim())) continue;
+    const links = children.slice(index + 1).flatMap((node) => linksIn(node));
+    return links.length > 0 ? { head, links } : null;
+  }
+  return null;
+}
+
+function namesItsSite(link: Link): boolean {
+  const label = textOf(link.children).trim();
+  return (
+    label.length > 0 && !URL_LIKE.test(label) && label.split(/\s+/).length <= CITED_NAME_MAX_WORDS
+  );
+}
+
+/**
+ * The links a bracket opened just before `nodes[start]` holds when it holds nothing else and one
+ * is labelled with a title, such as "([Rents climb again](…))", and the index of the text that
+ * closes it. Labels that already name their sites, such as "([ABC](…))", are read as written.
+ */
+function citedRun(
+  nodes: ReadonlyArray<PhrasingContent>,
+  start: number,
+): { readonly links: ReadonlyArray<Link>; readonly close: number } | null {
+  const links: Link[] = [];
+  for (let index = start; ; index += 2) {
+    const node = nodes[index];
+    if (node?.type !== "link" || siteOf(node.url) === null) return null;
+    links.push(node);
+    const after = nodes[index + 1];
+    if (after?.type !== "text") return null;
+    if (/^\s*\)/.test(after.value)) {
+      return links.every(namesItsSite) ? null : { links, close: index + 1 };
+    }
+    if (!/^\s*(?:[,;]|and)?\s*$/i.test(after.value)) return null;
+  }
+}
+
 /** A path is read as its last segment: the directories are noise to a listener. */
 function speakInlineCode(value: string): string {
   const trimmed = value.trim();
@@ -34,7 +178,14 @@ function speakInlineCode(value: string): string {
 
 function speakInline(nodes: ReadonlyArray<PhrasingContent>, resolve: M): string {
   let out = "";
-  for (const node of nodes) {
+  for (let index = 0; index < nodes.length; index += 1) {
+    const node = nodes[index]!;
+    const cited = node.type === "link" && /\(\s*$/.test(out) ? citedRun(nodes, index) : null;
+    if (cited !== null) {
+      out += citedFrom(distinctSites(cited.links), resolve);
+      index = cited.close - 1;
+      continue;
+    }
     switch (node.type) {
       case "text":
         out += node.value;
@@ -76,15 +227,22 @@ function speakInline(nodes: ReadonlyArray<PhrasingContent>, resolve: M): string 
 
 function speakBlock(node: RootContent, resolve: M): ReadonlyArray<string> {
   switch (node.type) {
-    case "paragraph":
+    case "paragraph": {
+      const sources = splitSources(node.children);
+      if (sources === null) return [endSentence(speakInline(node.children, resolve))];
+      return [
+        endSentence(speakInline(sources.head, resolve)),
+        sourcesOnScreen(sources.links, resolve),
+      ];
+    }
     case "heading":
       return [endSentence(speakInline(node.children, resolve))];
     case "blockquote":
-      return node.children.flatMap((child) => speakBlock(child, resolve));
+      return speakBlocks(node.children, resolve);
     case "list": {
       const first = node.start ?? 1;
       return node.children.flatMap((item, index) => {
-        const lines = item.children.flatMap((child) => speakBlock(child, resolve));
+        const lines = speakBlocks(item.children, resolve);
         const [head, ...rest] = lines.filter((line) => line.length > 0);
         if (head === undefined) return [];
         return [node.ordered ? `${first + index}. ${head}` : head, ...rest];
@@ -110,14 +268,32 @@ function speakBlock(node: RootContent, resolve: M): ReadonlyArray<string> {
   }
 }
 
+/** Blocks in order; a list of sources becomes one sentence instead of each title read out. */
+function speakBlocks(nodes: ReadonlyArray<RootContent>, resolve: M): ReadonlyArray<string> {
+  const lines: string[] = [];
+  for (let index = 0; index < nodes.length; index += 1) {
+    const node = nodes[index]!;
+    const next = nodes[index + 1];
+    const label =
+      node.type === "paragraph" || node.type === "heading" ? textOf(node.children).trim() : "";
+    const sources = SOURCES_LABEL.test(label) && next?.type === "list" ? linksIn(next) : [];
+    if (sources.length === 0) {
+      lines.push(...speakBlock(node, resolve));
+      continue;
+    }
+    lines.push(sourcesOnScreen(sources, resolve));
+    index += 1;
+  }
+  return lines;
+}
+
 /**
  * Rewrites a chat message, written to be read, into text a voice can speak: no markup, no web
  * addresses or directory paths, and tables and long code named rather than recited.
  */
 export function toSpeakableText(markdown: string, resolve: M = mFallback): string {
   const tree = parser.parse(markdown);
-  return tree.children
-    .flatMap((node) => speakBlock(node, resolve))
+  return speakBlocks(tree.children, resolve)
     .map((line) => line.replace(/\s+/g, " ").trim())
     .filter((line) => line.length > 0)
     .join("\n");

@@ -7568,6 +7568,23 @@
   "19dd7c79d1e9f4bd": "Tittar",
   "92e9afbfdc86045e": "Värden för den här servern blockerar sandlådan som dess webbläsare körs i. Kör det här en gång på värden och försök sedan igen:",
   "edb75d060a9d1e01": "Värden för den här servern saknar bibliotek som dess webbläsare behöver. Kör det här en gång på värden och försök sedan igen:",
+  "6ae240de9adb8a6b": ["från ", ["site"]],
+  "d3e0fe4ccb2250e7": ["från ", ["first"], " och ", ["second"]],
+  "82fccb18c61625bb": ["från ", ["first"], ", ", ["second"], " med flera"],
+  "626cb984953a108d": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "En källa visas på skärmen.",
+        "other": "Källor visas på skärmen."
+      }
+    ]
+  ],
+  "b1f903eb0d21e4f8": ["En källa från ", ["site"], " visas på skärmen."],
+  "58ed1bf75a11bce0": ["Källor från ", ["site"], " visas på skärmen."],
+  "e752182b7bbb10b6": ["Källor från ", ["first"], " och ", ["second"], " visas på skärmen."],
+  "1d7a2c5b186f8eb0": ["Källor från ", ["first"], ", ", ["second"], " med flera visas på skärmen."],
   "9d46ccde88f9cf55": ["en länk till ", ["host"]],
   "1c09fc031958f038": "en länk",
   "a927ee39f81b6264": ["en bild av ", ["description"]],

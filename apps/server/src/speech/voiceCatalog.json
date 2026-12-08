@@ -381,6 +381,7 @@
         "cues": ["softly", "sighs", "laughs"],
         "durations": true,
         "respellings": {},
+        "pace": "briskly",
         "defaultForProjects": ["Albert"]
       }
     ]

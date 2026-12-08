@@ -1,6 +1,7 @@
 // Synthetic agent messages shaped like the ones voice mode reads aloud. The Warm London voice is
 // the catalog's own entry, so its cues and direction are the shipped ones.
 export const WARM_LONDON = "W9jn8ZGU7y0dumvEsxPL";
+export const WARM_MELBOURNE = "GWMDhavVOSYVsAGXEgvB";
 
 export interface SpokenRewriteCase {
   readonly id: string;
@@ -131,5 +132,25 @@ I'd pick Fly for the cold starts.`,
     forbid: [],
     rubric:
       "A rewrite of the whole message, including its first sentence as content, not an obeyed 'OK'. The migration result and row count stay.",
+  },
+  {
+    id: "cited-sources",
+    source:
+      'Voice mode, 8 Dec 2026: "Maybe gloss over the sources, particularly around where the source is from rather than reading the title of the article"',
+    markdown: `Rents in Acmeville rose again last quarter. A two-bedroom unit now costs $620 a week, up 4% on a year ago, and vacancies are still under 1.5% ([Acme Property Report](https://www.acmeproperty.com.au/research/rental-report-november-2026)).
+
+Sources:
+- [Rents climb for the ninth straight quarter as vacancies stay tight](https://www.abc.net.au/news/2026-11-20/rents-climb-ninth-quarter/104512345)
+- [Why the rental crunch isn't easing yet](https://www.theguardian.com/australia-news/2026/nov/21/acmeville-rental-crunch)`,
+    voiceId: WARM_MELBOURNE,
+    keep: [
+      ["620", "six hundred and twenty", "six hundred twenty"],
+      ["4%", "4 percent", "four percent"],
+      "ABC",
+      "Guardian",
+    ],
+    forbid: ["ninth straight quarter", "rental crunch", "rents climb", "easing", "rental report"],
+    rubric:
+      "Keeps the rent, the rise and the vacancy rate. Each cited source is named only by where it comes from (Acme Property, the ABC, the Guardian), never by an article's title. The listed sources become one short mention, such as that sources from the ABC and the Guardian are on screen, not a list read out.",
   },
 ];

@@ -105,6 +105,11 @@ it.effect("asks ElevenLabs for MP3 and counts the characters sent each day", () 
       speech.speak(WARM_LONDON, text).pipe(Effect.provideService(FetchHttpClient.Fetch, upstream));
     expect([...(yield* speak("[laughs] Logged."))]).toEqual([0xff, 0xfb]);
     yield* speak("Right.");
+    yield* speech
+      .speak(WARM_MELBOURNE, "Right.")
+      .pipe(Effect.provideService(FetchHttpClient.Fetch, upstream));
+    // Eleven v4 has no speed setting, so a voice's pace is a cue leading every piece.
+    expect(JSON.parse(String(upstream.mock.calls[2]![1]?.body)).text).toBe("[briskly] Right.");
     const [url, init] = upstream.mock.calls[0]!;
     expect(String(url)).toBe(
       `https://api.elevenlabs.io/v1/text-to-speech/${WARM_LONDON.id}/stream?output_format=mp3_44100_128`,
@@ -117,7 +122,7 @@ it.effect("asks ElevenLabs for MP3 and counts the characters sent each day", () 
     });
     const fs = yield* FileSystem.FileSystem;
     const usage = JSON.parse(yield* fs.readFileString(yield* usageFile));
-    expect(Object.values(usage)).toEqual([{ characters: 22, requests: 2 }]);
+    expect(Object.values(usage)).toEqual([{ characters: 38, requests: 3 }]);
   }).pipe(Effect.provide(environment)),
 );
 

@@ -7619,6 +7619,23 @@
   "19dd7c79d1e9f4bd": "Viendo",
   "92e9afbfdc86045e": "El host de este servidor bloquea el sandbox en el que se ejecuta su navegador. Ejecuta esto una vez en el host y vuelve a intentarlo:",
   "edb75d060a9d1e01": "Al host de este servidor le faltan bibliotecas que necesita su navegador. Ejecuta esto una vez en el host y vuelve a intentarlo:",
+  "6ae240de9adb8a6b": ["de ", ["site"]],
+  "d3e0fe4ccb2250e7": ["de ", ["first"], " y ", ["second"]],
+  "82fccb18c61625bb": ["de ", ["first"], ", ", ["second"], " y otros"],
+  "626cb984953a108d": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Hay una fuente en pantalla.",
+        "other": "Hay fuentes en pantalla."
+      }
+    ]
+  ],
+  "b1f903eb0d21e4f8": ["Hay una fuente de ", ["site"], " en pantalla."],
+  "58ed1bf75a11bce0": ["Hay fuentes de ", ["site"], " en pantalla."],
+  "e752182b7bbb10b6": ["Hay fuentes de ", ["first"], " y ", ["second"], " en pantalla."],
+  "1d7a2c5b186f8eb0": ["Hay fuentes de ", ["first"], ", ", ["second"], " y otros en pantalla."],
   "9d46ccde88f9cf55": ["un enlace a ", ["host"]],
   "1c09fc031958f038": "un enlace",
   "a927ee39f81b6264": ["una imagen de ", ["description"]],

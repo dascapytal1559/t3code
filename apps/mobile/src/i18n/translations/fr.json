@@ -7650,6 +7650,29 @@
   "19dd7c79d1e9f4bd": "Visionnage",
   "92e9afbfdc86045e": "L’hôte de ce serveur bloque le bac à sable dans lequel tourne son navigateur. Exécutez ceci une fois sur l’hôte, puis réessayez :",
   "edb75d060a9d1e01": "Il manque à l’hôte de ce serveur des bibliothèques nécessaires à son navigateur. Exécutez ceci une fois sur l’hôte, puis réessayez :",
+  "6ae240de9adb8a6b": ["selon ", ["site"]],
+  "d3e0fe4ccb2250e7": ["selon ", ["first"], " et ", ["second"]],
+  "82fccb18c61625bb": ["selon ", ["first"], ", ", ["second"], " et d’autres"],
+  "626cb984953a108d": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Une source est à l’écran.",
+        "other": "Des sources sont à l’écran."
+      }
+    ]
+  ],
+  "b1f903eb0d21e4f8": ["Une source de ", ["site"], " est à l’écran."],
+  "58ed1bf75a11bce0": ["Des sources de ", ["site"], " sont à l’écran."],
+  "e752182b7bbb10b6": ["Des sources de ", ["first"], " et ", ["second"], " sont à l’écran."],
+  "1d7a2c5b186f8eb0": [
+    "Des sources de ",
+    ["first"],
+    ", ",
+    ["second"],
+    " et d’autres sont à l’écran."
+  ],
   "9d46ccde88f9cf55": ["un lien vers ", ["host"]],
   "1c09fc031958f038": "un lien",
   "a927ee39f81b6264": ["une image de ", ["description"]],

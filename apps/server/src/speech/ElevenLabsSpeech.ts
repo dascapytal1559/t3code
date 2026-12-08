@@ -188,6 +188,8 @@ export const layer = Layer.effect(
         );
         if (!isApiKey(key)) return yield* unreadable();
         const unavailable = () => new ElevenLabsSpeechError({ reason: "unavailable" });
+        // Eleven v4 ignores `voice_settings.speed`; a leading delivery cue is what sets its pace.
+        const spoken = voice.pace === undefined ? text : `[${voice.pace}] ${text}`;
         const request = http
           .execute(
             HttpClientRequest.post(
@@ -195,7 +197,10 @@ export const layer = Layer.effect(
             ).pipe(
               HttpClientRequest.setUrlParam("output_format", "mp3_44100_128"),
               HttpClientRequest.setHeader("xi-api-key", key),
-              HttpClientRequest.bodyJsonUnsafe({ text, model_id: catalog.elevenlabs.model }),
+              HttpClientRequest.bodyJsonUnsafe({
+                text: spoken,
+                model_id: catalog.elevenlabs.model,
+              }),
             ),
           )
           .pipe(
@@ -221,7 +226,7 @@ export const layer = Layer.effect(
           response = yield* request;
         }
         // ElevenLabs bills once it answers, so neither the deadline nor a gone client skips this.
-        yield* Effect.uninterruptible(record(text.length));
+        yield* Effect.uninterruptible(record(spoken.length));
         return new Uint8Array(yield* response.arrayBuffer.pipe(Effect.mapError(unavailable)));
       },
       (effect) =>

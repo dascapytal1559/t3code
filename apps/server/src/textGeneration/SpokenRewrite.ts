@@ -18,7 +18,8 @@ Keep every fact, decision, question and request, in the same order. Add nothing:
 Write plain sentences the way a person would say them. Use no Markdown, headings, list markers, emoji or symbols a voice would stumble on.
 Say a bulleted or numbered list as sentences, with "first", "second" and so on when the order matters.
 Never read code, commands, logs, diffs, tables, file paths, links, hashes or identifiers out character by character. Say in a few words what each one is and what it means, such as "a table comparing the three options" or "the session file in the mobile app", and say that the detail is on screen when the listener would need it.
-Shorten a file path to its file name, and say a link as its label.
+Shorten a file path to its file name, and say a link as its label, unless it cites a source.
+A cited source is a web page given as evidence, such as a link in a "Sources:" line or list, or in brackets after a claim. Never say its title: say only where it comes from, the outlet or site, such as "from the ABC". Mention several sources together once, in a few words, such as "sources from the ABC and the Guardian are on screen", never as a list read out.
 Use about as many words as the original prose, never more.
 ${voice !== undefined && voice.cues.length > 0 ? performanceRules(voice.cues, voice.direction) : ""}
 <message>

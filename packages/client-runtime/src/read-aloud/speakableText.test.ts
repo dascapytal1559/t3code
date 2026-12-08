@@ -20,6 +20,32 @@ describe("toSpeakableText", () => {
       spoken: "See the pull request or a link to docs.example.com.",
     },
     {
+      name: "says cited sources as where they come from, never their titles",
+      markdown: [
+        "Vacancies are still under 1.5% ([Vacancies stay near record lows for a third month](https://www.acmeproperty.com.au/research/vacancies)), and rents rose 4% ([Domain, November](https://www.domain.com.au/research/rents)).",
+        "",
+        "**Sources:**",
+        "- [Rents climb for the ninth straight quarter](https://www.abc.net.au/news/2026-11-20/rents-climb/104512345)",
+        "- [Why the rental crunch isn't easing](https://www.theguardian.com/australia-news/2026/nov/21/rental-crunch)",
+        "- [Tenants squeezed again](https://www.abc.net.au/news/2026-11-28/tenants-squeezed/104598765)",
+        "- [Rental report, November](https://betterhealth.vic.gov.au/rent)",
+      ].join("\n"),
+      spoken:
+        "Vacancies are still under 1.5% (from Acmeproperty), and rents rose 4% (Domain, November).\nSources from ABC, Theguardian and others are on screen.",
+    },
+    {
+      name: "says a line of sources as one short mention",
+      markdown:
+        "Sources: [Ferry timetable changes](https://www.bbc.co.uk/news/x) (route map), [Safety update](https://www.tga.gov.au/news/y).",
+      spoken: "Sources from BBC and TGA are on screen.",
+    },
+    {
+      name: "keeps the words of a link in a sentence, and glosses a source cited after it",
+      markdown:
+        "The [Acme Dusk](https://shop.example.com/dusk) straps on the same way. Source: [POD manual](https://cdn.acmeshop.com/pod.pdf), page 4.",
+      spoken: "The Acme Dusk straps on the same way.\nA source from Acmeshop is on screen.",
+    },
+    {
       name: "reads a path as its file name",
       markdown: "I changed `apps/mobile/src/features/voice/session.ts:42` and `README.md`.",
       spoken: "I changed session.ts and README.md.",

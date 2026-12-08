@@ -3053,6 +3053,29 @@
   "19dd7c79d1e9f4bd": "Zuschauen",
   "92e9afbfdc86045e": "Der Host dieses Servers blockiert die Sandbox, in der sein Browser läuft. Führe dies einmal auf dem Host aus und versuche es dann erneut:",
   "edb75d060a9d1e01": "Auf dem Host dieses Servers fehlen Bibliotheken, die sein Browser braucht. Führe dies einmal auf dem Host aus und versuche es dann erneut:",
+  "6ae240de9adb8a6b": ["von ", ["site"]],
+  "d3e0fe4ccb2250e7": ["von ", ["first"], " und ", ["second"]],
+  "82fccb18c61625bb": ["von ", ["first"], ", ", ["second"], " und anderen"],
+  "626cb984953a108d": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Auf dem Bildschirm ist eine Quelle.",
+        "other": "Auf dem Bildschirm sind Quellen."
+      }
+    ]
+  ],
+  "b1f903eb0d21e4f8": ["Auf dem Bildschirm ist eine Quelle von ", ["site"], "."],
+  "58ed1bf75a11bce0": ["Auf dem Bildschirm sind Quellen von ", ["site"], "."],
+  "e752182b7bbb10b6": ["Auf dem Bildschirm sind Quellen von ", ["first"], " und ", ["second"], "."],
+  "1d7a2c5b186f8eb0": [
+    "Auf dem Bildschirm sind Quellen von ",
+    ["first"],
+    ", ",
+    ["second"],
+    " und anderen."
+  ],
   "9d46ccde88f9cf55": ["ein Link zu ", ["host"]],
   "1c09fc031958f038": "ein Link",
   "a927ee39f81b6264": ["ein Bild von ", ["description"]],
@@ -18192,6 +18215,8 @@
   "dfabc4c20ab78d41": "Keine Lizenzen entsprechen dieser Suche.",
   "a6f0345697704afa": "Open-Source-Hinweise werden geladen…",
   "b52370a0dcac31a2": "Vorschau der Panel-Animation erneut abspielen",
+  "669a65e9dd4f3679": "Schlüssel konnte nicht gespeichert werden",
+  "2c1356b4d46be9f2": "Test konnte nicht gesendet werden",
   "430986b484008e16": [
     [
       "count",
@@ -18213,8 +18238,6 @@
     ]
   ],
   "548e4077ac55d0a6": "Test senden",
-  "669a65e9dd4f3679": "Schlüssel konnte nicht gespeichert werden",
-  "2c1356b4d46be9f2": "Test konnte nicht gesendet werden",
   "4d29dc272fa0bac6": "Entfernen",
   "9e7eb61d594f6a7b": "Schlüssel festlegen…",
   "5868a45d4f27fd19": "Pfad zur .p8-Datei auf diesem Computer",

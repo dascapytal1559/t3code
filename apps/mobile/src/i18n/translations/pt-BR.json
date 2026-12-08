@@ -7599,6 +7599,23 @@
   "19dd7c79d1e9f4bd": "Assistindo",
   "92e9afbfdc86045e": "O host deste servidor bloqueia o sandbox em que o navegador roda. Execute isto uma vez no host e tente novamente:",
   "edb75d060a9d1e01": "Faltam no host deste servidor bibliotecas de que o navegador precisa. Execute isto uma vez no host e tente novamente:",
+  "6ae240de9adb8a6b": ["de ", ["site"]],
+  "d3e0fe4ccb2250e7": ["de ", ["first"], " e ", ["second"]],
+  "82fccb18c61625bb": ["de ", ["first"], ", ", ["second"], " e outros"],
+  "626cb984953a108d": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Há uma fonte na tela.",
+        "other": "Há fontes na tela."
+      }
+    ]
+  ],
+  "b1f903eb0d21e4f8": ["Há uma fonte de ", ["site"], " na tela."],
+  "58ed1bf75a11bce0": ["Há fontes de ", ["site"], " na tela."],
+  "e752182b7bbb10b6": ["Há fontes de ", ["first"], " e ", ["second"], " na tela."],
+  "1d7a2c5b186f8eb0": ["Há fontes de ", ["first"], ", ", ["second"], " e outros na tela."],
   "9d46ccde88f9cf55": ["um link para ", ["host"]],
   "1c09fc031958f038": "um link",
   "a927ee39f81b6264": ["uma imagem de ", ["description"]],

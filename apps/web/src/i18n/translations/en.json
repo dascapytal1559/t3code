@@ -2973,6 +2973,23 @@
   "19dd7c79d1e9f4bd": "Watching",
   "92e9afbfdc86045e": "This server's host blocks the sandbox its browser runs in. Run this once on the host, then try again:",
   "edb75d060a9d1e01": "This server's host is missing libraries its browser needs. Run this once on the host, then try again:",
+  "6ae240de9adb8a6b": ["from ", ["site"]],
+  "d3e0fe4ccb2250e7": ["from ", ["first"], " and ", ["second"]],
+  "82fccb18c61625bb": ["from ", ["first"], ", ", ["second"], " and others"],
+  "626cb984953a108d": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "A source is on screen.",
+        "other": "Sources are on screen."
+      }
+    ]
+  ],
+  "b1f903eb0d21e4f8": ["A source from ", ["site"], " is on screen."],
+  "58ed1bf75a11bce0": ["Sources from ", ["site"], " are on screen."],
+  "e752182b7bbb10b6": ["Sources from ", ["first"], " and ", ["second"], " are on screen."],
+  "1d7a2c5b186f8eb0": ["Sources from ", ["first"], ", ", ["second"], " and others are on screen."],
   "9d46ccde88f9cf55": ["a link to ", ["host"]],
   "1c09fc031958f038": "a link",
   "a927ee39f81b6264": ["an image of ", ["description"]],
@@ -17890,6 +17907,8 @@
   "dfabc4c20ab78d41": "No licenses match that search.",
   "a6f0345697704afa": "Loading open-source notices…",
   "b52370a0dcac31a2": "Replay panel animation preview",
+  "669a65e9dd4f3679": "Could not save the key",
+  "2c1356b4d46be9f2": "Could not send the test",
   "430986b484008e16": [
     "Sent to ",
     [
@@ -17913,8 +17932,6 @@
     " didn't get it"
   ],
   "548e4077ac55d0a6": "Send test",
-  "669a65e9dd4f3679": "Could not save the key",
-  "2c1356b4d46be9f2": "Could not send the test",
   "4d29dc272fa0bac6": "Remove",
   "9e7eb61d594f6a7b": "Set key…",
   "5868a45d4f27fd19": "Path to the .p8 file on this computer",

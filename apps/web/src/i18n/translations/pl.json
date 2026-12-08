@@ -3679,6 +3679,23 @@
   "19dd7c79d1e9f4bd": "Ogląda",
   "92e9afbfdc86045e": "Host tego serwera blokuje piaskownicę, w której działa jego przeglądarka. Uruchom to raz na hoście, a następnie spróbuj ponownie:",
   "edb75d060a9d1e01": "Hostowi tego serwera brakuje bibliotek potrzebnych jego przeglądarce. Uruchom to raz na hoście, a następnie spróbuj ponownie:",
+  "6ae240de9adb8a6b": ["źródło: ", ["site"]],
+  "d3e0fe4ccb2250e7": ["źródła: ", ["first"], " i ", ["second"]],
+  "82fccb18c61625bb": ["źródła: ", ["first"], ", ", ["second"], " i inne"],
+  "626cb984953a108d": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Na ekranie jest źródło.",
+        "other": "Na ekranie są źródła."
+      }
+    ]
+  ],
+  "b1f903eb0d21e4f8": ["Na ekranie jest źródło z ", ["site"], "."],
+  "58ed1bf75a11bce0": ["Na ekranie są źródła z ", ["site"], "."],
+  "e752182b7bbb10b6": ["Na ekranie są źródła z ", ["first"], " i ", ["second"], "."],
+  "1d7a2c5b186f8eb0": ["Na ekranie są źródła z ", ["first"], ", ", ["second"], " i innych."],
   "9d46ccde88f9cf55": ["link do ", ["host"]],
   "1c09fc031958f038": "link",
   "a927ee39f81b6264": ["obraz: ", ["description"]],
@@ -19529,6 +19546,8 @@
   "dfabc4c20ab78d41": "Żadna licencja nie pasuje do tego wyszukiwania.",
   "a6f0345697704afa": "Wczytywanie uwag open source…",
   "b52370a0dcac31a2": "Podgląd animacji panelu powtórek",
+  "669a65e9dd4f3679": "Nie udało się zapisać klucza",
+  "2c1356b4d46be9f2": "Nie udało się wysłać testu",
   "430986b484008e16": [
     [
       "count",
@@ -19554,8 +19573,6 @@
     ]
   ],
   "548e4077ac55d0a6": "Wyślij test",
-  "669a65e9dd4f3679": "Nie udało się zapisać klucza",
-  "2c1356b4d46be9f2": "Nie udało się wysłać testu",
   "4d29dc272fa0bac6": "Usuń",
   "9e7eb61d594f6a7b": "Ustaw klucz…",
   "5868a45d4f27fd19": "Ścieżka do pliku .p8 na tym komputerze",
