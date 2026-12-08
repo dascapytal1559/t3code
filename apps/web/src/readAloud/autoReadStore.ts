@@ -2,6 +2,7 @@ import {
   agentMessageArriving,
   createAgentMessageTracker,
   finishedAgentMessages,
+  performerOf,
   prepareSpokenText,
   toSpeakableText,
   type SpeechEngine,
@@ -157,10 +158,7 @@ function spokenText(markdown: string, agent: ScopedThreadRef): Promise<string> {
     {
       // Rewording every long message is the phone's opt-in; a voice that performs cues still gets it.
       rewriteEnabled: () => false,
-      performer: async () => {
-        const voice = await agentVoice(agent);
-        return voice.cues.length > 0 && voice.id !== undefined ? voice.id : null;
-      },
+      performer: async () => performerOf(await agentVoice(agent)),
       rewriteConnection: () => environmentConnection(agent.environmentId, "spokenRewrite"),
       rewrite: async (prepared, text, voiceId, signal) =>
         (

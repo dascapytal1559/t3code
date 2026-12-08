@@ -1,5 +1,6 @@
 import {
   createAgentMessageTracker,
+  performerOf,
   prepareSpokenText,
   toSpeakableText,
 } from "@t3tools/client-runtime/read-aloud/voice";
@@ -112,10 +113,7 @@ function spokenText(markdown: string, agent: ScopedThreadRef): Promise<string> {
     markdown,
     {
       rewriteEnabled: () => readAloudPreferences().readAloudRewrite === true,
-      performer: async () => {
-        const voice = await environmentVoiceFor(environmentId, agent);
-        return voice.cues.length > 0 && voice.id !== undefined ? voice.id : null;
-      },
+      performer: async () => performerOf(await environmentVoiceFor(environmentId, agent)),
       rewriteConnection: () => {
         const environment = appAtomRegistry.get(
           environmentPresentations.presentationAtom(environmentId),

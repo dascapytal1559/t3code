@@ -8,3 +8,14 @@ export function projectVoice(
   if (projectId === undefined) return undefined;
   return voices?.find((voice) => voice.defaultForProjects?.includes(projectId))?.id;
 }
+
+/** The environment voice a message is read in: the id asked for, none for the default, and the voice that reads. */
+export interface ChosenVoice {
+  readonly id: string | undefined;
+  readonly reads: EnvironmentSpeechVoice | undefined;
+}
+
+/** The voice a message is reworded for before it reads, or null when it reads the message as written. */
+export function performerOf(chosen: ChosenVoice): string | null {
+  return chosen.reads?.performs ? chosen.reads.id : null;
+}

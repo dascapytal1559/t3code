@@ -566,6 +566,19 @@ played on the phone.
   ("ElevenLabs read aloud"), so real use can size the plan. A refusal (out of
   credits, a bad key) or no answer within nine seconds fails the piece, and the
   phone's own voice reads on.
+- **A voice copied from a recording, made on the computer.** The captain then
+  chose one for Albert (8 Dec): "Qwen3-TTS is the one ship it." The
+  environment's `speechClipVoices` setting (its `settings.json`, never the
+  repository, so a private voice never ships) lists voices a local read-aloud
+  model copies from a WAV recording in the server's state folder, with the
+  recording's words, the model (Qwen3-TTS 1.7B Base unless another that reads
+  recorded voices is named), a locale and the projects it reads for. Once that
+  model is downloaded (Settings → Voice → Read aloud) and the recording is in
+  place, the voice joins the list, and the projects it names read in it ahead
+  of any ElevenLabs voice the catalog gives them; an agent's own pick still
+  wins. Every message is reworded for listening first, without cues. The
+  model makes one piece at a time and loads again after ten idle minutes, so
+  such a voice is given longer than others (below).
 - **Cues for a voice that performs them.** A voice's catalog entry declares the
   cues it performs (Warm London and Warm Melbourne: `[softly]`, `[sighs]`,
   `[laughs]`); Eleven v4
@@ -581,7 +594,9 @@ played on the phone.
   shows the message as written.
 - **The phone's own voice is the fallback.** It reads when the model is not
   downloaded, the environment is not connected or runs a version without a
-  voice, a piece fails, or a piece takes more than ten seconds: the whole
+  voice, a piece fails, or a piece takes too long: ten seconds, or for a voice
+  made by a local model 20 seconds plus 50 ms a character, counted once the
+  piece before it is back. Then it reads the whole
   message if the first piece fails, the rest of it otherwise, in the agent's
   own phone voice if it has one. Settings → Voice → This phone's voice uses it
   always. Automatic picks a downloaded Enhanced or
@@ -594,8 +609,8 @@ played on the phone.
   sound travels as AAC (about 6 KB a second); elsewhere as WAV.
 - **English only.** Phonon's voices speak English. For other languages choose
   This phone's voice.
-- **Speed** (Slow, Normal, Fast, Faster) is applied on the phone to either
-  voice.
+- **Speed** (Slow, Normal, Fast, Faster) is applied on the phone to every
+  voice, as a playback rate.
 
 #### What is read
 
@@ -688,7 +703,11 @@ default voice is `voices.default` in the catalog. ElevenLabs voices are the
 catalog's `elevenlabs` list (model, cues, durations, respellings and the
 projects each voice is the default for by title), spoken by
 [ElevenLabsSpeech.ts](../apps/server/src/speech/ElevenLabsSpeech.ts) with the
-key in `cloudSpeechCredentials.elevenlabs`; cues are kept or removed by
+key in `cloudSpeechCredentials.elevenlabs`. Recorded voices are
+`speechClipVoices` in the server settings, which `recordedVoices` and `stream`
+in [LocalSpeechSynthesis.ts](../apps/server/src/speech/LocalSpeechSynthesis.ts)
+read and `SpeechSynthesis.ts` lists and speaks; the clients' time per piece is
+`timedVoiceRequest` in `environmentSpeechEngine.ts`; cues are kept or removed by
 `keepSpeechCues` in `packages/shared/src/speech.ts` and `toSpokenForm`, and
 placed by the rewrite prompt's performance rules.
 
@@ -4422,10 +4441,12 @@ it".
   a reply playing through upstream's Read aloud (below), and upstream's
   starting pauses read aloud mode.
 - **The voice:** the agent's environment speaks it a piece at a time, in the
-  voice its catalog gives the agent's project (Albert's own) or else the
+  voice it gives the agent's project (Albert's own) or else the
   environment's default; the phone's per-agent voice choices stay on the
-  phone. Without the model, a connection, or within ten seconds of a piece,
-  the Mac's own system voice reads on. A voice that performs cues gets the
+  phone. Without the model or a connection, or when a piece takes too long
+  (as on the phone), the Mac's own system voice reads on. It plays at
+  Settings → Voice → Read aloud → Speed, as the reply's Read aloud button
+  does, whatever that button's provider. A voice that performs gets the
   phone's rewording; long messages are read as they are, since the screen is
   in front of you. Messages are not marked `listening`, so replies keep their
   usual length.

@@ -1,7 +1,10 @@
+// @effect-diagnostics globalTimers:off - Reading aloud runs in web and native clients, outside an Effect runtime.
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { keepSpeechCues } from "@t3tools/shared/speech";
 
 import type { SpeechEngine, SpeechEvent, SpeechUtterance } from "./speechEngine.ts";
+import { untilAborted } from "./untilAborted.ts";
+import type { ChosenVoice } from "./voices.ts";
 
 /** A stretch of an utterance voiced in one request, with where it starts in the utterance. */
 export interface SpokenPiece {
@@ -88,6 +91,50 @@ export interface ClipPlayer {
 
 /** The sound of a piece of text, as an audio file's bytes; none when nothing in it can be said. */
 export type VoiceRequest = (text: string) => Promise<Uint8Array>;
+
+/** How long a piece may take to come back before the device's voice reads on. */
+const PIECE_TIMEOUT_MS = 10_000;
+/**
+ * A voice made locally may first load its model again, which took about ten seconds on a Mac
+ * after ten idle minutes. It then made speech in about a third of its length; this allows for a
+ * busy computer taking several times that, within the request's own minute.
+ */
+const LOCAL_PIECE_TIMEOUT_MS = 20_000;
+const LOCAL_PIECE_MS_PER_CHARACTER = 50;
+
+/**
+ * Asks for the pieces of one reading in the voice `choose` picks, giving up on a piece that takes
+ * too long so the device's voice reads on. A voice made locally makes one piece at a time, so a
+ * piece waits for the one before it, then gets time for its own length.
+ */
+export function timedVoiceRequest(
+  choose: (signal: AbortSignal) => Promise<ChosenVoice>,
+  say: (text: string, voiceId: string | undefined, signal: AbortSignal) => Promise<Uint8Array>,
+): VoiceRequest {
+  let before: Promise<unknown> = Promise.resolve();
+  return (text) => {
+    const ahead = before;
+    const sound = (async () => {
+      const abort = new AbortController();
+      const giveUpAfter = (ms: number) =>
+        setTimeout(() => abort.abort(new Error("The environment's voice took too long.")), ms);
+      let timer = giveUpAfter(PIECE_TIMEOUT_MS);
+      try {
+        const chosen = await untilAborted(choose(abort.signal), abort.signal);
+        if (chosen.reads?.madeLocally) {
+          clearTimeout(timer);
+          await ahead;
+          timer = giveUpAfter(LOCAL_PIECE_TIMEOUT_MS + LOCAL_PIECE_MS_PER_CHARACTER * text.length);
+        }
+        return await untilAborted(say(text, chosen.id, abort.signal), abort.signal);
+      } finally {
+        clearTimeout(timer);
+      }
+    })();
+    before = sound.catch(() => {});
+    return sound;
+  };
+}
 
 export interface EnvironmentSpeechDependencies {
   readonly player: ClipPlayer;

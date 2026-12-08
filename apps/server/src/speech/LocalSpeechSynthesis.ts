@@ -3,6 +3,7 @@ import * as NodeOS from "node:os";
 import {
   SpeechSynthesisError,
   WORD_TIMING_MODEL_ID,
+  type SpeechClipVoice,
   type SpeechSynthesisCatalog,
   type SpeechSynthesisModelInstall,
   type SpeechSynthesisRequest,
@@ -31,6 +32,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import * as SpeechModelStore from "./SpeechModelStore.ts";
 import type { SpeechSynthesisPart } from "./CloudSpeech.ts";
 import {
@@ -1161,6 +1163,12 @@ const totalSize = (files: readonly SpeechModelStore.ModelFile[]) =>
 
 const IDLE_UNLOAD_MS = 10 * 60_000;
 
+/** A voice from Settings with the name of the model that copies it. */
+export type RecordedVoice = SpeechClipVoice & { readonly modelName: string };
+
+// Models that read in recorded voices can also copy one from Settings.
+const readsRecordings = (model: LocalModel) => model.voices.some((voice) => voice.clip);
+
 class LocalSynthesisUnknownModel extends Schema.TaggedError<LocalSynthesisUnknownModel>()(
   "LocalSynthesisUnknownModel",
   {},
@@ -1209,6 +1217,11 @@ export class LocalSpeechSynthesis extends Context.Service<
     readonly remove: (
       modelId: string,
     ) => Effect.Effect<SpeechSynthesisCatalog, LocalSynthesisInstallError>;
+    /**
+     * The voices Settings copies from recordings on this computer that can speak now: their model
+     * installed and their recording in place.
+     */
+    readonly recordedVoices: Effect.Effect<ReadonlyArray<RecordedVoice>>;
     /** MP3 and its PCM, delivered as each text chunk is synthesized. Stopping early cancels synthesis. */
     readonly stream: (
       request: SpeechSynthesisRequest,
@@ -1281,6 +1294,7 @@ const make = Effect.gen(function* () {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const store = yield* SpeechModelStore.SpeechModelStore;
   const config = yield* ServerConfig.ServerConfig;
+  const settings = yield* ServerSettings.ServerSettingsService;
   const scope = yield* Effect.scope;
   const platform = yield* HostProcess.Platform;
   const architecture = yield* HostProcess.Architecture;
@@ -1425,18 +1439,37 @@ const make = Effect.gen(function* () {
     runtimeFile ? installOf(WORD_TIMING_MODEL_ID, [SPEECH_ALIGNER_FILE]) : Effect.undefined,
   );
 
+  // Settings ids that a model's own voice already uses are left out, so neither shadows the other.
+  const settingsVoices = settings.getSettings.pipe(
+    Effect.map(({ speechClipVoices }) =>
+      speechClipVoices.filter(
+        (voice) =>
+          !LOCAL_SYNTHESIS_MODELS.some((model) =>
+            model.voices.some((preset) => preset.id === voice.id),
+          ),
+      ),
+    ),
+    Effect.orElseSucceed((): ReadonlyArray<SpeechClipVoice> => []),
+  );
+  const recordingPath = (voice: SpeechClipVoice) => path.resolve(config.stateDir, voice.clip);
+
   const catalog = Effect.gen(function* () {
+    const recorded = yield* settingsVoices;
     const models = yield* Effect.forEach(LOCAL_SYNTHESIS_MODELS, (model) =>
       Effect.gen(function* () {
         const install = yield* installOf(model.id, modelFiles(model), model.file);
+        const voices = [
+          ...recorded.filter((voice) => voice.model === model.id && readsRecordings(model)),
+          ...model.voices,
+        ];
         return {
           id: model.id,
           name: model.name,
           description: model.description,
-          voices: model.voices.map((voice) => voice.id),
-          ...(model.voices.some((voice) => voice.name) && {
+          voices: voices.map((voice) => voice.id),
+          ...(voices.some((voice) => voice.name) && {
             voiceNames: Object.fromEntries(
-              model.voices.flatMap((voice) => (voice.name ? [[voice.id, voice.name]] : [])),
+              voices.flatMap((voice) => (voice.name ? [[voice.id, voice.name]] : [])),
             ),
           }),
           languages: model.languages,
@@ -1734,6 +1767,20 @@ const make = Effect.gen(function* () {
     return { modelPath, espeakPath };
   });
 
+  const recordingFound = (voice: SpeechClipVoice) =>
+    fs.exists(recordingPath(voice)).pipe(Effect.orElseSucceed(() => false));
+
+  const recordedVoices = Effect.gen(function* () {
+    const ready: RecordedVoice[] = [];
+    for (const voice of yield* settingsVoices) {
+      const definition = LOCAL_SYNTHESIS_MODELS.find((model) => model.id === voice.model);
+      if (!definition || !readsRecordings(definition)) continue;
+      if (!(yield* loadablePaths(definition)) || !(yield* recordingFound(voice))) continue;
+      ready.push({ ...voice, modelName: definition.name });
+    }
+    return ready;
+  });
+
   // Callers hold the permit, so one model loads at a time and synthesis waits for it.
   const ensureWorker = Effect.fnUntraced(function* (
     definition: LocalModel,
@@ -1797,11 +1844,22 @@ const make = Effect.gen(function* () {
     if (!definition)
       return yield* new SpeechSynthesisError({ provider: "local", reason: "model-unavailable" });
     const paths = yield* loadablePaths(definition);
-    const voice =
-      definition.voices.find((entry) => entry.id === request.voice) ?? definition.voices[0]!;
-    const voiceFile = voice.file ?? voice.clip?.file;
-    const voicePath = voiceFile && (yield* store.installedPath(voiceFile));
-    if (!paths || (voiceFile && !voicePath))
+    const recorded = readsRecordings(definition)
+      ? (yield* settingsVoices).find(
+          (entry) => entry.model === definition.id && entry.id === request.voice,
+        )
+      : undefined;
+    const preset = recorded
+      ? undefined
+      : (definition.voices.find((entry) => entry.id === request.voice) ?? definition.voices[0]!);
+    const presetFile = preset && (preset.file ?? preset.clip?.file);
+    const presetPath = presetFile && (yield* store.installedPath(presetFile));
+    const clip = recorded
+      ? { path: recordingPath(recorded), text: recorded.transcript }
+      : preset?.clip && presetPath
+        ? { path: presetPath, text: preset.clip.text }
+        : undefined;
+    if (!paths || (presetFile && !presetPath) || (recorded && !(yield* recordingFound(recorded))))
       return yield* new SpeechSynthesisError({ provider: "local", reason: "missing-model" });
     // Held until the stream ends, after any cancelled synthesis has stopped.
     // Interruptible, so a request abandoned while waiting stops waiting.
@@ -1830,14 +1888,14 @@ const make = Effect.gen(function* () {
           ...(language ? { language } : {}),
           options: {
             ...definition.options,
-            ...(voice.clip
-              ? definition.clipText && { [definition.clipText]: voice.clip.text }
-              : voicePath
-                ? { voice_embedding_file: voicePath }
-                : definition.voiceOption !== false && { voice_id: voice.id }),
+            ...(clip
+              ? definition.clipText && { [definition.clipText]: clip.text }
+              : presetPath
+                ? { voice_embedding_file: presetPath }
+                : preset && definition.voiceOption !== false && { voice_id: preset.id }),
             ...(definition.appliesSpeed ? { speed: String(request.speed) } : {}),
           },
-          ...(voice.clip && voicePath ? { voiceClip: voicePath } : {}),
+          ...(clip ? { voiceClip: clip.path } : {}),
         },
         (bytes) => Queue.offerUnsafe(queue, bytes),
         (pcm, rate, span) => {
@@ -1882,6 +1940,7 @@ const make = Effect.gen(function* () {
     link,
     remove,
     prepare,
+    recordedVoices,
     stream,
     wordTiming,
     align,

@@ -1,4 +1,8 @@
-import type { EnvironmentSpeakRequest, EnvironmentSpeechSynthesisStatus } from "@t3tools/contracts";
+import type {
+  EnvironmentSpeakRequest,
+  EnvironmentSpeechSynthesisStatus,
+  EnvironmentSpeechVoice,
+} from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -12,9 +16,11 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
+import * as Stream from "effect/Stream";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import * as ElevenLabsSpeech from "./ElevenLabsSpeech.ts";
+import * as LocalSpeechSynthesis from "./LocalSpeechSynthesis.ts";
 import { loadPhonon, type Phonon } from "./phonon.ts";
 import * as SpeechModelStore from "./SpeechModelStore.ts";
 import { toSpokenForm } from "./spokenForm.ts";
@@ -52,7 +58,8 @@ export class SpeechSynthesisError extends Schema.TaggedError<SpeechSynthesisErro
 
 /**
  * Fork: reads text aloud with a model this server downloads and runs itself, so the words never
- * leave the machine, or, for a voice of the ElevenLabs account whose key is set, with ElevenLabs.
+ * leave the machine: Phonon's voices, or a voice Settings copies from a recording with a local
+ * read-aloud model. For a voice of the ElevenLabs account whose key is set, it uses ElevenLabs.
  * Clients play the sound it returns.
  */
 export class SpeechSynthesis extends Context.Service<
@@ -64,8 +71,8 @@ export class SpeechSynthesis extends Context.Service<
     readonly remove: Effect.Effect<EnvironmentSpeechSynthesisStatus, SpeechSynthesisError>;
     /**
      * The sound of this prose: an MPEG-4 AAC file where the host can encode one, else WAV, or
-     * MP3 from ElevenLabs, and no bytes at all when nothing in it can be said. A Phonon voice not
-     * yet used is fetched first.
+     * MP3 from ElevenLabs or a recorded voice, and no bytes at all when nothing in it can be said.
+     * A Phonon voice not yet used is fetched first.
      */
     readonly speak: (
       request: EnvironmentSpeakRequest,
@@ -98,6 +105,16 @@ const WIRE_VOICES: EnvironmentSpeechSynthesisStatus["voices"] = VOICES.map((voic
   ...(voice.gender === "female" || voice.gender === "male" ? { gender: voice.gender } : {}),
   description: voice.description,
 }));
+
+const recordedWireVoice = (voice: LocalSpeechSynthesis.RecordedVoice): EnvironmentSpeechVoice => ({
+  id: voice.id,
+  name: voice.name,
+  locale: voice.locale,
+  description: `Copied from a recording by ${voice.modelName} on this computer.`,
+  performs: true,
+  madeLocally: true,
+  ...(voice.defaultForProjects.length > 0 && { defaultForProjects: voice.defaultForProjects }),
+});
 
 /** Mono 16-bit PCM in a WAV file. */
 export function encodeWav(pcm: Float32Array, sampleRate: number): Uint8Array {
@@ -134,6 +151,7 @@ const make = Effect.gen(function* () {
   const platform = yield* HostProcess.Platform;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const elevenLabs = yield* ElevenLabsSpeech.ElevenLabsSpeech;
+  const local = yield* LocalSpeechSynthesis.LocalSpeechSynthesis;
   const scope = yield* Effect.scope;
   const unloadTimer = yield* FiberHandle.make();
   // Two sentences asked for at once in a voice not yet used would otherwise write one file twice.
@@ -156,6 +174,28 @@ const make = Effect.gen(function* () {
   });
   yield* Effect.addFinalizer(() => unload);
 
+  // Built-in voices are asked first when reading, so a recorded voice with one's id is left out.
+  const recordedVoices = local.recordedVoices.pipe(
+    Effect.map((recorded) =>
+      recorded.filter(
+        (voice) =>
+          !VOICES.some((entry) => entry.id === voice.id) &&
+          !ElevenLabsSpeech.findElevenLabsVoice(voice.id),
+      ),
+    ),
+  );
+
+  // A project a recorded voice reads for is taken from the catalog's voices: Settings decides.
+  const voices = Effect.gen(function* () {
+    const recorded = yield* recordedVoices;
+    const claimed = new Set(recorded.flatMap((voice) => voice.defaultForProjects));
+    const cloud = (yield* elevenLabs.voices).map(({ defaultForProjects, ...voice }) => {
+      const kept = defaultForProjects?.filter((projectId) => !claimed.has(projectId)) ?? [];
+      return kept.length > 0 ? { ...voice, defaultForProjects: kept } : voice;
+    });
+    return [...recorded.map(recordedWireVoice), ...WIRE_VOICES, ...cloud];
+  });
+
   const status: SpeechSynthesis["Service"]["status"] = Effect.gen(function* () {
     const installed = yield* Effect.forEach(MODEL_FILES, (file) => store.isReady(file));
     return {
@@ -170,7 +210,7 @@ const make = Effect.gen(function* () {
       size: MODEL_SIZE,
       ...(transfer ? { downloaded: transfer.downloaded } : {}),
       defaultVoiceId: catalog.voices.default,
-      voices: [...WIRE_VOICES, ...(yield* elevenLabs.voices)],
+      voices: yield* voices,
     };
   });
 
@@ -278,6 +318,33 @@ const make = Effect.gen(function* () {
       ),
     );
 
+  // One MP3 encoder spans the reading, so its parts join into one file.
+  const speakRecorded = Effect.fn("SpeechSynthesis.speakRecorded")(function* (
+    voice: LocalSpeechSynthesis.RecordedVoice,
+    prose: string,
+  ) {
+    const text = toSpokenForm(prose);
+    if (!/\p{L}/u.test(text)) return new Uint8Array();
+    const parts = yield* local
+      .stream({ text, model: voice.model, voice: voice.id, speed: 1, language: voice.locale })
+      .pipe(
+        Stream.filter((part): part is Uint8Array => part instanceof Uint8Array),
+        Stream.runCollect,
+        Effect.mapError((error) =>
+          error.reason === "missing-model"
+            ? new SpeechSynthesisUnavailableError({ reason: "missing-model" })
+            : new SpeechSynthesisError({ operation: "speak", cause: error }),
+        ),
+      );
+    const bytes = new Uint8Array(parts.reduce((total, part) => total + part.byteLength, 0));
+    let position = 0;
+    for (const part of parts) {
+      bytes.set(part, position);
+      position += part.byteLength;
+    }
+    return bytes;
+  });
+
   const speak: SpeechSynthesis["Service"]["speak"] = Effect.fn("SpeechSynthesis.speak")(
     function* (request) {
       const cloud = ElevenLabsSpeech.findElevenLabsVoice(request.voiceId);
@@ -297,7 +364,12 @@ const make = Effect.gen(function* () {
       const voice = VOICES.find(
         (entry) => entry.id === (request.voiceId ?? catalog.voices.default),
       );
-      if (!voice) return yield* new SpeechSynthesisUnavailableError({ reason: "unknown-voice" });
+      if (!voice) {
+        const recorded = (yield* recordedVoices).find((entry) => entry.id === request.voiceId);
+        if (!recorded)
+          return yield* new SpeechSynthesisUnavailableError({ reason: "unknown-voice" });
+        return yield* speakRecorded(recorded, request.text);
+      }
       const text = toSpokenForm(request.text);
       if (!/\p{L}/u.test(text)) return new Uint8Array();
       const [weights, tokenizer, config] = yield* Effect.forEach(MODEL_FILES, (file) =>

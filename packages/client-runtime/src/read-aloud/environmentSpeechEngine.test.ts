@@ -1,13 +1,15 @@
 // @effect-diagnostics globalTimers:off - Reading aloud runs in web and native clients, outside an Effect runtime.
 import { EnvironmentId, ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
   createEnvironmentSpeechEngine,
   splitForSpeech,
+  timedVoiceRequest,
   type ClipPlayer,
 } from "./environmentSpeechEngine.ts";
 import type { SpeechEngine, SpeechEvent, SpeechUtterance } from "./speechEngine.ts";
+import type { ChosenVoice } from "./voices.ts";
 
 const MAC = EnvironmentId.make("environment-mac");
 const TEXT = "First one. Second one. Third one.\nA new paragraph here.";
@@ -295,5 +297,53 @@ describe("the phone's voice as the fallback", () => {
     await h.engine.speak({ id: "preview", text: "Hello.", environmentId: null, agent: null });
     expect(h.requests).toHaveLength(0);
     expect(h.log).toEqual(["phone speaks preview~phone: Hello."]);
+  });
+});
+
+describe("asking for a piece in time", () => {
+  const chosen = (madeLocally: boolean): ChosenVoice => ({
+    id: "voice",
+    reads: {
+      id: "voice",
+      name: "Voice",
+      locale: "en",
+      description: "",
+      ...(madeLocally && { madeLocally: true }),
+    },
+  });
+
+  it("gives a locally made voice time to load and waits for the piece ahead; others get ten seconds", async () => {
+    vi.useFakeTimers();
+    try {
+      const said: Array<PromiseWithResolvers<Uint8Array>> = [];
+      const say = () => {
+        const sound = Promise.withResolvers<Uint8Array>();
+        said.push(sound);
+        return sound.promise;
+      };
+      const local = timedVoiceRequest(async () => chosen(true), say);
+      const first = local("A".repeat(100));
+      const second = local("B".repeat(100));
+      second.catch(() => {});
+      await vi.advanceTimersByTimeAsync(0);
+      expect(said).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(24_000);
+      said[0]!.resolve(sound());
+      await expect(first).resolves.toEqual(sound());
+      expect(said).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(25_001);
+      await expect(second).rejects.toThrow("took too long");
+
+      const cloud = timedVoiceRequest(async () => chosen(false), say);
+      const third = cloud("C.");
+      third.catch(() => {});
+      void cloud("D.").catch(() => {});
+      await vi.advanceTimersByTimeAsync(0);
+      expect(said).toHaveLength(4);
+      await vi.advanceTimersByTimeAsync(10_001);
+      await expect(third).rejects.toThrow("took too long");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

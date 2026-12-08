@@ -83,6 +83,7 @@ it.effect("offers its voices with their cues, the default for the project they n
         gender: "male",
         description: WARM_LONDON.description,
         cues: ["softly", "sighs", "laughs"],
+        performs: true,
       },
       {
         id: WARM_MELBOURNE.id,
@@ -91,6 +92,7 @@ it.effect("offers its voices with their cues, the default for the project they n
         gender: "male",
         description: WARM_MELBOURNE.description,
         cues: ["softly", "sighs", "laughs"],
+        performs: true,
         defaultForProjects: [ALBERT],
       },
     ]);

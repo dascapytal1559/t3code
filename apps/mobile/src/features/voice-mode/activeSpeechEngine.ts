@@ -1,7 +1,8 @@
 import {
   createEnvironmentSpeechEngine,
   projectVoice,
-  untilAborted,
+  timedVoiceRequest,
+  type ChosenVoice,
   type EnvironmentSpeechDependencies,
   type SpeechEngine,
 } from "@t3tools/client-runtime/read-aloud/voice";
@@ -27,12 +28,6 @@ import {
   type SpeechVoice,
 } from "./speechEngine";
 
-/**
- * How long one piece of a message may take to come back before the phone's voice reads on. A
- * voice's first use includes the environment fetching it, which takes a few seconds.
- */
-const VOICE_REQUEST_TIMEOUT_MS = 10_000;
-
 export function readAloudPreferences(): Preferences {
   const current = appAtomRegistry.get(mobilePreferencesAtom);
   return AsyncResult.isSuccess(current) ? current.value : {};
@@ -44,13 +39,13 @@ export function phoneVoices(): ReadonlyArray<SpeechVoice> {
 }
 
 /**
- * The environment voice an agent is read in, with the cues it performs: its own choice, else the
- * voice its environment gives its project, else Settings. No cues while the phone reads instead.
+ * The environment voice an agent is read in: its own choice, else the voice its environment gives
+ * its project, else Settings. None reads while the phone reads instead.
  */
 export async function environmentVoiceFor(
   environmentId: EnvironmentId,
   agent: ScopedThreadRef | null,
-): Promise<{ readonly id: string | undefined; readonly cues: ReadonlyArray<string> }> {
+): Promise<ChosenVoice> {
   const status = await Effect.runPromise(
     AtomRegistry.getResult(appAtomRegistry, environmentVoiceStatusAtom(environmentId)).pipe(
       Effect.orElseSucceed(() => null),
@@ -70,32 +65,17 @@ export async function environmentVoiceFor(
   const usesEnvironment =
     preferences.readAloudSource !== "phone" &&
     appAtomRegistry.get(environmentVoiceConnectionAtom(environmentId)) !== null;
-  return { id, cues: usesEnvironment ? (reads?.cues ?? []) : [] };
+  return { id, reads: usesEnvironment ? reads : undefined };
 }
 
 const environmentVoice: EnvironmentSpeechDependencies["request"] = (speaker) => {
   if (readAloudPreferences().readAloudSource === "phone") return null;
   const prepared = appAtomRegistry.get(environmentVoiceConnectionAtom(speaker.environmentId));
   if (prepared === null) return null;
-  return async (text) => {
-    const abort = new AbortController();
-    const timer = setTimeout(
-      () => abort.abort(new Error("The environment's voice took too long.")),
-      VOICE_REQUEST_TIMEOUT_MS,
-    );
-    try {
-      const voice = await untilAborted(
-        environmentVoiceFor(speaker.environmentId, speaker.agent),
-        abort.signal,
-      );
-      return await untilAborted(
-        runSpeech(speakEnvironmentText(prepared, text, voice.id), abort.signal),
-        abort.signal,
-      );
-    } finally {
-      clearTimeout(timer);
-    }
-  };
+  return timedVoiceRequest(
+    () => environmentVoiceFor(speaker.environmentId, speaker.agent),
+    (text, voiceId, signal) => runSpeech(speakEnvironmentText(prepared, text, voiceId), signal),
+  );
 };
 
 /**

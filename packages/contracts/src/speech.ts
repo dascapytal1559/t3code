@@ -416,10 +416,40 @@ export const EnvironmentSpeechVoice = Schema.Struct({
   description: Schema.String,
   /** Cues such as `laughs` that this voice performs when written as `[laughs]`; others get none. */
   cues: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** Every message is reworded for this voice before it reads, short ones included. */
+  performs: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * Made by a speech model on the environment's own computer, one piece at a time, after loading
+   * the model again if it sat unused. A piece can take several seconds and waits for those ahead.
+   */
+  madeLocally: Schema.optionalKey(Schema.Literal(true)),
   /** Projects whose threads read in this voice unless they chose another. */
   defaultForProjects: Schema.optionalKey(Schema.Array(ProjectId)),
 });
 export type EnvironmentSpeechVoice = typeof EnvironmentSpeechVoice.Type;
+
+/**
+ * Fork: a voice the environment's local speech model copies from a recording on its own disk. It
+ * lives only in this environment's settings, so a private voice never ships with the app.
+ */
+export const SpeechClipVoice = Schema.Struct({
+  id: SpeechVoiceId,
+  name: TrimmedNonEmptyString,
+  /** The recording, a WAV file, as a path inside the environment's data folder or an absolute one. */
+  clip: TrimmedNonEmptyString,
+  /** What is said in the recording, word for word. */
+  transcript: TrimmedNonEmptyString,
+  /** The local model that copies the voice; it must be one that reads in recorded voices. */
+  model: TrimmedNonEmptyString.pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed("qwen3-tts-1.7b-base")),
+  ),
+  locale: TrimmedNonEmptyString.pipe(Schema.withDecodingDefaultKey(Effect.succeed("en"))),
+  /** Projects whose threads read in this voice unless they chose another. */
+  defaultForProjects: Schema.Array(ProjectId).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed([])),
+  ),
+});
+export type SpeechClipVoice = typeof SpeechClipVoice.Type;
 
 export const EnvironmentSpeechSynthesisStatus = Schema.Struct({
   state: Schema.Literals(["missing-model", "downloading", "verifying", "ready"]),

@@ -118,6 +118,7 @@ export const layer = Layer.effect(
           gender: voice.gender === "female" ? ("female" as const) : ("male" as const),
           description: voice.description,
           cues: voice.cues,
+          ...(voice.cues.length > 0 && { performs: true as const }),
           ...(defaultForProjects.length > 0 ? { defaultForProjects } : {}),
         };
       });

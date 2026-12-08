@@ -71,6 +71,7 @@ import {
   SpeechCustomWords,
   SpeechLanguage,
   SpeechModelUnloadTimeout,
+  SpeechClipVoice,
   SpeechPostProcessingPromptSettings,
 } from "./speech.ts";
 import {
@@ -1554,6 +1555,10 @@ export const ServerSettings = Schema.Struct({
   // Null follows textGenerationModelSelection; a selection pins transcript cleanup to its own model.
   speechPostProcessingModelSelection: Schema.NullOr(ModelSelection).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
+  /** Fork: private voices this environment's local speech model copies from recordings it keeps. */
+  speechClipVoices: Schema.Array(SpeechClipVoice).pipe(
+    Schema.withDecodingDefault(Effect.succeed([])),
   ),
   projectAgentBrowserAccessOverrides: Schema.Record(ProjectId, Schema.Boolean).pipe(
     Schema.withDecodingDefault(Effect.succeed({})),

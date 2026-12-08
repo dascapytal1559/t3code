@@ -1,7 +1,8 @@
 import {
   createEnvironmentSpeechEngine,
   projectVoice,
-  untilAborted,
+  timedVoiceRequest,
+  type ChosenVoice,
   type ClipPlayer,
   type SpeechEngine,
   type SpeechEvent,
@@ -17,17 +18,12 @@ import type {
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 
+import { getClientSettings } from "../hooks/useSettings";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { runEnvironmentSpeech } from "../speech/runEnvironmentSpeech";
 import { environmentPresentations } from "../state/presentation";
 import { environmentSession } from "../state/session";
 import { environmentThreadShells } from "../state/threads";
-
-/**
- * How long one piece of a message may take to come back before the Mac's own voice reads on. A
- * voice's first use includes the environment fetching it, which takes a few seconds.
- */
-const VOICE_REQUEST_TIMEOUT_MS = 10_000;
 
 type Capability = "speechSynthesis" | "spokenRewrite";
 
@@ -67,19 +63,17 @@ export function forgetVoiceStatus(): void {
 }
 
 /**
- * The environment voice an agent is read in, with the cues it performs: the one its environment
- * gives the agent's project (such as Albert's own), else the environment's default. The phone's
- * per-agent choices live on the phone, so the desktop does not see them.
+ * The environment voice an agent is read in: the one its environment gives the agent's project
+ * (such as Albert's own), else the environment's default. The phone's per-agent choices live on
+ * the phone, so the desktop does not see them.
  */
-export async function agentVoice(
-  agent: ScopedThreadRef,
-): Promise<{ readonly id: string | undefined; readonly cues: ReadonlyArray<string> }> {
-  const status = await voiceStatus(agent.environmentId);
-  if (status === null) return { id: undefined, cues: [] };
+export async function agentVoice(agent: ScopedThreadRef | null): Promise<ChosenVoice> {
+  const status = agent === null ? null : await voiceStatus(agent.environmentId);
+  if (agent === null || status === null) return { id: undefined, reads: undefined };
   const projectId = appAtomRegistry.get(environmentThreadShells.threadShellAtom(agent))?.projectId;
   const id = projectVoice(status.voices, projectId);
   const reads = status.voices.find((voice) => voice.id === (id ?? status.defaultVoiceId));
-  return { id, cues: reads?.cues ?? [] };
+  return { id, reads };
 }
 
 /**
@@ -197,25 +191,13 @@ export function createAutoReadSpeech(audio: HTMLAudioElement): SpeechEngine {
     request: ({ environmentId, agent }) => {
       const prepared = environmentConnection(environmentId, "speechSynthesis");
       if (prepared === null) return null;
-      return async (text) => {
-        const abort = new AbortController();
-        const timer = setTimeout(
-          () => abort.abort(new Error("The environment's voice took too long.")),
-          VOICE_REQUEST_TIMEOUT_MS,
-        );
-        try {
-          const voice = agent ? await untilAborted(agentVoice(agent), abort.signal) : undefined;
-          return await untilAborted(
-            runEnvironmentSpeech(speakEnvironmentText(prepared, text, voice?.id), {
-              signal: abort.signal,
-            }),
-            abort.signal,
-          );
-        } finally {
-          clearTimeout(timer);
-        }
-      };
+      return timedVoiceRequest(
+        () => agentVoice(agent),
+        (text, voiceId, signal) =>
+          runEnvironmentSpeech(speakEnvironmentText(prepared, text, voiceId), { signal }),
+      );
     },
-    rate: () => 1,
+    // The Read aloud speed in Settings, which the reply's own Read aloud button also plays at.
+    rate: () => getClientSettings().readAloud.speed,
   });
 }

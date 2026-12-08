@@ -41,7 +41,7 @@ vi.mock("../../native/voiceMode", () => ({ voiceModeNative: fakes.native }));
 vi.mock("./activeSpeechEngine", () => ({
   speechEngine: fakes.speech,
   readAloudPreferences: () => ({}),
-  environmentVoiceFor: async () => ({ cues: [], id: undefined }),
+  environmentVoiceFor: async () => ({ id: undefined, reads: undefined }),
 }));
 vi.mock("./spokenText", () => ({
   prepareSpokenText: async (markdown: string) => markdown,

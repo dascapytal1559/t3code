@@ -903,29 +903,34 @@ export function ReadAloudSettingsSection() {
               }
             />
           )}
-          <SettingsRow
-            title={gt`Speed`}
-            description={gt`Playback speed.`}
-            control={
-              <Select
-                value={String(settings.speed)}
-                onValueChange={(value) => {
-                  if (value) change({ speed: Number(value) });
-                }}
-              >
-                <SelectTrigger size="sm" aria-label={gt`Read-aloud speed`}>
-                  <SelectValue>{speedFormat.format(settings.speed)}×</SelectValue>
-                </SelectTrigger>
-                <SelectPopup>
-                  {READ_ALOUD_SPEEDS.map((speed) => (
-                    <SelectItem key={speed} value={String(speed)}>
-                      {speedFormat.format(speed)}×
-                    </SelectItem>
-                  ))}
-                </SelectPopup>
-              </Select>
-            }
-          />
+        </>
+      )}
+      {/* Read aloud mode plays at this speed too, whatever the provider. */}
+      <SettingsRow
+        title={gt`Speed`}
+        description={gt`Playback speed.`}
+        control={
+          <Select
+            value={String(settings.speed)}
+            onValueChange={(value) => {
+              if (value) change({ speed: Number(value) });
+            }}
+          >
+            <SelectTrigger size="sm" aria-label={gt`Read-aloud speed`}>
+              <SelectValue>{speedFormat.format(settings.speed)}×</SelectValue>
+            </SelectTrigger>
+            <SelectPopup>
+              {READ_ALOUD_SPEEDS.map((speed) => (
+                <SelectItem key={speed} value={String(speed)}>
+                  {speedFormat.format(speed)}×
+                </SelectItem>
+              ))}
+            </SelectPopup>
+          </Select>
+        }
+      />
+      {settings.provider === "off" ? null : (
+        <>
           {prepared && catalog.wordTimingModel && (
             <WordTimingRow
               prepared={prepared}

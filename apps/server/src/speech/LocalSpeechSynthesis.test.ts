@@ -10,18 +10,45 @@ import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as Stream from "effect/Stream";
 import { expect, vi } from "vite-plus/test";
 import * as ServerConfig from "../config.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import * as LocalSpeechSynthesis from "./LocalSpeechSynthesis.ts";
 import * as SpeechModelStore from "./SpeechModelStore.ts";
+
+const worker = vi.hoisted(() => {
+  const requests: Array<unknown> = [];
+  return {
+    requests,
+    load: async () => ({
+      backend: "metal",
+      languages: ["en"],
+      alive: true,
+      stream: async (request: unknown, onAudio: (bytes: Uint8Array) => void) => {
+        requests.push(request);
+        onAudio(new Uint8Array([0xff]));
+      },
+      cancel: () => {},
+      dispose: async () => {},
+    }),
+  };
+});
+vi.mock("./localSynthesisWorker.ts", () => ({
+  loadLocalSynthesisModel: worker.load,
+  loadLocalAlignmentModel: worker.load,
+}));
 
 /** Runs `body` against the service, with an extracted runtime unless `runtime` is false. */
 const withService = <A, E>(
   store: Partial<SpeechModelStore.SpeechModelStore["Service"]>,
   body: (
     service: LocalSpeechSynthesis.LocalSpeechSynthesis["Service"],
-  ) => Effect.Effect<A, E, never>,
-  options: { readonly runtime?: boolean } = {},
+  ) => Effect.Effect<A, E, ServerConfig.ServerConfig | FileSystem.FileSystem | Path.Path>,
+  options: {
+    readonly runtime?: boolean;
+    readonly settings?: Parameters<typeof ServerSettings.layerTest>[0];
+  } = {},
 ) =>
   Effect.gen(function* () {
     const config = yield* ServerConfig.ServerConfig;
@@ -49,6 +76,7 @@ const withService = <A, E>(
             ...store,
           }),
         ),
+        Layer.provide(ServerSettings.layerTest(options.settings)),
         Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-local-speech-" })),
         Layer.provide(SecureRandom.layerWebCrypto),
         Layer.provideMerge(NodeServices.layer),
@@ -254,4 +282,60 @@ it.effect(
           }),
       );
     }),
+);
+
+it.effect("reads a Settings voice from its own recording and words, never a stock voice", () =>
+  withService(
+    {
+      isReady: () => Effect.succeed(true),
+      installedPath: (file) => Effect.succeed(`/models/${file.filename}`),
+    },
+    (service) =>
+      Effect.gen(function* () {
+        const config = yield* ServerConfig.ServerConfig;
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const recording = path.join(config.stateDir, "speech", "voices", "presenter.wav");
+        expect(yield* service.recordedVoices).toEqual([]);
+        yield* fs.makeDirectory(path.dirname(recording), { recursive: true });
+        yield* fs.writeFileString(recording, "RIFF");
+        expect(yield* service.recordedVoices).toMatchObject([
+          { id: "presenter", modelName: "Qwen3-TTS 1.7B Base" },
+        ]);
+        const { models } = yield* service.catalog;
+        const byId = Object.fromEntries(models.map((model) => [model.id, model]));
+        expect(byId["qwen3-tts-1.7b-base"]?.voiceNames?.presenter).toBe("Field Presenter");
+        expect(byId["kokoro-82m"]?.voices).not.toContain("presenter");
+        yield* Stream.runDrain(
+          service.stream({
+            text: "Good news.",
+            model: "qwen3-tts-1.7b-base",
+            voice: "presenter",
+            speed: 1,
+            language: "en",
+          }),
+        );
+        expect(worker.requests).toEqual([
+          expect.objectContaining({
+            options: { reference_text: "We walked the creek bed at dawn." },
+            voiceClip: recording,
+          }),
+        ]);
+      }),
+    {
+      settings: {
+        speechClipVoices: [
+          {
+            id: "presenter",
+            name: "Field Presenter",
+            clip: "speech/voices/presenter.wav",
+            transcript: "We walked the creek bed at dawn.",
+            model: "qwen3-tts-1.7b-base",
+            locale: "en",
+            defaultForProjects: [],
+          },
+        ],
+      },
+    },
+  ),
 );

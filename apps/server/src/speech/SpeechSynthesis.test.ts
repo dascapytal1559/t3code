@@ -1,14 +1,17 @@
 import { beforeEach, expect, vi } from "vite-plus/test";
 import { it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { ProjectId, type SpeechSynthesisRequest } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as ElevenLabsSpeech from "./ElevenLabsSpeech.ts";
+import * as LocalSpeechSynthesis from "./LocalSpeechSynthesis.ts";
 import * as SpeechModelStore from "./SpeechModelStore.ts";
 import * as SpeechSynthesis from "./SpeechSynthesis.ts";
 import catalog from "./voiceCatalog.json" with { type: "json" };
@@ -49,6 +52,7 @@ const store = Layer.succeed(
   }),
 );
 const WARM_LONDON = catalog.elevenlabs.voices[0]!;
+const PROJECT = ProjectId.make("project-1");
 const MP3 = new Uint8Array([0xff, 0xfb, 0x90]);
 const elevenLabsSpeak = vi.fn(
   (
@@ -60,15 +64,35 @@ const elevenLabs = Layer.succeed(
   ElevenLabsSpeech.ElevenLabsSpeech,
   ElevenLabsSpeech.ElevenLabsSpeech.of({
     voices: Effect.succeed([
-      { id: WARM_LONDON.id, name: WARM_LONDON.name, locale: "en-gb", description: "", cues: [] },
+      {
+        id: WARM_LONDON.id,
+        name: WARM_LONDON.name,
+        locale: "en-gb",
+        description: "",
+        cues: [],
+        defaultForProjects: [PROJECT],
+      },
     ]),
     speak: (voice, text) => elevenLabsSpeak(voice, text),
   }),
 );
+const recorded: Array<LocalSpeechSynthesis.RecordedVoice> = [];
+const localStream = vi.fn((_request: SpeechSynthesisRequest) =>
+  Stream.make(
+    new Uint8Array([1, 2]),
+    { pcm: new Int16Array(2), rate: 24_000, startSeconds: 0, span: { start: 0, end: 4 } },
+    new Uint8Array([3]),
+  ),
+);
+const local = Layer.mock(LocalSpeechSynthesis.LocalSpeechSynthesis)({
+  recordedVoices: Effect.sync(() => [...recorded]),
+  stream: (request) => localStream(request),
+});
 // Off the Mac the sound is not compressed, so the bytes here are the WAV the service made.
 const layer = SpeechSynthesis.layer.pipe(
   Layer.provide(store),
   Layer.provide(elevenLabs),
+  Layer.provide(local),
   Layer.provide(Layer.succeed(HostProcess.Platform, "linux")),
   Layer.provide(NodeServices.layer),
 );
@@ -80,6 +104,7 @@ beforeEach(() => {
   installed.clear();
   for (const file of MODEL_FILES) installed.add(file);
   installed.add(HUGH);
+  recorded.length = 0;
 });
 
 it("writes mono 16-bit PCM under a WAV header", () => {
@@ -263,6 +288,7 @@ it.live.skipIf(HostProcess.Platform.defaultValue() !== "darwin")("sends AAC from
       SpeechSynthesis.layer.pipe(
         Layer.provide(store),
         Layer.provide(elevenLabs),
+        Layer.provide(local),
         Layer.provide(NodeServices.layer),
       ),
     ),
@@ -322,4 +348,45 @@ it.effect("fails an ElevenLabs refusal, so the phone's own voice reads on", () =
     ).toMatchObject({ _tag: "SpeechSynthesisUnavailableError", reason: "missing-key" });
     expect(loadPhonon).not.toHaveBeenCalled();
   }).pipe(Effect.provide(layer)),
+);
+
+it.effect(
+  "reads a recorded voice on the local model, and it takes its project from a catalog voice",
+  () =>
+    Effect.gen(function* () {
+      const synthesis = yield* SpeechSynthesis.SpeechSynthesis;
+      recorded.push({
+        id: "presenter",
+        name: "Field Presenter",
+        clip: "speech/voices/presenter.wav",
+        transcript: "We walked the creek bed at dawn.",
+        model: "qwen3-tts-1.7b-base",
+        locale: "en",
+        defaultForProjects: [PROJECT],
+        modelName: "Qwen3-TTS 1.7B Base",
+      });
+      const { voices } = yield* synthesis.status;
+      expect(voices[0]).toMatchObject({
+        id: "presenter",
+        performs: true,
+        madeLocally: true,
+        defaultForProjects: [PROJECT],
+      });
+      expect(voices.find((voice) => voice.id === WARM_LONDON.id)).not.toHaveProperty(
+        "defaultForProjects",
+      );
+      const sound = yield* synthesis.speak({
+        text: "All 148 tests pass, see `apps/web/a.ts`.",
+        voiceId: "presenter",
+      });
+      expect(localStream).toHaveBeenCalledWith({
+        text: "All one hundred and forty-eight tests pass, see a dot ts.",
+        model: "qwen3-tts-1.7b-base",
+        voice: "presenter",
+        speed: 1,
+        language: "en",
+      });
+      expect(sound).toEqual(new Uint8Array([1, 2, 3]));
+      expect(loadPhonon).not.toHaveBeenCalled();
+    }).pipe(Effect.provide(layer)),
 );
