@@ -39,6 +39,7 @@ type ThreadHeaderProps = {
   readonly subtitle: string;
   /** The open thread; a draft has none. */
   readonly threadRef?: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
+  readonly subtitleAccent?: boolean;
   readonly gitControls: ThreadGitControlsProps;
   readonly onReturnToThread?: () => void;
   readonly draft?: boolean;
@@ -131,6 +132,7 @@ function NoHomeThreadHeader(props: ThreadHeaderProps) {
       <AppBar
         title={heading}
         subtitle={agentTab || miniMap ? null : props.subtitle}
+        subtitleAccent={props.subtitleAccent}
         titleContent={
           agentTab || miniMap ? (
             <ThreadBarTitle
@@ -181,6 +183,7 @@ function HomeThreadHeader(props: ThreadHeaderProps) {
     <AppBar
       title={props.title}
       subtitle={agentKey ? null : props.subtitle}
+      subtitleAccent={props.subtitleAccent}
       titleContent={agentKey ? <ThreadAgentTabs selectedThreadKey={agentKey} /> : undefined}
       onBackToList={goBack}
       noBack={false}
@@ -194,7 +197,7 @@ function ThreadToolbarHeader(props: ThreadHeaderProps) {
   const gt = useGT();
   const m = useMessages();
   const goBack = useWorkspaceBackNavigation();
-  const { toggleAuxiliaryPane, startNewTask } = useAdaptiveWorkspaceLayout();
+  const { toggleAuxiliaryPane } = useAdaptiveWorkspaceLayout();
   const { panes } = useWorkspacePaneState();
   const gitMenu = useThreadGitMenuDefinition(props.gitControls);
   const terminalMenu = threadTerminalMenu(props.gitControls, m);
@@ -241,8 +244,8 @@ function ThreadToolbarHeader(props: ThreadHeaderProps) {
     <AppBar
       title={props.title}
       subtitle={props.subtitle}
+      subtitleAccent={props.subtitleAccent}
       onBackToList={goBack}
-      onCompose={props.draft ? undefined : startNewTask}
       backInSplitView={
         props.onReturnToThread
           ? {

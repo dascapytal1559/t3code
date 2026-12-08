@@ -85,6 +85,8 @@ export interface AppBarProps {
    */
   readonly titleContent?: ReactNode;
   readonly subtitle?: string | null;
+  /** Draws the subtitle in the accent color. */
+  readonly subtitleAccent?: boolean;
   readonly actions?: ReadonlyArray<AppBarAction>;
   /**
    * Pull-to-refresh is the gesture on both platforms. Android also lists this in the overflow
@@ -103,11 +105,6 @@ export interface AppBarProps {
   readonly onBackToList?: () => void;
   /** Fork, iOS: a page with no way back, such as an agent's thread without a home. Swipe-back is off. */
   readonly noBack?: boolean;
-  /**
-   * iOS: a labelled compose button beside the sidebar button in split view. The Duo's column bar
-   * and Android's sidebar compose on their own, so they ignore it.
-   */
-  readonly onCompose?: () => void;
   /**
    * The bar of a sheet or modal: a close button leads the bar in place of Back and the sidebar
    * button, on both platforms.

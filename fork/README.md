@@ -2565,6 +2565,15 @@ targets include `"settled"`; the phone's `threadOrder.ts` narrows
 removed so it builds against the fork's runtime; its Settled section and
 Auto-settle settings remain.
 
+Upstream's thread groups (Labs, off by default; #51000) come in without Settle:
+a group heading's menu offers Snooze and Wake (Unpark in Parked) but no Settle
+or Reopen group, and has no settled count or paging
+(`sidebar/SidebarThreadGroup.tsx`, whose `canTriage` replaces upstream's
+`canSettle`); group drops and the Working rule run over the fork's sections,
+and crew rows stay in the crew tree, never under a group heading. Upstream's
+change that keeps a pinned thread's Active position when a settle is undone
+(#50606, `threadUndo.ts`) stays out with the settle undo.
+
 ### Snoozing a worker tells FirstMate
 
 When the captain snoozes or wakes a crew thread (the membership the
@@ -2774,9 +2783,12 @@ now closes the previous session even when it is busy, ending its process and
 background work before the new session's first turn. FirstMate's own records
 carry anything it left mid-way to the new session. A fresh message still queues
 behind a running turn as before. Every other thread, secondmates included,
-keeps upstream's behaviour. Code: `retiresBusySessions` and its two uses in
-`apps/server/src/orchestration-v2/Orchestrator.ts` (the queued start and
-`message.dispatch`).
+keeps upstream's behaviour. Since 0.1.15 upstream itself ends a busy old
+session on every queued fresh start that is not a scheduled run (#51118), which
+covers FirstMate's queued `/clear`; a fresh start sent to an idle thread whose
+old session is busy is still refused upstream. Code: `retiresBusySessions` and
+its one remaining use, in `message.dispatch` in
+`apps/server/src/orchestration-v2/Orchestrator.ts`.
 
 FirstMate half, in the FirstMate fork:
 [Fresh sessions take over](https://github.com/dascapytal1559/firstmate/blob/main/FORK.md#fresh-sessions-take-over).
@@ -4027,6 +4039,22 @@ telemetry, so with telemetry off a report you approve stays on this machine,
 marked not sent.
 
 Upstream: none. It sends telemetry unless you opt out or it runs on a CI runner.
+
+## Reverting files in a subfolder on a Mac
+
+Reverting a turn's files works when the project is a subfolder of its
+repository, on a Mac too. Upstream's case-insensitive fix
+([#50743](https://github.com/pingdotgg/t3code/pull/50743)) added a second
+`git ls-files` pass after `git restore`, run inside the project folder. When
+the restore removes that folder's last tracked file, git removes the folder, so
+the pass fails and the revert reports an error. Only case-insensitive volumes
+(every default macOS and Windows disk) run that pass. Each restore pass now
+recreates the folder, as the steps after it already did: `restoreAll` in
+`checkpoints.restoreCheckpoint`, `apps/server/src/vcs/GitVcsDriver.ts`.
+Upstream's own test, "restores empty checkpoints without changing paths
+outside the workspace", fails on a Mac without it.
+
+Upstream: the bug, since v0.1.16-nightly.20261208.5927; not yet fixed on its main.
 
 ## Links that work
 

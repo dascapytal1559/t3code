@@ -1,3 +1,10 @@
+import {
+  adjacentGroupMembers,
+  groupRowsEqual,
+  placeInboxGroups,
+  threadGroupRows,
+  type ThreadGroupRow,
+} from "@t3tools/client-runtime/state/thread-groups";
 import { msg } from "gt-react-native";
 import {
   canSnooze,
@@ -313,6 +320,7 @@ export function threadListV2RowAccessibilityLabel(
       : input.woke
         ? resolve(msg({ context: "thread came back from snooze" })`Woke`)
         : (input.statusLabel ?? input.timeLabel);
+  // Leaves out empty parts, such as a ready row's time label while its Done is hidden.
   return [
     input.title,
     meta,
@@ -320,7 +328,7 @@ export function threadListV2RowAccessibilityLabel(
     input.hasQueuedMessages ? resolve(msg("messages queued to send")) : null,
     input.regeneratingTitle ? resolve(msg("regenerating title")) : null,
   ]
-    .filter((part) => part !== null && part !== "")
+    .filter(Boolean)
     .join(", ");
 }
 
@@ -410,6 +418,7 @@ export function resolveThreadListV2RowMoves(input: {
 }
 
 export interface ThreadListV2Item {
+  readonly outline?: ThreadGroupRow | undefined;
   readonly thread: EnvironmentThreadShell;
   readonly variant: ThreadListV2Variant;
   readonly snoozed: boolean;
@@ -536,6 +545,7 @@ export function threadListV2ListItemsAreEqual(
         previous.type === "v2-thread" &&
         previous.key === item.key &&
         previous.item.thread === item.item.thread &&
+        groupRowsEqual(previous.item.outline, item.item.outline) &&
         previous.item.variant === item.item.variant &&
         previous.item.snoozed === item.item.snoozed &&
         previous.item.pinned === item.item.pinned &&
@@ -950,39 +960,55 @@ export function buildThreadListV2Items(input: {
     };
   }
 
-  const orderedActive =
+  // A group lives on one shelf and lists together at its highest member's place.
+  placeInboxGroups(pinned, active, working);
+  const orderedActive = adjacentGroupMembers(
     projectFolders !== null
       ? sortWorkingThreadsBySend(active)
       : workingShelfEnabled
         ? sortInboxThreadsByReturn(active, input.inboxReturnAt)
-        : applyPendingThreadOrder(sortActiveThreadsByOrderKey(active), "active", pending);
-  const orderedWorking = sortWorkingThreadsBySend(working);
-  const orderedScheduled = [...scheduled].sort(
-    (left, right) =>
-      parseTimestampMs(left.snoozedUntil ?? "") - parseTimestampMs(right.snoozedUntil ?? ""),
+        : applyPendingThreadOrder(sortActiveThreadsByOrderKey(active), "active", pending),
+  );
+  const orderedWorking = adjacentGroupMembers(sortWorkingThreadsBySend(working));
+  const orderedScheduled = adjacentGroupMembers(
+    [...scheduled].sort(
+      (left, right) =>
+        parseTimestampMs(left.snoozedUntil ?? "") - parseTimestampMs(right.snoozedUntil ?? ""),
+    ),
   );
   // Parked threads share one wake marker, so the latest parked comes first.
-  const orderedParked = [...parked].sort(
-    (left, right) =>
-      parseTimestampMs(right.snoozedAt ?? "") - parseTimestampMs(left.snoozedAt ?? ""),
+  const orderedParked = adjacentGroupMembers(
+    [...parked].sort(
+      (left, right) =>
+        parseTimestampMs(right.snoozedAt ?? "") - parseTimestampMs(left.snoozedAt ?? ""),
+    ),
   );
   const selectedThreadKey = input.selectedThreadKey ?? null;
-  const visibleWorking =
-    input.workingShelfExpanded === true
-      ? orderedWorking
-      : orderedWorking.filter(
-          (thread) => `${thread.environmentId}:${thread.id}` === selectedThreadKey,
-        );
-  const shelfRows = (ordered: EnvironmentThreadShell[], expanded: boolean | undefined) =>
+  const shelfRows = (ordered: readonly EnvironmentThreadShell[], expanded: boolean | undefined) =>
     expanded === true
       ? ordered
       : ordered.filter((thread) => `${thread.environmentId}:${thread.id}` === selectedThreadKey);
 
   const items: ThreadListV2Item[] = [];
-  const orderedPinned = applyPendingThreadOrder(
-    sortPinnedThreadsByOrderKey(pinned),
-    "pinned",
-    pending,
+  const push = (
+    threads: readonly EnvironmentThreadShell[],
+    shape: Pick<ThreadListV2Item, "variant" | "snoozed">,
+  ) => {
+    const outlines = shape.variant === "folder" ? null : threadGroupRows(threads);
+    for (const thread of threads) {
+      items.push({
+        thread,
+        outline: outlines?.get(thread),
+        ...shape,
+        pinned: !shape.snoozed && thread.pinnedAt != null,
+        wokeAt: shape.variant !== "slim" ? resolveThreadListV2WokeAt(thread, { now }) : null,
+        isLast: false,
+      });
+    }
+  };
+  // A pending reorder can split a group, so its members are put back together.
+  const orderedPinned = adjacentGroupMembers(
+    applyPendingThreadOrder(sortPinnedThreadsByOrderKey(pinned), "pinned", pending),
   );
   const builtFolders =
     projectFolders === null
@@ -996,58 +1022,27 @@ export function buildThreadListV2Items(input: {
   const unshelved = builtFolders ? orderedPinned : [...orderedPinned, ...orderedActive];
   const rankOf = (thread: EnvironmentThreadShell) =>
     resolveThreadListV2WorkerRank(thread, { now, crew: crew.has(thread) });
-  for (const thread of input.ranked && builtFolders === null
-    ? unshelved
-        .map((thread, index) => ({ thread, index, rank: rankOf(thread) }))
-        .sort((left, right) => left.rank - right.rank || left.index - right.index)
-        .map((entry) => entry.thread)
-    : unshelved) {
-    items.push({
-      thread,
-      variant: "card",
-      snoozed: false,
-      pinned: thread.pinnedAt != null,
-      wokeAt: resolveThreadListV2WokeAt(thread, { now }),
-      isLast: false,
-    });
-  }
-  for (const thread of builtFolders?.visibleThreads ?? []) {
-    items.push({
-      thread,
-      variant: "folder",
-      snoozed: false,
-      pinned: false,
-      wokeAt: resolveThreadListV2WokeAt(thread, { now }),
-      isLast: false,
-    });
-  }
+  push(
+    input.ranked && builtFolders === null
+      ? adjacentGroupMembers(
+          unshelved
+            .map((thread, index) => ({ thread, index, rank: rankOf(thread) }))
+            .sort((left, right) => left.rank - right.rank || left.index - right.index)
+            .map((entry) => entry.thread),
+        )
+      : unshelved,
+    { variant: "card", snoozed: false },
+  );
+  push(builtFolders?.visibleThreads ?? [], { variant: "folder", snoozed: false });
   const workingShelfHeaderIndex = orderedWorking.length > 0 ? items.length : null;
-  for (const thread of visibleWorking) {
-    items.push({
-      thread,
-      variant: "card",
-      snoozed: false,
-      pinned: false,
-      wokeAt: resolveThreadListV2WokeAt(thread, { now }),
-      isLast: false,
-    });
-  }
-  const pushSnoozedRows = (rows: EnvironmentThreadShell[]) => {
-    for (const thread of rows) {
-      items.push({
-        thread,
-        variant: "slim",
-        snoozed: true,
-        pinned: false,
-        wokeAt: null,
-        isLast: false,
-      });
-    }
-  };
+  push(shelfRows(orderedWorking, input.workingShelfExpanded), { variant: "card", snoozed: false });
   const scheduledShelfHeaderIndex = orderedScheduled.length > 0 ? items.length : null;
-  pushSnoozedRows(shelfRows(orderedScheduled, input.scheduledShelfExpanded));
+  push(shelfRows(orderedScheduled, input.scheduledShelfExpanded), {
+    variant: "slim",
+    snoozed: true,
+  });
   const parkedShelfHeaderIndex = orderedParked.length > 0 ? items.length : null;
-  pushSnoozedRows(shelfRows(orderedParked, input.parkedShelfExpanded));
+  push(shelfRows(orderedParked, input.parkedShelfExpanded), { variant: "slim", snoozed: true });
   const last = items.at(-1);
   if (last) {
     items[items.length - 1] = { ...last, isLast: true };

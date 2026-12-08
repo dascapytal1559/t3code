@@ -96,6 +96,8 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`voice mode`,
     msg({ context: "settings search keyword" })`speech`,
     msg({ context: "settings search keyword" })`headphones`,
+    msg({ context: "settings search keyword" })`text to speech`,
+    msg({ context: "settings search keyword" })`speech provider`,
   ],
   SettingsScheduledTasks: [
     msg({ context: "settings search keyword" })`automations`,
