@@ -41,6 +41,11 @@ export function saveUsagePagePreferences(preferences: UsagePagePreferences): voi
   writeLocalStorageValue(STORAGE_KEY, preferences, DEFAULT_PREFERENCES, UsagePagePreferencesSchema);
 }
 
+/** Chooses the tab the Usage page opens on, keeping the rest of the saved choices. */
+export function saveUsagePageMetric(metric: UsagePagePreferences["metric"]): void {
+  saveUsagePagePreferences({ ...readUsagePagePreferences(), metric });
+}
+
 export function useUsageHiddenProviders(): ReadonlySet<UsageProviderKind> {
   const [preferences] = useLocalStorage(
     STORAGE_KEY,

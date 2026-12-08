@@ -14,13 +14,18 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { act, fakeTimers, render } from "../../../test/render";
 import { startClockWake } from "../../hooks/useNowMinute";
 import { SidebarProvider } from "../ui/sidebar";
-import { saveUsagePagePreferences } from "../usage/usagePagePreferences";
+import { readUsagePagePreferences, saveUsagePagePreferences } from "../usage/usagePagePreferences";
 import { SidebarUsageMini } from "./SidebarUsageMini";
 
 const state = vi.hoisted(() => ({
   presentations: new Map() as LimitPresentations,
   todayTokens: null as number | null,
   listeners: new Set<() => void>(),
+  navigate: vi.fn(),
+}));
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+  useNavigate: () => state.navigate,
 }));
 vi.mock("@effect/atom-react", async (importOriginal) => {
   const { useSyncExternalStore } = await import("react");
@@ -125,6 +130,20 @@ describe("SidebarUsageMini", () => {
     setup(null);
     await using screen = await render(ui());
     expect(screen.container.querySelector("[data-sidebar-usage]")).toBeNull();
+  });
+
+  it("opens Usage on the Limits tab, keeping the other saved choices", async () => {
+    using _timers = fakeTimers({ now });
+    setup([codex]);
+    saveUsagePagePreferences({ metric: "tokens", windowDays: 7, hiddenProviders: [] });
+    await using screen = await render(ui());
+    await screen.getByRole("button", { name: /^Usage: / }).click();
+    expect(state.navigate).toHaveBeenCalledWith({ to: "/usage" });
+    expect(readUsagePagePreferences()).toEqual({
+      metric: "limits",
+      windowDays: 7,
+      hiddenProviders: [],
+    });
   });
 
   it("shows today's tokens above the limit bars, and on their own with no limits", async () => {

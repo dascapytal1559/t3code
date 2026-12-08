@@ -24,7 +24,7 @@ import { useSidebar } from "../ui/sidebar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { onClientClock } from "../usage/LimitsUpdated";
 import { barColor, useLimitPresentations, usePaceMark } from "../usage/UsageLimits";
-import { useUsageHiddenProviders } from "../usage/usagePagePreferences";
+import { saveUsagePageMetric, useUsageHiddenProviders } from "../usage/usagePagePreferences";
 import { limitsDriverLabel } from "../usage/usageProviders";
 
 interface UsageRow {
@@ -98,6 +98,7 @@ export function SidebarUsageMini() {
 
   const openUsage = () => {
     if (isMobile) setOpenMobile(false);
+    saveUsagePageMetric("limits");
     void navigate({ to: "/usage" });
   };
   return (
