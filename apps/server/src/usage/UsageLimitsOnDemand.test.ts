@@ -10,7 +10,6 @@ import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
-import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as UsageLimitsOnDemand from "./UsageLimitsOnDemand.ts";
 
@@ -28,13 +27,14 @@ const provider = (checkedAtMs: number) =>
 
 /**
  * A registry holding one Claude reading taken `ageMs` before NOW. A read waits for `gate` when
- * given, then saves a new reading unless `fails`.
+ * given, then saves a new reading unless `fails`; `probeFails` publishes a failed probe instead,
+ * the way the providers do.
  */
 const harness = (input: {
   readonly ageMs: number;
   readonly fails?: boolean;
+  readonly probeFails?: string;
   readonly gate?: Deferred.Deferred<void>;
-  readonly hostLocked?: boolean;
 }) =>
   Effect.gen(function* () {
     yield* TestClock.setTime(NOW);
@@ -50,21 +50,24 @@ const harness = (input: {
           if (input.gate) yield* Deferred.await(input.gate);
           if (input.fails) return;
           const now = DateTime.toEpochMillis(yield* DateTime.now);
-          const next = [provider(now)];
+          const next =
+            input.probeFails === undefined
+              ? [provider(now)]
+              : [
+                  {
+                    ...provider(now),
+                    usageLimits: {
+                      checkedAt: iso(now),
+                      windows: [],
+                      unavailable: { reason: "probeFailed", message: input.probeFails },
+                    },
+                  } as unknown as ServerProvider,
+                ];
           yield* Ref.set(providers, next);
           yield* PubSub.publish(changes, next);
         }),
     });
-    // A locked screen pauses every background read.
-    const hostFree = input.hostLocked !== true;
-    const policy = Layer.mock(BackgroundPolicy.BackgroundPolicy)({
-      shouldRunHostWork: Effect.succeed(hostFree),
-      shouldRunScopeWork: () => Effect.succeed(hostFree),
-      shouldRunOpportunisticWork: Effect.succeed(hostFree),
-    });
-    const service = yield* UsageLimitsOnDemand.make.pipe(
-      Effect.provide(Layer.merge(registry, policy)),
-    );
+    const service = yield* UsageLimitsOnDemand.make.pipe(Effect.provide(registry));
     return { service, reads: Ref.get(reads) };
   });
 
@@ -141,11 +144,19 @@ it.effect("reports a failed read's error, keeps the old time, and waits a minute
   }),
 );
 
-it.effect("reads while the host is marked locked", () =>
+it.effect("counts a failed probe as a failed read and waits a minute to retry", () =>
   Effect.gen(function* () {
-    const { service, reads } = yield* harness({ ageMs: 23 * 60_000, hostLocked: true });
-    const [result] = yield* service.refresh({ maxAgeSeconds: TEN_MINUTES });
+    const { service, reads } = yield* harness({
+      ageMs: 11 * 60_000,
+      probeFails: "Claude did not answer the usage request.",
+    });
+    const [failed] = yield* service.refresh({ maxAgeSeconds: TEN_MINUTES });
+    expect(failed).toMatchObject({
+      state: "failed",
+      error: "Claude did not answer the usage request.",
+    });
+    const [waiting] = yield* service.refresh({ maxAgeSeconds: TEN_MINUTES });
     expect(yield* reads).toBe(1);
-    expect(result?.state).toBe("read");
+    expect(waiting?.state).toBe("waiting");
   }),
 );

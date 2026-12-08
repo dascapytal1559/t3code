@@ -291,15 +291,19 @@ function ReadAloudFromHereButton({
 }) {
   const { threadRef } = use(TimelineRowCtx);
   const gt = useGT();
-  const view = useAtomValue(autoReadAtom);
+  // Only whether this reply is current: the view changes with every word spoken.
+  const current = useAtomValue(
+    autoReadAtom,
+    (view) =>
+      view !== null &&
+      threadRef !== null &&
+      view.current === message.id &&
+      view.threadRef.environmentId === threadRef.environmentId &&
+      view.threadRef.threadId === threadRef.threadId,
+  );
   // A reply carried in from a fork belongs to the thread it came from.
   if (!autoReadAvailable || !threadRef || sourceThreadId !== threadRef.threadId) return null;
   if (!message.text.trim()) return null;
-  const current =
-    view !== null &&
-    view.current === message.id &&
-    view.threadRef.environmentId === threadRef.environmentId &&
-    view.threadRef.threadId === threadRef.threadId;
   const label = gt`Read aloud from here`;
   return (
     <SharedTooltipTrigger

@@ -106,10 +106,14 @@ export const make = Effect.gen(function* () {
       registry.streamChanges.pipe(Stream.filter(landed), Stream.runHead, Effect.asVoid),
     ).pipe(Effect.timeoutOption(READ_LANDS_WITHIN));
     const after = yield* registry.getProviders;
-    const error = landed(after)
-      ? undefined
-      : (findProvider(after, instanceId)?.usageLimits?.unavailable?.message ??
-        "T3 asked for a reading but none landed; the server log has the cause.");
+    const unavailable = findProvider(after, instanceId)?.usageLimits?.unavailable;
+    const error =
+      unavailable !== undefined
+        ? (unavailable.message ??
+          "The provider could not read its limits; the server log has the cause.")
+        : landed(after)
+          ? undefined
+          : "T3 asked for a reading but none landed; the server log has the cause.";
     yield* Ref.update(attempts, (current) =>
       new Map(current).set(instanceId, error === undefined ? { atMs } : { atMs, error }),
     );

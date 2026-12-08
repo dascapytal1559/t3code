@@ -743,7 +743,7 @@ const SETTINGS_SEARCH_ITEMS = [
     id: "read-aloud-wake-ups",
     title: msg("Read replies to automatic wake-ups"),
     to: "/settings/voice",
-    searchTerms: [msg("voice read aloud mode headphones scheduled task agent background job")],
+    searchTerms: [msg("voice read aloud mode speaker scheduled task agent background job")],
     desktopOnly: true,
   },
   {

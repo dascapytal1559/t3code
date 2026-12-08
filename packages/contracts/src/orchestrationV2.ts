@@ -645,7 +645,10 @@ const LenientThreadOpens = Schema.NullOr(OrchestrationV2ThreadOpens).pipe(
 
 export const ThreadStatusLabel = TrimmedNonEmptyString.check(Schema.isMaxLength(32));
 
-/** Fork: a host file an agent asked clients to show in the thread's side panel. The newest wins. */
+/**
+ * Fork: a host file an agent asked clients to show in the thread's side panel. The newest wins;
+ * null once the agent clears it.
+ */
 export const OrchestrationV2ThreadPanelFile = Schema.Struct({
   path: TrimmedNonEmptyString,
   /** Each client opens a request once, so the user's own panel choices win until the next. */
@@ -716,7 +719,7 @@ export const OrchestrationV2AppThread = Schema.Struct({
   statusLabelSince: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   /** The run whose end alerts the user although it is a coordinator's supervision run. */
   alertRunId: Schema.optional(RunId),
-  panelFile: Schema.optional(OrchestrationV2ThreadPanelFile),
+  panelFile: Schema.optional(Schema.NullOr(OrchestrationV2ThreadPanelFile)),
   workflowRun: Schema.optional(OrchestrationV2WorkflowOrigin),
   handoff: Schema.optional(OrchestrationV2ThreadHandoff),
   lineage: OrchestrationV2AppThreadLineage,
@@ -4119,8 +4122,8 @@ export const OrchestrationV2Command = Schema.Union([
     /** Set (string) or clear (null) the label; absent leaves it unchanged. */
     statusLabel: OrchestrationV2AppThread.fields.statusLabel,
     alertRunId: OrchestrationV2AppThread.fields.alertRunId,
-    /** Fork: a host path for clients to open in the thread's side panel. */
-    panelFile: Schema.optional(TrimmedNonEmptyString),
+    /** Fork: a host path for clients to open in the thread's side panel, or null to clear it. */
+    panelFile: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
   }),
   Schema.Struct({
     type: Schema.Literal("thread.pull-request.link"),

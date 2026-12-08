@@ -186,7 +186,8 @@ export interface ThreadRightPanelState {
 
 export interface AgentFileRequest {
   requestId: string;
-  surfaceId: string;
+  /** The tab the request opened, while that tab is still open; the agent's next request replaces it. */
+  surfaceId?: string;
 }
 
 export interface ThreadPanelVisibility {
@@ -576,13 +577,25 @@ const withViewHistory = (
   return previousSurfaceIds.length > 0 ? { ...rest, previousSurfaceIds } : rest;
 };
 
+// Once its tab closes, a reopened tab for the same file is the user's.
+const withoutClosedAgentFile = (next: ThreadRightPanelState): ThreadRightPanelState => {
+  const agentFile = next.agentFile;
+  if (
+    agentFile?.surfaceId === undefined ||
+    next.surfaces.some((surface) => surface.id === agentFile.surfaceId)
+  ) {
+    return next;
+  }
+  return { ...next, agentFile: { requestId: agentFile.requestId } };
+};
+
 const updateThreadStateMap = (
   byThreadKey: Record<string, ThreadRightPanelState>,
   threadKey: string,
   updater: (current: ThreadRightPanelState) => ThreadRightPanelState,
 ): Record<string, ThreadRightPanelState> => {
   const current = byThreadKey[threadKey] ?? EMPTY_THREAD_STATE;
-  const next = withViewHistory(current, updater(current));
+  const next = withoutClosedAgentFile(withViewHistory(current, updater(current)));
   if (
     !next.isOpen &&
     next.activeSurfaceId === null &&
@@ -998,12 +1011,13 @@ export function migratePersistedRightPanelState(persistedState: unknown): {
                       }
                     : {}),
                   ...(validThreadState?.maximized === true ? { maximized: true as const } : {}),
-                  ...(typeof validThreadState?.agentFile?.requestId === "string" &&
-                  typeof validThreadState.agentFile.surfaceId === "string"
+                  ...(typeof validThreadState?.agentFile?.requestId === "string"
                     ? {
                         agentFile: {
                           requestId: validThreadState.agentFile.requestId,
-                          surfaceId: validThreadState.agentFile.surfaceId,
+                          ...(typeof validThreadState.agentFile.surfaceId === "string"
+                            ? { surfaceId: validThreadState.agentFile.surfaceId }
+                            : {}),
                         },
                       }
                     : {}),
@@ -1338,17 +1352,13 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
           if (state.byThreadKey[threadKey]?.agentFile?.requestId === requestId) return state;
           return automaticUpdate(state, threadKey, (current) => {
             const previous = current.agentFile?.surfaceId;
-            const opened = withFileOpened(
-              {
-                ...current,
-                surfaces: current.surfaces.filter((surface) => surface.id !== previous),
-              },
-              relativePath,
-            );
+            const kept = current.surfaces.filter((surface) => surface.id !== previous);
+            const opened = withFileOpened({ ...current, surfaces: kept }, relativePath);
             const surfaceId = opened.activeSurfaceId;
-            return surfaceId === null
-              ? current
-              : { ...opened, agentFile: { requestId, surfaceId } };
+            if (surfaceId === null) return current;
+            // A tab the user already had for this file stays theirs.
+            const fresh = !kept.some((surface) => surface.id === surfaceId);
+            return { ...opened, agentFile: fresh ? { requestId, surfaceId } : { requestId } };
           });
         }),
       keepFile: (ref, requestedPath) =>

@@ -324,14 +324,18 @@ describe("asking for a piece in time", () => {
       const local = timedVoiceRequest(async () => chosen(true), say);
       const first = local("A".repeat(100));
       const second = local("B".repeat(100));
-      second.catch(() => {});
+      let secondSettled = false;
+      second.catch(() => {}).finally(() => (secondSettled = true));
       await vi.advanceTimersByTimeAsync(0);
       expect(said).toHaveLength(1);
       await vi.advanceTimersByTimeAsync(24_000);
       said[0]!.resolve(sound());
       await expect(first).resolves.toEqual(sound());
       expect(said).toHaveLength(2);
-      await vi.advanceTimersByTimeAsync(25_001);
+      // The second piece's deadline starts once the piece ahead of it is done.
+      await vi.advanceTimersByTimeAsync(24_999);
+      expect(secondSettled).toBe(false);
+      await vi.advanceTimersByTimeAsync(2);
       await expect(second).rejects.toThrow("took too long");
 
       const cloud = timedVoiceRequest(async () => chosen(false), say);

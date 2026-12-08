@@ -34,6 +34,8 @@ function usableRange(selection: Selection | null, root: Node): Range | null {
 }
 
 const SOURCE_LINES_SELECTOR = "[data-source-lines]";
+const PIECE_SELECTOR = "[data-source-line-shift]";
+const LINE_RANGE = /^(\d+)-(\d+)$/;
 // Code block headers and copy buttons are drawn around the text, not written in the file.
 const CHROME_SELECTOR = "button, [aria-hidden='true'], [data-thread-find-ignore]";
 
@@ -42,9 +44,9 @@ const CHROME_SELECTOR = "button, [aria-hidden='true'], [data-thread-find-ignore]
  * first line, so a piece's `data-source-line-shift` moves its blocks to the file's lines.
  */
 function blockLines(block: HTMLElement): LineRange | null {
-  const match = /^(\d+)-(\d+)$/.exec(block.dataset.sourceLines ?? "");
+  const match = LINE_RANGE.exec(block.dataset.sourceLines ?? "");
   if (!match) return null;
-  const piece = block.closest<HTMLElement>("[data-source-line-shift]");
+  const piece = block.closest<HTMLElement>(PIECE_SELECTOR);
   const shift = Number(piece?.dataset.sourceLineShift ?? 0);
   return {
     startLine: Math.max(1, Number(match[1]) + shift),
@@ -83,10 +85,14 @@ function selectionEnd(
   const lines = marked && root.contains(marked) ? blockLines(marked) : null;
   if (marked && lines) return { block: lines, ...textBefore(marked, node, offset) };
   // A block drawn by its own renderer (a code block, a table) loses its mark; it holds the lines
-  // between the marked blocks around it.
-  let previousEnd = 0;
-  let nextStart = lineCount + 1;
-  for (const candidate of root.querySelectorAll<HTMLElement>(SOURCE_LINES_SELECTOR)) {
+  // between the marked blocks around it in its piece. The list reuses piece containers while
+  // scrolling, so other pieces' page order says nothing about their lines.
+  const piece = element?.closest<HTMLElement>(PIECE_SELECTOR);
+  const scope = piece && root.contains(piece) ? piece : root;
+  const pieceLines = scope === root ? null : LINE_RANGE.exec(scope.dataset.sourcePieceLines ?? "");
+  let previousEnd = pieceLines ? Number(pieceLines[1]) - 1 : 0;
+  let nextStart = pieceLines ? Number(pieceLines[2]) + 1 : lineCount + 1;
+  for (const candidate of scope.querySelectorAll<HTMLElement>(SOURCE_LINES_SELECTOR)) {
     const range = blockLines(candidate);
     if (!range) continue;
     const position = candidate.compareDocumentPosition(node);
@@ -102,11 +108,11 @@ function selectionEnd(
       ? { startLine: previousEnd + 1, endLine: nextStart - 1 }
       : { startLine: Math.max(1, previousEnd), endLine: Math.min(lineCount, nextStart) };
   // The unmarked block is the largest element around the end that holds no marked block.
-  let unmarked = element ?? root;
+  let unmarked = element ?? scope;
   while (
-    unmarked !== root &&
+    unmarked !== scope &&
     unmarked.parentElement &&
-    unmarked.parentElement !== root &&
+    unmarked.parentElement !== scope &&
     !unmarked.parentElement.querySelector(SOURCE_LINES_SELECTOR)
   ) {
     unmarked = unmarked.parentElement;

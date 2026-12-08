@@ -197,6 +197,8 @@ export function redactServerSettingsForClient(
     ...shaped,
     observability: mapObservabilityUrls(shaped.observability, redactConfiguredUrl),
     secretProviders: withoutUnknownSecretProviderConfigs(shaped),
+    // Only the server reads clip voices; each holds a recording's path and word-for-word transcript.
+    speechClipVoices: [],
     // Older clients decode only "cliproxy" sources and reject the whole settings payload otherwise.
     usageLimitSources: client.httpUsageLimitSources
       ? shaped.usageLimitSources
@@ -282,7 +284,6 @@ export function applyProviderInstanceMutation(
   return { ...settings, providerInstances, projectSettingsOverrides };
 }
 
-/** `settings` with one server in a project's overrides set, or removed with `null`; the rest is kept. */
 function setPhoneAlertThread(
   settings: ServerSettings,
   threadId: ThreadId,
@@ -292,6 +293,7 @@ function setPhoneAlertThread(
   return { ...settings, phoneAlertThreadIds: on ? [...others, threadId] : others };
 }
 
+/** `settings` with one server in a project's overrides set, or removed with `null`; the rest is kept. */
 function setProjectMcpServer(
   settings: ServerSettings,
   projectId: ProjectId,

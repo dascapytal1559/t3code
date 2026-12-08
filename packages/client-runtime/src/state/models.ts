@@ -203,7 +203,7 @@ export interface EnvironmentThreadShell {
   /** ISO time the current label was first set. */
   readonly statusLabelSince?: string;
   /** A file an agent asked clients to show in this thread's side panel; the newest wins. */
-  readonly panelFile?: OrchestrationV2ThreadShell["panelFile"];
+  readonly panelFile?: NonNullable<OrchestrationV2ThreadShell["panelFile"]>;
   /** Its project's pinned coordinator, which the sidebar shows as one with or without crew. */
   readonly coordinator?: boolean;
   readonly forkedFrom: OrchestrationV2ThreadShell["forkedFrom"];
@@ -378,7 +378,7 @@ export function presentThreadShell(
     ...(thread.crewOf === undefined ? {} : { crewOf: thread.crewOf }),
     ...(thread.statusLabel == null ? {} : { statusLabel: thread.statusLabel }),
     ...(thread.statusLabelSince == null ? {} : { statusLabelSince: iso(thread.statusLabelSince) }),
-    ...(thread.panelFile === undefined ? {} : { panelFile: thread.panelFile }),
+    ...(thread.panelFile == null ? {} : { panelFile: thread.panelFile }),
     ...(thread.coordinator === true ? { coordinator: true } : {}),
     forkedFrom: thread.forkedFrom,
     linkOrigin: thread.linkOrigin ?? null,

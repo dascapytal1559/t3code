@@ -2165,9 +2165,7 @@ export function threadShellFromProjection(
     ...(projection.thread.statusLabelSince == null
       ? {}
       : { statusLabelSince: projection.thread.statusLabelSince }),
-    ...(projection.thread.panelFile === undefined
-      ? {}
-      : { panelFile: projection.thread.panelFile }),
+    ...(projection.thread.panelFile == null ? {} : { panelFile: projection.thread.panelFile }),
     forkedFrom: projection.thread.forkedFrom,
     activeProviderThreadId: projection.thread.activeProviderThreadId,
     ...(projection.thread.historyOrigin === undefined
@@ -2550,9 +2548,7 @@ function shellFromState(input: {
     ...(input.state.thread.statusLabelSince == null
       ? {}
       : { statusLabelSince: input.state.thread.statusLabelSince }),
-    ...(input.state.thread.panelFile === undefined
-      ? {}
-      : { panelFile: input.state.thread.panelFile }),
+    ...(input.state.thread.panelFile == null ? {} : { panelFile: input.state.thread.panelFile }),
     forkedFrom: input.state.thread.forkedFrom,
     activeProviderThreadId: input.state.thread.activeProviderThreadId,
     ...(input.state.thread.historyOrigin === undefined

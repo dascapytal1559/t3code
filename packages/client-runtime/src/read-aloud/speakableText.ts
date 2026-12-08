@@ -19,6 +19,8 @@ const SOURCES_LABEL_AT_END = /\b(?:sources?|references?|citations?|further readi
 const SENTENCE_START = /(?:^|[.!?…]["')\]]*)$/;
 /** A cited link's label this short names where it comes from, such as "(ABC)"; longer is a title. */
 const CITED_NAME_MAX_WORDS = 3;
+/** Words this few between cited links place them, such as "page 4"; more go on with the sentence. */
+const SOURCE_NOTE_MAX_WORDS = 3;
 /** Labels under a country code that a site's name sits beneath, as in abc.net.au or bbc.co.uk. */
 const SECOND_LEVEL = new Set(["ac", "asn", "co", "com", "edu", "gov", "govt", "id", "net", "org"]);
 /** Australian states, which sit between a site's name and gov.au, as in betterhealth.vic.gov.au. */
@@ -111,9 +113,22 @@ function linksIn(node: Nodes): ReadonlyArray<Link> {
   return "children" in node ? node.children.flatMap((child) => linksIn(child)) : [];
 }
 
+/** Whether these nodes only cite: links, with separators and short notes such as "page 4". */
+function onlyCites(nodes: ReadonlyArray<PhrasingContent>): boolean {
+  return nodes.every((node) =>
+    node.type === "link"
+      ? true
+      : "children" in node
+        ? onlyCites(node.children)
+        : !("value" in node) ||
+          (node.value.match(/[\p{L}\p{N}]+/gu)?.length ?? 0) <= SOURCE_NOTE_MAX_WORDS,
+  );
+}
+
 /**
  * A paragraph that ends by citing its sources, such as "Source: [A](…), page 4.", as the words
- * before the "Source:" label and the links after it. The label must start a sentence.
+ * before the "Source:" label and the links after it. The label must start a sentence, and only
+ * citations may follow it.
  */
 function splitSources(
   children: ReadonlyArray<PhrasingContent>,
@@ -132,7 +147,9 @@ function splitSources(
       head = before;
     }
     if (head === null || !SENTENCE_START.test(textOf(head).trim())) continue;
-    const links = children.slice(index + 1).flatMap((node) => linksIn(node));
+    const tail = children.slice(index + 1);
+    if (!onlyCites(tail)) return null;
+    const links = tail.flatMap((node) => linksIn(node));
     return links.length > 0 ? { head, links } : null;
   }
   return null;

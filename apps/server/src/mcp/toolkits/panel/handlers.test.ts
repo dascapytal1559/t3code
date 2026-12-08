@@ -42,7 +42,7 @@ const layerWorkspaceFileSystem = WorkspaceFileSystem.layer.pipe(
 );
 
 it.layer(layerWorkspaceFileSystem, { excludeTestServices: true })("t3_panel_open_file", (it) => {
-  it.effect("holds a readable file on the thread and refuses what a file link could not open", () =>
+  it.effect("holds a file on the thread, clears it, and refuses what a link could not open", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
@@ -98,6 +98,7 @@ it.layer(layerWorkspaceFileSystem, { excludeTestServices: true })("t3_panel_open
           threadId: otherId,
           path: report,
         });
+        expect(yield* call({ path: null })).toEqual({ threadId: callerId, path: null });
 
         expect(yield* call({ path: "data/morning/2026-12-07.md" })).toMatchObject({
           code: "invalid_request",
@@ -142,6 +143,7 @@ it.layer(layerWorkspaceFileSystem, { excludeTestServices: true })("t3_panel_open
       ).toEqual([
         { threadId: callerId, panelFile: report },
         { threadId: otherId, panelFile: report },
+        { threadId: callerId, panelFile: null },
       ]);
     }),
   );

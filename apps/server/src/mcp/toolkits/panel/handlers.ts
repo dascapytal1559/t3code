@@ -58,7 +58,7 @@ export const layer = McpToolAccess.toLayer(PanelToolkit, {
     (params) => [params.threadId],
     ({ threadId, path }) =>
       Effect.gen(function* () {
-        if (!isAbsolutePath(path)) {
+        if (path !== null && !isAbsolutePath(path)) {
           return yield* refused(`Pass an absolute path, not \`${path}\`.`);
         }
         const context = yield* readCaller();
@@ -74,11 +74,15 @@ export const layer = McpToolAccess.toLayer(PanelToolkit, {
             "The thread was not found.",
           );
         }
-        const cwd = yield* threadWorkspaceRoot(targetId);
-        if (cwd === undefined) {
-          return yield* refused("This thread has no folder, so its side panel cannot show files.");
+        if (path !== null) {
+          const cwd = yield* threadWorkspaceRoot(targetId);
+          if (cwd === undefined) {
+            return yield* refused(
+              "This thread has no folder, so its side panel cannot show files.",
+            );
+          }
+          yield* assertPanelCanOpen(cwd, path);
         }
-        yield* assertPanelCanOpen(cwd, path);
         yield* context.threads
           .dispatch({
             type: "thread.metadata.update",
