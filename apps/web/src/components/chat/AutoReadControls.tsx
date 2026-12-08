@@ -5,6 +5,7 @@ import { PauseIcon, PlayIcon, SkipForwardIcon, Volume2Icon, XIcon } from "lucide
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, useSyncExternalStore, type PointerEvent } from "react";
 
+import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
 import {
   autoReadAgentNameAtom,
@@ -303,14 +304,95 @@ function ReadAloudCard(props: { threadRef: ScopedThreadRef }) {
   );
 }
 
-/** Read aloud mode's card for a thread's reply box: off, waiting, or the replies it will read. */
+/**
+ * Read aloud mode's card for a thread's reply box: off, waiting, or the replies it will read.
+ * It sits on the reply box while nothing but the Stash tab is on its top edge, and above
+ * anything else there: a notice, a question, a crew approval.
+ */
 export function ReadAloudFloat(props: { threadRef: ScopedThreadRef }) {
   if (!autoReadAvailable) return null;
   return (
-    <div className="pointer-events-none mx-auto flex w-full max-w-(--chat-content-max-width) pb-2">
+    <div
+      ref={easeCardMoves}
+      className={cn(
+        "pointer-events-none relative z-20 mx-auto mb-2 flex w-full max-w-(--chat-content-max-width) transition-[translate] duration-160 ease-drawer motion-reduce:transition-none",
+        // Tucked when the reply box is the stack's first visible child and no banner but Stash is
+        // attached to it. Any other layout, including a screen without the reply box, keeps mb-2.
+        "[&:has(+[data-chat-composer-stack]>div>:not(:not([hidden])~*)>[data-slot=composer-shell])]:[&:not(:has(+[data-chat-composer-stack]_[data-composer-banner-surface=attached]:not([data-composer-shoulder-tab])))]:mb-[calc(--spacing(1)_-_var(--read-aloud-stash-row,0px))]",
+        // Stash's row, which the tucked card shares: ComposerBanner.Root's comfortable padding
+        // (2 × 1.25) plus its icon column (7, or 6 from sm).
+        "[&:has(+[data-chat-composer-stack]_[data-composer-shoulder-tab])]:[--read-aloud-stash-row:--spacing(9.5)] sm:[&:has(+[data-chat-composer-stack]_[data-composer-shoulder-tab])]:[--read-aloud-stash-row:--spacing(8.5)]",
+      )}
+    >
       <ReadAloudCard threadRef={props.threadRef} />
     </div>
   );
+}
+
+/** The y of a translate as computed now, mid-slide included. */
+function shownShift(element: HTMLElement): number {
+  const [, y] = getComputedStyle(element).translate.split(" ");
+  return y === undefined ? 0 : Number.parseFloat(y);
+}
+
+/**
+ * The card's place is the CSS above; this only eases a move made by something coming or going
+ * between the card and the reply box. Under the pointer the card holds where it was drawn, so a
+ * click meant for it cannot land on what arrived; otherwise, and once the pointer leaves, it
+ * slides to its place. A move with the reply box itself, as it grows while typing, stays instant.
+ */
+function easeCardMoves(wrapper: HTMLDivElement): () => void {
+  const replyBoxTop = () => {
+    const stack = wrapper.nextElementSibling;
+    const surface = stack?.querySelector('[data-chat-composer-main-surface="true"]') ?? stack;
+    return surface?.getBoundingClientRect().top ?? 0;
+  };
+  let placed = wrapper.getBoundingClientRect().bottom;
+  let gap = replyBoxTop() - placed;
+  let hovered = false;
+  const draw = (shift: number, slide: boolean) => {
+    wrapper.style.transition = slide ? "" : "none";
+    wrapper.style.translate = shift === 0 ? "" : `0 ${shift}px`;
+  };
+  const sync = () => {
+    const shift = shownShift(wrapper);
+    const bottom = wrapper.getBoundingClientRect().bottom - shift;
+    const nextGap = replyBoxTop() - bottom;
+    const from = shift - (bottom - placed);
+    const between = Math.abs(nextGap - gap) >= 0.5;
+    placed = bottom;
+    gap = nextGap;
+    if (!between) return;
+    const held = Math.abs(from) < 0.5 ? 0 : from;
+    draw(held, false);
+    if (hovered || held === 0) return;
+    wrapper.getBoundingClientRect();
+    draw(0, true);
+  };
+  const enter = () => {
+    hovered = true;
+  };
+  const leave = (event: globalThis.PointerEvent) => {
+    // Chromium fires this before the resize callback when a layout change moves the card off a
+    // resting pointer, so settle the layout first, then ask whether the pointer is still on it.
+    sync();
+    const card = wrapper.firstElementChild?.getBoundingClientRect();
+    hovered =
+      card !== undefined &&
+      event.clientX >= card.left &&
+      event.clientX <= card.right &&
+      event.clientY >= card.top &&
+      event.clientY <= card.bottom;
+    if (!hovered && shownShift(wrapper) !== 0) draw(0, true);
+  };
+  const stopObserving = observeResize(wrapper.parentElement ?? wrapper, sync);
+  wrapper.addEventListener("pointerenter", enter);
+  wrapper.addEventListener("pointerleave", leave);
+  return () => {
+    stopObserving();
+    wrapper.removeEventListener("pointerenter", enter);
+    wrapper.removeEventListener("pointerleave", leave);
+  };
 }
 
 function IconControl(props: { label: string; onClick: () => void; children: React.ReactNode }) {

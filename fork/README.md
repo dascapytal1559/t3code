@@ -4401,6 +4401,19 @@ it".
   aloud mode on. On with nothing to read, the speaker turns blue with its body filled,
   and a click turns it off. It was headphones until 9 Dec 2026: "I'd probably
   prefer if it's just a speaker icon."
+- **Where it sits:** on the reply box, 4 px above it, when nothing but the
+  Stash tab is on the box's top edge; it sits beside Stash, so a stash coming
+  or going never moves it. A notice, an agent question or a crew approval
+  lifts it 8 px above that. Queued messages do not: they sit in the
+  conversation above it. If the move would pull the card from under a resting
+  pointer, it stays put until the pointer leaves, then slides up. The captain
+  asked for it on 9 Dec 2026 ("if nothing occupies that space, I wonder if we
+  can move our icon closer to the input box") and approved the board's picks
+  with "Yeah, your call is good. Go for it." The page decides with CSS
+  `:has()` on the card's wrapper from upstream's banner marks
+  (`data-composer-banner-surface`, `data-composer-shoulder-tab`), as the
+  shoulder row decides whether it shows; the wrapper's selectors also assume
+  ChatView's stack layout, and any other layout keeps the lifted gap.
 - **The card:** while there is something to read, the speaker becomes a
   small card with one bar per reply from the cursor on. The longest bar fills
   the space, and the reply being read fills with blue as the voice goes. Past
