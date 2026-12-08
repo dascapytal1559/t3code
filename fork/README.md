@@ -554,8 +554,8 @@ played on the phone.
   He then swapped Warm London for an Australian voice: "Yeah lets go with warm
   melbourne adapted for australian". Warm London stays in the list, and the
   phone's voice picker groups Warm Melbourne under Australian.
-  With an ElevenLabs key set on the environment (Settings → Voice → Auto read and
-  phone voice → ElevenLabs key, kept in the secret store like the transcription keys), the
+  With an ElevenLabs key set on the environment (Settings → Voice → Read aloud mode
+  and phone voice → ElevenLabs key, kept in the secret store like the transcription keys), the
   voice list gains the ElevenLabs voices `voiceCatalog.json` names, and the
   threads of the project a voice names (Albert's) read in it until the agent
   picks another; the agent's voice list then offers Project's voice where Same
@@ -630,7 +630,7 @@ played on the phone.
 Not on Android: the native module is iOS only, so the buttons do not appear
 there.
 
-Shared with the desktop's [Auto read](#auto-read), in
+Shared with the desktop's [Read aloud mode](#read-aloud-mode), in
 [packages/client-runtime/src/read-aloud](../packages/client-runtime/src/read-aloud/):
 [environmentSpeechEngine.ts](../packages/client-runtime/src/read-aloud/environmentSpeechEngine.ts)
 asks an environment for its voice a piece at a time with the device's own as
@@ -4353,45 +4353,61 @@ Carry forward: `apps/server/src/mcp/toolkits/panel/`, `panelFile` in
 Upstream: none. Its agents can open a browser tab in the panel
 (`preview_open`), not a file.
 
-## Auto read
+## Read aloud mode
 
-On the desktop app, the headphones in a thread's reply box read that agent's
-new replies aloud as each finishes arriving, in order, while you work
-elsewhere. It is the listening half of the phone's [Voice mode](#voice-mode):
-the same voice, made on the computer the thread runs on, and the same rules.
-Replies are dictated with your own dictation app (the captain uses
-OpenSuperWhisper), so T3 records nothing.
+On the desktop app, read aloud mode reads a thread's agent replies aloud, in
+order from a cursor, while you work elsewhere. It is the listening half of the
+phone's [Voice mode](#voice-mode): the same voice, made on the computer the
+thread runs on. Replies are dictated with your own dictation app (the captain
+uses OpenSuperWhisper) or T3's own microphone. The captain designed the
+control on a review board, 7-8 Dec 2026, and approved it with "yeah ok send
+it".
 
-- **On and off:** the headphones beside the dictation mic, or Read replies
-  aloud in the thread's menu (sidebar, header or command palette). Nothing
-  already on screen is read unasked. Turning it on in another thread moves it
-  there; opening other threads leaves it with its agent. It stays on until
-  turned off, but not across a restart of the app.
-- **Controls, kept quiet:** while on, the headphones become a small pill with
-  what it is doing (Reads new replies, Reading, Paused, Mic in use, Waits for
-  your reply, and +2 for replies waiting) and only the buttons that do
-  something now: Read again (the reply in hand from its start, or the last
-  one), Pause or Play, and Skip to the next reply. Pressing the headphones in
-  it turns auto read off. Viewing another thread or Settings, the same pill
-  sits at the top of the window with the agent's name, which opens its thread.
-  No speed control: the phone's speed setting is rarely changed, and the
-  pill stays small.
+- **A control that floats above the reply box,** at its left edge, where the
+  agent speaks. His words: "it's read aloud controls, it's not really even to
+  do with input." Off, it is the outline headphones, and a click turns read
+  aloud mode on. On with nothing to read, the headphones turn blue with filled
+  ear cups, and a click turns it off.
+- **The card:** while there is something to read, the headphones become a
+  small card with one bar per reply from the cursor on. The longest bar fills
+  the space, and the reply being read fills with blue as the voice goes. Past
+  three replies it shows two bars and "+N". A dashed row (or a dash after
+  "+N") means the agent is still writing one. Pause and Play always show.
+  Hover or focus slides in Skip and Exit, with a line above saying what it is
+  doing: the time left at the voice's measured pace, how many more, Paused,
+  or the dictating app. Paused, the bars turn grey, and a click on the bars
+  pauses or plays too. Nothing moves while paused or waiting.
+- **The cursor:** turning it on puts the cursor after the last finished
+  reply, so nothing already on screen is read unasked. Each agent reply has
+  Read aloud from here (headphones) in its footer, beside Copy, Fork and
+  Reply. It starts read aloud mode there, or moves it there and stops what was
+  playing, then reads that reply, every later one, and new ones. The reply
+  being read keeps that button lit. Exit clears the cursor and the queue.
+  Read aloud mode stays on until turned off, but not across a restart of the
+  app.
+- **One thread at a time:** Read replies aloud in a thread's menu (sidebar,
+  header or command palette), or Read aloud from here, moves it to that
+  thread. On any other thread the same card shows the followed thread's
+  reading, its words led by that agent's name. Where no card shows (a new
+  thread's draft, Settings), a pill at the top of the window does instead:
+  the agent's name opens its thread, Pause or Play and Skip work as on the
+  card, and its headphones turn read aloud mode off.
 - **Media keys and AirPods:** the voice plays through one audio element, so
   the Mac's play/pause key and an AirPods press pause and play it (or read the
   last reply again when nothing is waiting), next track skips, and previous
   track reads again, through the browser's Media Session.
-- **Out of the way of dictation:** while any app on the Mac records, reading
-  stops at once, so it neither talks over you nor reaches the microphone; a
-  reply arriving then waits. When the recording cut a reply off (or replies
-  were waiting), it was most likely your answer: reading waits for your
-  message to reach the agent, which ends the reply it cut off as sending does
-  on the phone, and then goes on with any waiting. Play goes back to the reply
-  instead, for a recording meant for something else. A recording with
-  nothing to read leaves auto read as it was. The microphone is the one signal
-  a dictation app reliably gives away: its hotkeys never reach T3, and its
-  text lands in the reply box only after recording ends. Typing does not
-  pause reading, as on the phone. A message of yours from anywhere (typed,
-  dictated, from the phone) ends the reply being read.
+- **Only dictation pauses it:** while OpenSuperWhisper or T3's own microphone
+  records, reading holds at once and the card shows a red dot; a reply
+  arriving then waits. A call, a screen recording or a web page using the
+  microphone does not hold it. When the take ends, reading carries on by
+  itself from the start of the sentence it cut off ("lets make it carry on for
+  now"). Pause during a take keeps it paused afterwards. Typing does not pause
+  reading. A message of yours from anywhere (typed, dictated, from the phone)
+  ends the reply being read, so the agent's answer comes next rather than the
+  rest of the old reply.
+- **Never over upstream's read aloud:** read aloud mode starting to read stops
+  a reply playing through upstream's Read aloud (below), and upstream's
+  starting pauses read aloud mode.
 - **The voice:** the agent's environment speaks it a piece at a time, in the
   voice its catalog gives the agent's project (Albert's own) or else the
   environment's default; the phone's per-agent voice choices stay on the
@@ -4400,32 +4416,39 @@ OpenSuperWhisper), so T3 records nothing.
   phone's rewording; long messages are read as they are, since the screen is
   in front of you. Messages are not marked `listening`, so replies keep their
   usual length.
-- **Automatic wake-ups stay silent,** as on the phone: Settings → Voice →
-  Auto read and phone voice → Read replies to automatic wake-ups reads those
-  too.
+- **Automatic wake-ups stay silent,** as on the phone, including when reading
+  on from a reply: Settings → Voice → Read aloud mode and phone voice → Read
+  replies to automatic wake-ups reads those too.
 
-How the microphone is known: `t3-apple-speech microphone`
-([MicrophoneActivity.swift](../native/apple-speech/MicrophoneActivity.swift),
-in the macOS speech helper the desktop already builds) follows CoreAudio's
-"running somewhere" flag on every input device and prints a line on each
-change, with no polling; it exits when the app closes its input.
-[MicrophoneActivity.ts](../apps/desktop/src/speech/MicrophoneActivity.ts) runs
-it only while auto read is on and sends each change to the window. Without the
-helper (macOS before 26, or a build without Xcode 26) auto read still works
-but cannot pause for dictation.
+How OpenSuperWhisper is known: `t3-apple-speech recording-apps`
+([RecordingApps.swift](../native/apple-speech/RecordingApps.swift), in the
+macOS speech helper the desktop already builds) follows CoreAudio's list of
+audio processes and prints the bundle IDs of those recording on each change,
+with no polling and no permission.
+[DictationActivity.ts](../apps/desktop/src/speech/DictationActivity.ts) runs it
+only while read aloud mode is on, keeps the dictation apps it knows (now only
+OpenSuperWhisper) and sends the app's name, or nothing, to the window. T3's
+own microphone is followed in the window (`watchVoiceRecording` in
+`voiceInputSession.ts`). Without the helper (macOS before 26, or a build
+without Xcode 26) read aloud mode still holds for T3's own microphone but
+cannot see OpenSuperWhisper. A dictation app gives little else away: its
+hotkeys never reach T3, and its text lands in the reply box only after
+recording ends.
 
 Carry forward: [autoReadMachine.ts](../apps/web/src/readAloud/autoReadMachine.ts)
 (the pure reader), [autoReadStore.ts](../apps/web/src/readAloud/autoReadStore.ts)
-(following the thread, the microphone and the media keys),
+(following the thread, dictation, the media keys and upstream's read aloud),
 [autoReadSpeech.ts](../apps/web/src/readAloud/autoReadSpeech.ts) (clip player,
 system voice, the agent's voice), [AutoReadControls.tsx](../apps/web/src/components/chat/AutoReadControls.tsx)
-with its uses in `ChatComposer.tsx`, `routes/_chat.tsx` and `AppRouteModal.tsx`;
+with the card's mount in `ChatView.tsx` and the pill's in `routes/_chat.tsx`
+and `AppRouteModal.tsx`, the `reply-dashes` utility in `index.css`, and
+`ReadAloudFromHereButton` in `TimelineAssistantRows.tsx`;
 the `read-aloud-on`/`read-aloud-off` thread menu items in
 `threadActionMenu.logic.ts`, `useThreadActionMenu.ts` and `Sidebar.tsx`, with
 the `headphones` icon in `contextMenuFallback.ts` and
 `CommandPaletteThreadActions.tsx`; `readAloudWakeUps` in `ClientSettings`
 with its row in `VoiceSettingsPanel.tsx` and search entry; the
-`microphoneActivity` bridge (`ipc.ts`, `preload.ts`, `channels.ts`,
+`dictationActivity` bridge (`ipc.ts`, `preload.ts`, `channels.ts`,
 `methods/appleSpeech.ts`); and the shared code in
 [packages/client-runtime/src/read-aloud](../packages/client-runtime/src/read-aloud/),
 which the phone's voice mode uses too, exported as
@@ -4434,9 +4457,12 @@ took `./read-aloud` for `src/readAloud.ts`.
 
 Upstream: since 0.1.14 it has its own read aloud: you play a reply on demand,
 with word highlighting, in the voice set under Settings → Voice → Read aloud
-(off by default; a local model or a cloud voice). Nothing reads by itself. Both stay: upstream's section sits above the fork's
-"Auto read and phone voice" section, and both use the environment's one
-ElevenLabs key (`cloudSpeechCredentials.elevenlabs`).
+(off by default; a local model or a cloud voice). Nothing reads by itself.
+Both stay: upstream's section sits above the fork's "Read aloud mode and phone
+voice" section, and both use the environment's one ElevenLabs key
+(`cloudSpeechCredentials.elevenlabs`). Each reply's footer can show both
+buttons: upstream's Read aloud plays that reply alone, and the fork's Read
+aloud from here reads on from it.
 
 ## Version
 

@@ -1,7 +1,10 @@
 import { Outlet, createFileRoute, redirect } from "@tanstack/react-router";
 
 import { ThreadRouteView } from "../components/ThreadRouteView";
-import { GlobalAutoReadIndicator } from "../components/chat/AutoReadControls";
+import {
+  GlobalAutoReadIndicator,
+  useReadAloudFloatShown,
+} from "../components/chat/AutoReadControls";
 import { GlobalVoiceInputIndicator } from "../components/chat/GlobalVoiceInputIndicator";
 import { isAppModalPage } from "../components/sidebar/mainAppLocation";
 import { SidebarInset } from "../components/ui/sidebar";
@@ -13,6 +16,7 @@ import { useShownThreadRouteTarget } from "../hooks/useShownThreadRouteTarget";
 function ChatRouteLayout() {
   // Render both routes here so draft promotion keeps the same ChatView mounted.
   const { shownTarget, modalOpen } = useShownThreadRouteTarget();
+  const readAloudFloatShown = useReadAloudFloatShown();
   return (
     <>
       {shownTarget?.kind === "server" && !modalOpen ? (
@@ -27,10 +31,7 @@ function ChatRouteLayout() {
       )}
       {modalOpen ? <Outlet /> : null}
       <GlobalVoiceInputIndicator hidden={modalOpen} />
-      <GlobalAutoReadIndicator
-        hidden={modalOpen}
-        shownThreadRef={shownTarget?.kind === "server" ? shownTarget.threadRef : null}
-      />
+      <GlobalAutoReadIndicator hidden={modalOpen || readAloudFloatShown} />
     </>
   );
 }

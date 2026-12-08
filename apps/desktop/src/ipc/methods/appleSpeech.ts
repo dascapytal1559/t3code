@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 
 import * as ElectronWindow from "../../electron/ElectronWindow.ts";
 import * as AppleSpeech from "../../speech/AppleSpeech.ts";
-import * as MicrophoneActivity from "../../speech/MicrophoneActivity.ts";
+import * as DictationActivity from "../../speech/DictationActivity.ts";
 import * as IpcChannels from "../channels.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
 
@@ -38,18 +38,16 @@ export const appleSpeechTranscribe = DesktopIpc.makeIpcMethod({
   }),
 });
 
-export const microphoneActivityWatch = DesktopIpc.makeIpcMethod({
-  channel: IpcChannels.MICROPHONE_ACTIVITY_WATCH_CHANNEL,
+export const dictationActivityWatch = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.DICTATION_ACTIVITY_WATCH_CHANNEL,
   payload: Schema.Boolean,
-  result: Schema.NullOr(Schema.Boolean),
-  handler: Effect.fn("desktop.ipc.microphoneActivity.watch")(function* (on) {
+  result: Schema.NullOr(Schema.String),
+  handler: Effect.fn("desktop.ipc.dictationActivity.watch")(function* (on) {
     const electronWindow = yield* ElectronWindow.ElectronWindow;
-    return yield* (yield* MicrophoneActivity.MicrophoneActivity).watch(
+    return yield* (yield* DictationActivity.DictationActivity).watch(
       on
-        ? (recording) =>
-            electronWindow
-              .sendAll(IpcChannels.MICROPHONE_ACTIVITY_CHANNEL, recording)
-              .pipe(Effect.ignore)
+        ? (app) =>
+            electronWindow.sendAll(IpcChannels.DICTATION_ACTIVITY_CHANNEL, app).pipe(Effect.ignore)
         : null,
     );
   }),

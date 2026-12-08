@@ -183,7 +183,7 @@ export function AppRouteModal({
             />
             {children}
             <GlobalVoiceInputIndicator />
-            <GlobalAutoReadIndicator shownThreadRef={null} />
+            <GlobalAutoReadIndicator />
             {onHeightChange ? (
               <ModalHeightHandle popupRef={popupRef} onHeightChange={onHeightChange} />
             ) : null}

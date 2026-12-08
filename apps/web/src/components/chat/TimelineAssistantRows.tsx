@@ -13,7 +13,7 @@ import { T, useGT, useMessages } from "gt-react";
 import { use, useState } from "react";
 import { type ChatMessage } from "../../types";
 import ChatMarkdown from "../ChatMarkdown";
-import { GitForkIcon, ReplyIcon } from "lucide-react";
+import { GitForkIcon, HeadphonesIcon, ReplyIcon } from "lucide-react";
 import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
 import { responseContextRecord } from "~/lib/composerContextRecords";
 import { Button } from "../ui/button";
@@ -31,6 +31,8 @@ import { useV2ItemSupport } from "../../state/v2ItemSupport";
 import { TimelineRowCtx, TimelineRowActivityCtx, type TimelineRow } from "./timelineRowContext";
 import { MESSAGE_HEADING_LEVEL, MessageAuthorHeading } from "./TimelineRowParts";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { useAtomValue } from "@effect/atom-react";
+import { autoReadAtom, autoReadAvailable, readAloudFrom } from "~/readAloud/autoReadStore";
 
 export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);
@@ -241,7 +243,7 @@ function AssistantMessageMeta({
         "flex items-center gap-2 text-xs tabular-nums transition-opacity duration-200",
         alwaysVisible
           ? "opacity-100"
-          : "opacity-0 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100",
+          : "opacity-0 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100 has-data-read-aloud-current:opacity-100",
         className,
       )}
     >
@@ -262,6 +264,11 @@ function AssistantMessageMeta({
       {!copyStreaming && message.text?.trim() && (
         <ReadAloudButton id={`${ctx.routeThreadKey}:${message.id}`} text={message.text} />
       )}
+      {!message.streaming &&
+      projectedItem?.item.type === "assistant_message" &&
+      projectedItem.item.parentItemId === null ? (
+        <ReadAloudFromHereButton message={message} sourceThreadId={projectedItem.sourceThreadId} />
+      ) : null}
       {!message.streaming && (
         <SharedTooltipTrigger
           render={<p className="text-muted-foreground text-xs tabular-nums" />}
@@ -271,6 +278,46 @@ function AssistantMessageMeta({
         </SharedTooltipTrigger>
       )}
     </div>
+  );
+}
+
+/** Read aloud mode from this reply on; lit while the voice is on it. */
+function ReadAloudFromHereButton({
+  message,
+  sourceThreadId,
+}: {
+  message: ChatMessage;
+  sourceThreadId: string;
+}) {
+  const { threadRef } = use(TimelineRowCtx);
+  const gt = useGT();
+  const view = useAtomValue(autoReadAtom);
+  // A reply carried in from a fork belongs to the thread it came from.
+  if (!autoReadAvailable || !threadRef || sourceThreadId !== threadRef.threadId) return null;
+  if (!message.text.trim()) return null;
+  const current =
+    view !== null &&
+    view.current === message.id &&
+    view.threadRef.environmentId === threadRef.environmentId &&
+    view.threadRef.threadId === threadRef.threadId;
+  const label = gt`Read aloud from here`;
+  return (
+    <SharedTooltipTrigger
+      label={label}
+      render={
+        <Button
+          type="button"
+          size="xs"
+          variant="ghost"
+          aria-label={label}
+          aria-pressed={current}
+          data-read-aloud-current={current ? "" : undefined}
+          onClick={() => readAloudFrom(threadRef, message.id)}
+        />
+      }
+    >
+      <HeadphonesIcon className={cn("size-3", current && "text-primary")} />
+    </SharedTooltipTrigger>
   );
 }
 

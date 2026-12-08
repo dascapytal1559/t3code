@@ -51,6 +51,36 @@ function finishedAgentMessage(
   return { id: item.messageId, markdown: item.text, asked: answersTheUser(rows, index) };
 }
 
+/** The thread's finished agent messages, oldest first, for reading on from one of them. */
+export function finishedAgentMessages(thread: EnvironmentThread | null): AgentMessage[] {
+  const rows = thread?.projection.visibleTurnItems ?? [];
+  const messages: AgentMessage[] = [];
+  for (let index = 0; index < rows.length; index += 1) {
+    const message = finishedAgentMessage(rows, index);
+    if (message !== null) messages.push(message);
+  }
+  return messages;
+}
+
+/** The agent's message still arriving, if any: whether it answers the user, as above. */
+export function agentMessageArriving(
+  thread: EnvironmentThread | null,
+): { readonly asked: boolean } | null {
+  const rows = thread?.projection.visibleTurnItems ?? [];
+  for (let index = rows.length - 1; index >= 0; index -= 1) {
+    const { item, visibility } = rows[index]!;
+    if (
+      visibility === "local" &&
+      item.type === "assistant_message" &&
+      item.parentItemId === null &&
+      item.streaming
+    ) {
+      return { asked: answersTheUser(rows, index) };
+    }
+  }
+  return null;
+}
+
 /**
  * Follows a thread and reports each agent message once, when it has finished arriving. Messages
  * already there when following starts are not reported: `latest` hands back the newest of them.

@@ -1,7 +1,11 @@
 import type { EnvironmentThread } from "../state/shell.ts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { createAgentMessageTracker } from "./agentMessages.ts";
+import {
+  agentMessageArriving,
+  createAgentMessageTracker,
+  finishedAgentMessages,
+} from "./agentMessages.ts";
 
 type Row = {
   readonly id: string;
@@ -143,5 +147,29 @@ describe("createAgentMessageTracker", () => {
     expect(tracker.next(thread([{ id: "a" }, { id: "b", text }])).fresh).toEqual([
       { id: "b", markdown: text, asked: true },
     ]);
+  });
+});
+
+describe("reading on from a message", () => {
+  const rows = [
+    { id: "a" },
+    { id: "sub", parentItemId: "tool" },
+    { id: "wake", type: "notification" },
+    { id: "b" },
+    { id: "c", streaming: true },
+  ];
+
+  it("lists the finished agent messages oldest first", () => {
+    expect(
+      finishedAgentMessages(thread(rows)).map((message) => [message.id, message.asked]),
+    ).toEqual([
+      ["a", true],
+      ["b", false],
+    ]);
+  });
+
+  it("tells a message is still arriving, and whether it answers the user", () => {
+    expect(agentMessageArriving(thread(rows))).toEqual({ asked: false });
+    expect(agentMessageArriving(thread(rows.slice(0, 4)))).toBeNull();
   });
 });

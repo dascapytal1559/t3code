@@ -1,9 +1,9 @@
 import { sentenceStartBefore } from "@t3tools/client-runtime/read-aloud/voice";
 
 /**
- * Auto read on the desktop as a pure state machine: it reads an agent's new messages in order and
- * gets out of the way while the user records. Recording happens outside T3 Code (a dictation app
- * such as OpenSuperWhisper), so the only sign of it is a microphone in use on the Mac.
+ * Read aloud mode on the desktop as a pure state machine: from a cursor in the thread it reads the
+ * agent's messages in order, holds while the user dictates (OpenSuperWhisper or T3's own
+ * microphone), and carries on by itself once the take ends.
  */
 
 export interface AutoReadMessage {
@@ -34,14 +34,8 @@ export interface AutoReadState {
   readonly lastRead: AutoReadMessage | null;
   /** Pause was pressed: nothing is read until Play. */
   readonly paused: boolean;
-  /** A microphone on the Mac is in use. */
+  /** The user is dictating. */
   readonly recording: boolean;
-  /**
-   * A recording cut a message off, or began with messages waiting: it was most likely the
-   * user's answer. Reading waits for their message to the agent (which ends the message cut
-   * off, as a reply does on the phone) or for Play.
-   */
-  readonly answering: boolean;
   readonly utterances: number;
 }
 
@@ -55,8 +49,10 @@ export type AutoReadEvent =
   /** Read the message in hand from its start, or else the last one. */
   | { readonly type: "replay" }
   | { readonly type: "microphone"; readonly recording: boolean }
-  /** The user's own message reached the agent's thread. */
+  /** The user's own message reached the agent's thread: it ends the message being read. */
   | { readonly type: "userMessage" }
+  /** Read aloud on a message: the cursor moves to it, stopping the voice; later ones follow as messages. */
+  | { readonly type: "readFrom"; readonly message: AutoReadMessage }
   | { readonly type: "speechProgress"; readonly utteranceId: string; readonly offset: number }
   | { readonly type: "speechFinished"; readonly utteranceId: string }
   | { readonly type: "speechStopped"; readonly utteranceId: string };
@@ -81,7 +77,6 @@ export function initialAutoReadState(
     lastRead,
     paused: false,
     recording,
-    answering: false,
     utterances: 0,
   };
 }
@@ -107,7 +102,7 @@ function speak(state: AutoReadState, message: AutoReadMessage, from: number): Au
 
 /** Reads on, if nothing holds the voice back and there is anything to say. */
 function read(state: AutoReadState): AutoReadStep {
-  if (state.paused || state.recording || state.answering || state.reader.kind === "speaking") {
+  if (state.paused || state.recording || state.reader.kind === "speaking") {
     return unchanged(state);
   }
   if (state.reader.kind === "held") {
@@ -137,14 +132,14 @@ function dropCurrent(state: AutoReadState): AutoReadStep {
 }
 
 function play(state: AutoReadState): AutoReadStep {
-  return read({ ...state, paused: false, answering: false });
+  return read({ ...state, paused: false });
 }
 
 function replay(state: AutoReadState): AutoReadStep {
   if (state.recording) return unchanged(state);
   const message = state.reader.kind === "idle" ? state.lastRead : state.reader.message;
   if (message === null) return unchanged(state);
-  const free: AutoReadState = { ...state, paused: false, answering: false };
+  const free: AutoReadState = { ...state, paused: false };
   return andThen(
     {
       state: { ...free, reader: { kind: "idle" } },
@@ -156,8 +151,13 @@ function replay(state: AutoReadState): AutoReadStep {
 
 export function reduceAutoRead(state: AutoReadState, event: AutoReadEvent): AutoReadStep {
   switch (event.type) {
-    case "message":
-      return read({ ...state, queue: [...state.queue, event.message] });
+    case "message": {
+      // A message Read aloud already queued can also finish arriving afterwards.
+      const known =
+        state.queue.some((message) => message.id === event.message.id) ||
+        (state.reader.kind !== "idle" && state.reader.message.id === event.message.id);
+      return known ? unchanged(state) : read({ ...state, queue: [...state.queue, event.message] });
+    }
 
     case "pause":
       return hold({ ...state, paused: true });
@@ -168,6 +168,10 @@ export function reduceAutoRead(state: AutoReadState, event: AutoReadEvent): Auto
     case "toggle":
       if (state.reader.kind === "speaking") return hold({ ...state, paused: true });
       if (autoReadResumable(state)) return play(state);
+      // During a take the voice already holds: a press, like Pause, keeps it held afterwards.
+      if (state.recording && (state.reader.kind === "held" || state.queue.length > 0)) {
+        return unchanged({ ...state, paused: true });
+      }
       return replay(state);
 
     case "skip":
@@ -176,15 +180,24 @@ export function reduceAutoRead(state: AutoReadState, event: AutoReadEvent): Auto
     case "replay":
       return replay(state);
 
-    case "microphone": {
+    case "microphone":
       if (event.recording === state.recording) return unchanged(state);
-      if (!event.recording) return read({ ...state, recording: false });
-      const answering = state.answering || state.reader.kind !== "idle" || state.queue.length > 0;
-      return hold({ ...state, recording: true, answering });
-    }
+      // Once the take ends, reading carries on from the start of the sentence it cut off.
+      return event.recording
+        ? hold({ ...state, recording: true })
+        : read({ ...state, recording: false });
 
     case "userMessage":
-      return andThen(dropCurrent({ ...state, answering: false }), read);
+      return andThen(dropCurrent(state), read);
+
+    case "readFrom":
+      return andThen(
+        {
+          state: { ...state, reader: { kind: "idle" }, queue: [event.message], paused: false },
+          effects: state.reader.kind === "speaking" ? [{ type: "stopSpeech" }] : [],
+        },
+        read,
+      );
 
     case "speechProgress":
       if (state.reader.kind !== "speaking" || state.reader.utteranceId !== event.utteranceId) {
@@ -214,9 +227,7 @@ export function reduceAutoRead(state: AutoReadState, event: AutoReadEvent): Auto
 
 /** Something is held or waiting, and Play would read it. */
 export function autoReadResumable(state: AutoReadState): boolean {
-  return (
-    (state.paused || state.answering) && (state.reader.kind === "held" || state.queue.length > 0)
-  );
+  return state.paused && (state.reader.kind === "held" || state.queue.length > 0);
 }
 
 export type AutoReadStatus =
@@ -224,17 +235,14 @@ export type AutoReadStatus =
   | "waiting"
   | "reading"
   | "paused"
-  /** A microphone is in use: reading holds until it is free. */
-  | "recording"
-  /** After a recording: waiting for the user's message, or Play. */
-  | "answering";
+  /** The user is dictating: reading holds until the take ends. */
+  | "recording";
 
 /** The one word for what auto read is doing. */
 export function autoReadStatus(state: AutoReadState): AutoReadStatus {
   if (state.reader.kind === "speaking") return "reading";
   const pending = state.reader.kind === "held" || state.queue.length > 0;
   if (state.recording && pending) return "recording";
-  if (!pending) return "waiting";
-  if (state.paused) return "paused";
-  return state.answering ? "answering" : "waiting";
+  if (state.paused && pending) return "paused";
+  return "waiting";
 }

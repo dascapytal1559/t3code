@@ -416,6 +416,15 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   }
 }
 
+/* A reply the agent is still writing, in read aloud mode's card: 3 px dashes, 3 px apart. */
+@utility reply-dashes {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--color-muted-foreground) 0 3px,
+    transparent 3px 6px
+  );
+}
+
 @utility alert-glass {
   --alert-glass-tint: transparent;
   background:

@@ -197,7 +197,7 @@ describe("thread menu permissions", () => {
 });
 
 describe("thread menu read aloud", () => {
-  it("offers nothing where auto read is unavailable", () => {
+  it("offers nothing where read aloud mode is unavailable", () => {
     createMenu().openMenu(position);
     const ids = state.show.mock.calls[0]![0].map((item) => item.id);
     expect(ids).not.toContain("read-aloud-on");

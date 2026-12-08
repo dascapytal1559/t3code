@@ -1,4 +1,9 @@
-export { createAgentMessageTracker, type AgentMessage } from "./agentMessages.ts";
+export {
+  agentMessageArriving,
+  createAgentMessageTracker,
+  finishedAgentMessages,
+  type AgentMessage,
+} from "./agentMessages.ts";
 export {
   createEnvironmentSpeechEngine,
   type ClipPlayer,

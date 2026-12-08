@@ -122,39 +122,46 @@ describe("skip and read again", () => {
 });
 
 describe("dictation", () => {
-  it("holds a message while the microphone is in use and ends it once the user answers", () => {
+  it("holds a message during a take and carries on from the start of its sentence after", () => {
     const reading = run([
       { type: "message", message: FIRST },
       { type: "message", message: SECOND },
     ]);
-    const recording = run([{ type: "microphone", recording: true }], reading.state);
-    expect(recording.effects).toEqual([{ type: "stopSpeech" }]);
-    expect(autoReadStatus(recording.state)).toBe("recording");
-
-    // The dictation app writes the words down after the microphone closes, then the user sends.
-    const released = run([{ type: "microphone", recording: false }], recording.state);
-    expect(released.effects).toEqual([]);
-    expect(autoReadStatus(released.state)).toBe("answering");
-
-    const answered = run([{ type: "userMessage" }], released.state);
-    expect(spoken(answered.effects)).toEqual([SECOND.text]);
-    expect(answered.state.lastRead).toEqual(FIRST);
-  });
-
-  it("goes back to the held message on Play when the recording was for something else", () => {
-    const reading = run([{ type: "message", message: FIRST }]);
-    const held = run(
+    const id = speaking(reading.state)!;
+    const recording = run(
       [
+        { type: "speechProgress", utteranceId: id, offset: 25 },
         { type: "microphone", recording: true },
-        { type: "microphone", recording: false },
-        { type: "play" },
       ],
       reading.state,
     );
-    expect(spoken(held.effects)).toEqual([FIRST.text]);
+    expect(recording.effects).toEqual([{ type: "stopSpeech" }]);
+    expect(autoReadStatus(recording.state)).toBe("recording");
+
+    const released = run([{ type: "microphone", recording: false }], recording.state);
+    expect(spoken(released.effects)).toEqual(["Two tests were slow. Shall I look?"]);
+    expect(released.state.queue).toEqual([SECOND]);
   });
 
-  it("does not wait for an answer after a recording made with nothing to read", () => {
+  it.each([
+    { name: "began while paused", during: [] },
+    { name: "was paused during", during: [{ type: "toggle" } as const] },
+  ])("stays paused after a take that $name", ({ during }) => {
+    const reading = run([{ type: "message", message: FIRST }]);
+    const after = run(
+      [
+        ...(during.length === 0 ? [{ type: "pause" } as const] : []),
+        { type: "microphone", recording: true },
+        ...during,
+        { type: "microphone", recording: false },
+      ],
+      reading.state,
+    );
+    expect(spoken(after.effects)).toEqual([]);
+    expect(autoReadStatus(after.state)).toBe("paused");
+  });
+
+  it("reads a message that arrived during a take once it ends", () => {
     const quiet = run([
       { type: "microphone", recording: true },
       { type: "message", message: FIRST },
@@ -171,9 +178,56 @@ describe("dictation", () => {
   });
 
   it("ends the message being read when the user sends a message of their own", () => {
-    const reading = run([{ type: "message", message: FIRST }]);
+    const reading = run([
+      { type: "message", message: FIRST },
+      { type: "message", message: SECOND },
+    ]);
     const answered = run([{ type: "userMessage" }], reading.state);
-    expect(answered.effects).toEqual([{ type: "stopSpeech" }]);
-    expect(autoReadStatus(answered.state)).toBe("waiting");
+    expect(answered.effects[0]).toEqual({ type: "stopSpeech" });
+    expect(spoken(answered.effects)).toEqual([SECOND.text]);
+    expect(answered.state.lastRead).toEqual(FIRST);
+  });
+});
+
+describe("read aloud from a message", () => {
+  const THIRD = { id: "m3", text: "Pushed." };
+
+  it("moves the cursor: stops the voice, drops what waited and reads the chosen message", () => {
+    const reading = run([
+      { type: "message", message: FIRST },
+      { type: "message", message: THIRD },
+    ]);
+    const moved = run(
+      [
+        { type: "readFrom", message: SECOND },
+        { type: "message", message: THIRD },
+      ],
+      reading.state,
+    );
+    expect(moved.effects[0]).toEqual({ type: "stopSpeech" });
+    expect(spoken(moved.effects)).toEqual([SECOND.text]);
+    expect(moved.state.queue).toEqual([THIRD]);
+  });
+
+  it("plays even when paused, and holds for a take in progress", () => {
+    const paused = run([{ type: "message", message: FIRST }, { type: "pause" }]);
+    expect(spoken(run([{ type: "readFrom", message: SECOND }], paused.state).effects)).toEqual([
+      SECOND.text,
+    ]);
+
+    const recording = run([{ type: "microphone", recording: true }]);
+    const waiting = run([{ type: "readFrom", message: SECOND }], recording.state);
+    expect(spoken(waiting.effects)).toEqual([]);
+    expect(autoReadStatus(waiting.state)).toBe("recording");
+  });
+
+  it("does not queue a message twice when it finishes arriving after being chosen", () => {
+    const moved = run([
+      { type: "readFrom", message: FIRST },
+      { type: "message", message: SECOND },
+      { type: "message", message: SECOND },
+      { type: "message", message: FIRST },
+    ]);
+    expect(moved.state.queue).toEqual([SECOND]);
   });
 });

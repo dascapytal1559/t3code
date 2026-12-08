@@ -1296,13 +1296,13 @@ export interface DesktopBridge {
     transcribe: (input: { locale: string; pcm: Uint8Array }) => Promise<DesktopAppleSpeechResult>;
   };
   /**
-   * Whether any app on the Mac records, such as a dictation app. `watch(true)` starts following
-   * and resolves what is known now (null until the first answer, and where it cannot be told);
-   * `watch(false)` stops. Absent in older desktop builds.
+   * The dictation app recording on the Mac, by name, such as OpenSuperWhisper; null when none is.
+   * `watch(true)` starts following and resolves what is known now (null until the first answer,
+   * and where it cannot be told); `watch(false)` stops.
    */
-  microphoneActivity?: {
-    watch: (on: boolean) => Promise<boolean | null>;
-    onChange: (listener: (recording: boolean) => void) => () => void;
+  dictationActivity: {
+    watch: (on: boolean) => Promise<string | null>;
+    onChange: (listener: (app: string | null) => void) => () => void;
   };
 }
 

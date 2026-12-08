@@ -108,7 +108,7 @@ export interface ThreadActionMenuState {
   readonly isPinned: boolean;
   /** Fork: whether each reply pushes to the user's phone; null where the menu does not offer it. */
   readonly phoneAlerts?: boolean | null;
-  /** Fork: whether auto read follows this thread; null where it is not offered (outside the desktop). */
+  /** Fork: whether read aloud mode follows this thread; null where it is not offered (outside the desktop). */
   readonly readAloud?: boolean | null;
   readonly isSnoozed: boolean;
   /** Snoozed with no wake time, so its way out reads Unpark rather than Wake. */
@@ -214,7 +214,7 @@ export function buildThreadActionMenuItems(
           state.readAloud
             ? {
                 id: "read-aloud-off" as const,
-                label: resolve(msg("Stop reading replies aloud")),
+                label: resolve(msg("Exit read aloud mode")),
                 icon: "headphones",
               }
             : {

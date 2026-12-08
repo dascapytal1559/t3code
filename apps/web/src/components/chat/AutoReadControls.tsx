@@ -1,10 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { HeadphonesIcon, PauseIcon, PlayIcon, RotateCcwIcon, SkipForwardIcon } from "lucide-react";
+import { HeadphonesIcon, PauseIcon, PlayIcon, SkipForwardIcon, XIcon } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
-import type { PointerEvent } from "react";
+import { useEffect, useState, useSyncExternalStore, type PointerEvent } from "react";
 
+import { cn } from "~/lib/utils";
 import {
   autoReadAgentNameAtom,
   autoReadAtom,
@@ -16,7 +17,6 @@ import {
 } from "~/readAloud/autoReadStore";
 import { buildThreadRouteParams } from "~/threadRoutes";
 import { Button } from "../ui/button";
-import { Spinner } from "../ui/spinner";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { VoiceInputPill } from "./VoiceInputPill";
 
@@ -28,6 +28,292 @@ function isThread(view: AutoReadView | null, threadRef: ScopedThreadRef | null):
     threadRef !== null &&
     view.threadRef.environmentId === threadRef.environmentId &&
     view.threadRef.threadId === threadRef.threadId
+  );
+}
+
+// The card stands in for the top-of-window pill wherever a thread shows one.
+let presentedFloats = 0;
+const floatListeners = new Set<() => void>();
+
+function presentFloat(): () => void {
+  presentedFloats += 1;
+  for (const listener of floatListeners) listener();
+  return () => {
+    presentedFloats -= 1;
+    for (const listener of floatListeners) listener();
+  };
+}
+
+function subscribeFloats(listener: () => void): () => void {
+  floatListeners.add(listener);
+  return () => floatListeners.delete(listener);
+}
+
+export function useReadAloudFloatShown(): boolean {
+  return useSyncExternalStore(subscribeFloats, () => presentedFloats > 0);
+}
+
+/** Counts how far the voice has got between its own reports, a few times a second while it reads. */
+function useNow(ticking: boolean): number {
+  const [now, setNow] = useState(Date.now);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a clock: the voice reports its place only now and then, and the fill moves between reports
+  useEffect(() => {
+    if (!ticking) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(timer);
+  }, [ticking]);
+  return now;
+}
+
+function formatClock(seconds: number): string {
+  const whole = Math.max(0, Math.round(seconds));
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+}
+
+/** Where the voice is now in the reply in hand, from its last report at its measured pace. */
+function readPosition(view: AutoReadView, now: number): number {
+  const length = view.replies[0]?.length ?? 0;
+  const moving = view.status === "reading" && view.audible;
+  const since = moving ? (view.pace * Math.max(0, now - view.offsetAt)) / 1000 : 0;
+  return Math.min(length, view.offset + since);
+}
+
+const DASHES = "reply-dashes";
+const MOVE = "duration-300 ease-drawer motion-reduce:transition-none";
+
+/** One bar per reply from the cursor on, the longest filling the space; past three, a count. */
+function ReplyBars(props: { view: AutoReadView; position: number }) {
+  const gt = useGT();
+  const { view } = props;
+  const overflow = view.replies.length + (view.writing ? 1 : 0) > 3;
+  const shown = overflow ? view.replies.slice(0, 2) : view.replies;
+  const writingRow = view.writing && !overflow;
+  const rows = shown.length + (writingRow ? 1 : 0);
+  const tops = overflow || rows === 3 ? [0, 8, 16] : rows === 2 ? [4, 12] : [6];
+  const single = rows === 1;
+  const longest = Math.max(1, ...shown.map((reply) => reply.length));
+  const reading = view.status === "reading";
+
+  return (
+    <div className="relative h-5 w-16">
+      {shown.map((reply, index) => {
+        const current = index === 0 && view.current === reply.id;
+        const progress = current ? props.position / Math.max(1, reply.length) : 0;
+        return (
+          <span
+            key={reply.id}
+            className={cn(
+              "absolute left-0 overflow-hidden transition-[top,width,height,border-radius,background-color,opacity] starting:opacity-0",
+              MOVE,
+              single ? "h-2 rounded-sm" : "h-1 rounded-xs",
+              current ? "bg-muted-foreground/22" : "bg-muted-foreground/50",
+            )}
+            style={{ top: tops[index], width: Math.max(8, (64 * reply.length) / longest) }}
+          >
+            {current ? (
+              <span
+                className={cn(
+                  "block h-full origin-left transition-[transform,background-color] duration-250 ease-linear motion-reduce:transition-none",
+                  reading ? "bg-primary" : "bg-muted-foreground",
+                )}
+                style={{ transform: `scaleX(${Math.min(1, progress)})` }}
+              />
+            ) : null}
+          </span>
+        );
+      })}
+      {writingRow ? (
+        <span
+          className={cn(
+            "absolute left-0 h-1 w-5 rounded-xs opacity-65 transition-[top]",
+            MOVE,
+            DASHES,
+          )}
+          style={{ top: tops[rows - 1] }}
+        />
+      ) : null}
+      {overflow ? (
+        <span className="absolute top-3 left-0 flex h-3 items-center font-mono text-3xs/3 text-muted-foreground opacity-65">
+          {gt`+${{ count: view.replies.length - 2 }}`}
+          {view.writing ? <span className={cn("ms-1 h-1 w-3 rounded-xs", DASHES)} /> : null}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+function CardButton(props: {
+  label: string;
+  onClick: () => void;
+  pressed?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <Button
+      type="button"
+      size="icon-sm-pill"
+      variant="ghost"
+      aria-label={props.label}
+      data-pressed={props.pressed ? "" : undefined}
+      onPointerDown={keepFocus}
+      onClick={props.onClick}
+      className="shrink-0"
+    >
+      {props.children}
+    </Button>
+  );
+}
+
+/** Read aloud mode's control, floating above the reply box at its left edge, where the agent speaks. */
+function ReadAloudCard(props: { threadRef: ScopedThreadRef }) {
+  const gt = useGT();
+  const view = useAtomValue(autoReadAtom);
+  const name = useAtomValue(autoReadAgentNameAtom);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers this card so the top-of-window pill steps aside while it shows
+  useEffect(presentFloat, []);
+  const now = useNow(view?.status === "reading" && view.audible);
+  const bars = view !== null && view.replies.length > 0;
+  const position = bars ? readPosition(view, now) : 0;
+
+  const words = (() => {
+    if (view === null) return gt`Read replies aloud`;
+    const heading = isThread(view, props.threadRef) ? null : (name ?? gt`Untitled thread`);
+    let state: string;
+    if (!bars) state = gt`Reads new replies`;
+    else if (view.status === "recording") {
+      state = view.dictatingApp
+        ? gt`${{ app: view.dictatingApp }} recording`
+        : gt({ context: "the user is dictating" })`Dictating`;
+    } else {
+      const inHand = view.current === null ? 0 : 1;
+      const remaining =
+        (inHand ? view.replies[0]!.length - position : 0) +
+        view.replies.slice(inHand).reduce((sum, reply) => sum + reply.length, 0);
+      const more = view.replies.length - inHand;
+      state = [
+        view.status === "paused" ? gt({ context: "read aloud mode" })`Paused` : null,
+        gt`${{ time: formatClock(remaining / view.pace) }} left`,
+        more > 0 ? gt`${{ count: more }} more` : null,
+      ]
+        .filter((part) => part !== null)
+        .join(" · ");
+    }
+    return heading === null ? state : `${heading} · ${state}`;
+  })();
+
+  const exit = gt`Exit read aloud mode`;
+  const open = "delay-200 group-hover/float:delay-0 group-focus-within/float:delay-0";
+
+  return (
+    <div className="group/float pointer-events-auto relative" data-read-aloud-float="">
+      <span
+        aria-hidden
+        className={cn(
+          "pointer-events-none absolute bottom-full left-0 mb-3 whitespace-nowrap rounded-lg border bg-popover px-3 py-1 text-popover-foreground text-xs/4 opacity-0 shadow-md/5 transition-opacity duration-200 group-hover/float:opacity-100 group-focus-within/float:opacity-100 motion-reduce:transition-none",
+          open,
+        )}
+      >
+        {words}
+      </span>
+      {!bars ? (
+        <Button
+          type="button"
+          variant="glass"
+          size="icon-lg"
+          aria-label={view === null ? gt`Read replies aloud` : exit}
+          aria-pressed={view !== null}
+          onPointerDown={keepFocus}
+          onClick={() => (view === null ? startAutoRead(props.threadRef) : stopAutoRead())}
+        >
+          {view === null ? (
+            <HeadphonesIcon />
+          ) : (
+            <HeadphonesIcon className="text-primary">
+              <path
+                d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+                fill="currentColor"
+              />
+              <path
+                d="M21 14h-3a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2z"
+                fill="currentColor"
+              />
+            </HeadphonesIcon>
+          )}
+        </Button>
+      ) : (
+        <div
+          role="group"
+          aria-label={gt`Read aloud mode`}
+          className="surface-glass relative flex h-9 items-center rounded-2xl border border-border/60 ps-2.75 pe-0.75 shadow-sm transition-opacity duration-200 starting:opacity-0 motion-reduce:transition-none"
+        >
+          {/* A click on the bars pauses or plays, as Pause does; Pause is the way in for keys. */}
+          <div
+            aria-hidden
+            className="me-3 cursor-pointer"
+            onClick={() => controlAutoRead("toggle")}
+          >
+            <ReplyBars view={view} position={position} />
+          </div>
+          {view.resumable ? (
+            <CardButton
+              label={gt({ context: "verb" })`Play`}
+              pressed
+              onClick={() => controlAutoRead("play")}
+            >
+              <PlayIcon />
+            </CardButton>
+          ) : (
+            <CardButton
+              label={gt({ context: "verb" })`Pause`}
+              onClick={() => controlAutoRead("pause")}
+            >
+              <PauseIcon />
+            </CardButton>
+          )}
+          <div
+            className={cn(
+              "grid grid-cols-[0fr] transition-[grid-template-columns] group-hover/float:grid-cols-[1fr] group-focus-within/float:grid-cols-[1fr]",
+              MOVE,
+              open,
+            )}
+          >
+            <div
+              className={cn(
+                "flex min-w-0 -translate-x-1 gap-1 overflow-hidden ps-1 opacity-0 transition-[opacity,translate] group-hover/float:translate-x-0 group-hover/float:opacity-100 group-focus-within/float:translate-x-0 group-focus-within/float:opacity-100",
+                MOVE,
+                open,
+              )}
+            >
+              <CardButton
+                label={gt`Skip to the next reply`}
+                onClick={() => controlAutoRead("skip")}
+              >
+                <SkipForwardIcon />
+              </CardButton>
+              <CardButton label={exit} onClick={stopAutoRead}>
+                <XIcon />
+              </CardButton>
+            </div>
+          </div>
+          {view.status === "recording" ? (
+            <span
+              aria-hidden
+              className="absolute -top-1 -left-1 size-3 rounded-full border-2 border-background bg-destructive"
+            />
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Read aloud mode's card for a thread's reply box: off, waiting, or the replies it will read. */
+export function ReadAloudFloat(props: { threadRef: ScopedThreadRef }) {
+  if (!autoReadAvailable) return null;
+  return (
+    <div className="pointer-events-none mx-auto flex w-full max-w-(--chat-content-max-width) pb-2">
+      <ReadAloudCard threadRef={props.threadRef} />
+    </div>
   );
 }
 
@@ -52,135 +338,73 @@ function IconControl(props: { label: string; onClick: () => void; children: Reac
   );
 }
 
-/** What auto read is doing and its listening controls; the headphones turn it off. */
-function AutoReadPill(props: { view: AutoReadView; label?: string; onOpen?: () => void }) {
-  const gt = useGT();
-  const { view } = props;
-  const status = {
-    waiting: gt`Reads new replies`,
-    reading: gt({ context: "auto read is speaking a message" })`Reading`,
-    paused: gt({ context: "auto read" })`Paused`,
-    recording: gt`Mic in use`,
-    answering: gt`Waits for your reply`,
-  }[view.status];
-  const playing = view.status === "reading";
-
-  return (
-    <VoiceInputPill>
-      <SharedTooltipTrigger
-        label={gt`Stop reading replies aloud`}
-        render={
-          <Button
-            type="button"
-            size="icon-sm-pill"
-            variant="ghost"
-            aria-label={gt`Stop reading replies aloud`}
-            aria-pressed
-            onPointerDown={keepFocus}
-            onClick={stopAutoRead}
-            className="shrink-0"
-          >
-            <HeadphonesIcon />
-          </Button>
-        }
-      />
-      {props.label !== undefined ? (
-        <button
-          type="button"
-          onClick={props.onOpen}
-          className="min-w-0 max-w-40 shrink truncate text-sm font-medium text-foreground"
-        >
-          {props.label}
-        </button>
-      ) : null}
-      <span
-        role="status"
-        className="flex min-w-0 shrink items-center gap-1.5 truncate pe-1 text-sm text-muted-foreground"
-      >
-        {playing && !view.audible ? <Spinner aria-hidden size="sm" tone="muted" /> : null}
-        <span className="truncate">{status}</span>
-        {view.waiting > 0 ? (
-          <span className="shrink-0 tabular-nums">{gt`+${{ count: view.waiting }}`}</span>
-        ) : null}
-      </span>
-      {view.canReplay ? (
-        <IconControl label={gt`Read again`} onClick={() => controlAutoRead("replay")}>
-          <RotateCcwIcon />
-        </IconControl>
-      ) : null}
-      {playing ? (
-        <IconControl
-          label={gt({ context: "verb" })`Pause`}
-          onClick={() => controlAutoRead("pause")}
-        >
-          <PauseIcon />
-        </IconControl>
-      ) : view.resumable && view.status !== "recording" ? (
-        <IconControl label={gt({ context: "verb" })`Play`} onClick={() => controlAutoRead("play")}>
-          <PlayIcon />
-        </IconControl>
-      ) : null}
-      {view.canSkip ? (
-        <IconControl label={gt`Skip to the next reply`} onClick={() => controlAutoRead("skip")}>
-          <SkipForwardIcon />
-        </IconControl>
-      ) : null}
-    </VoiceInputPill>
-  );
-}
-
-/** Auto read in the reply box: the headphones while it is off here, its pill while it is on. */
-export function ComposerAutoReadControl(props: { threadRef: ScopedThreadRef | null }) {
-  const gt = useGT();
-  const view = useAtomValue(autoReadAtom);
-  const { threadRef } = props;
-  if (!autoReadAvailable || threadRef === null) return null;
-  if (view !== null && isThread(view, threadRef)) return <AutoReadPill view={view} />;
-  const label = gt`Read replies aloud`;
-  return (
-    <SharedTooltipTrigger
-      label={label}
-      render={
-        <Button
-          type="button"
-          size="icon-sm"
-          variant="ghost"
-          aria-label={label}
-          aria-pressed={false}
-          onPointerDown={keepFocus}
-          onClick={() => startAutoRead(threadRef)}
-          className="shrink-0"
-        >
-          <HeadphonesIcon />
-        </Button>
-      }
-    />
-  );
-}
-
-/** Auto read's pill at the top of the window while its agent's thread is not the one on screen. */
-export function GlobalAutoReadIndicator(props: {
-  shownThreadRef: ScopedThreadRef | null;
-  hidden?: boolean;
-}) {
+/** Read aloud mode at the top of the window, for pages with no reply box such as Settings. */
+export function GlobalAutoReadIndicator(props: { hidden?: boolean }) {
   const gt = useGT();
   const navigate = useNavigate();
   const view = useAtomValue(autoReadAtom);
   const name = useAtomValue(autoReadAgentNameAtom);
-  if (props.hidden || view === null || isThread(view, props.shownThreadRef)) return null;
+  if (props.hidden || view === null) return null;
+  const more = view.replies.length - (view.current === null ? 0 : 1);
   return (
     <div className="pointer-events-none fixed inset-x-0 top-3 z-90 flex justify-center px-4">
       <div className="pointer-events-auto max-w-full rounded-full bg-popover shadow-lg/5 [-webkit-app-region:no-drag]">
-        <AutoReadPill
-          view={view}
-          label={name ?? gt`Untitled thread`}
-          onOpen={() =>
-            void navigate({
-              to: "/$environmentId/$threadId",
-              params: buildThreadRouteParams(view.threadRef),
-            })
-          }
-        />
+        <VoiceInputPill>
+          <SharedTooltipTrigger
+            label={gt`Exit read aloud mode`}
+            render={
+              <Button
+                type="button"
+                size="icon-sm-pill"
+                variant="ghost"
+                aria-label={gt`Exit read aloud mode`}
+                aria-pressed
+                onPointerDown={keepFocus}
+                onClick={stopAutoRead}
+                className="shrink-0"
+              >
+                <HeadphonesIcon />
+              </Button>
+            }
+          />
+          <button
+            type="button"
+            onClick={() =>
+              void navigate({
+                to: "/$environmentId/$threadId",
+                params: buildThreadRouteParams(view.threadRef),
+              })
+            }
+            className="min-w-0 max-w-40 shrink truncate text-sm font-medium text-foreground last:pe-2.5"
+          >
+            {name ?? gt`Untitled thread`}
+          </button>
+          {more > 0 ? (
+            <span className="shrink-0 pe-1 text-sm text-muted-foreground tabular-nums last:pe-2.5">
+              {gt`+${{ count: more }}`}
+            </span>
+          ) : null}
+          {view.resumable ? (
+            <IconControl
+              label={gt({ context: "verb" })`Play`}
+              onClick={() => controlAutoRead("play")}
+            >
+              <PlayIcon />
+            </IconControl>
+          ) : view.current !== null ? (
+            <IconControl
+              label={gt({ context: "verb" })`Pause`}
+              onClick={() => controlAutoRead("pause")}
+            >
+              <PauseIcon />
+            </IconControl>
+          ) : null}
+          {view.current !== null ? (
+            <IconControl label={gt`Skip to the next reply`} onClick={() => controlAutoRead("skip")}>
+              <SkipForwardIcon />
+            </IconControl>
+          ) : null}
+        </VoiceInputPill>
       </div>
     </div>
   );

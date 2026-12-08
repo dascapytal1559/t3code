@@ -423,6 +423,36 @@ function subscribeRegistry(listener: () => void): () => void {
   return () => registryListeners.delete(listener);
 }
 
+/** Calls `listener` with whether any of T3's own voice sessions records, now and on each change. */
+export function watchVoiceRecording(listener: (recording: boolean) => void): () => void {
+  const followed = new Map<VoiceInputSession, () => void>();
+  let recording: boolean | null = null;
+  const check = () => {
+    const now = [...sessions.keys()].some((session) => session.state.phase === "recording");
+    if (now === recording) return;
+    recording = now;
+    listener(now);
+  };
+  const follow = () => {
+    for (const [session, unsubscribe] of followed) {
+      if (sessions.has(session)) continue;
+      unsubscribe();
+      followed.delete(session);
+    }
+    for (const session of sessions.keys()) {
+      if (!followed.has(session)) followed.set(session, session.subscribe(check));
+    }
+    check();
+  };
+  const unsubscribe = subscribeRegistry(follow);
+  follow();
+  return () => {
+    unsubscribe();
+    for (const stop of followed.values()) stop();
+    followed.clear();
+  };
+}
+
 /** Holds the destination's shared session while mounted; null until it is retained. */
 export function useRetainedVoiceInputSession(input: {
   readonly prepared: PreparedConnection | null;

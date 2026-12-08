@@ -666,7 +666,7 @@ function ReadAloudWakeUpsRow() {
     <SettingsRow
       {...setting("read-aloud-wake-ups")}
       title={gt`Read replies to automatic wake-ups`}
-      description={gt`With the headphones on in a thread, also read what the agent writes after a scheduled task, another agent or a background job wakes it.`}
+      description={gt`In read aloud mode, also read what the agent writes after a scheduled task, another agent or a background job wakes it.`}
       control={
         <Switch
           aria-label={gt`Read replies to automatic wake-ups`}
@@ -1925,8 +1925,8 @@ export function VoiceSettingsPanel() {
         <SettingsSection
           id="voice-read-aloud"
           // Fork: upstream's own Read aloud section sits above; this one holds the fork's
-          // auto read and phone voice settings.
-          title={gt`Auto read and phone voice`}
+          // read aloud mode and phone voice settings.
+          title={gt`Read aloud mode and phone voice`}
         >
           {autoReadAvailable ? <ReadAloudWakeUpsRow /> : null}
           {settingsScope !== null ? <ElevenLabsKeyRow /> : null}
