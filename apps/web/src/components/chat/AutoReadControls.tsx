@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { HeadphonesIcon, PauseIcon, PlayIcon, SkipForwardIcon, XIcon } from "lucide-react";
+import { PauseIcon, PlayIcon, SkipForwardIcon, Volume2Icon, XIcon } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, useSyncExternalStore, type PointerEvent } from "react";
 
@@ -226,18 +226,14 @@ function ReadAloudCard(props: { threadRef: ScopedThreadRef }) {
           onClick={() => (view === null ? startAutoRead(props.threadRef) : stopAutoRead())}
         >
           {view === null ? (
-            <HeadphonesIcon />
+            <Volume2Icon />
           ) : (
-            <HeadphonesIcon className="text-primary">
+            <Volume2Icon className="text-primary">
               <path
-                d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+                d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"
                 fill="currentColor"
               />
-              <path
-                d="M21 14h-3a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2z"
-                fill="currentColor"
-              />
-            </HeadphonesIcon>
+            </Volume2Icon>
           )}
         </Button>
       ) : (
@@ -363,7 +359,7 @@ export function GlobalAutoReadIndicator(props: { hidden?: boolean }) {
                 onClick={stopAutoRead}
                 className="shrink-0"
               >
-                <HeadphonesIcon />
+                <Volume2Icon />
               </Button>
             }
           />

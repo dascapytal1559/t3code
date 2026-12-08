@@ -4397,10 +4397,11 @@ it".
 
 - **A control that floats above the reply box,** at its left edge, where the
   agent speaks. His words: "it's read aloud controls, it's not really even to
-  do with input." Off, it is the outline headphones, and a click turns read
-  aloud mode on. On with nothing to read, the headphones turn blue with filled
-  ear cups, and a click turns it off.
-- **The card:** while there is something to read, the headphones become a
+  do with input." Off, it is an outline speaker, and a click turns read
+  aloud mode on. On with nothing to read, the speaker turns blue with its body filled,
+  and a click turns it off. It was headphones until 9 Dec 2026: "I'd probably
+  prefer if it's just a speaker icon."
+- **The card:** while there is something to read, the speaker becomes a
   small card with one bar per reply from the cursor on. The longest bar fills
   the space, and the reply being read fills with blue as the voice goes. Past
   three replies it shows two bars and "+N". A dashed row (or a dash after
@@ -4411,7 +4412,7 @@ it".
   pauses or plays too. Nothing moves while paused or waiting.
 - **The cursor:** turning it on puts the cursor after the last finished
   reply, so nothing already on screen is read unasked. Each agent reply has
-  Read aloud from here (headphones) in its footer, beside Copy, Fork and
+  Read aloud from here (a speaker) in its footer, beside Copy, Fork and
   Reply. It starts read aloud mode there, or moves it there and stops what was
   playing, then reads that reply, every later one, and new ones. The reply
   being read keeps that button lit. Exit clears the cursor and the queue.
@@ -4423,7 +4424,7 @@ it".
   reading, its words led by that agent's name. Where no card shows (a new
   thread's draft, Settings), a pill at the top of the window does instead:
   the agent's name opens its thread, Pause or Play and Skip work as on the
-  card, and its headphones turn read aloud mode off.
+  card, and its speaker turns read aloud mode off.
 - **Media keys and AirPods:** the voice plays through one audio element, so
   the Mac's play/pause key and an AirPods press pause and play it (or read the
   last reply again when nothing is waiting), next track skips, and previous

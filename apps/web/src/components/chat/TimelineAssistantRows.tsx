@@ -13,7 +13,7 @@ import { T, useGT, useMessages } from "gt-react";
 import { use, useState } from "react";
 import { type ChatMessage } from "../../types";
 import ChatMarkdown from "../ChatMarkdown";
-import { GitForkIcon, HeadphonesIcon, ReplyIcon } from "lucide-react";
+import { GitForkIcon, ReplyIcon, Volume2Icon } from "lucide-react";
 import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
 import { responseContextRecord } from "~/lib/composerContextRecords";
 import { Button } from "../ui/button";
@@ -316,7 +316,7 @@ function ReadAloudFromHereButton({
         />
       }
     >
-      <HeadphonesIcon className={cn("size-3", current && "text-primary")} />
+      <Volume2Icon className={cn("size-3", current && "text-primary")} />
     </SharedTooltipTrigger>
   );
 }

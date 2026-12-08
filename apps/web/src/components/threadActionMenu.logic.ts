@@ -215,12 +215,12 @@ export function buildThreadActionMenuItems(
             ? {
                 id: "read-aloud-off" as const,
                 label: resolve(msg("Exit read aloud mode")),
-                icon: "headphones",
+                icon: "volume-2",
               }
             : {
                 id: "read-aloud-on" as const,
                 label: resolve(msg("Read replies aloud")),
-                icon: "headphones",
+                icon: "volume-2",
               },
         ]),
     // Fork: no Settle or Un-settle; the fork has no Settle (fork/README.md).
