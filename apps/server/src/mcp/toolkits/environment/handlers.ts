@@ -21,6 +21,7 @@ import * as Schema from "effect/Schema";
 import * as Environment from "../../../environment/ServerEnvironment.ts";
 import * as UsageClaims from "../../../usage/UsageClaims.ts";
 import * as UsageLabels from "../../../usage/UsageLabels.ts";
+import * as UsageLimitsOnDemand from "../../../usage/UsageLimitsOnDemand.ts";
 import * as UsageOrigins from "../../../usage/UsageOrigins.ts";
 import * as UsageService from "../../../usage/UsageService.ts";
 import * as Orchestrator from "../../../orchestration-v2/Orchestrator.ts";
@@ -447,6 +448,16 @@ export const layer = McpToolAccess.toLayer(EnvironmentToolkit, {
         byDefaultTokens: sorted.reduce((sum, row) => sum + (row.byDefault ? row.tokens : 0), 0),
         rows: sorted,
       };
+    }),
+  ),
+  t3_usage_limits_refresh: McpToolAccess.reads(({ maxAgeSeconds, instanceIds }) =>
+    Effect.gen(function* () {
+      yield* access;
+      const instances = yield* (yield* UsageLimitsOnDemand.UsageLimitsOnDemand).refresh({
+        maxAgeSeconds,
+        instanceIds,
+      });
+      return { instances };
     }),
   ),
   t3_restart_cancel: McpToolAccess.writesEnvironment(() =>

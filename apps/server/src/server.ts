@@ -158,6 +158,7 @@ import * as ProviderRegistry from "./provider/ProviderRegistry.ts";
 import * as ProviderUsageLimitsIngestion from "./provider/ProviderUsageLimitsIngestion.ts";
 import * as UsageLimitSources from "./usage/UsageLimitSources.ts";
 import * as UsageLimitsHostRefresh from "./usage/UsageLimitsHostRefresh.ts";
+import * as UsageLimitsOnDemand from "./usage/UsageLimitsOnDemand.ts";
 import * as UsageLimitsLog from "./usage/UsageLimitsLog.ts";
 import * as ProjectFaviconResolver from "./project/ProjectFaviconResolver.ts";
 import * as T3ProjectFileLoader from "./project/T3ProjectFileLoader.ts";
@@ -854,7 +855,12 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   Layer.provideMerge(Layer.mergeAll(layerTerminal, layerPreview, layerDevice)),
   Layer.provideMerge(layerPersistence),
   Layer.provideMerge(
-    Layer.mergeAll(Keybindings.layer, UsageLimitSources.layer, UsageLimitsHostRefresh.layer),
+    Layer.mergeAll(
+      Keybindings.layer,
+      UsageLimitSources.layer,
+      UsageLimitsHostRefresh.layer,
+      UsageLimitsOnDemand.layer,
+    ),
   ),
   Layer.provideMerge(ProviderRegistry.layer),
   Layer.provideMerge(

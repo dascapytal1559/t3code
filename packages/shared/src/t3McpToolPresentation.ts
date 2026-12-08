@@ -462,6 +462,10 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
     "environment-update",
   ),
   t3_usage_reasons: tool(["Read", "Reading", "Read", "usage by origin"], "environment-read"),
+  t3_usage_limits_refresh: tool(
+    ["Refresh", "Refreshing", "Refreshed", "usage limits"],
+    "environment-read",
+  ),
   t3_theme_read: tool(["Read", "Reading", "Read", "themes"], "theme-read"),
   t3_theme_set: tool(["Set", "Setting", "Set", "the theme"], "theme-set"),
   t3_panel_open_file: tool(

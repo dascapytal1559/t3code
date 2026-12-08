@@ -35,6 +35,7 @@ import { ProviderAdapterRegistryV2 } from "../orchestration-v2/ProviderAdapterRe
 import { ThreadIssueService } from "../orchestration-v2/ThreadIssueService.ts";
 import { ThreadLaunchService } from "../orchestration-v2/ThreadLaunchService.ts";
 import { UsageClaims } from "../usage/UsageClaims.ts";
+import { UsageLimitsOnDemand } from "../usage/UsageLimitsOnDemand.ts";
 import * as UsageOrigins from "../usage/UsageOrigins.ts";
 import { UsageService } from "../usage/UsageService.ts";
 import { ThreadImportService } from "../orchestration-v2/ThreadImportService.ts";
@@ -116,6 +117,7 @@ const toolHandlerServices = Layer.mergeAll(
   Layer.mock(ThreadIssueService)({}),
   Layer.mock(ThreadLaunchService)({}),
   Layer.mock(UsageClaims)({}),
+  Layer.mock(UsageLimitsOnDemand)({}),
   UsageOrigins.layerTest,
   Layer.mock(UsageService)({}),
   Layer.mock(ThreadImportService)({}),

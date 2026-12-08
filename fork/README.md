@@ -1929,6 +1929,16 @@ keeps the 5-minute interval and changes the rest:
   a window drives the full check, which reads limits too
   (`apps/server/src/usage/UsageLimitsHostRefresh.ts`, and the hub loop in
   `UsageLimitSources.ts`).
+- Because that read stops while the screen is locked, FirstMate asks for a
+  reading when it decides: the MCP tool `t3_usage_limits_refresh`
+  (`maxAgeSeconds`, optional `instanceIds`) reads each instance whose saved
+  reading is older, even while background work is paused. Calls at once share
+  one read per instance; a read that brings no new reading keeps the old one
+  with its old time, and is not tried again for a minute. Only outside clients
+  are offered it, not agents in threads
+  (`apps/server/src/usage/UsageLimitsOnDemand.ts`). Once FirstMate's records
+  show a week with no decision made on old figures, the background reader
+  above goes.
 - An open limits view stays live on web, desktop and phone. Pace, the even-pace
   mark and reset countdowns follow the minute clock, which catches up the
   moment a window is shown or the app returns from the background
