@@ -11,15 +11,14 @@ import { sourceControlClients, type ChangeRequestTerminology } from "./sourceCon
 
 export type PullRequestAgentTask = "ask" | "explain" | "feedback" | "conflicts" | "watch";
 
-/** The thread a PR helper continues: the one picked, or the only active linked thread. */
+/** The thread a PR helper continues: the one picked, or the only linked thread not archived. */
 export function pullRequestAgentThread(
   threads: PullRequestLinkedThreadsResult["threads"],
   threadId?: string,
 ) {
   if (threadId) return threads.find((thread) => thread.id === threadId);
-  return threads.length === 1 && !threads[0]?.settled && !threads[0]?.archivedAt
-    ? threads[0]
-    : undefined;
+  // Fork: no Settle (fork/README.md "No Settle"), so a settled mark does not skip the thread.
+  return threads.length === 1 && !threads[0]?.archivedAt ? threads[0] : undefined;
 }
 
 export function pullRequestAgentPrompt(

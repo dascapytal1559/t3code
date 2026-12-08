@@ -30,7 +30,7 @@ describe("PR agent tasks", () => {
     expect(pullRequestAgentThread([thread, archived])).toBeUndefined();
     expect(pullRequestAgentThread([archived])).toBeUndefined();
     const settled = { ...thread, settled: true };
-    expect(pullRequestAgentThread([settled])).toBeUndefined();
+    expect(pullRequestAgentThread([settled])).toBe(settled);
     expect(pullRequestAgentThread([settled], settled.id)).toBe(settled);
     expect(pullRequestAgentThread([thread, { ...settled, id: archived.id }])).toBeUndefined();
     expect(pullRequestAgentThread([thread, archived], archived.id)).toBe(archived);
