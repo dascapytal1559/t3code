@@ -245,7 +245,8 @@ export function UsagePage() {
   }));
   const metric = preferences.metric;
   const showingLimits = metric === "limits";
-  const breakdown: UsageBreakdown = preferences.breakdown ?? "provider";
+  // Every opening starts by provider; the open box is never saved with the other choices.
+  const [breakdown, setBreakdown] = useState<UsageBreakdown>("provider");
   const [isRefreshing, setIsRefreshing] = useState(false);
   const refreshingRef = useRef(false);
   const modalActionsRef = useRef<DialogPrimitive.Root.Actions | null>(null);
@@ -638,7 +639,7 @@ export function UsagePage() {
                 showingKept={showingKept}
                 metric={metric === "tokens" ? "tokens" : "cost"}
                 breakdown={breakdown}
-                onBreakdownChange={(next) => updatePreferences({ breakdown: next })}
+                onBreakdownChange={setBreakdown}
                 openParents={preferences.openParents ?? {}}
                 onToggleOpenParent={(kind, group) =>
                   updatePreferences((current) => {

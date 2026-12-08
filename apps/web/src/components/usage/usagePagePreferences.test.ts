@@ -24,7 +24,7 @@ afterEach(() => {
 });
 
 describe("Usage page preferences", () => {
-  it("round-trips hidden providers and reads older saves without them", () => {
+  it("round-trips hidden providers and reads older saves, dropping their open breakdown", () => {
     saveUsagePagePreferences({ metric: "cost", windowDays: 7, hiddenProviders: ["codex"] });
     expect(readUsagePagePreferences().hiddenProviders).toEqual(["codex"]);
 
@@ -34,7 +34,7 @@ describe("Usage page preferences", () => {
     saveUsagePagePreferences({ metric: "tokens", windowDays: 365 });
     expect(readUsagePagePreferences().windowDays).toBe(365);
 
-    values.set(key, '{"metric":"tokens","windowDays":30}');
+    values.set(key, '{"metric":"tokens","windowDays":30,"breakdown":"work"}');
     expect(readUsagePagePreferences()).toEqual({ metric: "tokens", windowDays: 30 });
   });
 
