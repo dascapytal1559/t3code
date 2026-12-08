@@ -1,4 +1,6 @@
+const crypto = require("node:crypto");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { getDefaultConfig } = require("expo/metro-config");
@@ -19,6 +21,19 @@ const escapedWorkspaceRoot = workspaceRoot.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"
 const generatedDeviceStreamRoot = path.join(__dirname, ".generated", "device-stream");
 const generatedPreviewStreamRoot = path.join(__dirname, ".generated", "preview-stream");
 
+// Metro caches node_modules symlink targets it finds while resolving and never re-checks them, so after
+// an install relinks a package (or a recycled worktree path inherits an old cache) builds resolve through
+// links that no longer exist. Keying the file-map cache on the lockfile starts it fresh whenever links can change.
+config.fileMapCacheDirectory = path.join(
+  os.tmpdir(),
+  "metro-file-map",
+  crypto
+    .createHash("sha256")
+    .update(fs.readFileSync(path.join(workspaceRoot, "pnpm-lock.yaml")))
+    .digest("hex")
+    .slice(0, 16),
+);
+fs.mkdirSync(config.fileMapCacheDirectory, { recursive: true });
 config.watchFolders = [...new Set([...(config.watchFolders ?? []), workspaceRoot])];
 config.resolver = {
   ...config.resolver,
