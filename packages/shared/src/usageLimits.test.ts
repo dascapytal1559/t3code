@@ -29,7 +29,7 @@ import {
   resolveNewThreadModelSelection,
   unshownFailedHubAccounts,
 } from "./usageLimits.ts";
-import { resetCreditChoices } from "./usageLimitsCopy.ts";
+import { formatResetsIn, resetCreditChoices } from "./usageLimitsCopy.ts";
 
 const now = Date.parse("2026-09-03T12:00:00.000Z");
 
@@ -194,6 +194,16 @@ describe("pace", () => {
     expect(paceOf(window, now)).toBe("under");
     expect(paceOf({ ...window, usedPercent: 62 }, now)).toBe("on");
     expect(paceOf({ ...window, usedPercent: 80 }, now)).toBe("ahead");
+  });
+});
+
+describe("formatResetsIn", () => {
+  it("never repeats 'resets' after a 'Resets <time>' line once the reset is due", () => {
+    const due = Date.parse(window.resetsAt);
+    expect(formatResetsIn(window, now, undefined, "in")).toBe("in 2h 0m");
+    expect(formatResetsIn(window, due - 30_000, undefined, "in")).toBe("momentarily");
+    expect(formatResetsIn(window, due + 1_000, undefined, "in")).toBe("now");
+    expect(formatResetsIn(window, due + 1_000)).toBe("resets now");
   });
 });
 
@@ -511,7 +521,7 @@ describe("pools", () => {
       usageLimits: {
         checkedAt,
         windows: [{ ...window, usedPercent: 40 }],
-        resetCredits: { availableCount: 2 },
+        resetCredits: { checkedAt, availableCount: 2 },
       },
     });
     const input = new Map([
@@ -554,7 +564,7 @@ describe("pools", () => {
       usageLimits: {
         checkedAt,
         windows: [window],
-        resetCredits: { availableCount: 0 },
+        resetCredits: { checkedAt, availableCount: 0 },
       },
     });
     const fresh = {
@@ -562,7 +572,16 @@ describe("pools", () => {
       usageLimits: {
         checkedAt: "2026-09-03T11:30:00.000Z",
         windows: [window],
-        resetCredits: { availableCount: 2 },
+        resetCredits: { checkedAt: "2026-09-03T11:30:00.000Z", availableCount: 2 },
+      },
+    };
+    // Newer windows can carry resets kept from an older read; resets win on their own age.
+    const keptOld = {
+      ...stale,
+      usageLimits: {
+        checkedAt: "2026-09-03T11:45:00.000Z",
+        windows: [window],
+        resetCredits: { checkedAt: "2026-09-03T10:00:00.000Z", availableCount: 5 },
       },
     };
     const input = new Map([
@@ -571,8 +590,13 @@ describe("pools", () => {
         EnvironmentId.make("env-b"),
         { entry: { target: { label: "Desktop" } }, serverConfig: { providers: [fresh] } },
       ],
+      [
+        EnvironmentId.make("env-c"),
+        { entry: { target: { label: "Phone" } }, serverConfig: { providers: [keptOld] } },
+      ],
     ]);
     const [account] = collectLimitAccounts(input);
+    expect(account?.limits.checkedAt).toBe("2026-09-03T11:45:00.000Z");
     expect(account?.limits.resetCredits?.availableCount).toBe(2);
     expect(account?.redeem).toEqual({ environmentId: "env-b", input: { instanceId: "codex" } });
   });
@@ -1298,6 +1322,7 @@ describe("pooled account columns", () => {
 });
 
 describe("resetCreditsForWindow", () => {
+  const checkedAt = "2026-09-03T11:00:00.000Z";
   const option = (kind: ServerProviderResetCreditKind | undefined, availableCount: number) => ({
     creditId: `${kind}-grant`,
     ...(kind ? { kind } : {}),
@@ -1306,6 +1331,7 @@ describe("resetCreditsForWindow", () => {
     availableCount,
   });
   const credits = (...options: ReturnType<typeof option>[]) => ({
+    checkedAt,
     availableCount: options.reduce((sum, entry) => sum + entry.availableCount, 0),
     nextCreditId: options[0]!.creditId,
     options,
@@ -1345,7 +1371,7 @@ describe("resetCreditsForWindow", () => {
   it("counts resets of no stated kind on every row", () => {
     const unkinded = credits(option("weekly", 1), option(undefined, 2));
     expect(resetCreditsForWindow(unkinded, fable)).toBe(unkinded);
-    const codex = { availableCount: 2, nextCreditId: "codex-credit" };
+    const codex = { checkedAt, availableCount: 2, nextCreditId: "codex-credit" };
     expect(resetCreditsForWindow(codex, window)).toBe(codex);
   });
 });
@@ -1383,7 +1409,11 @@ describe("/usage-limits", () => {
         ...account,
         usageLimits: {
           ...account.usageLimits,
-          resetCredits: { availableCount: 2, nextCreditId: `${account.id}-credit` },
+          resetCredits: {
+            checkedAt: account.usageLimits.checkedAt,
+            availableCount: 2,
+            nextCreditId: `${account.id}-credit`,
+          },
         },
       })),
     }));
@@ -1409,7 +1439,10 @@ describe("/usage-limits", () => {
         provider({
           instanceId: ProviderInstanceId.make("codex-work"),
           displayName: "Work",
-          usageLimits: { ...limits, resetCredits: { availableCount: 2 } },
+          usageLimits: {
+            ...limits,
+            resetCredits: { checkedAt: limits.checkedAt, availableCount: 2 },
+          },
         }),
         provider({
           driver: ProviderDriverKind.make("claude"),

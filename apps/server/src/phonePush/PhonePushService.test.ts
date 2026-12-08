@@ -8,7 +8,9 @@ import * as NodePath from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import {
-  DEFAULT_SERVER_SETTINGS,
+  AuthOrchestrationReadScope,
+  AuthSessionId,
+  AuthSettingsWriteScope,
   EnvironmentId,
   MessageId,
   type OrchestrationV2DomainEvent,
@@ -18,10 +20,12 @@ import {
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import * as SessionStore from "../auth/SessionStore.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import { SESSION_ROTATION_MESSAGE_PREFIX } from "../orchestration-v2/ColdClear.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
@@ -132,13 +136,33 @@ const replyEvent = (
     },
   }) as unknown as OrchestrationV2DomainEvent;
 
-const makeService = (input: {
+/** The phone's own connection, a read-only one, and the desktop, which may change settings. */
+const phoneSession = { sessionId: AuthSessionId.make("session-phone"), scopes: [] };
+const readOnlySession = {
+  sessionId: AuthSessionId.make("session-read-only"),
+  scopes: [AuthOrchestrationReadScope],
+};
+const desktopSession = {
+  sessionId: AuthSessionId.make("session-desktop"),
+  scopes: [AuthSettingsWriteScope],
+};
+
+const makeServices = (input: {
   readonly origin: string;
   readonly events: Queue.Queue<OrchestrationV2DomainEvent>;
   readonly markedThreadIds: ReadonlyArray<ThreadId>;
+  /** Sessions that can still connect; the test revokes one by deleting it and publishing. */
+  readonly activeSessions?: Set<string>;
+  readonly sessionChanges?: PubSub.PubSub<SessionStore.SessionCredentialChange>;
 }) => {
   const store = new Map<string, Uint8Array>();
-  return PhonePushService.make({ apnsOrigin: input.origin }).pipe(
+  const activeSessions =
+    input.activeSessions ??
+    new Set([phoneSession, readOnlySession, desktopSession].map((s) => String(s.sessionId)));
+  return Effect.all({
+    phonePush: PhonePushService.make({ apnsOrigin: input.origin }),
+    settings: ServerSettings.ServerSettingsService,
+  }).pipe(
     Effect.provide(
       Layer.mergeAll(
         NodeServices.layer,
@@ -147,11 +171,17 @@ const makeService = (input: {
           set: (name, value) => Effect.sync(() => void store.set(name, value)),
           remove: (name) => Effect.sync(() => void store.delete(name)),
         }),
-        Layer.mock(ServerSettings.ServerSettingsService)({
-          getSettings: Effect.succeed({
-            ...DEFAULT_SERVER_SETTINGS,
-            phoneAlertThreadIds: [...input.markedThreadIds],
-          }),
+        Layer.mock(SessionStore.SessionStore)({
+          cookieName: "t3_session",
+          legacyCookieName: undefined,
+          listActive: () =>
+            Effect.sync(() => [...activeSessions].map((sessionId) => ({ sessionId }) as never)),
+          subscribeChanges: input.sessionChanges
+            ? PubSub.subscribe(input.sessionChanges).pipe(Effect.map(Stream.fromSubscription))
+            : Effect.succeed(Stream.never),
+        }),
+        ServerSettings.ServerSettingsService.layerTest({
+          phoneAlertThreadIds: [...input.markedThreadIds],
         }),
         Layer.mock(ServerEnvironment.ServerEnvironment)({
           getEnvironmentId: Effect.succeed(environmentId),
@@ -167,6 +197,9 @@ const makeService = (input: {
     ),
   );
 };
+
+const makeService = (input: Parameters<typeof makeServices>[0]) =>
+  makeServices(input).pipe(Effect.map(({ phonePush }) => phonePush));
 
 const device = (deviceId: string, pushToken: string, apsEnvironment: "production" | "sandbox") => ({
   deviceId,
@@ -184,12 +217,15 @@ it.live("signs pushes with the saved key and sends them to every registered phon
     const key = standInKey();
 
     assert.deepStrictEqual(
-      yield* phonePush.registerDevice(device("phone", PRODUCTION_TOKEN, "production")),
+      yield* phonePush.registerDevice(
+        device("phone", PRODUCTION_TOKEN, "production"),
+        phoneSession,
+      ),
       {
         keyConfigured: false,
       },
     );
-    yield* phonePush.registerDevice(device("simulator", SANDBOX_TOKEN, "sandbox"));
+    yield* phonePush.registerDevice(device("simulator", SANDBOX_TOKEN, "sandbox"), phoneSession);
     const noKey = yield* Effect.flip(phonePush.sendTest);
     assert.strictEqual(noKey.reason, "no-key");
 
@@ -248,7 +284,7 @@ it.live("pushes each reply of a marked thread when its run ends, and nothing els
     yield* phonePush.setKey({
       key: { keyId: "KEY1234567", teamId: "TEAM123456", keyFilePath: key.keyFilePath },
     });
-    yield* phonePush.registerDevice(device("phone", PRODUCTION_TOKEN, "production"));
+    yield* phonePush.registerDevice(device("phone", PRODUCTION_TOKEN, "production"), phoneSession);
     yield* phonePush.start();
 
     yield* Queue.offerAll(events, [
@@ -281,5 +317,111 @@ it.live("pushes each reply of a marked thread when its run ends, and nothing els
     const failure = yield* Queue.take(apple.requests);
     assert.deepStrictEqual(failure.payload.aps.alert, { title: "Albert", body: "The run failed." });
     assert.strictEqual(yield* Queue.size(apple.requests), 0);
+  }).pipe(Effect.scoped),
+);
+
+it.live("a phone belongs to the session that registered it", () =>
+  Effect.gen(function* () {
+    const apple = yield* standInApple(() => 200);
+    const events = yield* Queue.unbounded<OrchestrationV2DomainEvent>();
+    const phonePush = yield* makeService({ origin: apple.origin, events, markedThreadIds: [] });
+    yield* phonePush.registerDevice(device("phone", PRODUCTION_TOKEN, "production"), phoneSession);
+
+    // A read-only connection that learned the phone's id can neither remove it nor take its alerts.
+    const removal = yield* Effect.flip(phonePush.unregisterDevice("phone", readOnlySession));
+    assert.strictEqual(removal._tag, "EnvironmentAuthorizationError");
+    const takeover = yield* Effect.flip(
+      phonePush.registerDevice(device("phone", SANDBOX_TOKEN, "production"), readOnlySession),
+    );
+    assert.strictEqual(takeover._tag, "EnvironmentAuthorizationError");
+    assert.deepStrictEqual(
+      (yield* phonePush.status).devices.map((entry) => entry.deviceId),
+      ["phone"],
+    );
+
+    // The same phone, proven by its push token, may register again from a new pairing.
+    yield* phonePush.registerDevice(
+      device("phone", PRODUCTION_TOKEN, "production"),
+      readOnlySession,
+    );
+    // Settings → Phones may remove any phone.
+    yield* phonePush.unregisterDevice("phone", desktopSession);
+    assert.deepStrictEqual((yield* phonePush.status).devices, []);
+  }).pipe(Effect.scoped),
+);
+
+it.live("revoking a phone's session stops its alerts", () =>
+  Effect.gen(function* () {
+    const apple = yield* standInApple(() => 200);
+    const events = yield* Queue.unbounded<OrchestrationV2DomainEvent>();
+    const activeSessions = new Set([String(phoneSession.sessionId)]);
+    const sessionChanges = yield* PubSub.unbounded<SessionStore.SessionCredentialChange>();
+    const phonePush = yield* makeService({
+      origin: apple.origin,
+      events,
+      markedThreadIds: [],
+      activeSessions,
+      sessionChanges,
+    });
+    const key = standInKey();
+    yield* phonePush.setKey({
+      key: { keyId: "KEY1234567", teamId: "TEAM123456", keyFilePath: key.keyFilePath },
+    });
+    yield* phonePush.registerDevice(device("phone", PRODUCTION_TOKEN, "production"), phoneSession);
+    assert.strictEqual((yield* phonePush.sendTest).delivered, 1);
+    yield* Queue.take(apple.requests);
+
+    activeSessions.delete(String(phoneSession.sessionId));
+    const noPhone = yield* Effect.flip(phonePush.sendTest);
+    assert.strictEqual(noPhone.reason, "no-devices");
+    assert.strictEqual(yield* Queue.size(apple.requests), 0);
+    assert.deepStrictEqual((yield* phonePush.status).devices, []);
+  }).pipe(Effect.scoped),
+);
+
+it.live("drops a phone from the list as soon as its session is revoked", () =>
+  Effect.gen(function* () {
+    const apple = yield* standInApple(() => 200);
+    const events = yield* Queue.unbounded<OrchestrationV2DomainEvent>();
+    const sessionChanges = yield* PubSub.unbounded<SessionStore.SessionCredentialChange>();
+    const phonePush = yield* makeService({
+      origin: apple.origin,
+      events,
+      markedThreadIds: [],
+      sessionChanges,
+    });
+    yield* phonePush.registerDevice(device("phone", PRODUCTION_TOKEN, "production"), phoneSession);
+    const statuses = yield* Queue.unbounded<number>();
+    yield* phonePush.statusChanges.pipe(
+      Stream.runForEach((status) => Queue.offer(statuses, status.devices.length)),
+      Effect.forkScoped,
+    );
+    assert.strictEqual(yield* Queue.take(statuses), 1);
+    yield* phonePush.start();
+    yield* PubSub.publish(sessionChanges, {
+      type: "clientRemoved",
+      sessionId: phoneSession.sessionId,
+    });
+    assert.strictEqual(yield* Queue.take(statuses), 0);
+  }).pipe(Effect.scoped),
+);
+
+it.live("toggles from two clients at once each keep the other's thread", () =>
+  Effect.gen(function* () {
+    const apple = yield* standInApple(() => 200);
+    const events = yield* Queue.unbounded<OrchestrationV2DomainEvent>();
+    const { phonePush, settings } = yield* makeServices({
+      origin: apple.origin,
+      events,
+      markedThreadIds: [albert],
+    });
+    yield* Effect.all(
+      [
+        phonePush.setThreadAlert({ threadId: worker, on: true }),
+        phonePush.setThreadAlert({ threadId: albert, on: false }),
+      ],
+      { concurrency: "unbounded" },
+    );
+    assert.deepStrictEqual((yield* settings.getSettings).phoneAlertThreadIds, [worker]);
   }).pipe(Effect.scoped),
 );

@@ -459,6 +459,7 @@ function makeMutableServerSettingsService(
           return next;
         }),
       updateProjectMcpServer: () => Effect.die("Unexpected MCP server update"),
+      updatePhoneAlertThread: () => Effect.die("Unexpected phone alert update"),
       withSettingsSnapshot: (use) => Ref.get(settingsRef).pipe(Effect.flatMap(use)),
       get streamChanges() {
         return Stream.fromPubSub(changes);
@@ -3451,14 +3452,16 @@ it.layer(
           const oauthRead = (read: { readonly windows: boolean } | undefined) =>
             Effect.succeed(
               read && {
-                checkedAt: "2026-11-16T02:04:00.000Z",
-                rateLimits: read.windows
-                  ? claudeOauthUsageRateLimits({
-                      five_hour: window(15),
-                      seven_day: window(25),
-                      extra_usage: null,
-                    })
-                  : undefined,
+                windows: {
+                  checkedAt: "2026-11-16T02:04:00.000Z",
+                  rateLimits: read.windows
+                    ? claudeOauthUsageRateLimits({
+                        five_hour: window(15),
+                        seven_day: window(25),
+                        extra_usage: null,
+                      })
+                    : undefined,
+                },
                 resetCredits: undefined,
               },
             );
@@ -3514,10 +3517,16 @@ it.layer(
           assert.deepStrictEqual(readVersions, ["1.0.0"]);
 
           // A rate-limited read used to publish the CLI's newer windows with no resets, dropping
-          // resets that existed. The last read's resets now stay, aged as of that read.
-          const credits = { availableCount: 2, nextCreditId: "grant_a" };
+          // resets that existed. The last read's resets now stay, aged as of that read, while the
+          // windows keep this check's age so they still replace a live update's older ones.
+          const credits = {
+            checkedAt: "2026-11-16T02:04:00.000Z",
+            availableCount: 2,
+            nextCreditId: "grant_a",
+          };
           const published = {
             ...(yield* check({ windows: true })).usageLimits!,
+            checkedAt: "2026-11-16T02:05:00.000Z",
             resetCredits: credits,
           };
           const accounts: Array<string | undefined> = [];
@@ -3532,29 +3541,27 @@ it.layer(
             scopedLimitNames: undefined,
             resolveOauthUsage: (_version, account) => {
               accounts.push(account);
-              return Effect.succeed({
-                checkedAt: "2026-11-16T02:04:00.000Z",
-                rateLimits: undefined,
-                resetCredits: credits,
-              });
+              return Effect.succeed({ windows: undefined, resetCredits: credits });
             },
           });
           assert.deepStrictEqual(accounts, ["alice@example.com"]);
+          const resolved = resolveUsageLimitsAfterProbe({ published, probed: limited });
           assert.deepStrictEqual(
-            [limited.checkedAt, limited.windows.map((entry) => [entry.id, entry.usedPercent])],
             [
-              "2026-11-16T02:04:00.000Z",
+              resolved?.checkedAt,
+              resolved?.windows.map((entry) => [entry.id, entry.usedPercent]),
+              resolved?.resetCredits,
+            ],
+            [
+              "2026-11-16T02:06:00.000Z",
               [
                 ["five_hour", 10],
                 ["seven_day", 20],
                 ["seven_day_fable", 40],
                 ["monthly_spend", 30],
               ],
+              credits,
             ],
-          );
-          assert.deepStrictEqual(
-            resolveUsageLimitsAfterProbe({ published, probed: limited })?.resetCredits,
-            credits,
           );
         }).pipe(
           Effect.provide(

@@ -26,7 +26,8 @@ import {
   type ThreadGitControlsProps,
 } from "./ThreadGitControls";
 import { ThreadAgentTabs, useAgentTabHeading, useAgentTabs } from "./ThreadAgentTabs";
-import { BottomNavSeats, usePhoneThreadMenuItems } from "../home/BottomNav";
+import { BottomNavSeats, usePhoneThreadMenuItems, useThreadPhoneAlert } from "../home/BottomNav";
+import { phoneAlertMenuItem } from "../home/phone-thread-menu";
 import { useNoHome } from "../home/use-phone-home";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { WorkersDropDown } from "./WorkersDropDown";
@@ -121,7 +122,7 @@ function NoHomeThreadHeader(props: ThreadHeaderProps) {
   const [workersOpen, setWorkersOpen] = useState(false);
   const { threadRef } = props;
   const miniMap = coordinator && threadRef !== undefined;
-  const items = usePhoneThreadMenuItems(threadKey, phoneThreadActions(props, gt, m), {
+  const items = usePhoneThreadMenuItems(threadRef, phoneThreadActions(props, gt, m), {
     workers: !miniMap,
   });
   const heading = agentTab ? agentHeading(agentTab).heading : props.title;
@@ -171,7 +172,11 @@ function HomeThreadHeader(props: ThreadHeaderProps) {
     : undefined;
   const agentTab = useAgentTabs().find((tab) => tab.key === threadKey);
   const agentKey = agentTab ? agentTab.key : null;
-  const items = phoneThreadActions(props, gt, m);
+  const phoneAlert = useThreadPhoneAlert(props.threadRef);
+  const items = [
+    ...phoneThreadActions(props, gt, m),
+    ...(phoneAlert ? [phoneAlertMenuItem(phoneAlert)] : []),
+  ];
   return (
     <AppBar
       title={props.title}

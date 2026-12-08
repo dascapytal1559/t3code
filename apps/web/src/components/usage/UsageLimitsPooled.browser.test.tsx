@@ -89,7 +89,7 @@ describe("UsageLimitsPooled account rows", () => {
             resetsAt: "2026-10-27T16:00:00.000Z",
           },
         ],
-        ...(resets === undefined ? {} : { resetCredits: { availableCount: resets } }),
+        ...(resets === undefined ? {} : { resetCredits: { checkedAt, availableCount: resets } }),
       },
     };
   }

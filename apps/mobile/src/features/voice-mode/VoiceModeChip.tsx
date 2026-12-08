@@ -6,24 +6,15 @@ import { Pressable, View } from "react-native";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
-import type { VoiceModeChipPhase } from "../voice-input/microphoneChip";
-import type { VoiceModeGestures } from "./voiceModeMachine";
+import { environmentThreadShells } from "../../state/threads";
+import { type VoiceModeChipPhase, voiceModeChipEnd } from "../voice-input/microphoneChip";
 import { voiceModeAgentNameAtom } from "./voiceModeAgent";
 import type { ActiveVoiceMode } from "./voiceModeAtom";
 import { VOICE_MODE_ACTION_LABEL, VOICE_MODE_STATUS_LABEL } from "./voiceModeLabels";
-import { voiceModeControls } from "./voiceModeStore";
+import { stopVoiceMode, voiceModeControls } from "./voiceModeStore";
 
 /** The folded chip's width in voice mode: room for the agent's name beside the headphones. */
 export const VOICE_MODE_CHIP_COLLAPSED_WIDTH = 136;
-
-/** The way out of the open microphone: keep what was said, or drop a recording still opening. */
-function closeAction(gestures: VoiceModeGestures) {
-  if (gestures.press === "keep") return { action: "keep", gesture: "press" } as const;
-  if (gestures.triplePress === "discard") {
-    return { action: "discard", gesture: "triplePress" } as const;
-  }
-  return null;
-}
 
 function useAgentName() {
   const gt = useGT();
@@ -76,7 +67,8 @@ export function VoiceModeChipCollapsed(props: {
 
 /**
  * The microphone chip opened in voice mode: what it is doing for which agent, which opens that
- * agent's thread when pressed, and the way out of an open microphone.
+ * agent's thread when pressed while the thread exists, and End or the way out of an open
+ * microphone (`voiceModeChipEnd`).
  */
 export function VoiceModeChipExpanded(props: {
   readonly active: ActiveVoiceMode;
@@ -89,31 +81,40 @@ export function VoiceModeChipExpanded(props: {
   const agent = useAgentName();
   const { view } = props.active;
   const status = m(VOICE_MODE_STATUS_LABEL[view.status]);
-  const close = closeAction(view.gestures);
   const busy = props.phase === "opening" || props.phase === "transcribing";
+  const end = voiceModeChipEnd({ gestures: view.gestures, busy });
+  const close = end.kind === "close" ? end : null;
+  const thread = useAtomValue(environmentThreadShells.threadShellAtom(props.active.threadRef));
+  const label = (
+    <Text className="min-w-0 shrink text-xs font-t3-medium text-foreground" numberOfLines={1}>
+      {gt`${{ status }} · ${{ agent }}`}
+    </Text>
+  );
   return (
     <>
-      <Pressable
-        accessibilityHint={gt`Opens the agent's thread`}
-        accessibilityRole="button"
-        className="min-w-0 flex-1 flex-row items-center gap-1 self-stretch pl-2 active:opacity-70"
-        onPress={() => {
-          props.onCollapse();
-          props.onOpenAgent();
-        }}
-      >
-        <Text className="min-w-0 shrink text-xs font-t3-medium text-foreground" numberOfLines={1}>
-          {gt`${{ status }} · ${{ agent }}`}
-        </Text>
-        {close === null && !busy ? (
-          <SymbolView
-            name="chevron.right"
-            size={11}
-            tintColorClassName="accent-icon-muted"
-            type="monochrome"
-          />
-        ) : null}
-      </Pressable>
+      {thread ? (
+        <Pressable
+          accessibilityHint={gt`Opens the agent's thread`}
+          accessibilityRole="button"
+          className="min-w-0 flex-1 flex-row items-center gap-1 self-stretch pl-2 active:opacity-70"
+          onPress={() => {
+            props.onCollapse();
+            props.onOpenAgent();
+          }}
+        >
+          {label}
+          {end.kind === "end" ? (
+            <SymbolView
+              name="chevron.right"
+              size={11}
+              tintColorClassName="accent-icon-muted"
+              type="monochrome"
+            />
+          ) : null}
+        </Pressable>
+      ) : (
+        <View className="min-w-0 flex-1 flex-row items-center self-stretch pl-2">{label}</View>
+      )}
       {close ? (
         <Pressable
           accessibilityLabel={m(VOICE_MODE_ACTION_LABEL[close.action])}
@@ -143,11 +144,26 @@ export function VoiceModeChipExpanded(props: {
             />
           )}
         </Pressable>
-      ) : busy ? (
+      ) : end.kind === "busy" ? (
         <View accessibilityLabel={status} className="size-[30px] items-center justify-center">
           <AppActivityIndicator size="small" colorClassName="accent-icon-muted" />
         </View>
-      ) : null}
+      ) : (
+        <Pressable
+          accessibilityLabel={gt`End voice mode`}
+          accessibilityRole="button"
+          className="h-[30px] items-center justify-center px-2.5 active:opacity-70"
+          onPress={() => {
+            void Haptics.selectionAsync();
+            props.onCollapse();
+            void stopVoiceMode();
+          }}
+        >
+          <Text className="text-xs font-t3-semibold text-foreground">
+            {gt({ context: "ends voice mode" })`End`}
+          </Text>
+        </Pressable>
+      )}
     </>
   );
 }

@@ -93,6 +93,7 @@ describe("claudeResetCreditsToContract", () => {
           grant({ id: "spent", clears: ["seven_day"], resets_left: 0 }),
         ],
       },
+      "2026-09-22T11:59:00.000Z",
       NOW,
     );
     expect(
@@ -107,7 +108,11 @@ describe("claudeResetCreditsToContract", () => {
       ["weekly_a", "weekly", "Weekly reset", 1],
       ["fable_a", "fable", "Fable reset", 2],
     ]);
-    expect(credits).toMatchObject({ availableCount: 4, nextCreditId: "weekly_a" });
+    expect(credits).toMatchObject({
+      checkedAt: "2026-09-22T11:59:00.000Z",
+      availableCount: 4,
+      nextCreditId: "weekly_a",
+    });
   });
 });
 
@@ -151,8 +156,10 @@ effectIt.layer(NodeServices.layer)("makeClaudeOauthUsageReader", (it) => {
         Effect.provideService(HttpClient.HttpClient, client),
       );
       const read = {
-        checkedAt: expect.any(String),
-        rateLimits: expect.objectContaining({ five_hour: { utilization: 40, resets_at: null } }),
+        windows: {
+          checkedAt: expect.any(String),
+          rateLimits: expect.objectContaining({ five_hour: { utilization: 40, resets_at: null } }),
+        },
         resetCredits: expect.objectContaining({ availableCount: 1, nextCreditId: "grant_a" }),
       };
       expect([linux, darwin]).toEqual([read, read]);
@@ -198,7 +205,7 @@ effectIt.layer(NodeServices.layer)("makeClaudeOauthUsageReader", (it) => {
   );
 
   // The live server read 200 then 429 seconds apart, and each 429 dropped resets that existed.
-  it.effect("keeps the account's last read resets with that read's time when a read fails", () =>
+  it.effect("keeps the account's last read resets, aged as of that read, when a read fails", () =>
     Effect.gen(function* () {
       const { configDir } = yield* writeLogin;
       const answers: Array<readonly [number, unknown]> = [
@@ -234,8 +241,8 @@ effectIt.layer(NodeServices.layer)("makeClaudeOauthUsageReader", (it) => {
         );
       const kinds = (usage: ClaudeResetCredits.ClaudeOauthUsage | undefined) =>
         usage && [
-          usage.checkedAt,
-          usage.rateLimits === undefined,
+          usage.resetCredits?.checkedAt,
+          usage.windows === undefined,
           usage.resetCredits?.options?.map((option) => option.kind),
         ];
 

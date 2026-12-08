@@ -1,6 +1,6 @@
 import type { VoiceInputPhase } from "@t3tools/client-runtime/voice-input";
 
-import type { VoiceModeStatus } from "../voice-mode/voiceModeMachine";
+import type { VoiceModeGestures, VoiceModeStatus } from "../voice-mode/voiceModeMachine";
 
 export type MicrophoneChipPhase = "opening" | "listening" | "transcribing" | "error";
 
@@ -67,4 +67,29 @@ export function resolveMicrophoneChip(input: {
     return { source: "voiceMode", phase: voiceMode };
   }
   return dictation === null ? null : { source: "dictation", phase: dictation };
+}
+
+/**
+ * The control at the end of the opened voice mode chip: the way out of an open microphone (keep
+ * what was said, or drop a recording still opening), a spinner while it works, and otherwise End,
+ * so voice mode can be turned off from any screen, even once its thread is gone.
+ */
+export type VoiceModeChipEnd =
+  | {
+      readonly kind: "close";
+      readonly action: "keep" | "discard";
+      readonly gesture: "press" | "triplePress";
+    }
+  | { readonly kind: "busy" }
+  | { readonly kind: "end" };
+
+export function voiceModeChipEnd(input: {
+  readonly gestures: VoiceModeGestures;
+  readonly busy: boolean;
+}): VoiceModeChipEnd {
+  if (input.gestures.press === "keep") return { kind: "close", action: "keep", gesture: "press" };
+  if (input.gestures.triplePress === "discard") {
+    return { kind: "close", action: "discard", gesture: "triplePress" };
+  }
+  return input.busy ? { kind: "busy" } : { kind: "end" };
 }

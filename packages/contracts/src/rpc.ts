@@ -69,6 +69,7 @@ import {
   PhonePushRegisterResult,
   PhonePushSendResult,
   PhonePushSetKeyInput,
+  PhonePushSetThreadAlertInput,
   PhonePushStatus,
 } from "./phonePush.ts";
 import {
@@ -673,6 +674,7 @@ export const WS_METHODS = {
   phonePushSubscribeStatus: "phonePush.subscribeStatus",
   phonePushSetKey: "phonePush.setKey",
   phonePushSendTest: "phonePush.sendTest",
+  phonePushSetThreadAlert: "phonePush.setThreadAlert",
   serverSearchAcpRegistry: "server.searchAcpRegistry",
   serverPrepareAcpRegistryAgent: "server.prepareAcpRegistryAgent",
   serverUninstallAcpRegistryManagedBinary: "server.uninstallAcpRegistryManagedBinary",
@@ -1221,6 +1223,11 @@ const WsPhonePushSetKeyRpc = Rpc.make(WS_METHODS.phonePushSetKey, {
 const WsPhonePushSendTestRpc = Rpc.make(WS_METHODS.phonePushSendTest, {
   payload: Schema.Struct({}),
   success: PhonePushSendResult,
+  error: Schema.Union([PhonePushError, EnvironmentAuthorizationError]),
+});
+
+const WsPhonePushSetThreadAlertRpc = Rpc.make(WS_METHODS.phonePushSetThreadAlert, {
+  payload: PhonePushSetThreadAlertInput,
   error: Schema.Union([PhonePushError, EnvironmentAuthorizationError]),
 });
 
@@ -2829,6 +2836,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsPhonePushSubscribeStatusRpc,
   WsPhonePushSetKeyRpc,
   WsPhonePushSendTestRpc,
+  WsPhonePushSetThreadAlertRpc,
   WsServerSearchAcpRegistryRpc,
   WsServerPrepareAcpRegistryAgentRpc,
   WsServerUninstallAcpRegistryManagedBinaryRpc,

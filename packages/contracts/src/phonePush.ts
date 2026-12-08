@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 
-import { TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 
 /**
  * Fork: the phone app's push address, which it hands to each paired server. The server then
@@ -16,6 +16,12 @@ export const PhonePushDeviceRegistration = Schema.Struct({
   pushToken: Schema.String.check(Schema.isPattern(/^[0-9a-fA-F]{32,512}$/)),
 });
 export type PhonePushDeviceRegistration = typeof PhonePushDeviceRegistration.Type;
+
+export const PhonePushSetThreadAlertInput = Schema.Struct({
+  threadId: ThreadId,
+  on: Schema.Boolean,
+});
+export type PhonePushSetThreadAlertInput = typeof PhonePushSetThreadAlertInput.Type;
 
 export const PhonePushRegisterResult = Schema.Struct({
   /** False until someone sets this server's APNs key; the device is kept either way. */

@@ -281,6 +281,7 @@ const CODEX_HUB: HubProvider = {
         ...(available
           ? {
               resetCredits: {
+                checkedAt,
                 availableCount: available.length,
                 ...(next
                   ? {

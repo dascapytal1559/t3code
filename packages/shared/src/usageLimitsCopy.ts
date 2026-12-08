@@ -370,6 +370,12 @@ export function formatResetsIn(
 ): string | null {
   const countdown = resetCountdown(window, now);
   if (countdown === null) return null;
+  // `in` follows "Resets <time>", so it never says "resets" again.
+  if (style === "in" && countdown.kind !== "in") {
+    return countdown.kind === "now"
+      ? resolve(msg({ context: "a usage window resets now, after its reset time" })`now`)
+      : resolve(msg({ context: "a usage window resets in a moment" })`momentarily`);
+  }
   if (countdown.kind === "now") return resolve(msg("resets now"));
   if (countdown.kind === "momentarily") return resolve(msg("Resets momentarily"));
   const duration = formatDuration(countdown.ms, resolve);

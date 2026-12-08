@@ -138,6 +138,7 @@ const grantKind = (grant: typeof Grant.Type): ResetKind => {
 
 export function claudeResetCreditsToContract(
   block: unknown,
+  checkedAt: string,
   nowMs: number,
 ): ServerProviderResetCredits | undefined {
   const parsed = decodeCedarEmber(block);
@@ -180,6 +181,7 @@ export function claudeResetCreditsToContract(
   );
   const nextExpiresAt = expiresAt(next);
   return {
+    checkedAt,
     availableCount: next ? live.reduce((sum, grant) => sum + grant.resets_left, 0) : 0,
     ...(nextExpiresAt ? { nextExpiresAt } : {}),
     ...(next ? { nextCreditId: next.id } : {}),
@@ -281,27 +283,34 @@ const fetchClaudeOauthUsage = Effect.fn("readClaudeOauthUsage")(
 const resetCreditsAt = (read: ClaudeOauthUsageRead, now: DateTime.Utc) =>
   claudeResetCreditsToContract(
     Option.getOrUndefined(decodeUsageResponse(read.body))?.cedar_ember,
+    DateTime.formatIso(read.at),
     DateTime.toEpochMillis(now),
   );
 
 export interface ClaudeOauthUsage {
-  readonly checkedAt: string;
   /** Absent when this check's read failed and only an earlier read's banked resets are known. */
-  readonly rateLimits: ReturnType<typeof claudeOauthUsageRateLimits>;
+  readonly windows:
+    | {
+        readonly checkedAt: string;
+        readonly rateLimits: ReturnType<typeof claudeOauthUsageRateLimits>;
+      }
+    | undefined;
   readonly resetCredits: ServerProviderResetCredits | undefined;
 }
 
 /** One usage read yields both the account's windows and its banked resets. */
 const toClaudeOauthUsage = (read: ClaudeOauthUsageRead): ClaudeOauthUsage => ({
-  checkedAt: DateTime.formatIso(read.at),
-  rateLimits: claudeOauthUsageRateLimits(read.body),
+  windows: {
+    checkedAt: DateTime.formatIso(read.at),
+    rateLimits: claudeOauthUsageRateLimits(read.body),
+  },
   resetCredits: resetCreditsAt(read, read.at),
 });
 
 /**
  * Reads one Claude login's usage on every check. Claude rate limits this read, and banked resets
  * change only when claimed or granted, so a failed read keeps the same account's last read resets
- * (expired grants dropped), stamped with that read's time and without its windows.
+ * (expired grants dropped, still aged as of that read) and has no windows.
  */
 export const makeClaudeOauthUsageReader = Effect.fn("makeClaudeOauthUsageReader")(function* (
   configDir: string,
@@ -324,11 +333,7 @@ export const makeClaudeOauthUsageReader = Effect.fn("makeClaudeOauthUsageReader"
     if (last === undefined || last.account !== accountKey) return undefined;
     const resetCredits = resetCreditsAt(last.read, yield* DateTime.now);
     if (!resetCredits) return undefined;
-    return {
-      checkedAt: DateTime.formatIso(last.read.at),
-      rateLimits: undefined,
-      resetCredits,
-    } satisfies ClaudeOauthUsage;
+    return { windows: undefined, resetCredits } satisfies ClaudeOauthUsage;
   });
 });
 

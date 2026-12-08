@@ -19,6 +19,7 @@ import {
   ServerSettings,
   ServerSettingsError,
   type ServerSettingsPatch,
+  type ThreadId,
   type ManagedPolicySummary,
   globalIdleCompaction,
   isSecretReference,
@@ -282,6 +283,15 @@ export function applyProviderInstanceMutation(
 }
 
 /** `settings` with one server in a project's overrides set, or removed with `null`; the rest is kept. */
+function setPhoneAlertThread(
+  settings: ServerSettings,
+  threadId: ThreadId,
+  on: boolean,
+): ServerSettings {
+  const others = settings.phoneAlertThreadIds.filter((id) => id !== threadId);
+  return { ...settings, phoneAlertThreadIds: on ? [...others, threadId] : others };
+}
+
 function setProjectMcpServer(
   settings: ServerSettings,
   projectId: ProjectId,
@@ -384,6 +394,12 @@ export class ServerSettingsService extends Context.Service<
       server: McpServerProjectOverride | null,
     ) => Effect.Effect<ServerSettings, ServerSettingsError>;
 
+    /** Fork: marks or unmarks one thread for phone alerts on the latest settings. */
+    readonly updatePhoneAlertThread: (
+      threadId: ThreadId,
+      on: boolean,
+    ) => Effect.Effect<ServerSettings, ServerSettingsError>;
+
     readonly withSettingsSnapshot: <A, E, R>(
       use: (settings: ServerSettings) => Effect.Effect<A, E, R>,
     ) => Effect.Effect<A, E | ServerSettingsError, R>;
@@ -452,6 +468,10 @@ const makeTest = Effect.fn("serverSettings.makeTest")(function* (
     updateProjectMcpServer: (projectId, name, server) =>
       updateTestSettings((currentSettings) =>
         Effect.succeed(setProjectMcpServer(currentSettings, projectId, name, server)),
+      ),
+    updatePhoneAlertThread: (threadId, on) =>
+      updateTestSettings((currentSettings) =>
+        Effect.succeed(setPhoneAlertThread(currentSettings, threadId, on)),
       ),
     withSettingsSnapshot: (use) =>
       writeSemaphore.withPermits(1)(getSettings.pipe(Effect.flatMap(use))),
@@ -1747,6 +1767,10 @@ const make = Effect.gen(function* () {
     updateProjectMcpServer: (projectId, name, server) =>
       updateAndPersistSettings({}, (current) =>
         Effect.succeed(setProjectMcpServer(current, projectId, name, server)),
+      ),
+    updatePhoneAlertThread: (threadId, on) =>
+      updateAndPersistSettings({}, (current) =>
+        Effect.succeed(setPhoneAlertThread(current, threadId, on)),
       ),
     withSettingsSnapshot,
     get streamChanges() {

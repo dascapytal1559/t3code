@@ -1,11 +1,17 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId } from "@t3tools/contracts";
+import {
+  AuthSettingsWriteScope,
+  DEFAULT_SERVER_SETTINGS,
+  type EnvironmentId,
+} from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { part, plural, T, useGT, Var } from "gt-react";
 import { useState } from "react";
 
+import { useServerConfigs } from "../../state/entities";
 import { usePrimaryEnvironmentId } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
+import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -13,7 +19,6 @@ import { Switch } from "../ui/switch";
 import { toastManager } from "../ui/toast";
 import { SettingsRow } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
-import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
 
 /** Apple names the download `AuthKey_<key id>.p8`. */
 function keyIdFromPath(path: string): string {
@@ -22,7 +27,8 @@ function keyIdFromPath(path: string): string {
 
 /**
  * Fork: this computer's push sender for T3 Fork. Pushes go from this server straight to Apple,
- * signed with an APNs key from the user's own Apple team; see fork/README.md.
+ * signed with an APNs key from the user's own Apple team; see fork/README.md. Every row reads and
+ * writes this computer's server, whatever the Settings scope selector points at.
  */
 export function PhoneNotificationSettings() {
   const environmentId = usePrimaryEnvironmentId();
@@ -36,8 +42,10 @@ function PhonePushRows({ environmentId }: { readonly environmentId: EnvironmentI
     serverEnvironment.phonePushStatus({ environmentId, input: {} }),
   );
   const status = AsyncResult.isSuccess(statusResult) ? statusResult.value : null;
-  const stateAlerts = useScopedSettings((settings) => settings.phoneThreadStateAlerts);
-  const updateSettings = useUpdateScopedSettings();
+  const stateAlerts = (useServerConfigs().get(environmentId)?.settings ?? DEFAULT_SERVER_SETTINGS)
+    .phoneThreadStateAlerts;
+  const canWriteSettings = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
+  const updateSettings = useAtomCommand(serverEnvironment.updateSettings);
   const setKey = useAtomCommand(serverEnvironment.setPhonePushKey);
   const sendTest = useAtomCommand(serverEnvironment.sendPhonePushTest);
   const unregister = useAtomCommand(serverEnvironment.unregisterPhonePushDevice);
@@ -203,14 +211,18 @@ function PhonePushRows({ environmentId }: { readonly environmentId: EnvironmentI
         ) : null}
       </SettingsRow>
       <SettingsRow
-        serverScoped
-        settingKeys={["phoneThreadStateAlerts"]}
         {...setting("phone-thread-state-alerts")}
         description={gt`Off: only threads you mark with Alert my phone reach it, with each reply. On: every thread also alerts when it needs approval or an answer, finishes, or fails.`}
         control={
           <Switch
             checked={stateAlerts}
-            onCheckedChange={(checked) => updateSettings({ phoneThreadStateAlerts: checked })}
+            disabled={!canWriteSettings}
+            onCheckedChange={(checked) =>
+              void updateSettings({
+                environmentId,
+                input: { patch: { phoneThreadStateAlerts: checked } },
+              })
+            }
             aria-label={gt`Phone alerts for every thread`}
           />
         }

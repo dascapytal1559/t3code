@@ -499,7 +499,9 @@ played on the phone.
   button press never opens it unseen. It is dictation's half-round chip on
   the screen's side edge, shared by both: a red dot means listening (with the
   time for dictation, headphones for voice mode), a spinner means opening or
-  writing down. Tap it for the agent, what voice mode is doing and Done. Drag
+  writing down. Tap it for the agent, what voice mode is doing, and End, or the
+  way out of an open microphone; the agent's name opens its thread while the
+  thread exists, so an archived or deleted thread never strands voice mode. Drag
   it to either side and any height; it stays there across launches, kept as a
   side and a share of the height so it is never off screen after rotation.
   Upstream's dictation chip sits fixed on the right and shows only for
@@ -827,15 +829,20 @@ and Apple delivers them to the phone wherever it is.
 What reaches the phone:
 
 - **Alert my phone**, a switch on each pinned agent (the thread's menu on the
-  desktop; on the phone, the seat's long press and the thread's options menu).
+  desktop; on the phone, the seat's and home tile's long press and the
+  thread's options menu). A marked thread keeps its switch once unpinned, so
+  it can still be turned off.
   A marked thread pushes the final reply of each run when it ends, as plain
   text with code blocks left out (a banner shows no Markdown), "The run
   failed." when one fails, and a push when it waits for an approval or an
   answer. Narration between tool calls and T3's own new-session note push
   nothing. The marks are `phoneAlertThreadIds` in that computer's server
-  settings, so every client shows the same switch.
+  settings, so every client shows the same switch, and each switch changes
+  only its own thread there (`phonePush.setThreadAlert`), so two clients
+  never undo each other's toggles.
 - **Phone alerts for every thread** (desktop Settings, Notifications; off by
-  default) adds upstream's alerts for every top-level thread: it needs an
+  default; like the key and phone rows, always this computer's server) adds
+  upstream's alerts for every top-level thread: it needs an
   approval or an answer, it finished, or it failed. Crew, subagents and side
   chats stay quiet, as in [Quiet workers, quiet wakes](#quiet-workers-quiet-wakes).
 - `notify_phone`, an MCP tool an agent calls for a briefing, reminder or nudge:
@@ -870,6 +877,9 @@ The desktop lists the phones it sends to, with **Send test**. **Remove** drops a
 phone you no longer use; a phone you still use comes back at its next
 connection unless its **Phone alerts** switch is off. Turning that switch off,
 or removing the computer from the phone, takes the phone off that computer.
+A phone belongs to the connection that registered it: a read-only connection
+cannot remove it or take its alerts, and revoking that connection stops its
+pushes and drops it from the list.
 Registration needs a direct or tailnet connection; delivery works anywhere. A
 computer that is asleep or off sends nothing. Android is not supported (the
 fork has no Firebase project).

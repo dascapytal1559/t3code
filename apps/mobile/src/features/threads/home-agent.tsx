@@ -9,6 +9,7 @@ import { useGT, useMessages } from "gt-react-native";
 import { Pressable, type PressableProps } from "react-native";
 
 import { Menu } from "../../components/ui/Menu";
+import { usePhoneAlertToggle } from "../home/usePhoneAlertToggle";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { voiceModeAtom } from "../voice-mode/voiceModeAtom";
 import { readAloudSupported, requestVoiceMode, stopVoiceMode } from "../voice-mode/voiceModeStore";
@@ -94,8 +95,8 @@ export type HomeAgentPresentation = ReturnType<typeof useHomeAgent>;
 
 /**
  * Fork: an agent's touch target on the home. A tap opens its thread; a long press offers voice
- * mode (or ending it), the agent's own read-aloud voice, and Unpin, which returns the agent to
- * the Workers section.
+ * mode (or ending it), the agent's own read-aloud voice, Alert my phone, and Unpin, which returns
+ * the agent to the Workers section.
  */
 export function HomeAgentPressable(props: {
   readonly agent: ThreadListV2Item;
@@ -115,6 +116,12 @@ export function HomeAgentPressable(props: {
   const { accessibilityLabel, woke, dismissWoke } = props.presentation;
   const threadKey = scopedThreadKey(thread.environmentId, thread.id);
   const voiceModeOn = useAtomValue(voiceModeAtom)?.threadKey === threadKey;
+  const phoneAlertToggle = usePhoneAlertToggle();
+  const phoneAlert = phoneAlertToggle({
+    environmentId: thread.environmentId,
+    threadId: thread.id,
+    pinnedAgent: true,
+  });
   const menuActions: MenuAction[] = [
     ...(readAloudSupported
       ? [
@@ -125,6 +132,16 @@ export function HomeAgentPressable(props: {
             id: "voice",
             title: gt({ context: "the voice that reads aloud" })`Voice`,
             image: "waveform",
+          },
+        ]
+      : []),
+    ...(phoneAlert
+      ? [
+          {
+            id: "phone-alert",
+            title: gt`Alert my phone`,
+            image: "iphone",
+            state: phoneAlert.on ? ("on" as const) : ("off" as const),
           },
         ]
       : []),
@@ -165,6 +182,7 @@ export function HomeAgentPressable(props: {
       actions={menuActions}
       onPressAction={({ nativeEvent }) => {
         if (nativeEvent.event === "unpin") props.onUnpinThread(thread);
+        if (nativeEvent.event === "phone-alert") phoneAlert?.toggle();
         if (nativeEvent.event === "voice-mode") {
           requestVoiceMode({ environmentId: thread.environmentId, threadId: thread.id });
           props.onSelectThread(thread);

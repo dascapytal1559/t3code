@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { resolveMicrophoneChip } from "./microphoneChip";
+import { resolveMicrophoneChip, voiceModeChipEnd } from "./microphoneChip";
 
 const idle = { dictation: "idle", dictationBoxOnScreen: false, voiceMode: null } as const;
 
@@ -73,5 +73,29 @@ describe("resolveMicrophoneChip", () => {
     expect(
       resolveMicrophoneChip({ ...idle, dictation: "error", voiceMode: "transcribing" }),
     ).toEqual({ source: "voiceMode", phase: "transcribing" });
+  });
+});
+
+describe("voiceModeChipEnd", () => {
+  const closed = { press: "replay", doublePress: "reply", triplePress: null } as const;
+
+  it("offers End whenever the microphone is closed and nothing is being written down", () => {
+    expect(voiceModeChipEnd({ gestures: closed, busy: false })).toEqual({ kind: "end" });
+  });
+
+  it("keeps the way out of an open microphone, and a spinner while it works", () => {
+    expect(
+      voiceModeChipEnd({
+        gestures: { press: "keep", doublePress: "send", triplePress: "discard" },
+        busy: false,
+      }),
+    ).toEqual({ kind: "close", action: "keep", gesture: "press" });
+    expect(
+      voiceModeChipEnd({
+        gestures: { press: null, doublePress: null, triplePress: "discard" },
+        busy: true,
+      }),
+    ).toEqual({ kind: "close", action: "discard", gesture: "triplePress" });
+    expect(voiceModeChipEnd({ gestures: closed, busy: true })).toEqual({ kind: "busy" });
   });
 });

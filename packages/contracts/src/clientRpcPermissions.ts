@@ -39,6 +39,8 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.phonePushUnregisterDevice]: AuthOrchestrationReadScope,
   [WS_METHODS.phonePushSetKey]: AuthSettingsWriteScope,
   [WS_METHODS.phonePushSendTest]: AuthSettingsWriteScope,
+  // The marks are server settings.
+  [WS_METHODS.phonePushSetThreadAlert]: AuthSettingsWriteScope,
   // Listing models spends the stored API key, so only those who can choose a model may.
   [WS_METHODS.serverListTextGeneratorModels]: AuthSettingsWriteScope,
   [WS_METHODS.serverRefreshProviders]: AuthOrchestrationReadScope,

@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { MenuAction } from "@react-native-menu/menu";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useNavigation } from "@react-navigation/native";
 import { AsyncResult } from "effect/reactivity";
 import { useGT, useMessages } from "gt-react-native";
@@ -13,6 +14,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { Menu } from "../../components/ui/Menu";
 import { cn } from "../../lib/cn";
 import { projectIconColorClassNames } from "../../lib/projectIcon";
+import { scopedThreadKey } from "../../lib/scopedEntities";
 import { dispatchRootStackReset, rootStackState } from "../../lib/root-stack-reset";
 import { showRouteInPlace } from "../../native/in-place-routes";
 import { appAtomRegistry } from "../../state/atom-registry";
@@ -49,6 +51,7 @@ import {
   bottomNavShowsWorkersSeat,
   phoneThreadMenuItems,
   type BottomNavCurrent,
+  type PhoneAlertMenuInput,
 } from "./phone-thread-menu";
 import { usePhoneAlertToggle } from "./usePhoneAlertToggle";
 import { useThreadListActions } from "./useThreadListActions";
@@ -141,13 +144,29 @@ function useUnpinAgent() {
   };
 }
 
+/** Fork: "Alert my phone" for an open thread's options menu, or null where it is not offered. */
+export function useThreadPhoneAlert(
+  threadRef: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId } | undefined,
+): PhoneAlertMenuInput | null {
+  const gt = useGT();
+  const agents = useAgentTabs();
+  const phoneAlertToggle = usePhoneAlertToggle();
+  if (threadRef === undefined) return null;
+  const threadKey = scopedThreadKey(threadRef.environmentId, threadRef.threadId);
+  const toggle = phoneAlertToggle({
+    ...threadRef,
+    pinnedAgent: agents.some((agent) => agent.key === threadKey),
+  });
+  return toggle ? { title: gt`Alert my phone`, on: toggle.on, onPress: toggle.toggle } : null;
+}
+
 /**
  * Fork: an iPhone thread's options menu without a home: what the bottom nav's More offered before
  * its seat became Settings. `tools` are the thread's files and terminal. `workers` is false where
  * the bar's own workers mini-map opens them.
  */
 export function usePhoneThreadMenuItems(
-  threadKey: string | undefined,
+  threadRef: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId } | undefined,
   tools: ReadonlyArray<AppBarMenuItem>,
   options: { readonly workers: boolean },
 ): AppBarMenuItem[] {
@@ -157,11 +176,13 @@ export function usePhoneThreadMenuItems(
   const selectTab = useSelectWorkspaceTab();
   const openThread = useOpenNavThread();
   const unpin = useUnpinAgent();
-  const phoneAlertToggle = usePhoneAlertToggle();
+  const phoneAlert = useThreadPhoneAlert(threadRef);
   const voiceMode = useAtomValue(voiceModeAtom);
   const { pinningEnvironmentIds } = useAtomValue(threadListEnvironmentsAtom);
+  const threadKey = threadRef
+    ? scopedThreadKey(threadRef.environmentId, threadRef.threadId)
+    : undefined;
   const openAgent = agents.find((agent) => agent.key === threadKey);
-  const phoneAlert = openAgent ? phoneAlertToggle(openAgent) : null;
   const voiceAgent = agents.find((agent) => agent.key === voiceMode?.threadKey);
   return phoneThreadMenuItems({
     endVoiceMode: voiceMode
@@ -179,9 +200,7 @@ export function usePhoneThreadMenuItems(
             onPress: () => unpin(openAgent),
           }
         : null,
-    phoneAlert: phoneAlert
-      ? { title: gt`Alert my phone`, on: phoneAlert.on, onPress: phoneAlert.toggle }
-      : null,
+    phoneAlert,
     workers: options.workers
       ? {
           title: gt({ context: "thread list section" })`Workers`,
@@ -281,7 +300,7 @@ export function BottomNavSeats(props: { readonly current: BottomNavCurrent }) {
 
   // An agent's seat offers on a long press what its home tile did.
   const seatMenu = (agent: AgentTab) => {
-    const phoneAlert = phoneAlertToggle(agent);
+    const phoneAlert = phoneAlertToggle({ ...agent, pinnedAgent: true });
     const runs = new Map<string, () => void>();
     const entry = (id: string, action: Omit<MenuAction, "id">, run: () => void) => {
       runs.set(id, run);

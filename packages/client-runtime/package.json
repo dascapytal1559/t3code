@@ -84,6 +84,10 @@
       "types": "./src/crewReply.ts",
       "default": "./src/crewReply.ts"
     },
+    "./phone-alerts": {
+      "types": "./src/phoneAlerts.ts",
+      "default": "./src/phoneAlerts.ts"
+    },
     "./thread-row-preview-threads": {
       "types": "./src/threadRowPreviewThreads.ts",
       "default": "./src/threadRowPreviewThreads.ts"

@@ -2674,6 +2674,10 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:send-phone-push-test",
       tag: WS_METHODS.phonePushSendTest,
     }),
+    setPhoneThreadAlert: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:set-phone-thread-alert",
+      tag: WS_METHODS.phonePushSetThreadAlert,
+    }),
     listTextGeneratorModels: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:list-text-generator-models",
       tag: WS_METHODS.serverListTextGeneratorModels,

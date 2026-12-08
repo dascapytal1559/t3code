@@ -46,6 +46,8 @@ export const ServerProviderResetCreditOption = Schema.Struct({
 export type ServerProviderResetCreditOption = typeof ServerProviderResetCreditOption.Type;
 
 export const ServerProviderResetCredits = Schema.Struct({
+  /** When the read that produced these resets ran; can be older than the windows' `checkedAt`. */
+  checkedAt: IsoDateTime,
   availableCount: NonNegativeInt,
   nextExpiresAt: Schema.optional(IsoDateTime),
   /** Pins hub redemption to the displayed credit, including retries from another client. */

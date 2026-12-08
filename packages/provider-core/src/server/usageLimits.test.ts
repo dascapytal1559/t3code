@@ -82,13 +82,13 @@ describe("resolveUsageLimitsAfterProbe", () => {
         { ...session, usedPercent: 95 },
         { ...weekly, usedPercent: 70 },
       ],
-      resetCredits: { availableCount: 2 },
+      resetCredits: { checkedAt: "2026-09-03T12:00:05.000Z", availableCount: 2 },
       externalUsage: { label: "Old dashboard", url: "https://example.com/old" },
     };
     const probed = {
       ...published,
       windows: [{ ...session, usedPercent: 0 }],
-      resetCredits: { availableCount: 1 },
+      resetCredits: { checkedAt: "2026-09-03T12:00:05.000Z", availableCount: 1 },
       externalUsage: { label: "Usage dashboard", url: "https://example.com/usage" },
     };
 

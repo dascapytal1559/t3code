@@ -454,6 +454,10 @@ export function collectHttpQuotaSources(presentations: Parameters<typeof collect
   }));
 }
 
+// Resets can be older than the windows they travel with, so the freshest resets win on their own age.
+const resetCreditsAge = (limits: ServerProviderUsageLimits) =>
+  limits.resetCredits ? Date.parse(limits.resetCredits.checkedAt) : Number.NEGATIVE_INFINITY;
+
 export function collectLimitAccounts(presentations: LimitPresentations): readonly LimitAccount[] {
   const accounts = new Map<string, LimitAccount>();
   const creditSources = new Map<string, LimitAccount>();
@@ -465,15 +469,14 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
     if (
       next.redeem &&
       "sourceId" in next.redeem.input &&
-      (!previousHub || Date.parse(next.limits.checkedAt) > Date.parse(previousHub.limits.checkedAt))
+      (!previousHub || resetCreditsAge(next.limits) > resetCreditsAge(previousHub.limits))
     ) {
       hubRedeems.set(key, next);
     }
     const previousCredit = creditSources.get(key);
     if (
       next.limits.resetCredits &&
-      (!previousCredit ||
-        Date.parse(next.limits.checkedAt) > Date.parse(previousCredit.limits.checkedAt))
+      (!previousCredit || resetCreditsAge(next.limits) > resetCreditsAge(previousCredit.limits))
     ) {
       creditSources.set(key, next);
     }
@@ -1164,6 +1167,7 @@ export function resetCreditsForWindow(
   const first = options[0];
   if (!first) return undefined;
   return {
+    checkedAt: credits.checkedAt,
     availableCount: options.reduce((sum, option) => sum + option.availableCount, 0),
     nextCreditId: first.creditId,
     ...(first.expiresAt ? { nextExpiresAt: first.expiresAt } : {}),
@@ -1361,8 +1365,7 @@ export function collectProviderUsageLimits(
     const previousCredit = previous?.credits;
     const credits =
       snapshot.limits.resetCredits &&
-      (!previousCredit ||
-        Date.parse(snapshot.limits.checkedAt) > Date.parse(previousCredit.limits.checkedAt))
+      (!previousCredit || resetCreditsAge(snapshot.limits) > resetCreditsAge(previousCredit.limits))
         ? snapshot
         : (previousCredit ?? null);
     nativeByAccount.set(key, {
@@ -1395,15 +1398,13 @@ export function collectProviderUsageLimits(
           !limitsNotice(account.usageLimits),
       )
       .sort(
-        (a, b) =>
-          Date.parse(b.account.usageLimits.checkedAt) - Date.parse(a.account.usageLimits.checkedAt),
+        (a, b) => resetCreditsAge(b.account.usageLimits) - resetCreditsAge(a.account.usageLimits),
       )[0];
     const hubCreditId = hubCredits?.account.usageLimits.resetCredits?.nextCreditId;
     const showHubCredits =
       hubCredits &&
       (!credits ||
-        Date.parse(hubCredits.account.usageLimits.checkedAt) >
-          Date.parse(credits.limits.checkedAt));
+        resetCreditsAge(hubCredits.account.usageLimits) > resetCreditsAge(credits.limits));
     const shownCredits = showHubCredits
       ? hubCredits.account.usageLimits.resetCredits
       : credits?.limits.resetCredits;

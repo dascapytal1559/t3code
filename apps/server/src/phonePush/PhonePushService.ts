@@ -1,4 +1,7 @@
 import {
+  type AuthSessionId,
+  EnvironmentAuthorizationError,
+  AuthSettingsWriteScope,
   type OrchestrationV2DomainEvent,
   PhonePushDeviceRegistration,
   PhonePushError,
@@ -29,6 +32,7 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import * as SessionStore from "../auth/SessionStore.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import { isSessionRotationMessage } from "../orchestration-v2/ColdClear.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
@@ -59,8 +63,17 @@ export class PhonePushService extends Context.Service<
   {
     readonly registerDevice: (
       device: PhonePushDeviceRegistration,
-    ) => Effect.Effect<PhonePushRegisterResult, PhonePushError>;
-    readonly unregisterDevice: (deviceId: string) => Effect.Effect<void, PhonePushError>;
+      caller: PhonePushCaller,
+    ) => Effect.Effect<PhonePushRegisterResult, PhonePushError | EnvironmentAuthorizationError>;
+    readonly unregisterDevice: (
+      deviceId: string,
+      caller: PhonePushCaller,
+    ) => Effect.Effect<void, PhonePushError | EnvironmentAuthorizationError>;
+    /** Marks or unmarks one thread on the latest settings, so a toggle from another client is kept. */
+    readonly setThreadAlert: (input: {
+      readonly threadId: ThreadId;
+      readonly on: boolean;
+    }) => Effect.Effect<void, PhonePushError>;
     readonly status: Effect.Effect<PhonePushStatus, PhonePushError>;
     /** The status now, then again after every change to the key or the phones. */
     readonly statusChanges: Stream.Stream<PhonePushStatus, PhonePushError>;
@@ -80,6 +93,24 @@ export class PhonePushService extends Context.Service<
   }
 >()("t3/phonePush/PhonePushService") {}
 
+/**
+ * Who asks to add or remove a phone. A phone belongs to the session that registered it: only that
+ * session, or one that may change settings, can replace or remove it, and revoking the session
+ * stops its pushes.
+ */
+export interface PhonePushCaller {
+  readonly sessionId: AuthSessionId;
+  readonly scopes: ReadonlyArray<string>;
+}
+
+const managesPhones = (caller: PhonePushCaller) => caller.scopes.includes(AuthSettingsWriteScope);
+
+const notYourPhone = () =>
+  new EnvironmentAuthorizationError({
+    message: "This phone was registered by another connection.",
+    requiredScope: AuthSettingsWriteScope,
+  });
+
 const KEY_SECRET = "phone-push-apns-key";
 const DEVICES_SECRET = "phone-push-devices";
 
@@ -90,6 +121,7 @@ const StoredKey = Schema.Struct({
 });
 const StoredDevice = Schema.Struct({
   ...PhonePushDeviceRegistration.fields,
+  sessionId: Schema.String,
   registeredAt: Schema.String,
 });
 type StoredDevice = typeof StoredDevice.Type;
@@ -105,6 +137,7 @@ export const make = Effect.fn("PhonePushService.make")(function* (options?: {
   readonly apnsOrigin?: string;
 }) {
   const secrets = yield* ServerSecretStore.ServerSecretStore;
+  const sessions = yield* SessionStore.SessionStore;
   const settings = yield* ServerSettings.ServerSettingsService;
   const serverEnvironment = yield* ServerEnvironment.ServerEnvironment;
   const threads = yield* ThreadManagement.ThreadManagementService;
@@ -164,20 +197,28 @@ export const make = Effect.fn("PhonePushService.make")(function* (options?: {
   const loadDevices = Effect.gen(function* () {
     const cached = yield* Ref.get(devicesRef);
     if (cached !== undefined) return cached;
+    // Phones register again whenever they connect, so a list that no longer reads starts empty
+    // rather than stopping every push.
     const devices = Option.getOrElse(
-      yield* readSecret(DEVICES_SECRET, StoredDevicesJson),
+      yield* readSecret(DEVICES_SECRET, StoredDevicesJson).pipe(
+        Effect.catch((error) =>
+          Effect.logWarning("phone list unreadable; starting empty", { error: error.detail }).pipe(
+            Effect.as(Option.none<ReadonlyArray<StoredDevice>>()),
+          ),
+        ),
+      ),
       () => [],
     );
     yield* Ref.set(devicesRef, devices);
     return devices;
   });
-  const updateDevices = (
-    change: (devices: ReadonlyArray<StoredDevice>) => ReadonlyArray<StoredDevice>,
+  const updateDevices = <E = never>(
+    change: (devices: ReadonlyArray<StoredDevice>) => Effect.Effect<ReadonlyArray<StoredDevice>, E>,
   ) =>
     writes.withPermits(1)(
       Effect.gen(function* () {
         const before = yield* loadDevices;
-        const after = change(before);
+        const after = yield* change(before);
         if (after === before) return;
         yield* writeSecret(DEVICES_SECRET, StoredDevicesJson, after);
         yield* Ref.set(devicesRef, after);
@@ -208,38 +249,82 @@ export const make = Effect.fn("PhonePushService.make")(function* (options?: {
 
   const registerDevice: PhonePushService["Service"]["registerDevice"] = Effect.fn(
     "PhonePushService.registerDevice",
-  )(function* (device) {
+  )(function* (device, caller) {
     const registeredAt = DateTime.formatIso(yield* DateTime.now);
     yield* updateDevices((devices) => {
       const existing = devices.find((entry) => entry.deviceId === device.deviceId);
+      // Knowing a phone's id is not enough to take it over: the push token, which only that phone
+      // and this server hold, proves it is the same phone.
+      if (
+        existing !== undefined &&
+        existing.sessionId !== caller.sessionId &&
+        existing.pushToken !== device.pushToken &&
+        !managesPhones(caller)
+      ) {
+        return Effect.fail(notYourPhone());
+      }
       if (
         existing !== undefined &&
         existing.pushToken === device.pushToken &&
         existing.label === device.label &&
         existing.bundleId === device.bundleId &&
-        existing.apsEnvironment === device.apsEnvironment
+        existing.apsEnvironment === device.apsEnvironment &&
+        existing.sessionId === caller.sessionId
       ) {
-        return devices;
+        return Effect.succeed(devices);
       }
       // A reinstall can bring an old token back under a new id; the token names the phone.
-      return [
+      return Effect.succeed([
         ...devices.filter(
           (entry) => entry.deviceId !== device.deviceId && entry.pushToken !== device.pushToken,
         ),
-        { ...device, registeredAt },
-      ];
+        { ...device, sessionId: caller.sessionId, registeredAt },
+      ]);
     });
     return { keyConfigured: Option.isSome(yield* loadKey) };
   });
 
   const unregisterDevice: PhonePushService["Service"]["unregisterDevice"] = Effect.fn(
     "PhonePushService.unregisterDevice",
-  )(function* (deviceId) {
-    yield* updateDevices((devices) =>
-      devices.some((entry) => entry.deviceId === deviceId)
-        ? devices.filter((entry) => entry.deviceId !== deviceId)
-        : devices,
+  )(function* (deviceId, caller) {
+    yield* updateDevices((devices) => {
+      const existing = devices.find((entry) => entry.deviceId === deviceId);
+      if (existing === undefined) return Effect.succeed(devices);
+      if (existing.sessionId !== caller.sessionId && !managesPhones(caller)) {
+        return Effect.fail(notYourPhone());
+      }
+      return Effect.succeed(devices.filter((entry) => entry !== existing));
+    });
+  });
+
+  const withoutSession = (sessionIds: (sessionId: string) => boolean) =>
+    updateDevices((devices) =>
+      Effect.succeed(
+        devices.some((device) => sessionIds(device.sessionId))
+          ? devices.filter((device) => !sessionIds(device.sessionId))
+          : devices,
+      ),
     );
+
+  /** The phones whose session can still connect; the rest are dropped. A revoked phone gets nothing. */
+  const activeDevices = Effect.gen(function* () {
+    const active = new Set(
+      (yield* sessions
+        .listActive()
+        .pipe(Effect.mapError(storeError("Could not read this server's sessions.")))).map(
+        (session) => String(session.sessionId),
+      ),
+    );
+    yield* withoutSession((sessionId) => !active.has(sessionId));
+    return yield* loadDevices;
+  });
+
+  const setThreadAlert: PhonePushService["Service"]["setThreadAlert"] = Effect.fn(
+    "PhonePushService.setThreadAlert",
+  )(function* ({ threadId, on }) {
+    yield* settings
+      .updatePhoneAlertThread(threadId, on)
+      .pipe(Effect.mapError(storeError("Could not save the thread's phone alerts.")));
   });
 
   const setKey: PhonePushService["Service"]["setKey"] = Effect.fn("PhonePushService.setKey")(
@@ -291,7 +376,7 @@ export const make = Effect.fn("PhonePushService.make")(function* (options?: {
         detail: "This computer has no APNs key yet. Set one in Settings → Notifications.",
       });
     }
-    const devices = yield* loadDevices;
+    const devices = yield* activeDevices;
     if (devices.length === 0) {
       return yield* new PhonePushError({
         reason: "no-devices",
@@ -340,7 +425,9 @@ export const make = Effect.fn("PhonePushService.make")(function* (options?: {
       });
     }
     if (gone.size > 0) {
-      yield* updateDevices((current) => current.filter((device) => !gone.has(device.deviceId)));
+      yield* updateDevices((current) =>
+        Effect.succeed(current.filter((device) => !gone.has(device.deviceId))),
+      );
     }
     if (failures.length > 0) {
       yield* Effect.logWarning("phone push not delivered to every device", { failures });
@@ -457,6 +544,26 @@ export const make = Effect.fn("PhonePushService.make")(function* (options?: {
 
   const start: PhonePushService["Service"]["start"] = Effect.fn("PhonePushService.start")(
     function* () {
+      // Sending checks sessions itself; these keep the Phones list in Settings current.
+      const sessionChanges = yield* sessions.subscribeChanges;
+      yield* activeDevices.pipe(
+        Effect.catch((error) =>
+          Effect.logWarning("could not drop phones of ended sessions", { error: error.detail }),
+        ),
+      );
+      yield* forkParked(
+        Stream.runForEach(sessionChanges, (change) =>
+          change.type === "clientRemoved"
+            ? withoutSession((sessionId) => sessionId === change.sessionId).pipe(
+                Effect.catch((error) =>
+                  Effect.logWarning("could not drop a revoked session's phone", {
+                    error: error.detail,
+                  }),
+                ),
+              )
+            : Effect.void,
+        ),
+      );
       yield* forkParked(
         Stream.runForEach(threads.streamDomainEvents, (event) =>
           handleEvent(event).pipe(
@@ -472,6 +579,7 @@ export const make = Effect.fn("PhonePushService.make")(function* (options?: {
   return PhonePushService.of({
     registerDevice,
     unregisterDevice,
+    setThreadAlert,
     status,
     statusChanges,
     setKey,

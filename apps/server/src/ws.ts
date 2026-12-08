@@ -3707,9 +3707,11 @@ export const layerWsRpc = (
           }),
         [WS_METHODS.serverDiscoverSourceControl]: (_input) => sourceControlDiscovery.discover,
         [WS_METHODS.serverCheckSecretSource]: (input) => secretCheck.check(input.source),
-        [WS_METHODS.phonePushRegisterDevice]: (input) => phonePush.registerDevice(input),
+        [WS_METHODS.phonePushRegisterDevice]: (input) =>
+          phonePush.registerDevice(input, currentSession),
         [WS_METHODS.phonePushUnregisterDevice]: ({ deviceId }) =>
-          phonePush.unregisterDevice(deviceId),
+          phonePush.unregisterDevice(deviceId, currentSession),
+        [WS_METHODS.phonePushSetThreadAlert]: (input) => phonePush.setThreadAlert(input),
         [WS_METHODS.phonePushSetKey]: (input) => phonePush.setKey(input),
         [WS_METHODS.phonePushSendTest]: (_input) => phonePush.sendTest,
         [WS_METHODS.serverGetTraceDiagnostics]: (_input) =>

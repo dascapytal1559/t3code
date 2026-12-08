@@ -1,36 +1,30 @@
+import { threadPhoneAlertsSwitch } from "@t3tools/client-runtime/phone-alerts";
 import { isPinnedAgentThread, type ScopedThreadRef } from "@t3tools/contracts";
 
 import { readEnvironment } from "./environments";
 import { serverEnvironment } from "./server";
 import { useAtomCommand } from "./use-atom-command";
 
-/**
- * Fork: "Alert my phone" on a pinned agent thread. Null hides the menu item: the thread is not a
- * pinned agent, or its environment's settings have not loaded.
- */
+/** Fork: "Alert my phone" on a thread; null hides the menu item (see `threadPhoneAlertsSwitch`). */
 export function readThreadPhoneAlerts(
   thread: Parameters<typeof isPinnedAgentThread>[0],
   threadRef: ScopedThreadRef,
 ): boolean | null {
-  if (!isPinnedAgentThread(thread)) return null;
-  return (
-    readEnvironment(threadRef.environmentId)?.serverConfig?.settings.phoneAlertThreadIds.includes(
-      threadRef.threadId,
-    ) ?? null
-  );
+  return threadPhoneAlertsSwitch({
+    pinnedAgent: isPinnedAgentThread(thread),
+    threadId: threadRef.threadId,
+    markedThreadIds: readEnvironment(threadRef.environmentId)?.serverConfig?.settings
+      .phoneAlertThreadIds,
+  });
 }
 
 export function useSetThreadPhoneAlerts() {
-  const updateSettings = useAtomCommand(serverEnvironment.updateSettings, {
+  const setThreadAlert = useAtomCommand(serverEnvironment.setPhoneThreadAlert, {
     reportFailure: false,
   });
-  return (threadRef: ScopedThreadRef, on: boolean) => {
-    const others = (
-      readEnvironment(threadRef.environmentId)?.serverConfig?.settings.phoneAlertThreadIds ?? []
-    ).filter((id) => id !== threadRef.threadId);
-    return updateSettings({
+  return (threadRef: ScopedThreadRef, on: boolean) =>
+    setThreadAlert({
       environmentId: threadRef.environmentId,
-      input: { patch: { phoneAlertThreadIds: on ? [...others, threadRef.threadId] : others } },
+      input: { threadId: threadRef.threadId, on },
     });
-  };
 }

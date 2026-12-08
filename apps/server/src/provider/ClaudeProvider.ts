@@ -689,14 +689,14 @@ export const claudeUsageLimits = Effect.fn("claudeUsageLimits")(function* (input
       ? yield* resolveOauthUsage(version, capabilities.email)
       : undefined;
   const usage =
-    oauthUsage?.rateLimits && probedUsage?.rate_limits
+    oauthUsage?.windows?.rateLimits && probedUsage?.rate_limits
       ? {
           // The direct read skips spend, so the probe's spend stays.
           response: {
             rate_limits_available: true,
-            rate_limits: { ...probedUsage.rate_limits, ...oauthUsage.rateLimits },
+            rate_limits: { ...probedUsage.rate_limits, ...oauthUsage.windows.rateLimits },
           },
-          checkedAt: oauthUsage.checkedAt,
+          checkedAt: oauthUsage.windows.checkedAt,
         }
       : probedUsage
         ? { response: probedUsage, checkedAt: capabilities.usageCheckedAt ?? checkedAt }
@@ -706,13 +706,8 @@ export const claudeUsageLimits = Effect.fn("claudeUsageLimits")(function* (input
     : scopedLimitNames
       ? yield* recordClaudeUsageResponse(scopedLimitNames, usage)
       : claudeUsageResponseToLimits(usage).limits;
-  if (!oauthUsage?.resetCredits) return usageLimits;
-  // Resets kept from an earlier read show that read's age, never this check's.
-  const oldest =
-    Date.parse(oauthUsage.checkedAt) < Date.parse(usageLimits.checkedAt)
-      ? oauthUsage.checkedAt
-      : usageLimits.checkedAt;
-  return { ...usageLimits, checkedAt: oldest, resetCredits: oauthUsage.resetCredits };
+  const resetCredits = oauthUsage?.resetCredits;
+  return resetCredits ? { ...usageLimits, resetCredits } : usageLimits;
 });
 
 export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(function* (
