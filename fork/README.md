@@ -3883,6 +3883,19 @@ the edited text to the stash and removes the queued message, but only when it
 has no attachments or context records; the bookmark, which carries them, is the
 fork's.
 
+## No keycaps on Send now
+
+The first queued message's **Send now** button shows no shortcut keycaps; its
+tooltip still names the shortcut, and `Ctrl+Enter` still sends it.
+Upstream ([#49707](https://github.com/pingdotgg/t3code/pull/49707)) added
+inline `⌃ ↵` keycaps to that button with the `Ctrl+Enter` binding, because the
+shortcut was otherwise hidden in the hover tooltip; the fork drops them because
+the captain does not want them there.
+Carry forward: the absent `KbdGroup` inside the Send now `Button` in
+`QueuedRunsControl.tsx`; other keycaps in the app are upstream's, unchanged.
+
+Upstream: none. It shows the keycaps.
+
 ## Photo originals for agents
 
 When a photo is downscaled or converted before sending, agents also get the file

@@ -61,6 +61,7 @@ Every difference from upstream, in the order [fork/README.md](fork/README.md) de
 - [Which device sent it](fork/README.md#which-device-sent-it): every message records whether it came from the phone, the computer or an agent.
 - [Work records its cause](fork/README.md#work-records-its-cause): each worker records which of your prompts started it.
 - [Stash a queued message](fork/README.md#stash-a-queued-message): move a queued message into the stash with its images and files.
+- [No keycaps on Send now](fork/README.md#no-keycaps-on-send-now): the queued message's Send now button shows no shortcut keys; its tooltip still names Ctrl+Enter.
 - [Photo originals for agents](fork/README.md#photo-originals-for-agents): agents can read a photo exactly as you picked it, EXIF included, beside its downscaled copy.
 - [Take a photo from the phone](fork/README.md#take-a-photo-from-the-phone): the phone's + button opens the camera and attaches the shot.
 - [Telemetry off](fork/README.md#telemetry-off): nothing is sent unless you opt in.
