@@ -839,7 +839,8 @@ What reaches the phone:
   nothing. The marks are `phoneAlertThreadIds` in that computer's server
   settings, so every client shows the same switch, and each switch changes
   only its own thread there (`phonePush.setThreadAlert`), so two clients
-  never undo each other's toggles.
+  never undo each other's toggles. A client without permission to change
+  those settings does not show it.
 - **Phone alerts for every thread** (desktop Settings, Notifications; off by
   default; like the key and phone rows, always this computer's server) adds
   upstream's alerts for every top-level thread: it needs an
@@ -4274,8 +4275,9 @@ phone has no timeline minimap, so it is untouched.
 Carry forward: `timelineMinimapEnabled` in `ClientSettingsSchema`
 (`packages/contracts/src/settings.ts`), its row in
 `AppearanceSettingsPanel.tsx` with the search entry in `settingsSearch.ts` and
-the reset lists in `SettingsPanels.tsx`, and the two uses in
-`MessagesTimeline.tsx` (the derived items and the `TimelineMinimap` mount);
+the reset lists in `SettingsPanels.tsx`, and the three uses in
+`MessagesTimeline.tsx` (the derived items, the refresh when it turns on, and
+the `TimelineMinimap` mount);
 `TimelineMinimap.tsx` itself is upstream's, unchanged.
 
 Upstream: none.

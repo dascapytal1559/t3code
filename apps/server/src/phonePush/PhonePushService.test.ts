@@ -17,7 +17,9 @@ import {
   RunId,
   ThreadId,
 } from "@t3tools/contracts";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
@@ -48,7 +50,7 @@ interface ApnsRequest {
 }
 
 /** Answers every push with `answer(token)`, and hands each request to the test in order. */
-const standInApple = (answer: (deviceToken: string) => number) =>
+const standInApple = (answer: (deviceToken: string) => number | "reset") =>
   Effect.gen(function* () {
     const requests = yield* Queue.unbounded<ApnsRequest>();
     const server = NodeHttp2.createServer();
@@ -59,6 +61,11 @@ const standInApple = (answer: (deviceToken: string) => number) =>
       stream.on("end", () => {
         const status = answer(String(headers[":path"]).split("/").at(-1) ?? "");
         Queue.offerUnsafe(requests, { headers, payload: JSON.parse(text) });
+        if (status === "reset") {
+          stream.on("error", () => undefined);
+          stream.close(NodeHttp2.constants.NGHTTP2_INTERNAL_ERROR);
+          return;
+        }
         stream.respond({ ":status": status });
         stream.end(status === 410 ? JSON.stringify({ reason: "Unregistered" }) : "");
       });
@@ -154,8 +161,11 @@ const makeServices = (input: {
   /** Sessions that can still connect; the test revokes one by deleting it and publishing. */
   readonly activeSessions?: Set<string>;
   readonly sessionChanges?: PubSub.PubSub<SessionStore.SessionCredentialChange>;
+  readonly store?: Map<string, Uint8Array>;
+  /** Runs after a read takes its snapshot of the store, before the reader gets it. */
+  readonly onSecretRead?: (name: string) => Effect.Effect<void>;
 }) => {
-  const store = new Map<string, Uint8Array>();
+  const store = input.store ?? new Map<string, Uint8Array>();
   const activeSessions =
     input.activeSessions ??
     new Set([phoneSession, readOnlySession, desktopSession].map((s) => String(s.sessionId)));
@@ -167,7 +177,11 @@ const makeServices = (input: {
       Layer.mergeAll(
         NodeServices.layer,
         Layer.mock(ServerSecretStore.ServerSecretStore)({
-          get: (name) => Effect.succeed(Option.fromNullishOr(store.get(name))),
+          get: (name) =>
+            Effect.suspend(() => {
+              const value = Option.fromNullishOr(store.get(name));
+              return (input.onSecretRead?.(name) ?? Effect.void).pipe(Effect.as(value));
+            }),
           set: (name, value) => Effect.sync(() => void store.set(name, value)),
           remove: (name) => Effect.sync(() => void store.delete(name)),
         }),
@@ -268,6 +282,133 @@ it.live("signs pushes with the saved key and sends them to every registered phon
     );
     yield* phonePush.setKey({ key: null });
     assert.isNull((yield* phonePush.status).key);
+  }).pipe(Effect.scoped),
+);
+
+it.live("reports each phone's own answer when another phone's push fails", () =>
+  Effect.gen(function* () {
+    const BROKEN_TOKEN = "c".repeat(64);
+    const apple = yield* standInApple((token) =>
+      token === SANDBOX_TOKEN ? 410 : token === BROKEN_TOKEN ? "reset" : 200,
+    );
+    const events = yield* Queue.unbounded<OrchestrationV2DomainEvent>();
+    const phonePush = yield* makeService({ origin: apple.origin, events, markedThreadIds: [] });
+    const key = standInKey();
+    yield* phonePush.setKey({
+      key: { keyId: "KEY1234567", teamId: "TEAM123456", keyFilePath: key.keyFilePath },
+    });
+    yield* phonePush.registerDevice(device("phone", PRODUCTION_TOKEN, "production"), phoneSession);
+    yield* phonePush.registerDevice(device("gone", SANDBOX_TOKEN, "production"), phoneSession);
+    yield* phonePush.registerDevice(device("broken", BROKEN_TOKEN, "production"), phoneSession);
+
+    const result = yield* phonePush.sendTest;
+    assert.strictEqual(result.delivered, 1);
+    assert.deepStrictEqual(result.failures.map((failure) => failure.device).toSorted(), [
+      "broken's iPhone",
+      "gone's iPhone",
+    ]);
+    assert.deepStrictEqual(
+      (yield* phonePush.status).devices.map((entry) => entry.deviceId),
+      ["phone", "broken"],
+    );
+  }).pipe(Effect.scoped),
+);
+
+it.live("reads a damaged saved key once, until a new key replaces it", () =>
+  Effect.gen(function* () {
+    const apple = yield* standInApple(() => 200);
+    const events = yield* Queue.unbounded<OrchestrationV2DomainEvent>();
+    const store = new Map([["phone-push-apns-key", new TextEncoder().encode("not json")]]);
+    let keyReads = 0;
+    const phonePush = yield* makeService({
+      origin: apple.origin,
+      events,
+      markedThreadIds: [],
+      store,
+      onSecretRead: (name) =>
+        Effect.sync(() => {
+          if (name === "phone-push-apns-key") keyReads += 1;
+        }),
+    });
+
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const damaged = yield* Effect.flip(phonePush.status);
+      assert.strictEqual(damaged.reason, "store");
+    }
+    assert.strictEqual(keyReads, 1);
+
+    const key = standInKey();
+    const status = yield* phonePush.setKey({
+      key: { keyId: "KEY1234567", teamId: "TEAM123456", keyFilePath: key.keyFilePath },
+    });
+    assert.deepStrictEqual(status.key, { keyId: "KEY1234567", teamId: "TEAM123456" });
+  }).pipe(Effect.scoped),
+);
+
+/** Holds the first read of `held` until released; `started` resolves once it has its snapshot. */
+const holdFirstRead = (held: string) =>
+  Effect.gen(function* () {
+    const started = yield* Deferred.make<void>();
+    const release = yield* Deferred.make<void>();
+    let reads = 0;
+    const onSecretRead = (name: string) =>
+      name === held && ++reads === 1
+        ? Deferred.succeed(started, undefined).pipe(Effect.andThen(Deferred.await(release)))
+        : Effect.void;
+    return { started, release, onSecretRead };
+  });
+
+it.live("keeps a phone that registers while the phones are first being read", () =>
+  Effect.gen(function* () {
+    const apple = yield* standInApple(() => 200);
+    const events = yield* Queue.unbounded<OrchestrationV2DomainEvent>();
+    const hold = yield* holdFirstRead("phone-push-devices");
+    const phonePush = yield* makeService({
+      origin: apple.origin,
+      events,
+      markedThreadIds: [],
+      onSecretRead: hold.onSecretRead,
+    });
+
+    const firstLook = yield* Effect.forkChild(phonePush.status);
+    yield* Deferred.await(hold.started);
+    yield* phonePush.registerDevice(device("phone", PRODUCTION_TOKEN, "production"), phoneSession);
+    yield* Deferred.succeed(hold.release, undefined);
+    yield* Fiber.join(firstLook);
+
+    yield* phonePush.registerDevice(device("simulator", SANDBOX_TOKEN, "sandbox"), phoneSession);
+    assert.deepStrictEqual(
+      (yield* phonePush.status).devices.map((entry) => entry.deviceId),
+      ["phone", "simulator"],
+    );
+  }).pipe(Effect.scoped),
+);
+
+it.live("keeps a new key saved while the key is first being read", () =>
+  Effect.gen(function* () {
+    const apple = yield* standInApple(() => 200);
+    const events = yield* Queue.unbounded<OrchestrationV2DomainEvent>();
+    const hold = yield* holdFirstRead("phone-push-apns-key");
+    const phonePush = yield* makeService({
+      origin: apple.origin,
+      events,
+      markedThreadIds: [],
+      onSecretRead: hold.onSecretRead,
+    });
+
+    const firstLook = yield* Effect.forkChild(phonePush.status);
+    yield* Deferred.await(hold.started);
+    const key = standInKey();
+    yield* phonePush.setKey({
+      key: { keyId: "KEY1234567", teamId: "TEAM123456", keyFilePath: key.keyFilePath },
+    });
+    yield* Deferred.succeed(hold.release, undefined);
+    yield* Fiber.join(firstLook);
+
+    assert.deepStrictEqual((yield* phonePush.status).key, {
+      keyId: "KEY1234567",
+      teamId: "TEAM123456",
+    });
   }).pipe(Effect.scoped),
 );
 

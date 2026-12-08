@@ -1,4 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
+import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import {
+  type AtomCommandResult,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
 import {
   AuthSettingsWriteScope,
   DEFAULT_SERVER_SETTINGS,
@@ -8,6 +13,7 @@ import { AsyncResult } from "effect/reactivity";
 import { part, plural, T, useGT, Var } from "gt-react";
 import { useState } from "react";
 
+import { m as resolveMessage } from "../../i18n/messages";
 import { useServerConfigs } from "../../state/entities";
 import { usePrimaryEnvironmentId } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
@@ -55,6 +61,16 @@ function PhonePushRows({ environmentId }: { readonly environmentId: EnvironmentI
   const [teamId, setTeamId] = useState("");
   const [busy, setBusy] = useState(false);
 
+  const reportFailure = (title: string, result: AtomCommandResult<unknown, unknown>) => {
+    if (result._tag !== "Failure") return;
+    const error = squashAtomCommandFailure(result);
+    toastManager.add({
+      type: "error",
+      title,
+      description: thrownErrorMessage(error, resolveMessage) ?? undefined,
+    });
+  };
+
   const saveKey = async () => {
     setBusy(true);
     const result = await setKey({
@@ -69,13 +85,14 @@ function PhonePushRows({ environmentId }: { readonly environmentId: EnvironmentI
     });
     setBusy(false);
     if (result._tag === "Success") setEditing(false);
+    else reportFailure(gt`Could not save the key`, result);
   };
 
   const test = async () => {
     setBusy(true);
     const result = await sendTest({ environmentId, input: {} });
     setBusy(false);
-    if (result._tag !== "Success") return;
+    if (result._tag !== "Success") return reportFailure(gt`Could not send the test`, result);
     const { delivered, failures } = result.value;
     toastManager.add({
       type: failures.length === 0 ? "success" : "warning",

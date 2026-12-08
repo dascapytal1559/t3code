@@ -314,7 +314,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
     const readOauthUsage = (version: string, account: string | undefined) =>
       usageAccess.pipe(
         Effect.flatMap((allowed) =>
-          allowed ? oauthUsageReader(version, account) : Effect.undefined,
+          allowed ? oauthUsageReader.read(version, account) : Effect.undefined,
         ),
         Effect.provideService(HttpClient.HttpClient, httpClient),
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
@@ -482,9 +482,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
         return yield* resetCreditCoordinator.redeem(
           configDir,
           (requestId) =>
-            ClaudeResetCredits.consumeClaudeResetCredit({
-              configDir,
-              cliEnvironment,
+            oauthUsageReader.consume({
               accountConfigPath,
               version,
               grantId,

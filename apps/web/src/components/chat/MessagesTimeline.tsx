@@ -1040,10 +1040,10 @@ const ConversationTimeline = memo(function ConversationTimeline({
     });
   });
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the minimap skips refreshes until the restore commits, and the restore can land without a scroll event
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the minimap skips refreshes until the restore commits, and the restore or turning the minimap on can land without a scroll event
   useLayoutEffect(() => {
-    if (!restoringThreadPosition) scheduleMinimapRefresh();
-  }, [restoringThreadPosition, scheduleMinimapRefresh]);
+    if (timelineMinimapEnabled && !restoringThreadPosition) scheduleMinimapRefresh();
+  }, [restoringThreadPosition, scheduleMinimapRefresh, timelineMinimapEnabled]);
 
   // The measurement the last remember wrote, so a follow release can rewrite
   // it without reading render state from a listener.

@@ -392,6 +392,33 @@ describe("VoiceModeSession", () => {
       await audio.playCue("off");
       expect(played).toEqual(["on"]);
     });
+
+    it("keep no listener when the session stops while the sound is still starting", async () => {
+      let listeners = 0;
+      const started = Promise.withResolvers<void>();
+      const played: string[] = [];
+      const fake: VoiceModeAudio = {
+        start: () => started.promise,
+        stop: async () => {},
+        playCue: async (name) => void played.push(name),
+        setNowPlaying: () => {},
+        output: async () => PODS,
+        subscribe: () => {
+          listeners += 1;
+          return () => {
+            listeners -= 1;
+          };
+        },
+      };
+      const audio = withCuesInHeadphones(fake);
+      const starting = audio.start();
+      await audio.stop();
+      started.resolve();
+      await starting;
+      await audio.playCue("on");
+      expect(listeners).toBe(0);
+      expect(played).toEqual([]);
+    });
   });
 
   it("lets a cue finish before the next sound starts", async () => {

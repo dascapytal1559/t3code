@@ -118,7 +118,7 @@ describe("claudeResetCreditsToContract", () => {
 
 const readOnce = (configDir: string, version: string, environment: NodeJS.ProcessEnv) =>
   ClaudeResetCredits.makeClaudeOauthUsageReader(configDir, environment).pipe(
-    Effect.flatMap((read) => read(version, "alice@example.com")),
+    Effect.flatMap((reader) => reader.read(version, "alice@example.com")),
   );
 
 effectIt.layer(NodeServices.layer)("makeClaudeOauthUsageReader", (it) => {
@@ -233,12 +233,14 @@ effectIt.layer(NodeServices.layer)("makeClaudeOauthUsageReader", (it) => {
         const [status, body] = answers.shift() ?? [500, {}];
         return Effect.succeed(HttpClientResponse.fromWeb(request, Response.json(body, { status })));
       });
-      const read = yield* ClaudeResetCredits.makeClaudeOauthUsageReader(configDir, CLI_ENV);
+      const reader = yield* ClaudeResetCredits.makeClaudeOauthUsageReader(configDir, CLI_ENV);
       const check = (account: string | undefined) =>
-        read("2.1.0", account).pipe(
-          Effect.provideService(HostProcess.Platform, "linux"),
-          Effect.provideService(HttpClient.HttpClient, client),
-        );
+        reader
+          .read("2.1.0", account)
+          .pipe(
+            Effect.provideService(HostProcess.Platform, "linux"),
+            Effect.provideService(HttpClient.HttpClient, client),
+          );
       const kinds = (usage: ClaudeResetCredits.ClaudeOauthUsage | undefined) =>
         usage && [
           usage.resetCredits?.checkedAt,
@@ -267,6 +269,57 @@ effectIt.layer(NodeServices.layer)("makeClaudeOauthUsageReader", (it) => {
       // A read that answers with no resets replaces them.
       expect((yield* check("alice@example.com"))?.resetCredits).toBeUndefined();
       expect(yield* check("alice@example.com")).toBeUndefined();
+    }),
+  );
+
+  // A claim then a rate-limited read must not show the used reset as still banked.
+  it.effect("keeps no resets after a claim uses one", () =>
+    Effect.gen(function* () {
+      const { configDir, accountConfigPath } = yield* writeLogin;
+      const banked = {
+        five_hour: { utilization: 100, resets_at: null },
+        cedar_ember: { eligible: true, next_grant_id: "grant_a", grants: [grant({})] },
+      };
+      const answers: Array<readonly [number, unknown]> = [
+        [200, banked],
+        [200, { result: "not_limited" }],
+        [429, {}],
+        [200, banked],
+        [200, { result: "reset" }],
+        [429, {}],
+        [200, banked],
+        [200, { result: "already_used" }],
+        [429, {}],
+      ];
+      const client = HttpClient.make((request) => {
+        const [status, body] = answers.shift() ?? [500, {}];
+        return Effect.succeed(HttpClientResponse.fromWeb(request, Response.json(body, { status })));
+      });
+      const reader = yield* ClaudeResetCredits.makeClaudeOauthUsageReader(configDir, CLI_ENV);
+      const provide = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+        effect.pipe(
+          Effect.provideService(HostProcess.Platform, "linux"),
+          Effect.provideService(HttpClient.HttpClient, client),
+        );
+      const claimThenRead = Effect.gen(function* () {
+        expect(
+          (yield* provide(reader.read("2.1.0", "alice@example.com")))?.resetCredits,
+        ).toMatchObject({ nextCreditId: "grant_a" });
+        const outcome = yield* provide(
+          reader.consume({
+            accountConfigPath,
+            version: "2.1.0",
+            grantId: "grant_a",
+            requestId: "request-1",
+          }),
+        );
+        const after = yield* provide(reader.read("2.1.0", "alice@example.com"));
+        return [outcome, after?.resetCredits?.nextCreditId];
+      });
+
+      expect(yield* claimThenRead).toEqual(["nothingToReset", "grant_a"]);
+      expect(yield* claimThenRead).toEqual(["reset", undefined]);
+      expect(yield* claimThenRead).toEqual(["alreadyRedeemed", undefined]);
     }),
   );
 });

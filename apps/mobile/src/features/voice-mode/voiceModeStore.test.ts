@@ -86,8 +86,7 @@ vi.mock("../../state/presentation", () => ({
 vi.mock("../../state/session", () => ({
   environmentSession: { preparedConnectionValueAtom: () => Atom.make(null) },
 }));
-vi.mock("../../state/pending-cite", () => ({ readPendingCite: () => null }));
-vi.mock("../threads/citeDraft", () => ({ addPendingCiteToDraft: () => null }));
+vi.mock("../threads/citeDraft", () => ({ addPendingCiteToDraft: () => 0 }));
 vi.mock("../../state/use-composer-drafts", () => ({
   composerDraftsAtom: Atom.make({}),
   getComposerDraftSnapshot: () => ({ text: "" }),

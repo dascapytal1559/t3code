@@ -21,6 +21,7 @@ import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -126,7 +127,9 @@ const StoredDevice = Schema.Struct({
 });
 type StoredDevice = typeof StoredDevice.Type;
 const StoredKeyJson = Schema.fromJsonString(StoredKey);
+const decodeStoredKey = Schema.decodeEffect(StoredKeyJson);
 const StoredDevicesJson = Schema.fromJsonString(Schema.Array(StoredDevice));
+const decodeStoredDevices = Schema.decodeEffect(StoredDevicesJson);
 
 const storeError = (detail: string) => () => new PhonePushError({ reason: "store", detail });
 
@@ -151,66 +154,70 @@ export const make = Effect.fn("PhonePushService.make")(function* (options?: {
   const version = yield* SubscriptionRef.make(0);
   const providerToken = makeProviderTokenCache();
 
-  const readSecret = <A>(name: string, schema: Schema.Codec<A, string>) =>
-    secrets.get(name).pipe(
-      Effect.mapError(storeError(`Could not read ${name}.`)),
-      Effect.flatMap(
-        Option.match({
-          onNone: () => Effect.succeed(Option.none<A>()),
-          onSome: (bytes) =>
-            Schema.decodeEffect(schema)(new TextDecoder().decode(bytes)).pipe(
-              Effect.asSome,
-              Effect.mapError(storeError(`${name} is damaged.`)),
-            ),
-        }),
-      ),
-    );
   const writeSecret = <A>(name: string, schema: Schema.Codec<A, string>, value: A) =>
     Schema.encodeEffect(schema)(value).pipe(
       Effect.flatMap((text) => secrets.set(name, new TextEncoder().encode(text))),
       Effect.mapError(storeError(`Could not save ${name}.`)),
     );
 
-  const keyRef = yield* Ref.make<Option.Option<ApnsKey> | undefined>(undefined);
+  const damagedKey = storeError("The saved APNs key is damaged. Set it again.");
+  // A damaged key stays damaged until setKey replaces it, so its failure is kept too.
+  const keyRef = yield* Ref.make<Exit.Exit<Option.Option<ApnsKey>, PhonePushError> | undefined>(
+    undefined,
+  );
   const loadKey = Effect.gen(function* () {
     const cached = yield* Ref.get(keyRef);
-    if (cached !== undefined) return cached;
-    const stored = yield* readSecret(KEY_SECRET, StoredKeyJson);
-    const key = yield* Option.match(stored, {
-      onNone: () => Effect.succeed(Option.none<ApnsKey>()),
-      onSome: (value) =>
-        Effect.try({
-          try: () =>
-            Option.some<ApnsKey>({
-              keyId: value.keyId,
-              teamId: value.teamId,
-              privateKey: parseApnsPrivateKey(value.privateKeyPem),
-            }),
-          catch: storeError("The saved APNs key is damaged. Set it again."),
-        }),
-    });
-    yield* Ref.set(keyRef, key);
-    return key;
+    if (cached !== undefined) return yield* cached;
+    const stored = yield* secrets
+      .get(KEY_SECRET)
+      .pipe(Effect.mapError(storeError(`Could not read ${KEY_SECRET}.`)));
+    const key = yield* Effect.exit(
+      Option.match(stored, {
+        onNone: () => Effect.succeed(Option.none<ApnsKey>()),
+        onSome: (bytes) =>
+          decodeStoredKey(new TextDecoder().decode(bytes)).pipe(
+            Effect.mapError(damagedKey),
+            Effect.flatMap((value) =>
+              Effect.try({
+                try: () =>
+                  Option.some<ApnsKey>({
+                    keyId: value.keyId,
+                    teamId: value.teamId,
+                    privateKey: parseApnsPrivateKey(value.privateKeyPem),
+                  }),
+                catch: damagedKey,
+              }),
+            ),
+          ),
+      }),
+    );
+    return yield* yield* Ref.modify(keyRef, (current) =>
+      current === undefined ? [key, key] : [current, current],
+    );
   });
 
   const devicesRef = yield* Ref.make<ReadonlyArray<StoredDevice> | undefined>(undefined);
   const loadDevices = Effect.gen(function* () {
     const cached = yield* Ref.get(devicesRef);
     if (cached !== undefined) return cached;
-    // Phones register again whenever they connect, so a list that no longer reads starts empty
-    // rather than stopping every push.
-    const devices = Option.getOrElse(
-      yield* readSecret(DEVICES_SECRET, StoredDevicesJson).pipe(
-        Effect.catch((error) =>
-          Effect.logWarning("phone list unreadable; starting empty", { error: error.detail }).pipe(
-            Effect.as(Option.none<ReadonlyArray<StoredDevice>>()),
+    const stored = yield* secrets
+      .get(DEVICES_SECRET)
+      .pipe(Effect.mapError(storeError(`Could not read ${DEVICES_SECRET}.`)));
+    // Phones register again whenever they connect, so a list that no longer decodes (damaged, or
+    // saved before phones were tied to sessions) starts empty rather than stopping every push.
+    // A failed read is not that: it fails, so no later write drops the phones.
+    const devices = Option.isNone(stored)
+      ? []
+      : yield* decodeStoredDevices(new TextDecoder().decode(stored.value)).pipe(
+          Effect.catch(() =>
+            Effect.logWarning("phone list does not decode; starting empty").pipe(
+              Effect.as<ReadonlyArray<StoredDevice>>([]),
+            ),
           ),
-        ),
-      ),
-      () => [],
+        );
+    return yield* Ref.modify(devicesRef, (current) =>
+      current === undefined ? [devices, devices] : [current, current],
     );
-    yield* Ref.set(devicesRef, devices);
-    return devices;
   });
   const updateDevices = <E = never>(
     change: (devices: ReadonlyArray<StoredDevice>) => Effect.Effect<ReadonlyArray<StoredDevice>, E>,
@@ -331,7 +338,12 @@ export const make = Effect.fn("PhonePushService.make")(function* (options?: {
     function* ({ key }) {
       if (key === null) {
         yield* writes.withPermits(1)(
-          secrets.remove(KEY_SECRET).pipe(Effect.mapError(storeError("Could not remove the key."))),
+          secrets
+            .remove(KEY_SECRET)
+            .pipe(
+              Effect.mapError(storeError("Could not remove the key.")),
+              Effect.andThen(Ref.set(keyRef, Exit.succeed(Option.none<ApnsKey>()))),
+            ),
         );
       } else {
         const path = yield* expandHomePath(key.keyFilePath).pipe(
@@ -346,7 +358,7 @@ export const make = Effect.fn("PhonePushService.make")(function* (options?: {
               }),
           ),
         );
-        yield* Effect.try({
+        const privateKey = yield* Effect.try({
           try: () => parseApnsPrivateKey(pem),
           catch: () =>
             new PhonePushError({
@@ -354,15 +366,15 @@ export const make = Effect.fn("PhonePushService.make")(function* (options?: {
               detail: `${path} is not an APNs key (.p8) file.`,
             }),
         });
+        const saved = Option.some<ApnsKey>({ keyId: key.keyId, teamId: key.teamId, privateKey });
         yield* writes.withPermits(1)(
           writeSecret(KEY_SECRET, StoredKeyJson, {
             keyId: key.keyId,
             teamId: key.teamId,
             privateKeyPem: pem,
-          }),
+          }).pipe(Effect.andThen(Ref.set(keyRef, Exit.succeed(saved)))),
         );
       }
-      yield* Ref.set(keyRef, undefined);
       yield* SubscriptionRef.update(version, (n) => n + 1);
       return yield* status;
     },
@@ -508,7 +520,8 @@ export const make = Effect.fn("PhonePushService.make")(function* (options?: {
       return;
     }
     // Nothing can be sent before a key and a phone exist, so skip the reads.
-    if (Option.isNone(yield* loadKey) || (yield* loadDevices).length === 0) return;
+    const key = yield* loadKey.pipe(Effect.orElseSucceed(() => Option.none<ApnsKey>()));
+    if (Option.isNone(key) || (yield* loadDevices).length === 0) return;
     const current = yield* settings.getSettings;
     const marked = current.phoneAlertThreadIds.includes(event.threadId);
     if (event.type === "turn-item.updated") {

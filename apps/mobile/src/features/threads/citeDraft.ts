@@ -54,11 +54,12 @@ export function finalizePendingCite(threadKey: string, draftKey: string | null):
 
 /**
  * Fork: the tick on a quote cited outside its thread's screen: the quote goes into the draft and
- * closes. Returns how many quotes the draft now holds, to tell the user who cannot see it; null,
- * with the quote left open, when it did not fit.
+ * closes. Returns how many quotes the draft now holds, to tell the user who cannot see it, which
+ * with no quote open is the draft as it stands; null, with the quote left open and the reason
+ * shown, when it did not fit.
  */
 export function addPendingCiteToDraft(threadKey: string, draftKey: string): number | null {
-  if (readPendingCite(threadKey) === null || !finalizePendingCite(threadKey, draftKey)) return null;
+  if (!finalizePendingCite(threadKey, draftKey)) return null;
   clearPendingCite(threadKey);
   return collectAssistantCitations(getComposerDraftSnapshot(draftKey).text).length;
 }

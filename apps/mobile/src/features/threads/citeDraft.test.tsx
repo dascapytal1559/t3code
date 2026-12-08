@@ -157,8 +157,8 @@ describe("addPendingCiteToDraft", () => {
     expect(collectAssistantCitations(harness.drafts[THREAD]!)).toHaveLength(2);
   });
 
-  it("adds nothing when no quote is open", () => {
-    expect(addPendingCiteToDraft(THREAD, THREAD)).toBeNull();
+  it("adds nothing when no quote is open, which is not a failure", () => {
+    expect(addPendingCiteToDraft(THREAD, THREAD)).toBe(0);
     expect(harness.drafts).toEqual({});
   });
 

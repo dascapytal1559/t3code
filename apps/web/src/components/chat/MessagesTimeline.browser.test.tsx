@@ -51,7 +51,7 @@ import { thoughtPreviewMarkdown } from "./TimelineWorkEntryRow.logic";
 import { wordsHast } from "~/markdown/wordsHast";
 import { TimelineRowCtx } from "./timelineRowContext";
 import { collectThreadFindRanges } from "./threadFindHighlights";
-import { __setClientSettingsForTests } from "../../hooks/useSettings";
+import { __setClientSettingsForTests, updateClientSettings } from "../../hooks/useSettings";
 import { rememberTimelinePosition } from "./timelineScrollAnchoring";
 import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
 
@@ -749,6 +749,32 @@ describe("MessagesTimeline messages", () => {
     await vi.waitFor(() => expect(screen.container.textContent).toContain("Question 0"));
     expect(screen.container.querySelector("[data-testid='timeline-minimap']")).toBeNull();
     expect(screen.container.querySelector("[data-minimap-strip]")).toBeNull();
+  });
+
+  it("marks the turns in view when the minimap is turned back on", async () => {
+    setup();
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, timelineMinimapEnabled: false });
+    onTestFinished(() => __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS));
+    const props = baseProps();
+    const entries = Array.from({ length: 16 }, (_, index) => [
+      message(`Question ${index}`, {}, `user-${index}`),
+      message(`Answer ${index}`, { role: "assistant" }, `assistant-${index}`),
+    ]).flat();
+    await using screen = await renderTimeline(entries, props);
+    const viewport = props.listRef.current!.getScrollableNode()!;
+    await vi.waitFor(() => {
+      expect(viewport.scrollTop).toBeGreaterThan(0);
+      expect(viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop).toBeLessThan(2);
+    });
+
+    await updateClientSettings({ timelineMinimapEnabled: true });
+    const strips = () => [
+      ...screen.container.querySelectorAll<HTMLElement>("[data-minimap-strip]"),
+    ];
+    await vi.waitFor(() => {
+      expect(strips()[0]?.dataset.inView).toBe("false");
+      expect(strips().at(-1)?.dataset.inView).toBe("true");
+    });
   });
 
   it("keeps rows in item order after a reload or thread switch, before any timer runs", async () => {

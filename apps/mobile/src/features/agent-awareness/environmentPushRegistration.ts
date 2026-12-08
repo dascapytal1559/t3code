@@ -51,6 +51,7 @@ const schedule = (task: () => Promise<void>): Promise<void> => {
   return queue;
 };
 
+/** Null only when alerts are off or not allowed; throws when the phone cannot tell. */
 async function readRegistration(): Promise<PhonePushDeviceRegistration | null> {
   const preferences = await loadPreferences();
   if (preferences.phoneAlertsEnabled === false) return null;
@@ -58,7 +59,9 @@ async function readRegistration(): Promise<PhonePushDeviceRegistration | null> {
   if (!permission.granted) return null;
   const token = await Notifications.getDevicePushTokenAsync();
   const bundleId = Constants.expoConfig?.ios?.bundleIdentifier?.trim();
-  if (typeof token.data !== "string" || !bundleId) return null;
+  if (typeof token.data !== "string" || !bundleId) {
+    throw new Error("This build cannot receive pushes from Apple.");
+  }
   return {
     deviceId: await loadOrCreateAgentAwarenessDeviceId(),
     label: Constants.deviceName?.trim() || "iPhone",
@@ -86,29 +89,52 @@ async function registerWith(
   );
 }
 
-async function unregisterFrom(environmentId: EnvironmentId, deviceId: string): Promise<void> {
-  await runAtomCommand(
+async function unregisterFrom(environmentId: EnvironmentId, deviceId: string): Promise<boolean> {
+  const result = await runAtomCommand(
     appAtomRegistry,
     serverEnvironment.unregisterPhonePushDevice,
     { environmentId, input: { deviceId } },
     { reportFailure: false },
   );
   setEnvironmentPushState(environmentId, null);
+  return result._tag === "Success";
 }
 
-/** Registers with every connected environment that does not yet have this token. */
+// While alerts are off: connected environments this phone has been removed from.
+let unregisteredFrom = new Set<EnvironmentId>();
+
+/**
+ * Registers with every connected environment that does not yet have this token, or, while alerts
+ * are off, removes this phone from each one, including one that was offline when they went off.
+ */
 function sync(): Promise<void> {
   return schedule(async () => {
-    const next = await readRegistration().catch(() => null);
+    let next: PhonePushDeviceRegistration | null;
+    try {
+      next = await readRegistration();
+    } catch {
+      return;
+    }
     const changed =
       next?.pushToken !== registration?.pushToken || next?.deviceId !== registration?.deviceId;
-    registration = next;
+    const connected = appAtomRegistry.get(connectedEnvironmentIdsAtom);
     if (next === null) {
+      const deviceId = registration?.deviceId ?? (await loadOrCreateAgentAwarenessDeviceId());
+      registration = null;
+      unregisteredFrom = new Set([...unregisteredFrom].filter((id) => connected.includes(id)));
+      await Promise.all(
+        connected
+          .filter((environmentId) => !unregisteredFrom.has(environmentId))
+          .map(async (environmentId) => {
+            if (await unregisterFrom(environmentId, deviceId)) unregisteredFrom.add(environmentId);
+          }),
+      );
       appAtomRegistry.set(environmentPushStatesAtom, new Map());
       return;
     }
+    registration = next;
+    unregisteredFrom = new Set();
     const states = appAtomRegistry.get(environmentPushStatesAtom);
-    const connected = appAtomRegistry.get(connectedEnvironmentIdsAtom);
     for (const [environmentId] of states) {
       if (!connected.includes(environmentId)) setEnvironmentPushState(environmentId, null);
     }
@@ -134,31 +160,20 @@ export async function setPhoneAlertsEnabled(
     phoneAlertsEnabled: enabled,
   });
   if (saved._tag !== "Success") return "failed";
-  if (enabled) {
-    await sync();
-    return "done";
-  }
-  await schedule(async () => {
-    const deviceId = registration?.deviceId ?? (await loadOrCreateAgentAwarenessDeviceId());
-    registration = null;
-    await Promise.all(
-      appAtomRegistry
-        .get(connectedEnvironmentIdsAtom)
-        .map((environmentId) => unregisterFrom(environmentId, deviceId)),
-    );
-    appAtomRegistry.set(environmentPushStatesAtom, new Map());
-  });
+  await sync();
   return "done";
 }
 
 const FORGET_TIMEOUT_MS = 3_000;
 
-/** Unpairing removes this phone from that environment first, if it can still be reached. */
+/** Unpairing removes this phone from that environment first, if it can; it never fails. */
 export async function forgetPhonePushEnvironment(environmentId: EnvironmentId): Promise<void> {
-  const deviceId = registration?.deviceId;
-  if (!phonePushThroughEnvironments() || deviceId === undefined) return;
+  if (!phonePushThroughEnvironments()) return;
   await Promise.race([
-    unregisterFrom(environmentId, deviceId),
+    schedule(async () => {
+      const deviceId = registration?.deviceId ?? (await loadOrCreateAgentAwarenessDeviceId());
+      await unregisterFrom(environmentId, deviceId);
+    }).catch(() => undefined),
     new Promise<void>((resolve) => setTimeout(resolve, FORGET_TIMEOUT_MS)),
   ]);
 }
