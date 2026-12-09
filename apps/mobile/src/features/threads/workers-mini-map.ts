@@ -1,8 +1,9 @@
 import { countThreadListV2CrewStates, type ThreadListV2CrewState } from "./threadListV2";
 
 /**
- * Fork: a coordinator's workers as dots in its thread's bar: working blue, holding something for
- * the captain orange (Waiting for captain, an approval, a question, a failure), waiting gray.
+ * Fork: a coordinator's workers as dots in its thread's bar, drawn working blue, then waiting gray,
+ * then holding something for the captain orange (Waiting for captain, an approval, a question, a
+ * failure).
  */
 export const WORKERS_MINI_MAP_DOT_CLASS_NAMES: Readonly<Record<ThreadListV2CrewState, string>> = {
   working: "bg-adaptive-sky-600-400",
@@ -19,7 +20,7 @@ const WORKERS_MINI_MAP_ONE_LINE_DOTS = 8;
 /** Workers past which each colour shows as a count. */
 const WORKERS_MINI_MAP_MAX_DOTS = 16;
 
-const STATE_ORDER: ReadonlyArray<ThreadListV2CrewState> = ["working", "forYou", "waiting"];
+const STATE_ORDER: ReadonlyArray<ThreadListV2CrewState> = ["working", "waiting", "forYou"];
 
 export type WorkersMiniMapForm =
   | {
@@ -35,9 +36,10 @@ export type WorkersMiniMapForm =
     };
 
 /**
- * Dots in colour order: one line up to eight, then two lines broken where the wider one is
- * narrowest, keeping each colour whole when a break between colours fits. Past sixteen, each
- * colour's count.
+ * Dots in colour order: one line up to eight, then two lines with the captain's orange alone on the
+ * second, so the blue and gray share the first. When that does not fit twelve dots a line, or there
+ * is no orange to set apart, the break falls where the wider line is narrowest, keeping each colour
+ * whole when a break between colours fits. Past sixteen, each colour's count.
  */
 export function workersMiniMapForm(
   states: ReadonlyArray<ThreadListV2CrewState>,
@@ -58,11 +60,17 @@ export function workersMiniMapForm(
   if (sorted.length <= WORKERS_MINI_MAP_ONE_LINE_DOTS) {
     return { kind: "dots", lines: sorted.length === 0 ? [] : [sorted] };
   }
-  const lineBreak = narrowestLineBreak(sorted);
+  const forYouStart = sorted.indexOf("forYou");
+  const lineBreak =
+    forYouStart > 0 &&
+    forYouStart <= WORKERS_MINI_MAP_LINE_DOTS &&
+    sorted.length - forYouStart <= WORKERS_MINI_MAP_LINE_DOTS
+      ? forYouStart
+      : narrowestLineBreak(sorted);
   return { kind: "dots", lines: [sorted.slice(0, lineBreak), sorted.slice(lineBreak)] };
 }
 
-/** Where the second line starts: a break between colours first, then the narrower, then earlier. */
+/** Where the second line starts when orange cannot take it: a break between colours first, then the narrower, then earlier. */
 function narrowestLineBreak(sorted: ReadonlyArray<ThreadListV2CrewState>): number {
   const lineBreak = (at: number) => ({
     at,

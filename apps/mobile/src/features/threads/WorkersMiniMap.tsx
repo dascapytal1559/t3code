@@ -46,7 +46,8 @@ export function useCoordinatorCrew(environmentId: EnvironmentId, threadId: strin
 
 /**
  * Fork: a coordinator's workers in its thread's bar, a dot each (or a count per colour once they
- * no longer fit), all one size, in colour order on one line up to eight and two past that.
+ * no longer fit), all one size, in colour order on one line up to eight and two past that, the captain's orange on
+ * the second.
  * Tapping drops the workers list down.
  */
 export function WorkersMiniMap(props: {

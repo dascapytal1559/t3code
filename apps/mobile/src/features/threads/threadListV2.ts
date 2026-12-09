@@ -1128,8 +1128,8 @@ export function resolveThreadListV2WorkerRank(
 
 const CREW_STATE_ORDER: Readonly<Record<ThreadListV2CrewState, number>> = {
   working: 0,
-  forYou: 1,
-  waiting: 2,
+  waiting: 1,
+  forYou: 2,
 };
 
 /** Fork: a coordinator's workers and their boxes, or null for a thread that is no coordinator. */
@@ -1140,7 +1140,7 @@ export function resolveThreadListV2CoordinatorCrew(input: {
   readonly now: string;
 }): {
   readonly members: ReadonlyArray<EnvironmentThreadShell>;
-  /** Working first, then for the captain, then waiting: the mini-map's order. */
+  /** Working first, then waiting, then for the captain: the mini-map's order. */
   readonly states: ReadonlyArray<ThreadListV2CrewState>;
 } | null {
   const listed = filterVisibleThreadListThreads(input.threads);

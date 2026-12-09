@@ -2155,7 +2155,7 @@ describe("workers mini-map crew", () => {
   const crewOf = (threadId: string, threads: ReadonlyArray<EnvironmentThreadShell>) =>
     resolveThreadListV2CoordinatorCrew({ threads, environmentId, threadId, now: NOW });
 
-  it("orders a coordinator's boxes working, then the captain's, then waiting", () => {
+  it("orders a coordinator's boxes working, then waiting, then the captain's", () => {
     const crew = crewOf("firstmate", [
       firstmate,
       albert,
@@ -2164,7 +2164,7 @@ describe("workers mini-map crew", () => {
       worker("working", 4, { remoteWorking: true }),
       worker("finished", 5),
     ]);
-    expect(crew?.states).toEqual(["working", "forYou", "waiting"]);
+    expect(crew?.states).toEqual(["working", "waiting", "forYou"]);
     expect(crew?.members.map((member) => member.id)).toEqual([
       "waiting",
       "captain",

@@ -3,14 +3,14 @@ import { describe, expect, it } from "vite-plus/test";
 import type { ThreadListV2CrewState } from "./threadListV2";
 import { WORKERS_MINI_MAP_DOT_CLASS_NAMES, workersMiniMapForm } from "./workers-mini-map";
 
-const dots = (working: number, forYou: number, waiting: number): ThreadListV2CrewState[] => [
+const dots = (working: number, waiting: number, forYou: number): ThreadListV2CrewState[] => [
   ...Array.from({ length: working }, () => "working" as const),
-  ...Array.from({ length: forYou }, () => "forYou" as const),
   ...Array.from({ length: waiting }, () => "waiting" as const),
+  ...Array.from({ length: forYou }, () => "forYou" as const),
 ];
 
 describe("workers mini-map", () => {
-  it("colours working blue, the captain's orange and waiting gray", () => {
+  it("colours working blue, waiting gray and the captain's orange", () => {
     expect(WORKERS_MINI_MAP_DOT_CLASS_NAMES).toEqual({
       working: "bg-adaptive-sky-600-400",
       forYou: "bg-adaptive-orange-600-400",
@@ -18,30 +18,42 @@ describe("workers mini-map", () => {
     });
   });
 
-  it("draws up to eight dots on one line, working, then the captain's, then waiting", () => {
+  it("draws up to eight dots on one line, working, then waiting, then the captain's", () => {
     expect(workersMiniMapForm(["waiting", "forYou", "working", "waiting", "working"])).toEqual({
       kind: "dots",
-      lines: [["working", "working", "forYou", "waiting", "waiting"]],
+      lines: [["working", "working", "waiting", "waiting", "forYou"]],
     });
     expect(workersMiniMapForm(dots(1, 0, 1))).toEqual({ kind: "dots", lines: [dots(1, 0, 1)] });
     expect(workersMiniMapForm(dots(3, 3, 2))).toEqual({ kind: "dots", lines: [dots(3, 3, 2)] });
   });
 
-  it("breaks past eight between colours where the wider line is narrowest", () => {
+  it("breaks past eight with the captain's orange alone on the second line", () => {
     expect(workersMiniMapForm(dots(5, 3, 4))).toEqual({
       kind: "dots",
-      lines: [dots(5, 0, 0), dots(0, 3, 4)],
+      lines: [dots(5, 3, 0), dots(0, 0, 4)],
     });
-    expect(workersMiniMapForm(dots(3, 2, 5))).toEqual({
+    expect(workersMiniMapForm(dots(4, 4, 4))).toEqual({
       kind: "dots",
-      lines: [dots(3, 2, 0), dots(0, 0, 5)],
+      lines: [dots(4, 4, 0), dots(0, 0, 4)],
+    });
+    expect(workersMiniMapForm(dots(1, 2, 9))).toEqual({
+      kind: "dots",
+      lines: [dots(1, 2, 0), dots(0, 0, 9)],
+    });
+    expect(workersMiniMapForm(dots(2, 0, 7))).toEqual({
+      kind: "dots",
+      lines: [dots(2, 0, 0), dots(0, 0, 7)],
     });
   });
 
-  it("takes the earlier break when widths tie", () => {
-    expect(workersMiniMapForm(dots(4, 4, 4))).toEqual({
+  it("breaks between blue and gray where the wider line is narrowest when no orange sets the break", () => {
+    expect(workersMiniMapForm(dots(5, 4, 0))).toEqual({
       kind: "dots",
-      lines: [dots(4, 0, 0), dots(0, 4, 4)],
+      lines: [dots(5, 0, 0), dots(0, 4, 0)],
+    });
+    expect(workersMiniMapForm(dots(0, 0, 9))).toEqual({
+      kind: "dots",
+      lines: [dots(0, 0, 4), dots(0, 0, 5)],
     });
   });
 
@@ -49,6 +61,10 @@ describe("workers mini-map", () => {
     expect(workersMiniMapForm(dots(12, 0, 4))).toEqual({
       kind: "dots",
       lines: [dots(12, 0, 0), dots(0, 0, 4)],
+    });
+    expect(workersMiniMapForm(dots(0, 12, 4))).toEqual({
+      kind: "dots",
+      lines: [dots(0, 12, 0), dots(0, 0, 4)],
     });
   });
 
@@ -76,7 +92,15 @@ describe("workers mini-map", () => {
       kind: "counts",
       counts: [
         { state: "working", count: 9 },
-        { state: "waiting", count: 8 },
+        { state: "forYou", count: 8 },
+      ],
+    });
+    expect(workersMiniMapForm(dots(7, 6, 5))).toEqual({
+      kind: "counts",
+      counts: [
+        { state: "working", count: 7 },
+        { state: "waiting", count: 6 },
+        { state: "forYou", count: 5 },
       ],
     });
   });
