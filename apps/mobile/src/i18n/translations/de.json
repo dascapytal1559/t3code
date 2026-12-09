@@ -10658,9 +10658,13 @@
   "6d42c59f2ca37f49": [["account"], ", ", ["window"], ": ", ["remaining"], " % übrig, ", ["pace"]],
   "2edb42264170a98a": [["account"], ", ", ["window"], ": ", ["remaining"], " % übrig"],
   "0f3a7823d6ec8641": [["provider"], " auf ", ["environment"]],
+  "8176f57beb015f98": "Erlaube den Nutzungszugriff, um die Kontingente dieses Agenten anzuzeigen.",
   "bab82f0afb2e27af": "Erlaube den Nutzungszugriff, um die Limits dieses Agenten anzuzeigen.",
+  "1fb4d0d45877e179": "Dieses Konto hat keine Abonnementkontingente.",
   "8d4299c18369f2e4": "Dieses Konto hat keine Abonnementlimits.",
+  "8876f292aba0768a": "Kontingente konnten nicht gelesen werden.",
   "b44af9ec1c794684": "Limits konnten nicht gelesen werden.",
+  "e21f408fbee4a58f": "Keine Kontingente gemeldet.",
   "7f885e0e9626b3d2": "Keine Limits gemeldet.",
   "0c6e1cc420310b66": [
     ["source"],
@@ -12881,7 +12885,9 @@
   "faa445c38ffaeb3f": "Feedback-Hinweis schließen",
   "916d94493a523a44": "Bearbeiten der eingereihten Nachricht abbrechen",
   "b2ec7dff2dde1179": "Eingereihte Nachricht wird bearbeitet",
+  "9752be7b02c74139": "Nutzungskontingente ausblenden",
   "3cf5edff32d8b019": "Nutzungslimits ausblenden",
+  "dc4efad6bbe96ea9": "Nutzungskontingente",
   "3b83ac2c1d6ca9ae": "Nutzungslimits",
   "1aeb7aebbd1c708c": "Could not send to FirstMate",
   "5b48fb1fd8c676be": "A reply to FirstMate takes text and quotes only. Remove the pasted context, then send again.",
@@ -13253,6 +13259,8 @@
   "acca186a704b8c29": "Drag to reorder or pin. Changes save when you drop.",
   "f23bdd9e60895d3b": ["Subagent ", ["label"], " öffnen"],
   "c3ae82e703d6e80b": "Im Hintergrund läuft nichts.",
+  "13477bf540d8fe95": "Nutzungskontingente nicht verfügbar",
+  "e78436729b1651b6": "Dieser Anbieter meldet derzeit keine Kontingente.",
   "67fcf7c0cfe9aba4": "Nutzungslimits nicht verfügbar",
   "a4e5eb542d6e1711": "Eingefügter Text wird angehängt",
   "84f52e0e6608a31c": [
@@ -13808,11 +13816,20 @@
     ". Öffne ChatGPT mit dem verbundenen Konto."
   ],
   "94cdb67e3a37baf6": "Kontodetails anzeigen",
+  "11d2a688cac3e6f2": "Wähle eine Umgebung, um Kontingente zu sehen.",
+  "473a831353c95ce4": "Kein Anbieter in den ausgewählten Umgebungen meldet Abo-Kontingente.",
   "0f31682a17c49180": [["used"], " % genutzt"],
   "d0fa717d49d42313": "Konto-E-Mail ausblenden",
   "9028c87074e02483": "Konto-E-Mail anzeigen",
   "b7acf0c0efd31ce8": "Gerade aktualisiert",
   "dd33c0b02de45e36": ["Vor ", ["age"], " aktualisiert"],
+  "c71ff6b38d8aa301": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " konnte die Kontingente nicht aktualisieren. Die zuletzt bekannten Werte werden angezeigt."
+  ],
   "ef6f24ec951d5f6b": [
     {
       "i": 1,
@@ -13820,6 +13837,7 @@
     },
     " konnte die Limits nicht aktualisieren. Die zuletzt bekannten Werte werden angezeigt."
   ],
+  "416fbb43c4736968": "Dieses Konto meldet in den ausgewählten Umgebungen keine Kontingente mehr.",
   "726ece0c7139ce8a": "Dieses Konto meldet in den ausgewählten Umgebungen keine Limits mehr.",
   "e888395725d21116": [
     {
@@ -13883,6 +13901,7 @@
       }
     }
   ],
+  "736473e7254023a7": "Kontingente",
   "808c9b0a602e6e89": "Letzte 24 Stunden",
   "dffc5fdf9ef947ab": "Letzte 7 Tage",
   "64b1023f84cd0e93": "Letzte 30 Tage",

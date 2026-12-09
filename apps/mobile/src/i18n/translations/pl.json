@@ -11413,9 +11413,13 @@
   ],
   "2edb42264170a98a": [["account"], ", ", ["window"], ": pozostało ", ["remaining"], "%"],
   "0f3a7823d6ec8641": [["provider"], " na ", ["environment"]],
+  "8176f57beb015f98": "Zezwól na dostęp do użycia, aby zobaczyć przydziały tego agenta.",
   "bab82f0afb2e27af": "Zezwól na dostęp do użycia, aby zobaczyć limity tego agenta.",
+  "1fb4d0d45877e179": "To konto nie ma przydziałów subskrypcji.",
   "8d4299c18369f2e4": "To konto nie ma limitów subskrypcji.",
+  "8876f292aba0768a": "Nie udało się odczytać przydziałów.",
   "b44af9ec1c794684": "Nie udało się odczytać limitów.",
+  "e21f408fbee4a58f": "Nie zgłoszono żadnych przydziałów.",
   "7f885e0e9626b3d2": "Brak zgłoszonych limitów.",
   "0c6e1cc420310b66": [
     ["source"],
@@ -13880,7 +13884,9 @@
   "faa445c38ffaeb3f": "Odrzuć powiadomienie o feedbacku",
   "916d94493a523a44": "Anuluj edytowanie wiadomości w kolejce",
   "b2ec7dff2dde1179": "Edytowanie wiadomości w kolejce",
+  "9752be7b02c74139": "Zamknij przydziały użycia",
   "3cf5edff32d8b019": "Odrzuć limity użycia",
+  "dc4efad6bbe96ea9": "Przydziały użycia",
   "3b83ac2c1d6ca9ae": "Limity użycia",
   "1aeb7aebbd1c708c": "Could not send to FirstMate",
   "5b48fb1fd8c676be": "A reply to FirstMate takes text and quotes only. Remove the pasted context, then send again.",
@@ -14251,6 +14257,8 @@
   "acca186a704b8c29": "Drag to reorder or pin. Changes save when you drop.",
   "f23bdd9e60895d3b": ["Otwórz subagenta ", ["label"]],
   "c3ae82e703d6e80b": "Nic nie działa w tle.",
+  "13477bf540d8fe95": "Przydziały użycia niedostępne",
+  "e78436729b1651b6": "Ten dostawca obecnie nie zgłasza przydziałów.",
   "67fcf7c0cfe9aba4": "Limity użycia niedostępne",
   "a4e5eb542d6e1711": "Załączanie wklejonego tekstu",
   "84f52e0e6608a31c": ["Następne wysłanie zachowuje wszystkie ", ["tokens"], " tokenów historii"],
@@ -14835,11 +14843,20 @@
     ". Otwórz ChatGPT na połączonym koncie."
   ],
   "94cdb67e3a37baf6": "Pokaż szczegóły konta",
+  "11d2a688cac3e6f2": "Wybierz środowisko, aby zobaczyć przydziały.",
+  "473a831353c95ce4": "Żaden dostawca w wybranych środowiskach nie zgłasza przydziałów subskrypcji.",
   "0f31682a17c49180": [["used"], "% used"],
   "d0fa717d49d42313": "Ukryj adres e-mail konta",
   "9028c87074e02483": "Odkryj adres e-mail konta",
   "b7acf0c0efd31ce8": "Zaktualizowano przed chwilą",
   "dd33c0b02de45e36": ["Zaktualizowano ", ["age"], " temu"],
+  "c71ff6b38d8aa301": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " nie udało się odświeżyć przydziałów. Wyświetlam ostatnie znane wartości."
+  ],
   "ef6f24ec951d5f6b": [
     {
       "i": 1,
@@ -14847,6 +14864,7 @@
     },
     " nie udało się odświeżyć limitów. Wyświetlam ostatnie znane wartości."
   ],
+  "416fbb43c4736968": "To konto nie zgłasza już przydziałów w wybranych środowiskach.",
   "726ece0c7139ce8a": "To konto nie zgłasza już limitów w wybranych środowiskach.",
   "e888395725d21116": [
     {
@@ -14910,6 +14928,7 @@
       }
     }
   ],
+  "736473e7254023a7": "Przydziały",
   "808c9b0a602e6e89": "Ostatnie 24 godziny",
   "dffc5fdf9ef947ab": "Ostatnie 7 dni",
   "64b1023f84cd0e93": "Ostatnie 30 dni",

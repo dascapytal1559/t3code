@@ -434,11 +434,11 @@ export function UsageLimitsSection({
   const pools = collectLimitPools(collectLimitAccounts(selected), now);
   const quotaSources = collectHttpQuotaSources(selected);
   const m = useMessages();
-  const notices = collectLimitNotices(selected, m);
+  const showUsed = useLimitsShowUsed();
+  const notices = collectLimitNotices(selected, m, showUsed);
   const externalLinks = collectExternalUsageLinks(selected, m);
   const colors = useProviderColors();
   const gt = useGT();
-  const showUsed = useLimitsShowUsed();
   return (
     <View className="gap-[12px]">
       {pools.length === 0 &&
@@ -448,8 +448,12 @@ export function UsageLimitsSection({
       quotaSources.length === 0 ? (
         <Text className="py-12 text-center text-base text-foreground-muted">
           {selected.size === 0
-            ? gt`Select an environment to see limits.`
-            : gt`No provider on the selected environments reports subscription limits.`}
+            ? showUsed
+              ? gt`Select an environment to see quotas.`
+              : gt`Select an environment to see limits.`
+            : showUsed
+              ? gt`No provider on the selected environments reports subscription quotas.`
+              : gt`No provider on the selected environments reports subscription limits.`}
         </Text>
       ) : null}
       <LimitsColumns
@@ -540,10 +544,17 @@ export function UsageLimitsSection({
             ))}
             {failedLabels.length > 0 ? (
               <Text className="text-sm font-t3-medium text-warning-foreground">
-                <T>
-                  <Var>{failedLabels.join(", ")}</Var> could not refresh limits. Showing the last
-                  known values.
-                </T>
+                {showUsed ? (
+                  <T>
+                    <Var>{failedLabels.join(", ")}</Var> could not refresh quotas. Showing the last
+                    known values.
+                  </T>
+                ) : (
+                  <T>
+                    <Var>{failedLabels.join(", ")}</Var> could not refresh limits. Showing the last
+                    known values.
+                  </T>
+                )}
               </Text>
             ) : null}
           </View>
@@ -607,7 +618,11 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
       >
         {!account || !window ? (
           <Text className="text-base text-foreground-muted">
-            <T>This account is no longer reporting limits on the selected environments.</T>
+            {showUsed ? (
+              <T>This account is no longer reporting quotas on the selected environments.</T>
+            ) : (
+              <T>This account is no longer reporting limits on the selected environments.</T>
+            )}
           </Text>
         ) : (
           <>

@@ -227,23 +227,36 @@ export function collectExternalUsageLinks(
 export function limitsNotice(
   limits: ServerProviderUsageLimits,
   resolve: M = mFallback,
+  showUsed = false,
 ): string | null {
   if (limits.needsUsageAccess) {
-    return resolve(msg("Allow usage access to show this agent's limits."));
+    return showUsed
+      ? resolve(msg("Allow usage access to show this agent's quotas."))
+      : resolve(msg("Allow usage access to show this agent's limits."));
   }
   if (limits.unavailable?.reason === "unsupported") {
-    return limits.unavailable.message ?? resolve(msg("This account has no subscription limits."));
+    return (
+      limits.unavailable.message ??
+      (showUsed
+        ? resolve(msg("This account has no subscription quotas."))
+        : resolve(msg("This account has no subscription limits.")))
+    );
   }
   if (limits.unavailable?.reason === "probeFailed") {
-    return limits.unavailable.message ?? resolve(msg("Could not read limits."));
+    return (
+      limits.unavailable.message ??
+      (showUsed ? resolve(msg("Could not read quotas.")) : resolve(msg("Could not read limits.")))
+    );
   }
-  return limits.windows.length === 0 ? resolve(msg("No limits reported.")) : null;
+  if (limits.windows.length > 0) return null;
+  return showUsed ? resolve(msg("No quotas reported.")) : resolve(msg("No limits reported."));
 }
 
 /** @public */
 export function collectLimitNotices(
   presentations: LimitPresentations,
   resolve: M = mFallback,
+  showUsed = false,
 ): readonly string[] {
   const label = (environmentLabel: string, subject: string) =>
     presentations.size > 1 ? `${environmentLabel} · ${subject}` : subject;
@@ -261,7 +274,7 @@ export function collectLimitNotices(
       ) {
         continue;
       }
-      const notice = limits ? limitsNotice(limits, resolve) : null;
+      const notice = limits ? limitsNotice(limits, resolve, showUsed) : null;
       const name = provider.displayName?.trim() || String(provider.driver);
       if (notice) notices.add(`${label(environmentLabel, name)}: ${notice}`);
     }
@@ -285,7 +298,7 @@ export function collectLimitNotices(
       for (const account of source.accounts) {
         const name = failedAccounts.get(account);
         if (name === undefined) continue;
-        const notice = limitsNotice(account.usageLimits, resolve);
+        const notice = limitsNotice(account.usageLimits, resolve, showUsed);
         notices.add(`${label(environmentLabel, source.label)} · ${name}: ${notice}`);
       }
     }

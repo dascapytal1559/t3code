@@ -10,6 +10,7 @@ import type {
 import { collectProviderUsageLimits, hasProviderUsageLimits } from "@t3tools/shared/usageLimits";
 import { useState } from "react";
 import { useStableCallback } from "../../hooks/useStableCallback";
+import { useLimitsShowUsed } from "../../state/presentation";
 import { toastManager } from "../ui/toast";
 import { usageLimitsBannerItem } from "./ComposerUsageLimits";
 
@@ -37,6 +38,7 @@ export function useUsageLimitsPanel(input: {
     providerInstances,
   } = input;
   const messages = useMessages();
+  const showUsed = useLimitsShowUsed();
   const [panel, setPanel] = useState<{
     readonly key: string;
     readonly threadKey: string;
@@ -64,6 +66,7 @@ export function useUsageLimitsPanel(input: {
           report,
           environmentId,
           () => setPanel(null),
+          showUsed,
           messages,
         )
       : null;
@@ -91,7 +94,9 @@ export function useUsageLimitsPanel(input: {
     setPanel(null);
     toastManager.add({
       type: "info",
-      title: m(msg("Usage limits are unavailable for this provider")),
+      title: showUsed
+        ? m(msg("Usage quotas are unavailable for this provider"))
+        : m(msg("Usage limits are unavailable for this provider")),
     });
     return false;
   });

@@ -10451,9 +10451,13 @@
   "6d42c59f2ca37f49": [["account"], ", ", ["window"], ": ", ["remaining"], "% left, ", ["pace"]],
   "2edb42264170a98a": [["account"], ", ", ["window"], ": ", ["remaining"], "% left"],
   "0f3a7823d6ec8641": [["provider"], " on ", ["environment"]],
+  "8176f57beb015f98": "Allow usage access to show this agent's quotas.",
   "bab82f0afb2e27af": "Allow usage access to show this agent's limits.",
+  "1fb4d0d45877e179": "This account has no subscription quotas.",
   "8d4299c18369f2e4": "This account has no subscription limits.",
+  "8876f292aba0768a": "Could not read quotas.",
   "b44af9ec1c794684": "Could not read limits.",
+  "e21f408fbee4a58f": "No quotas reported.",
   "7f885e0e9626b3d2": "No limits reported.",
   "0c6e1cc420310b66": [
     ["source"],
@@ -12645,7 +12649,9 @@
   "faa445c38ffaeb3f": "Dismiss feedback notice",
   "916d94493a523a44": "Cancel editing queued message",
   "b2ec7dff2dde1179": "Editing queued message",
+  "9752be7b02c74139": "Dismiss usage quotas",
   "3cf5edff32d8b019": "Dismiss usage limits",
+  "dc4efad6bbe96ea9": "Usage quotas",
   "3b83ac2c1d6ca9ae": "Usage limits",
   "1aeb7aebbd1c708c": "Could not send to FirstMate",
   "5b48fb1fd8c676be": "A reply to FirstMate takes text and quotes only. Remove the pasted context, then send again.",
@@ -13012,6 +13018,8 @@
   "acca186a704b8c29": "Drag to reorder or pin. Changes save when you drop.",
   "f23bdd9e60895d3b": ["Open subagent ", ["label"]],
   "c3ae82e703d6e80b": "Nothing running in the background.",
+  "13477bf540d8fe95": "Usage quotas unavailable",
+  "e78436729b1651b6": "This provider does not currently report quotas.",
   "67fcf7c0cfe9aba4": "Usage limits unavailable",
   "a4e5eb542d6e1711": "Attaching pasted text",
   "84f52e0e6608a31c": ["Next send keeps all ", ["tokens"], " tokens of history"],
@@ -13544,11 +13552,20 @@
     ". Open ChatGPT with the account you connected."
   ],
   "94cdb67e3a37baf6": "Show account details",
+  "11d2a688cac3e6f2": "Select an environment to see quotas.",
+  "473a831353c95ce4": "No provider on the selected environments reports subscription quotas.",
   "0f31682a17c49180": [["used"], "% used"],
   "d0fa717d49d42313": "Hide account email",
   "9028c87074e02483": "Reveal account email",
   "b7acf0c0efd31ce8": "Updated just now",
   "dd33c0b02de45e36": ["Updated ", ["age"], " ago"],
+  "c71ff6b38d8aa301": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " could not refresh quotas. Showing the last known values."
+  ],
   "ef6f24ec951d5f6b": [
     {
       "i": 1,
@@ -13556,6 +13573,7 @@
     },
     " could not refresh limits. Showing the last known values."
   ],
+  "416fbb43c4736968": "This account is no longer reporting quotas on the selected environments.",
   "726ece0c7139ce8a": "This account is no longer reporting limits on the selected environments.",
   "e888395725d21116": [
     {
@@ -13619,6 +13637,7 @@
       }
     }
   ],
+  "736473e7254023a7": "Quotas",
   "808c9b0a602e6e89": "Past 24 hours",
   "dffc5fdf9ef947ab": "Past 7 days",
   "64b1023f84cd0e93": "Past 30 days",

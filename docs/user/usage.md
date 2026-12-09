@@ -325,8 +325,9 @@ as a row of its own.
 
 To see quota counting up instead, turn on **Settings → Threads → Usage limits → Show quota as used
 instead of left**. Bars then fill as you use quota, figures read as used, and the pace line marks how
-much of the window has passed. The switch is saved on every connected machine, so it applies on
-desktop, web and phone alike. Home-screen widgets still show what is left.
+much of the window has passed, and the usage screens say quotas where they said limits, so
+**Usage → Limits** reads **Usage → Quotas**. The switch is saved on every connected machine, so it
+applies on desktop, web and phone alike. Home-screen widgets still show what is left.
 
 Tap a bar, or on web and desktop hover or click it, for that limit's reset time, the account's plan,
 where it is signed in, and its banked reset credits, with **Use reset** to spend one.

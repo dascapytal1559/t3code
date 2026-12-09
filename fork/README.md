@@ -1409,7 +1409,10 @@ composer's `/usage-limits` card, the thread details rows, and the phone's
 Usage cards, account screen and `/usage-limits` card, with their tooltips and
 spoken labels. Warning colours still follow what is left, so a nearly spent
 limit stays red either way, and a pooled reset reads "−12%" instead of "+12%".
-The home-screen widgets still count down.
+While it is on, those displays also say "quota" where they said "limit": the
+Usage page's Limits tab reads Quotas, the cards' headings read "Usage quotas",
+and their notices ("No quotas reported.") follow. Settings and messages about
+hitting a limit keep the word. The home-screen widgets still count down.
 
 The setting is the server setting `usageLimitsShowUsed`, one of upstream's
 shared keys (`sharedSettings.ts`), so switching it on either client writes it to
@@ -1420,7 +1423,9 @@ Carry forward: `usageLimitsShowUsed` in `ServerSettings` and
 `SHARED_SERVER_SETTING_KEYS`; `shownPercent` and `limitsShowUsed` in
 `packages/shared/src/usageLimits.ts`; `limitsShowUsedAtom` in
 `createEnvironmentPresentationAtoms` with `useLimitsShowUsed` in each app's
-`state/presentation.ts`; the `showUsed` option of `limitCellSpokenLabel`; the
+`state/presentation.ts`; the `showUsed` option of `limitCellSpokenLabel` and
+the `showUsed` argument of `limitsNotice` and `collectLimitNotices`
+(`usageLimitsCopy.ts`); `metricOptionLabel` in the web's `usageShortcuts.ts`; the
 switch rows in `SettingsPanels.tsx` (with its search entry and reset lists) and
 in the phone's `ThreadSettingsSections.tsx`.
 

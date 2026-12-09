@@ -10544,9 +10544,13 @@
   "6d42c59f2ca37f49": [["account"], ", ", ["window"], ": ", ["remaining"], " % kvar, ", ["pace"]],
   "2edb42264170a98a": [["account"], ", ", ["window"], ": ", ["remaining"], " % kvar"],
   "0f3a7823d6ec8641": [["provider"], " på ", ["environment"]],
+  "8176f57beb015f98": "Tillåt användningsåtkomst för att visa den här agentens kvoter.",
   "bab82f0afb2e27af": "Tillåt användningsåtkomst för att visa agentens gränser.",
+  "1fb4d0d45877e179": "Det här kontot har inga prenumerationskvoter.",
   "8d4299c18369f2e4": "Det här kontot har inga prenumerationsgränser.",
+  "8876f292aba0768a": "Kunde inte läsa kvoter.",
   "b44af9ec1c794684": "Kunde inte läsa gränser.",
+  "e21f408fbee4a58f": "Inga kvoter rapporterades.",
   "7f885e0e9626b3d2": "Inga gränser rapporterades.",
   "0c6e1cc420310b66": [
     ["source"],
@@ -12738,7 +12742,9 @@
   "faa445c38ffaeb3f": "Stäng feedbackmeddelandet",
   "916d94493a523a44": "Avbryt redigering av köat meddelande",
   "b2ec7dff2dde1179": "Redigerar köat meddelande",
+  "9752be7b02c74139": "Stäng användningskvoter",
   "3cf5edff32d8b019": "Stäng användningsgränser",
+  "dc4efad6bbe96ea9": "Användningskvoter",
   "3b83ac2c1d6ca9ae": "Användningsgränser",
   "1aeb7aebbd1c708c": "Could not send to FirstMate",
   "5b48fb1fd8c676be": "A reply to FirstMate takes text and quotes only. Remove the pasted context, then send again.",
@@ -13107,6 +13113,8 @@
   "acca186a704b8c29": "Drag to reorder or pin. Changes save when you drop.",
   "f23bdd9e60895d3b": ["Öppna subagenten ", ["label"]],
   "c3ae82e703d6e80b": "Inget körs i bakgrunden.",
+  "13477bf540d8fe95": "Användningskvoter är inte tillgängliga",
+  "e78436729b1651b6": "Leverantören rapporterar för närvarande inga kvoter.",
   "67fcf7c0cfe9aba4": "Användningsgränser är inte tillgängliga",
   "a4e5eb542d6e1711": "Bifogar inklistrad text",
   "84f52e0e6608a31c": ["Nästa sändning behåller alla ", ["tokens"], " token historik"],
@@ -13638,11 +13646,20 @@
     ". Öppna ChatGPT med kontot du anslöt."
   ],
   "94cdb67e3a37baf6": "Visa kontodetaljer",
+  "11d2a688cac3e6f2": "Välj en miljö för att se kvoter.",
+  "473a831353c95ce4": "Ingen leverantör i de valda miljöerna rapporterar abonnemangskvoter.",
   "0f31682a17c49180": [["used"], "% used"],
   "d0fa717d49d42313": "Dölj kontots e-postadress",
   "9028c87074e02483": "Visa kontots e-postadress",
   "b7acf0c0efd31ce8": "Uppdaterad nyss",
   "dd33c0b02de45e36": ["Uppdaterad för ", ["age"], " sedan"],
+  "c71ff6b38d8aa301": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " kunde inte uppdatera kvoterna. Visar de senast kända värdena."
+  ],
   "ef6f24ec951d5f6b": [
     {
       "i": 1,
@@ -13650,6 +13667,7 @@
     },
     " kunde inte uppdatera gränserna. Visar de senast kända värdena."
   ],
+  "416fbb43c4736968": "Kontot rapporterar inte längre kvoter i de valda miljöerna.",
   "726ece0c7139ce8a": "Kontot rapporterar inte längre gränser i de valda miljöerna.",
   "e888395725d21116": [
     {
@@ -13713,6 +13731,7 @@
       }
     }
   ],
+  "736473e7254023a7": "Kvoter",
   "808c9b0a602e6e89": "Senaste 24 timmarna",
   "dffc5fdf9ef947ab": "Senaste 7 dagarna",
   "64b1023f84cd0e93": "Senaste 30 dagarna",

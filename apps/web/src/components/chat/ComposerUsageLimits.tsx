@@ -6,6 +6,7 @@ import { GaugeIcon } from "lucide-react";
 
 import { m, type MessageResolver } from "../../i18n/messages";
 import { ensureLocalApi } from "../../localApi";
+import { useLimitsShowUsed } from "../../state/presentation";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { Button } from "../ui/button";
 import { providerClients } from "../settings/providerDriverMeta";
@@ -53,6 +54,7 @@ export function usageLimitsBannerItem(
   report: UsageLimitsReport,
   environmentId: EnvironmentId,
   onDismiss: () => void,
+  showUsed: boolean,
   resolve: MessageResolver = m,
 ): ComposerBannerStackItem {
   const [first] = report.accounts;
@@ -74,9 +76,11 @@ export function usageLimitsBannerItem(
     id,
     variant: "info",
     icon: <GaugeIcon />,
-    title: resolve(msg("Usage limits")),
+    title: showUsed ? resolve(msg("Usage quotas")) : resolve(msg("Usage limits")),
     description: summary,
-    dismissLabel: resolve(msg("Dismiss usage limits")),
+    dismissLabel: showUsed
+      ? resolve(msg("Dismiss usage quotas"))
+      : resolve(msg("Dismiss usage limits")),
     onDismiss,
     children: <UsageLimitsBannerBody report={report} environmentId={environmentId} />,
   };
@@ -138,6 +142,7 @@ function UsageLimitsBannerBody({
   readonly environmentId: EnvironmentId;
 }) {
   const messages = useMessages();
+  const showUsed = useLimitsShowUsed();
   const now = Date.parse(report.createdAt);
   return (
     <ComposerBanner.Scroll>
@@ -146,7 +151,7 @@ function UsageLimitsBannerBody({
           const resetCreditInput =
             account.resetCreditInput ??
             (account.instanceId ? { instanceId: account.instanceId } : undefined);
-          const notice = limitsNotice(account.limits, messages);
+          const notice = limitsNotice(account.limits, messages, showUsed);
           const externalUsage = account.limits.externalUsage;
           return (
             <div key={account.id} className="flex min-w-0 flex-col gap-1">

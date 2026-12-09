@@ -10625,9 +10625,13 @@
   ],
   "2edb42264170a98a": [["account"], ", ", ["window"], ": queda un ", ["remaining"], " %"],
   "0f3a7823d6ec8641": [["provider"], " en ", ["environment"]],
+  "8176f57beb015f98": "Permite el acceso al uso para mostrar las cuotas de este agente.",
   "bab82f0afb2e27af": "Permite el acceso al uso para mostrar los límites de este agente.",
+  "1fb4d0d45877e179": "Esta cuenta no tiene cuotas de suscripción.",
   "8d4299c18369f2e4": "Esta cuenta no tiene límites de suscripción.",
+  "8876f292aba0768a": "No se pudieron leer las cuotas.",
   "b44af9ec1c794684": "No se pudieron leer los límites.",
+  "e21f408fbee4a58f": "No se informaron cuotas.",
   "7f885e0e9626b3d2": "No se informaron límites.",
   "0c6e1cc420310b66": [
     ["source"],
@@ -12860,7 +12864,9 @@
   "faa445c38ffaeb3f": "Descartar aviso de comentarios",
   "916d94493a523a44": "Cancelar la edición del mensaje en cola",
   "b2ec7dff2dde1179": "Editando mensaje en cola",
+  "9752be7b02c74139": "Descartar cuotas de uso",
   "3cf5edff32d8b019": "Descartar límites de uso",
+  "dc4efad6bbe96ea9": "Cuotas de uso",
   "3b83ac2c1d6ca9ae": "Límites de uso",
   "1aeb7aebbd1c708c": "Could not send to FirstMate",
   "5b48fb1fd8c676be": "A reply to FirstMate takes text and quotes only. Remove the pasted context, then send again.",
@@ -13228,6 +13234,8 @@
   "acca186a704b8c29": "Drag to reorder or pin. Changes save when you drop.",
   "f23bdd9e60895d3b": ["Abrir el subagente ", ["label"]],
   "c3ae82e703d6e80b": "No hay nada ejecutándose en segundo plano.",
+  "13477bf540d8fe95": "Cuotas de uso no disponibles",
+  "e78436729b1651b6": "Este proveedor no informa de cuotas actualmente.",
   "67fcf7c0cfe9aba4": "Límites de uso no disponibles",
   "a4e5eb542d6e1711": "Adjuntando texto pegado",
   "84f52e0e6608a31c": ["El próximo envío conserva los ", ["tokens"], " tokens del historial"],
@@ -13764,11 +13772,20 @@
     ". Abre ChatGPT con la cuenta que conectaste."
   ],
   "94cdb67e3a37baf6": "Mostrar detalles de la cuenta",
+  "11d2a688cac3e6f2": "Selecciona un entorno para ver las cuotas.",
+  "473a831353c95ce4": "Ningún proveedor de los entornos seleccionados informa de cuotas de suscripción.",
   "0f31682a17c49180": [["used"], "% used"],
   "d0fa717d49d42313": "Ocultar el correo de la cuenta",
   "9028c87074e02483": "Mostrar el correo de la cuenta",
   "b7acf0c0efd31ce8": "Actualizado ahora mismo",
   "dd33c0b02de45e36": ["Actualizado hace ", ["age"]],
+  "c71ff6b38d8aa301": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " no pudo actualizar las cuotas. Se muestran los últimos valores conocidos."
+  ],
   "ef6f24ec951d5f6b": [
     {
       "i": 1,
@@ -13776,6 +13793,7 @@
     },
     " no pudo actualizar los límites. Se muestran los últimos valores conocidos."
   ],
+  "416fbb43c4736968": "Esta cuenta ya no informa de cuotas en los entornos seleccionados.",
   "726ece0c7139ce8a": "Esta cuenta ya no informa de límites en los entornos seleccionados.",
   "e888395725d21116": [
     {
@@ -13840,6 +13858,7 @@
       }
     }
   ],
+  "736473e7254023a7": "Cuotas",
   "808c9b0a602e6e89": "Últimas 24 horas",
   "dffc5fdf9ef947ab": "Últimos 7 días",
   "64b1023f84cd0e93": "Últimos 30 días",

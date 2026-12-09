@@ -44,13 +44,22 @@ const claude: ServerProvider = {
   },
 };
 
+// A test that swaps the providers or the direction puts them back when it ends.
+const state = vi.hoisted(() => ({
+  providers: null as ServerProvider[] | null,
+  showUsed: false,
+}));
+
 vi.mock("@effect/atom-react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@effect/atom-react")>()),
   useAtomValue: () =>
     new Map([
       [
         EnvironmentId.make("local"),
-        { entry: { target: { label: "Local" } }, serverConfig: { providers: [claude] } },
+        {
+          entry: { target: { label: "Local" } },
+          serverConfig: { providers: state.providers ?? [claude] },
+        },
       ],
     ]),
 }));
@@ -58,7 +67,7 @@ vi.mock("@effect/atom-react", async (importOriginal) => ({
 // The atom mock above answers every atom with the map, so the direction is mocked on its own.
 vi.mock("../../state/presentation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../state/presentation")>()),
-  useLimitsShowUsed: () => false,
+  useLimitsShowUsed: () => state.showUsed,
 }));
 
 const ui = () => <UsageLimitsSection selectedEnvironmentIds={null} hiddenProviders={new Set()} />;
@@ -90,5 +99,31 @@ describe("UsageLimitsSection", () => {
     vi.setSystemTime(now + 24 * 60 * 60_000);
     await act(() => document.dispatchEvent(new Event("visibilitychange")));
     expect(weeklyRow(screen, "Under pace", "2d 0h").query()).not.toBeNull();
+  });
+
+  it("says quotas instead of limits while Show quota as used is on", async () => {
+    using _timers = fakeTimers({ now });
+    using _state = {
+      [Symbol.dispose]: () => {
+        state.providers = null;
+        state.showUsed = false;
+      },
+    };
+    const unread = { ...claude, usageLimits: { checkedAt, windows: [] } };
+    state.providers = [unread];
+    await using screen = await render(ui());
+    await expect.element(screen.getByText("Claude: No limits reported.")).toBeVisible();
+
+    state.showUsed = true;
+    await screen.rerender(ui());
+    await expect.element(screen.getByText("Claude: No quotas reported.")).toBeVisible();
+
+    state.providers = [];
+    await screen.rerender(ui());
+    await expect
+      .element(
+        screen.getByText("No provider on the selected environments reports subscription quotas."),
+      )
+      .toBeVisible();
   });
 });

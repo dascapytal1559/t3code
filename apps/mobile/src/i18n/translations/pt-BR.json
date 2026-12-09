@@ -10621,9 +10621,13 @@
   ],
   "2edb42264170a98a": [["account"], ", ", ["window"], ": ", ["remaining"], "% restantes"],
   "0f3a7823d6ec8641": [["provider"], " em ", ["environment"]],
+  "8176f57beb015f98": "Permita o acesso ao uso para mostrar as cotas deste agente.",
   "bab82f0afb2e27af": "Permita o acesso ao uso para mostrar os limites deste agente.",
+  "1fb4d0d45877e179": "Esta conta não tem cotas de assinatura.",
   "8d4299c18369f2e4": "Esta conta não tem limites de assinatura.",
+  "8876f292aba0768a": "Não foi possível ler as cotas.",
   "b44af9ec1c794684": "Não foi possível ler os limites.",
+  "e21f408fbee4a58f": "Nenhuma cota informada.",
   "7f885e0e9626b3d2": "Nenhum limite informado.",
   "0c6e1cc420310b66": [
     ["source"],
@@ -12841,7 +12845,9 @@
   "faa445c38ffaeb3f": "Dispensar aviso de feedback",
   "916d94493a523a44": "Cancelar a edição da mensagem na fila",
   "b2ec7dff2dde1179": "Editando mensagem da fila",
+  "9752be7b02c74139": "Dispensar cotas de uso",
   "3cf5edff32d8b019": "Dispensar limites de uso",
+  "dc4efad6bbe96ea9": "Cotas de uso",
   "3b83ac2c1d6ca9ae": "Limites de uso",
   "1aeb7aebbd1c708c": "Could not send to FirstMate",
   "5b48fb1fd8c676be": "A reply to FirstMate takes text and quotes only. Remove the pasted context, then send again.",
@@ -13213,6 +13219,8 @@
   "acca186a704b8c29": "Drag to reorder or pin. Changes save when you drop.",
   "f23bdd9e60895d3b": ["Abrir subagente ", ["label"]],
   "c3ae82e703d6e80b": "Nada em execução em segundo plano.",
+  "13477bf540d8fe95": "Cotas de uso indisponíveis",
+  "e78436729b1651b6": "Este provedor não informa cotas no momento.",
   "67fcf7c0cfe9aba4": "Limites de uso indisponíveis",
   "a4e5eb542d6e1711": "Anexando texto colado",
   "84f52e0e6608a31c": ["O próximo envio mantém todos os ", ["tokens"], " tokens do histórico"],
@@ -13755,11 +13763,20 @@
     ". Abra o ChatGPT com a conta que você conectou."
   ],
   "94cdb67e3a37baf6": "Mostrar detalhes da conta",
+  "11d2a688cac3e6f2": "Selecione um ambiente para ver as cotas.",
+  "473a831353c95ce4": "Nenhum provedor nos ambientes selecionados informa cotas de assinatura.",
   "0f31682a17c49180": [["used"], "% used"],
   "d0fa717d49d42313": "Ocultar e-mail da conta",
   "9028c87074e02483": "Mostrar e-mail da conta",
   "b7acf0c0efd31ce8": "Atualizado agora mesmo",
   "dd33c0b02de45e36": ["Atualizado há ", ["age"]],
+  "c71ff6b38d8aa301": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " não conseguiu atualizar as cotas. Mostrando os últimos valores conhecidos."
+  ],
   "ef6f24ec951d5f6b": [
     {
       "i": 1,
@@ -13767,6 +13784,7 @@
     },
     " não conseguiu atualizar os limites. Mostrando os últimos valores conhecidos."
   ],
+  "416fbb43c4736968": "Esta conta não está mais informando cotas nos ambientes selecionados.",
   "726ece0c7139ce8a": "Esta conta não está mais informando limites nos ambientes selecionados.",
   "e888395725d21116": [
     {
@@ -13830,6 +13848,7 @@
       }
     }
   ],
+  "736473e7254023a7": "Cotas",
   "808c9b0a602e6e89": "Últimas 24 horas",
   "dffc5fdf9ef947ab": "Últimos 7 dias",
   "64b1023f84cd0e93": "Últimos 30 dias",

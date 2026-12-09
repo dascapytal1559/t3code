@@ -25,6 +25,7 @@ import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScroll
 import type { MessageResolver } from "../../i18n/messages";
 import { useReduceMotionEnabled } from "../../lib/appState";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
+import { useLimitsShowUsed } from "../../state/presentation";
 import { useUsage, type EnvironmentUsageStatus } from "../../state/usage";
 import { useWorkspaceSettledContentWidth } from "../layout/workspace-content-width";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
@@ -49,6 +50,7 @@ const VIEW_OPTIONS = [
   { value: "tokens", label: msg({ context: "usage view tab" })`Tokens` },
   { value: "limits", label: msg({ context: "usage view tab, subscription limits" })`Limits` },
 ] as const satisfies readonly { value: UsageView; label: string | Msg }[];
+const QUOTAS_VIEW_LABEL = msg({ context: "usage view tab, subscription quotas" })`Quotas`;
 
 // The desktop's periods, with labels short enough for six segments across a phone.
 const PERIOD_LABELS = {
@@ -106,7 +108,11 @@ function UsageScreen(props: {
 }) {
   const gt = useGT();
   const m = useMessages();
-  const viewOptions = VIEW_OPTIONS.map((option) => ({ ...option, label: m(option.label) }));
+  const showUsed = useLimitsShowUsed();
+  const viewOptions = VIEW_OPTIONS.map((option) => ({
+    ...option,
+    label: m(option.value === "limits" && showUsed ? QUOTAS_VIEW_LABEL : option.label),
+  }));
   const periodOptions = USAGE_PERIODS.map((period) => ({
     value: period.days,
     label: m(PERIOD_LABELS[period.days].label),

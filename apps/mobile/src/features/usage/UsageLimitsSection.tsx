@@ -198,8 +198,9 @@ export function AccountLimits(props: {
   const providerColor = useBarColor(props.driver);
   const color = normalizeProviderAccentColor(props.accentColor) ?? providerColor;
   const m = useMessages();
+  const showUsed = useLimitsShowUsed();
   if (!limits) return null;
-  const notice = limitsNotice(limits, m);
+  const notice = limitsNotice(limits, m, showUsed);
   const externalUsage = limits.externalUsage;
   const padding = dense ? "px-4 py-3" : "p-4";
   return (

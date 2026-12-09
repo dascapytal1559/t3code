@@ -52,7 +52,7 @@ import { useOrderWhileOpen } from "../../hooks/useOrderWhileOpen";
 import { usePrimarySettings } from "../../hooks/useSettings";
 import { resolveHour12 } from "../../timestampFormat";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { environmentPresentations } from "../../state/presentation";
+import { environmentPresentations, useLimitsShowUsed } from "../../state/presentation";
 import { primaryServerKeybindingsAtom, serverEnvironment } from "../../state/server";
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { isModelPickerOpen } from "../../modelPickerVisibility";
@@ -136,6 +136,7 @@ import { SpeedPremium, UsageModelDialog } from "./UsageModelDialog";
 import {
   METRIC_OPTIONS,
   WINDOW_OPTIONS,
+  metricOptionLabel,
   resolveUsageShortcut,
   type UsageMetric,
 } from "./usageShortcuts";
@@ -227,13 +228,17 @@ export function UsagePage() {
   const gt = useGT();
   const locale = useLocale();
   const m = useMessages();
+  const showUsed = useLimitsShowUsed();
+  const optionLabel = (option: (typeof METRIC_OPTIONS)[number] | (typeof WINDOW_OPTIONS)[number]) =>
+    m("value" in option ? metricOptionLabel(option, showUsed) : option.label);
   const shortcutTitle = (
     option: (typeof METRIC_OPTIONS)[number] | (typeof WINDOW_OPTIONS)[number],
   ) => {
     const shortcut = shortcutLabelForCommand(keybindings, option.command, {
       context: { usagePageOpen: true },
     });
-    return shortcut ? gt`${{ label: m(option.label) }} (${{ shortcut }})` : m(option.label);
+    const label = optionLabel(option);
+    return shortcut ? gt`${{ label }} (${{ shortcut }})` : label;
   };
   const [windowSelection, setWindowSelection] = useState(() => ({
     days: preferences.windowDays,
@@ -440,7 +445,7 @@ export function UsagePage() {
       ? gt`${{ start: formatDateTimeShort(shownWindow.sinceTime, shownWindow.timeZone, hour12, locale) }} to ${{ end: formatDateTimeShort(shownWindow.untilTime, shownWindow.timeZone, hour12, locale) }}`
       : gt`${{ start: formatDayShort(shownWindow.sinceDay, locale) }} to ${{ end: formatDayShort(shownWindow.untilDay, locale) }}`;
   const windowOptionLabel = WINDOW_OPTIONS.find((option) => option.days === windowDays)?.label;
-  const metricOptionLabel = METRIC_OPTIONS.find((option) => option.value === metric)?.label;
+  const selectedMetricOption = METRIC_OPTIONS.find((option) => option.value === metric);
   const topbarContent = (
     <div className="flex w-full min-w-0 items-center gap-x-3 py-2">
       <WorkspaceBreadcrumb ariaLabel={gt`Usage breadcrumb`} className="min-w-0">
@@ -480,7 +485,9 @@ export function UsagePage() {
       <div className="ms-auto flex shrink-0 items-center">
         <Button
           onClick={refreshWindow}
-          aria-label={showingLimits ? gt`Refresh limits` : gt`Refresh usage`}
+          aria-label={
+            showingLimits ? (showUsed ? gt`Refresh quotas` : gt`Refresh limits`) : gt`Refresh usage`
+          }
           aria-busy={isRefreshing}
           disabled={isRefreshing || (!showingLimits && !canReadDiagnostics)}
           size="icon-sm"
@@ -526,7 +533,7 @@ export function UsagePage() {
         >
           {METRIC_OPTIONS.map((option) => (
             <Toggle key={option.value} value={option.value} title={shortcutTitle(option)}>
-              {m(option.label)}
+              {optionLabel(option)}
             </Toggle>
           ))}
         </ToggleGroup>
@@ -569,12 +576,12 @@ export function UsagePage() {
             variant="ghost"
             className="w-auto min-w-0"
           >
-            <SelectValue>{metricOptionLabel && m(metricOptionLabel)}</SelectValue>
+            <SelectValue>{selectedMetricOption && optionLabel(selectedMetricOption)}</SelectValue>
           </SelectTrigger>
           <SelectPopup align="end" alignItemWithTrigger={false}>
             {METRIC_OPTIONS.map((option) => (
               <SelectItem key={option.value} value={option.value} title={shortcutTitle(option)}>
-                {m(option.label)}
+                {optionLabel(option)}
               </SelectItem>
             ))}
           </SelectPopup>
@@ -606,10 +613,14 @@ export function UsagePage() {
               <p className="text-sm text-muted-foreground">
                 {environments.length === 0
                   ? showingLimits
-                    ? gt`Connect an environment to see limits.`
+                    ? showUsed
+                      ? gt`Connect an environment to see quotas.`
+                      : gt`Connect an environment to see limits.`
                     : gt`Connect an environment to see usage.`
                   : showingLimits
-                    ? gt`Select an environment to see limits.`
+                    ? showUsed
+                      ? gt`Select an environment to see quotas.`
+                      : gt`Select an environment to see limits.`
                     : gt`Select an environment to see usage.`}
               </p>
             ) : showingLimits ? (

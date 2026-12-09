@@ -627,7 +627,7 @@ export function UsageLimitsPooled({
   const segmentPopoverActions = useRef<PopoverPrimitive.Root.Actions | null>(null);
   const pools = collectLimitPools(collectLimitAccounts(presentations), now);
   const quotaSources = collectHttpQuotaSources(presentations);
-  const notices = collectLimitNotices(presentations, m);
+  const notices = collectLimitNotices(presentations, m, showUsed);
   const externalLinks = collectExternalUsageLinks(presentations, m);
   return (
     <div className="flex flex-col gap-3">
@@ -636,7 +636,11 @@ export function UsageLimitsPooled({
       externalLinks.length === 0 &&
       quotaSources.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          <T>No provider on the selected environments reports subscription limits.</T>
+          {showUsed ? (
+            <T>No provider on the selected environments reports subscription quotas.</T>
+          ) : (
+            <T>No provider on the selected environments reports subscription limits.</T>
+          )}
         </p>
       ) : null}
       {/* Fork: the phone's cards, in as many 24rem columns as fit, each card packed under the one

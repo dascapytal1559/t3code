@@ -10686,9 +10686,13 @@
   ],
   "2edb42264170a98a": [["account"], ", ", ["window"], " : ", ["remaining"], " % restant"],
   "0f3a7823d6ec8641": [["provider"], " sur ", ["environment"]],
+  "8176f57beb015f98": "Autorisez l'accès à l'utilisation pour afficher les quotas de cet agent.",
   "bab82f0afb2e27af": "Autorisez l'accès à l'utilisation pour afficher les limites de cet agent.",
+  "1fb4d0d45877e179": "Ce compte n’a pas de quotas d’abonnement.",
   "8d4299c18369f2e4": "Ce compte n’a pas de limites d’abonnement.",
+  "8876f292aba0768a": "Impossible de lire les quotas.",
   "b44af9ec1c794684": "Impossible de lire les limites.",
+  "e21f408fbee4a58f": "Aucun quota signalé.",
   "7f885e0e9626b3d2": "Aucune limite signalée.",
   "0c6e1cc420310b66": [
     ["source"],
@@ -12922,7 +12926,9 @@
   "faa445c38ffaeb3f": "Ignorer l’avis de commentaires",
   "916d94493a523a44": "Annuler la modification du message en file d’attente",
   "b2ec7dff2dde1179": "Modification d’un message en file d’attente",
+  "9752be7b02c74139": "Masquer les quotas d’utilisation",
   "3cf5edff32d8b019": "Masquer les limites d’utilisation",
+  "dc4efad6bbe96ea9": "Quotas d’utilisation",
   "3b83ac2c1d6ca9ae": "Limites d’utilisation",
   "1aeb7aebbd1c708c": "Could not send to FirstMate",
   "5b48fb1fd8c676be": "A reply to FirstMate takes text and quotes only. Remove the pasted context, then send again.",
@@ -13291,6 +13297,8 @@
   "acca186a704b8c29": "Drag to reorder or pin. Changes save when you drop.",
   "f23bdd9e60895d3b": ["Ouvrir le sous-agent ", ["label"]],
   "c3ae82e703d6e80b": "Rien ne s’exécute en arrière-plan.",
+  "13477bf540d8fe95": "Quotas d’utilisation indisponibles",
+  "e78436729b1651b6": "Ce fournisseur ne signale pas de quotas actuellement.",
   "67fcf7c0cfe9aba4": "Limites d’utilisation indisponibles",
   "a4e5eb542d6e1711": "Ajout du texte collé",
   "84f52e0e6608a31c": ["Le prochain envoi conserve les ", ["tokens"], " tokens d’historique"],
@@ -13830,11 +13838,20 @@
     ". Ouvrez ChatGPT avec le compte que vous avez connecté."
   ],
   "94cdb67e3a37baf6": "Afficher les détails du compte",
+  "11d2a688cac3e6f2": "Sélectionnez un environnement pour voir les quotas.",
+  "473a831353c95ce4": "Aucun fournisseur des environnements sélectionnés ne signale de quotas d’abonnement.",
   "0f31682a17c49180": [["used"], " % utilisé"],
   "d0fa717d49d42313": "Masquer l’e-mail du compte",
   "9028c87074e02483": "Afficher l’e-mail du compte",
   "b7acf0c0efd31ce8": "Mis à jour à l’instant",
   "dd33c0b02de45e36": ["Mis à jour il y a ", ["age"]],
+  "c71ff6b38d8aa301": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " n’a pas pu actualiser les quotas. Affichage des dernières valeurs connues."
+  ],
   "ef6f24ec951d5f6b": [
     {
       "i": 1,
@@ -13842,6 +13859,7 @@
     },
     " n’a pas pu actualiser les limites. Affichage des dernières valeurs connues."
   ],
+  "416fbb43c4736968": "Ce compte ne signale plus de quotas dans les environnements sélectionnés.",
   "726ece0c7139ce8a": "Ce compte ne signale plus de limites dans les environnements sélectionnés.",
   "e888395725d21116": [
     {
@@ -13905,6 +13923,7 @@
       }
     }
   ],
+  "736473e7254023a7": "Quotas",
   "808c9b0a602e6e89": "Dernières 24 heures",
   "dffc5fdf9ef947ab": "7 derniers jours",
   "64b1023f84cd0e93": "30 derniers jours",

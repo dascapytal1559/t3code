@@ -11,6 +11,7 @@ type NativeProps = {
 };
 
 const navigate = vi.hoisted(() => vi.fn());
+const direction = vi.hoisted(() => ({ showUsed: false }));
 
 vi.mock("react-native", () => ({
   Pressable: (props: NativeProps) => (
@@ -31,7 +32,7 @@ vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({})
 vi.mock("../settings/components/SettingsScreen", () => ({ SettingsScreen: () => null }));
 vi.mock("../../state/presentation", () => ({
   environmentPresentations: {},
-  useLimitsShowUsed: () => false,
+  useLimitsShowUsed: () => direction.showUsed,
 }));
 vi.mock("../../native/v5-workspace-context", async () => ({
   NativeWorkspaceTabActivityContext: (await import("react")).createContext(null),
@@ -45,7 +46,7 @@ vi.mock("./usageProviders", () => ({
   useProviderColors: () => ({}),
 }));
 
-import { ProviderLimitCard } from "./UsageLimitsPooled";
+import { ProviderLimitCard, UsageLimitsSection } from "./UsageLimitsPooled";
 
 const now = Date.parse("2026-09-03T12:00:00.000Z");
 const window = (id: string, kind: "session" | "weekly", label: string, usedPercent: number) => ({
@@ -109,4 +110,32 @@ it("lists each Antigravity allowance as rows of one card, each opening its own l
     windowKind: "session",
     environmentIds: null,
   });
+});
+
+it("says quotas instead of limits while Show quota as used is on", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  using _globals = { [Symbol.dispose]: () => vi.unstubAllGlobals() };
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  using _root = { [Symbol.dispose]: () => act(() => root.unmount()) };
+  using _direction = { [Symbol.dispose]: () => (direction.showUsed = false) };
+  const section = (failedLabels: readonly string[]) => (
+    <UsageLimitsSection
+      now={now}
+      width={400}
+      failedLabels={failedLabels}
+      selectedEnvironmentIds={null}
+    />
+  );
+
+  act(() => root.render(section([])));
+  expect(container.textContent).toContain("Select an environment to see limits.");
+  act(() => root.render(section(["Codex"])));
+  expect(container.textContent).toContain("Codex could not refresh limits.");
+
+  direction.showUsed = true;
+  act(() => root.render(section([])));
+  expect(container.textContent).toContain("Select an environment to see quotas.");
+  act(() => root.render(section(["Codex"])));
+  expect(container.textContent).toContain("Codex could not refresh quotas.");
 });

@@ -77,6 +77,7 @@ export function ThreadDetailsUsage({
   sources,
 }: Omit<ThreadDetailsUsageInput, "contextWindow"> & { readonly environmentId: EnvironmentId }) {
   const gt = useGT();
+  const showUsed = useLimitsShowUsed();
   const nowMinute = useNowMinute();
   const now = Date.parse(`${nowMinute}:00Z`);
   const resolved = resolveThreadDetailsLimits(providerInstanceId, model, providers, sources, now);
@@ -86,7 +87,7 @@ export function ThreadDetailsUsage({
   return (
     <ThreadDetailsSection
       headingId="thread-details-usage-heading"
-      title={gt`Usage limits`}
+      title={showUsed ? gt`Usage quotas` : gt`Usage limits`}
       showHeading={false}
       data-thread-details-compact-rows
     >
@@ -124,11 +125,16 @@ function InstanceRows({
 }) {
   const gt = useGT();
   const m = useMessages();
-  const notice = limitsNotice(limits, m);
+  const showUsed = useLimitsShowUsed();
+  const notice = limitsNotice(limits, m, showUsed);
   if (notice) {
     return (
       <UsageRow
-        label={gt({ context: "usage limits row label" })`Limits`}
+        label={
+          showUsed
+            ? gt({ context: "usage quotas row label" })`Quotas`
+            : gt({ context: "usage limits row label" })`Limits`
+        }
         fill={null}
         tone={null}
         value={gt`Unavailable`}
@@ -163,6 +169,7 @@ function UsageAccessRow({
   readonly providers: readonly ServerProvider[];
 }) {
   const gt = useGT();
+  const showUsed = useLimitsShowUsed();
   const [open, setOpen] = useState(false);
   const canAnswer = useEnvironmentScope(environmentId, AuthProvidersManageScope);
   const provider = providers.find((entry) => entry.instanceId === instanceId);
@@ -171,7 +178,9 @@ function UsageAccessRow({
     <>
       <div className="col-span-3 grid h-6 grid-cols-subgrid items-center px-2.5">
         <span className="text-muted-foreground">
-          {gt({ context: "usage limits row label" })`Limits`}
+          {showUsed
+            ? gt({ context: "usage quotas row label" })`Quotas`
+            : gt({ context: "usage limits row label" })`Limits`}
         </span>
         <span className="col-span-2 text-end">
           {canAnswer ? (

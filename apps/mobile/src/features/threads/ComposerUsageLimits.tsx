@@ -5,6 +5,7 @@ import { Pressable, ScrollView, View } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
+import { useLimitsShowUsed } from "../../state/presentation";
 import { AccountLimits, ResetCredits } from "../usage/UsageLimitsSection";
 
 export function ComposerUsageLimits({
@@ -19,10 +20,11 @@ export function ComposerUsageLimits({
   readonly onClose: () => void;
 }) {
   const gt = useGT();
+  const showUsed = useLimitsShowUsed();
   const now = Date.parse(report.createdAt);
   const close = (
     <Pressable
-      accessibilityLabel={gt`Dismiss usage limits`}
+      accessibilityLabel={showUsed ? gt`Dismiss usage quotas` : gt`Dismiss usage limits`}
       accessibilityRole="button"
       hitSlop={12}
       onPress={onClose}
@@ -76,7 +78,7 @@ export function ComposerUsageLimits({
         {report.accounts.length === 0 ? (
           <View className="flex-row items-center gap-3 px-4 pt-3">
             <Text className="min-w-0 flex-1 text-base text-foreground">
-              <T>Usage limits</T>
+              {showUsed ? <T>Usage quotas</T> : <T>Usage limits</T>}
             </Text>
             {close}
           </View>

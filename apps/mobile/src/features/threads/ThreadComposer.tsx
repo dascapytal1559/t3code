@@ -9,6 +9,7 @@ import { formatContextWindowPercentage } from "../../lib/threadContextWindow";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { AsyncResult } from "effect/reactivity";
 import { isSkillReloadCommand } from "@t3tools/client-runtime/providerSkills";
+import { useLimitsShowUsed } from "../../state/presentation";
 import { useRestartRequest } from "../../state/restart-request";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -280,6 +281,7 @@ function SendActionButton(props: {
 export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps) {
   const gt = useGT();
   const messages = useMessages();
+  const showUsed = useLimitsShowUsed();
   const project = useProject(scopeProjectRef(props.environmentId, props.selectedThread.projectId));
   const projects = useProjects();
   const { themeVariables: materialTheme } = useAppearancePreferences();
@@ -441,10 +443,17 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     );
     onShowUsageLimits(report);
     if (!report) {
-      Dialog.alert(
-        gt`Usage limits unavailable`,
-        gt`This provider does not currently report limits.`,
-      );
+      if (showUsed) {
+        Dialog.alert(
+          gt`Usage quotas unavailable`,
+          gt`This provider does not currently report quotas.`,
+        );
+      } else {
+        Dialog.alert(
+          gt`Usage limits unavailable`,
+          gt`This provider does not currently report limits.`,
+        );
+      }
     }
     return report !== null;
   };
