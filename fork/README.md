@@ -578,7 +578,9 @@ played on the phone.
   of any ElevenLabs voice the catalog gives them; an agent's own pick still
   wins. Every message is reworded for listening first, without cues. The
   model makes one piece at a time and loads again after ten idle minutes, so
-  such a voice is given longer than others (below).
+  such a voice is given longer than others (below). An entry the settings
+  cannot read is dropped with a warning in the server log; the other voices
+  and settings stay. Stopping a reading cancels the pieces already asked for.
 - **Cues for a voice that performs them.** A voice's catalog entry declares the
   cues it performs (Warm London and Warm Melbourne: `[softly]`, `[sighs]`,
   `[laughs]`); Eleven v4
@@ -1932,7 +1934,8 @@ keeps the 5-minute interval and changes the rest:
 - Because that read stops while the screen is locked, FirstMate asks for a
   reading when it decides: the MCP tool `t3_usage_limits_refresh`
   (`maxAgeSeconds`, optional `instanceIds`) reads each instance whose saved
-  reading is older, even while background work is paused. Calls at once share
+  reading is older, but never one under 30 seconds old, even while background
+  work is paused. Calls at once share
   one read per instance; a read that brings no new reading keeps the old one
   with its old time, and is not tried again for a minute. Only outside clients
   are offered it, not agents in threads
@@ -4384,7 +4387,10 @@ The tool refuses a relative path, a missing file, a folder, and what a clicked
 link could not open, by reading the file through the same server read the
 viewer uses (`WorkspaceFileSystem.readFile` against the thread's folder): T3's
 own state files, network paths outside the folder, and files the server cannot
-read. Each refusal says why.
+read. It also refuses secret locations by name (`.ssh`, `.gnupg`, `.aws` and
+Keychains folders, `.env` files, password files and private keys). Every file
+refusal gives the same reply, so the tool cannot tell an agent whether a file
+exists.
 
 Carry forward: `apps/server/src/mcp/toolkits/panel/`, `panelFile` in
 `packages/contracts/src/orchestrationV2.ts` and on `thread.metadata.update` in
@@ -4449,9 +4455,10 @@ it".
   the agent's name opens its thread, Pause or Play and Skip work as on the
   card, and its speaker turns read aloud mode off.
 - **Media keys and AirPods:** the voice plays through one audio element, so
-  the Mac's play/pause key and an AirPods press pause and play it (or read the
-  last reply again when nothing is waiting), next track skips, and previous
-  track reads again, through the browser's Media Session.
+  the Mac's play/pause key and an AirPods press pause and play it, next track
+  skips, and previous track reads again, through the browser's Media Session.
+  Play and pause are read aloud mode's only while it reads or holds a reply;
+  otherwise they reach upstream's Read aloud.
 - **Only dictation pauses it:** while OpenSuperWhisper or T3's own microphone
   records, reading holds at once and the card shows a red dot; a reply
   arriving then waits. A call, a screen recording or a web page using the

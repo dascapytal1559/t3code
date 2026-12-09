@@ -21,6 +21,7 @@ import * as Stream from "effect/Stream";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 
 export const RETRY_AFTER_FAILURE_MS = 60_000;
+export const MIN_READ_INTERVAL_MS = 30_000;
 // Antigravity publishes its reading after its read call returns, so the read ends when the
 // reading lands. Inside FirstMate's 20-second bound on a sizing read.
 export const READ_LANDS_WITHIN = "15 seconds";
@@ -51,7 +52,10 @@ interface Attempt {
 export class UsageLimitsOnDemand extends Context.Service<
   UsageLimitsOnDemand,
   {
-    /** Reads each instance whose saved reading is older than `maxAgeSeconds`; default every one. */
+    /**
+     * Reads each instance whose saved reading is older than `maxAgeSeconds`, and never one younger
+     * than `MIN_READ_INTERVAL_MS`; default every one.
+     */
     readonly refresh: (input: {
       readonly maxAgeSeconds: number;
       readonly instanceIds?: ReadonlyArray<ProviderInstanceId> | undefined;
@@ -214,7 +218,7 @@ export const make = Effect.gen(function* () {
         .map((provider) => provider.instanceId);
     return yield* Effect.forEach(
       targets,
-      (instanceId) => refreshOne(instanceId, maxAgeSeconds * 1000),
+      (instanceId) => refreshOne(instanceId, Math.max(maxAgeSeconds * 1000, MIN_READ_INTERVAL_MS)),
       { concurrency: "unbounded" },
     );
   });

@@ -89,8 +89,11 @@ export interface ClipPlayer {
   ): () => void;
 }
 
-/** The sound of a piece of text, as an audio file's bytes; none when nothing in it can be said. */
-export type VoiceRequest = (text: string) => Promise<Uint8Array>;
+/**
+ * The sound of a piece of text, as an audio file's bytes; none when nothing in it can be said.
+ * `signal` aborts when the reading no longer wants it.
+ */
+export type VoiceRequest = (text: string, signal: AbortSignal) => Promise<Uint8Array>;
 
 /** How long a piece may take to come back before the device's voice reads on. */
 const PIECE_TIMEOUT_MS = 10_000;
@@ -112,10 +115,13 @@ export function timedVoiceRequest(
   say: (text: string, voiceId: string | undefined, signal: AbortSignal) => Promise<Uint8Array>,
 ): VoiceRequest {
   let before: Promise<unknown> = Promise.resolve();
-  return (text) => {
+  return (text, signal) => {
     const ahead = before;
     const sound = (async () => {
       const abort = new AbortController();
+      const unwanted = () => abort.abort(signal.reason);
+      if (signal.aborted) unwanted();
+      signal.addEventListener("abort", unwanted, { once: true });
       const giveUpAfter = (ms: number) =>
         setTimeout(() => abort.abort(new Error("The environment's voice took too long.")), ms);
       let timer = giveUpAfter(PIECE_TIMEOUT_MS);
@@ -123,12 +129,13 @@ export function timedVoiceRequest(
         const chosen = await untilAborted(choose(abort.signal), abort.signal);
         if (chosen.reads?.madeLocally) {
           clearTimeout(timer);
-          await ahead;
+          await untilAborted(ahead, abort.signal);
           timer = giveUpAfter(LOCAL_PIECE_TIMEOUT_MS + LOCAL_PIECE_MS_PER_CHARACTER * text.length);
         }
         return await untilAborted(say(text, chosen.id, abort.signal), abort.signal);
       } finally {
         clearTimeout(timer);
+        signal.removeEventListener("abort", unwanted);
       }
     })();
     before = sound.catch(() => {});
@@ -164,6 +171,8 @@ interface Reading {
   failedAt: number | null;
   /** Wakes the loop that asks for pieces when a clip ends. */
   wake: (() => void) | null;
+  /** Aborts the pieces asked for and not yet back, once the reading no longer wants them. */
+  readonly unwanted: AbortController;
 }
 
 const fallbackId = (id: string) => `${id}~phone`;
@@ -222,7 +231,7 @@ export function createEnvironmentSpeechEngine(
     const sounds = new Map<number, Promise<Uint8Array>>();
     const want = (index: number) => {
       if (index >= reading.pieces.length || sounds.has(index)) return;
-      const sound = request(reading.pieces[index]!.text);
+      const sound = request(reading.pieces[index]!.text, reading.unwanted.signal);
       // Awaited in order below; a rejection must not surface before its turn.
       sound.catch(() => {});
       sounds.set(index, sound);
@@ -251,6 +260,7 @@ export function createEnvironmentSpeechEngine(
       } catch {
         if (current !== reading) return;
         reading.failedAt = index;
+        reading.unwanted.abort();
         break;
       }
     }
@@ -290,6 +300,7 @@ export function createEnvironmentSpeechEngine(
     current = null;
     if (stopped === null) return;
     if ("queued" in stopped) {
+      stopped.unwanted.abort();
       stopped.wake?.();
       await player.stop().catch(() => {});
     } else {
@@ -313,6 +324,7 @@ export function createEnvironmentSpeechEngine(
         asking: true,
         failedAt: null,
         wake: null,
+        unwanted: new AbortController(),
       };
       current = reading;
       void ask(reading, request);

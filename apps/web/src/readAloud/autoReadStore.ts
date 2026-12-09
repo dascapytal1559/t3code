@@ -225,6 +225,7 @@ function publish(session: Session): void {
   if ("mediaSession" in navigator) {
     navigator.mediaSession.playbackState =
       view.status === "reading" ? "playing" : view.resumable ? "paused" : "none";
+    takePlayPause(view.status === "reading" || view.resumable);
   }
 }
 
@@ -269,13 +270,28 @@ function receive(session: Session, markdown: string, id: string): void {
   });
 }
 
-// macOS picks play or pause from what it believes is playing, so both act as one press.
 const MEDIA_ACTIONS = {
-  play: "toggle",
-  pause: "toggle",
   nexttrack: "skip",
   previoustrack: "replay",
 } as const satisfies Partial<Record<MediaSessionAction, AutoReadControl>>;
+const PLAY_PAUSE = ["play", "pause"] as const satisfies ReadonlyArray<MediaSessionAction>;
+let playPauseTaken = false;
+
+/**
+ * Play and pause are read aloud mode's only while it reads or holds a reply, so otherwise they
+ * reach a reply read aloud by its own button. macOS picks play or pause from what it believes is
+ * playing, so both act as one press.
+ */
+function takePlayPause(take: boolean): void {
+  if (!("mediaSession" in navigator) || take === playPauseTaken) return;
+  playPauseTaken = take;
+  for (const action of PLAY_PAUSE) {
+    navigator.mediaSession.setActionHandler(
+      action,
+      take ? () => dispatch({ type: "toggle" }) : null,
+    );
+  }
+}
 
 /** The Mac's media keys and AirPods presses, through the Media Session of the audio element. */
 function followMediaKeys(): () => void {
@@ -293,6 +309,7 @@ function followMediaKeys(): () => void {
   }
   return () => {
     unsubscribe();
+    takePlayPause(false);
     for (const action of Object.keys(MEDIA_ACTIONS)) {
       session.setActionHandler(action as MediaSessionAction, null);
     }

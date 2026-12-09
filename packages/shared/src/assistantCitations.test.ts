@@ -13,7 +13,6 @@ import {
   formatAssistantCitationHref,
   parseAssistantCitationHref,
   parseCitationHref,
-  renderAssistantCitationsAsText,
   serializeAssistantCitation,
   withAssistantCitationComment,
 } from "./assistantCitations.ts";
@@ -94,7 +93,6 @@ describe("assistant citation references", () => {
       expect(collectAssistantCitations(prompt)).toEqual([]);
       expect(assistantCitationsToPlainText(prompt)).toBe(prompt);
       expect(expandAssistantCitationsForProvider(prompt)).toBe(prompt);
-      expect(renderAssistantCitationsAsText(prompt)).toBe(prompt);
     },
   );
 
@@ -229,11 +227,8 @@ describe("file citation references", () => {
     expect(expandAssistantCitationsForProvider(fileMarker)).not.toContain("assistant_citations");
   });
 
-  it("renders a file quote as text with its path and lines", () => {
+  it("renders a file quote as its text and comment", () => {
     const marker = serializeAssistantCitation({ ...fileCitation, text: "One.", comment: "Two" });
     expect(assistantCitationsToPlainText(marker)).toBe("One.\nComment: Two");
-    expect(renderAssistantCitationsAsText(marker)).toBe(
-      "\n\n> File quote, /Users/someone/notes \\(draft\\)/日本語 report\\.md lines 12-14:\n> One\\.\n\nComment: Two\n\n",
-    );
   });
 });

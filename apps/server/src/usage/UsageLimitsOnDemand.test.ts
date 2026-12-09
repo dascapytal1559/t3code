@@ -117,6 +117,19 @@ it.effect("does not re-read a fresh reading", () =>
   }),
 );
 
+it.effect("reads at most every 30 seconds, even asked with no age allowed", () =>
+  Effect.gen(function* () {
+    const { service, reads } = yield* harness({ ageMs: 11 * 60_000 });
+    expect((yield* service.refresh({ maxAgeSeconds: 0 }))[0]?.state).toBe("read");
+    yield* TestClock.adjust("29 seconds");
+    expect((yield* service.refresh({ maxAgeSeconds: 0 }))[0]?.state).toBe("fresh");
+    expect(yield* reads).toBe(1);
+    yield* TestClock.adjust("2 seconds");
+    expect((yield* service.refresh({ maxAgeSeconds: 0 }))[0]?.state).toBe("read");
+    expect(yield* reads).toBe(2);
+  }),
+);
+
 it.effect("reports a failed read's error, keeps the old time, and waits a minute to retry", () =>
   Effect.gen(function* () {
     const { service, reads } = yield* harness({ ageMs: 11 * 60_000, fails: true });

@@ -9,6 +9,7 @@ import {
 } from "./auth.ts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
 import * as SchemaGetter from "effect/SchemaGetter";
@@ -1496,6 +1497,33 @@ export const CloudSpeechCredentials = Schema.Struct({
   elevenlabs: CloudSpeechCredential,
 });
 
+const decodeSpeechClipVoice = Schema.decodeUnknownResult(SpeechClipVoice);
+
+/** Each voice decodes alone: a bad hand edit drops that voice with a warning, not the settings. */
+const SpeechClipVoices = Schema.Array(Schema.Unknown).pipe(
+  Schema.decodeTo(
+    Schema.Array(Schema.toType(SpeechClipVoice)),
+    SchemaTransformation.transformEffect<ReadonlyArray<SpeechClipVoice>, ReadonlyArray<unknown>>({
+      decode: Effect.fn("ServerSettings.decodeSpeechClipVoices")(function* (
+        values: ReadonlyArray<unknown>,
+      ) {
+        const voices: Array<SpeechClipVoice> = [];
+        for (const [index, value] of values.entries()) {
+          const voice = decodeSpeechClipVoice(value);
+          if (Result.isSuccess(voice)) voices.push(voice.success);
+          else
+            yield* Effect.logWarning("dropped a speech clip voice that settings cannot read", {
+              index,
+              reason: voice.failure.message,
+            });
+        }
+        return voices;
+      }),
+      encode: Effect.succeed,
+    }),
+  ),
+);
+
 export const ServerSettings = Schema.Struct({
   // Null means unmigrated; empty is authoritative and must not resurrect cleared preferences.
   favorites: Schema.NullOr(ModelFavorites).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
@@ -1557,9 +1585,7 @@ export const ServerSettings = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
   /** Fork: private voices this environment's local speech model copies from recordings it keeps. */
-  speechClipVoices: Schema.Array(SpeechClipVoice).pipe(
-    Schema.withDecodingDefault(Effect.succeed([])),
-  ),
+  speechClipVoices: SpeechClipVoices.pipe(Schema.withDecodingDefault(Effect.succeed([]))),
   projectAgentBrowserAccessOverrides: Schema.Record(ProjectId, Schema.Boolean).pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
   ),

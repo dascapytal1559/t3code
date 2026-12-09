@@ -18,39 +18,29 @@ import { PanelToolkit } from "./tools.ts";
 const refused = (message: string) =>
   new OrchestratorMcpFailure({ code: "invalid_request", message });
 
+const SECRET_FOLDER = /(^|[\\/])(\.ssh|\.gnupg|\.aws|Keychains)([\\/]|$)/i;
+const SECRET_FILE =
+  /(^|[\\/])(\.env(\..*)?|\.netrc|\.pgpass|\.git-credentials|id_(rsa|dsa|ecdsa|ed25519)(_sk)?|[^\\/]*\.(pem|key|p12|pfx|kdbx|keychain|keychain-db))$/i;
+
 /**
  * Reads the file as the side panel's viewer will, so a refusal here is one a clicked link
- * would meet: T3's own state files, network paths outside the thread's folder, folders.
+ * would meet. Secret locations are refused too, and every refusal reads the same, so the
+ * tool cannot tell an agent whether a file exists.
  */
 const assertPanelCanOpen = Effect.fn("mcp.assertPanelCanOpen")(function* (
   cwd: string,
   path: string,
 ) {
+  const cannotOpen = refused(`T3 Code cannot open \`${path}\` in the side panel.`);
+  if (SECRET_FOLDER.test(path) || SECRET_FILE.test(path)) return yield* cannotOpen;
   const fileSystem = yield* WorkspaceFileSystem.WorkspaceFileSystem;
-  const exists = yield* fileSystem.readFile({ cwd, relativePath: path, allowMissing: true }).pipe(
+  const opens = yield* fileSystem.readFile({ cwd, relativePath: path, allowMissing: true }).pipe(
     Effect.map((result) => result.exists !== false),
-    Effect.catch((error) => {
-      switch (error._tag) {
-        // The viewer shows images, PDFs and other binary files itself.
-        case "WorkspaceBinaryFileError":
-          return Effect.succeed(true);
-        case "WorkspacePathNotFileError":
-          return Effect.fail(refused(`\`${path}\` is not a file.`));
-        case "WorkspaceFileSystemOperationError":
-          return Effect.fail(
-            refused(
-              `T3 Code cannot read \`${path}\`: ${error.cause instanceof Error ? error.cause.message : String(error.cause)}`,
-            ),
-          );
-        case "WorkspacePathOutsideRootError":
-        case "WorkspaceFilePathEscapeError":
-          return Effect.fail(
-            refused(`\`${path}\` is not a file the side panel may open, as a file link could not.`),
-          );
-      }
-    }),
+    // The viewer shows images, PDFs and other binary files itself.
+    Effect.catchTags({ WorkspaceBinaryFileError: () => Effect.succeed(true) }),
+    Effect.orElseSucceed(() => false),
   );
-  if (!exists) return yield* refused(`No file exists at \`${path}\`.`);
+  if (!opens) return yield* cannotOpen;
 });
 
 export const layer = McpToolAccess.toLayer(PanelToolkit, {
