@@ -152,6 +152,28 @@ export function wavAudio(bytes: Uint8Array) {
 }
 
 /**
+ * A voice clip whose last 30 ms fade to silence. A model copying a clip continues from its last
+ * sound, so a clip cut mid-word opens every sentence with that sound's leftover. Self-contained so
+ * the synthesis worker can inline it.
+ */
+export function fadeOutClip(clip: {
+  readonly samples: Float32Array;
+  readonly sampleRate: number;
+  readonly channels: number;
+}) {
+  const samples = clip.samples.slice();
+  const frames = Math.floor(samples.length / clip.channels);
+  const fade = Math.min(frames, Math.round(clip.sampleRate * 0.03));
+  for (let index = 0; index < fade; index++) {
+    const gain = fade > 1 ? (1 - index / (fade - 1)) ** 2 : 0;
+    const frame = frames - fade + index;
+    for (let channel = 0; channel < clip.channels; channel++)
+      samples[frame * clip.channels + channel]! *= gain;
+  }
+  return { ...clip, samples };
+}
+
+/**
  * Turns down peaks above `ceiling` smoothly instead of clipping them, which sounds like a pop.
  * Several local models overshoot full scale, most of all at the start of a call. It holds back
  * the last few milliseconds of each part to see the peaks ahead, so call `flush` after the last

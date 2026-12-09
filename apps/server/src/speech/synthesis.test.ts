@@ -14,6 +14,7 @@ import * as CloudSpeech from "./CloudSpeech.ts";
 import { localSynthesisLanguage, localSynthesisRuntime } from "./LocalSpeechSynthesis.ts";
 import {
   encodeMp3,
+  fadeOutClip,
   pcm16Mono,
   peakLimiter,
   speechSentenceSpans,
@@ -45,6 +46,22 @@ it("reads the samples of a 16-bit PCM WAV past any chunk before its data", () =>
     sampleRate: 24_000,
     channels: 1,
   });
+});
+
+it("ends a voice clip cut mid-sound in silence, leaving the rest of it as recorded", () => {
+  const rate = 24_000;
+  const fade = rate * 0.03;
+  // A stereo clip cut while still loud, as a word at full volume would be.
+  const samples = Float32Array.from({ length: rate * 2 }, (_, index) => (index % 2 ? -0.5 : 0.5));
+  const faded = fadeOutClip({ samples, sampleRate: rate, channels: 2 });
+  expect(faded.samples.subarray(0, samples.length - fade * 2)).toEqual(
+    samples.subarray(0, samples.length - fade * 2),
+  );
+  const tail = faded.samples.subarray(samples.length - fade * 2);
+  expect([tail[0], tail[1]]).toEqual([0.5, -0.5]);
+  expect([...tail.subarray(-2)].map(Math.abs)).toEqual([0, 0]);
+  const left = tail.filter((_, index) => index % 2 === 0);
+  expect(left.every((sample, index) => index === 0 || sample <= left[index - 1]!)).toBe(true);
 });
 
 it("turns down peaks a model overshoots without touching quieter speech", () => {

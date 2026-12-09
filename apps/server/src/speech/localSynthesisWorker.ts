@@ -9,6 +9,7 @@ import {
 } from "@t3tools/audio-cpp";
 import {
   ENCODE_SLICE_SAMPLES,
+  fadeOutClip,
   mp3Kbps,
   pcm16Mono,
   peakLimiter,
@@ -28,6 +29,7 @@ const entry = `
   const mp3Kbps = ${mp3Kbps.toString()};
   const splitAtPunctuation = ${splitAtPunctuation.toString()};
   const wavAudio = ${wavAudio.toString()};
+  const fadeOutClip = ${fadeOutClip.toString()};
   const clips = new Map();
   const packageJson = (name) => {
     const path = findPackageJSON(name, baseUrl);
@@ -93,7 +95,8 @@ const entry = `
           }
         };
         const { voiceClip, ...request } = message.request;
-        if (voiceClip && !clips.has(voiceClip)) clips.set(voiceClip, wavAudio(readFileSync(voiceClip)));
+        if (voiceClip && !clips.has(voiceClip))
+          clips.set(voiceClip, fadeOutClip(wavAudio(readFileSync(voiceClip))));
         const voiceAudio = voiceClip && clips.get(voiceClip);
         const { lines, ...options } = request;
         const pending = lines.map(({ text, start, end }) => ({ text, span: { start, end } }));
