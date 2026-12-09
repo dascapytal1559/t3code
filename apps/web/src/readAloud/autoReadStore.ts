@@ -51,15 +51,12 @@ export interface AutoReadReply {
 export interface AutoReadView {
   readonly threadRef: ScopedThreadRef;
   readonly status: AutoReadStatus;
-  /** The message being read can be heard; false while its first words are on their way. */
-  readonly audible: boolean;
   /** The replies from the cursor on, the one in hand first. */
   readonly replies: ReadonlyArray<AutoReadReply>;
   /** The reply in hand, being read or held; null while there is none. */
   readonly current: string | null;
-  /** How far into the reply in hand the voice has got, and when it said so. */
+  /** How far into the reply in hand the voice has got, as it last said. */
   readonly offset: number;
-  readonly offsetAt: number;
   /** The voice's pace in characters a second, as measured so far. */
   readonly pace: number;
   /** The agent is still writing a reply that will be read. */
@@ -86,7 +83,6 @@ interface Session {
   effects: Promise<void>;
   intake: Promise<void>;
   stopped: boolean;
-  offsetAt: number;
   writing: boolean;
   dictatingApp: string | null;
   ownMicrophone: boolean;
@@ -180,7 +176,6 @@ function speechOutput() {
     speech.engine.subscribe((event) => {
       if (event.type === "progress") {
         measurePace(event.id, event.offset);
-        if (active !== null) active.offsetAt = Date.now();
         dispatch({ type: "speechProgress", utteranceId: event.id, offset: event.offset });
       } else if (event.type === "finished") {
         dispatch({ type: "speechFinished", utteranceId: event.id });
@@ -212,12 +207,10 @@ function publish(session: Session): void {
   const view: AutoReadView = {
     threadRef,
     status: autoReadStatus(state),
-    audible: state.reader.kind === "speaking" && state.reader.begun,
     replies:
       previous !== null && sameReplies(previous.replies, replies) ? previous.replies : replies,
     current: inHand?.message.id ?? null,
     offset: inHand?.offset ?? 0,
-    offsetAt: session.offsetAt,
     pace,
     writing: session.writing,
     dictatingApp: session.dictatingApp,
@@ -232,6 +225,7 @@ function publish(session: Session): void {
   if ("mediaSession" in navigator) {
     navigator.mediaSession.playbackState =
       view.status === "reading" ? "playing" : view.resumable ? "paused" : "none";
+    takePlayPause(view.status === "reading" || view.resumable);
   }
 }
 
@@ -276,13 +270,28 @@ function receive(session: Session, markdown: string, id: string): void {
   });
 }
 
-// macOS picks play or pause from what it believes is playing, so both act as one press.
 const MEDIA_ACTIONS = {
-  play: "toggle",
-  pause: "toggle",
   nexttrack: "skip",
   previoustrack: "replay",
 } as const satisfies Partial<Record<MediaSessionAction, AutoReadControl>>;
+const PLAY_PAUSE = ["play", "pause"] as const satisfies ReadonlyArray<MediaSessionAction>;
+let playPauseTaken = false;
+
+/**
+ * Play and pause are read aloud mode's only while it reads or holds a reply, so otherwise they
+ * reach a reply read aloud by its own button. macOS picks play or pause from what it believes is
+ * playing, so both act as one press.
+ */
+function takePlayPause(take: boolean): void {
+  if (!("mediaSession" in navigator) || take === playPauseTaken) return;
+  playPauseTaken = take;
+  for (const action of PLAY_PAUSE) {
+    navigator.mediaSession.setActionHandler(
+      action,
+      take ? () => dispatch({ type: "toggle" }) : null,
+    );
+  }
+}
 
 /** The Mac's media keys and AirPods presses, through the Media Session of the audio element. */
 function followMediaKeys(): () => void {
@@ -300,6 +309,7 @@ function followMediaKeys(): () => void {
   }
   return () => {
     unsubscribe();
+    takePlayPause(false);
     for (const action of Object.keys(MEDIA_ACTIONS)) {
       session.setActionHandler(action as MediaSessionAction, null);
     }
@@ -385,7 +395,6 @@ export function startAutoRead(threadRef: ScopedThreadRef): void {
     effects: Promise.resolve(),
     intake: Promise.resolve(),
     stopped: false,
-    offsetAt: 0,
     writing: willReadArriving(thread),
     dictatingApp: null,
     ownMicrophone: false,
@@ -422,6 +431,9 @@ export function startAutoRead(threadRef: ScopedThreadRef): void {
   subscriptions.push(followMediaKeys());
 }
 
+const READ_FROM_PREPARED_AHEAD = 2;
+let readFromRequest = 0;
+
 /**
  * "Read aloud" on one of the agent's messages: read aloud mode moves its cursor there, stopping
  * whatever it was reading, then reads that message and each one after it.
@@ -440,11 +452,19 @@ export function readAloudFrom(threadRef: ScopedThreadRef, messageId: string): vo
   const chosen = [
     messages[index]!,
     ...messages.slice(index + 1).filter((message) => message.asked || wakeUps),
-  ].map((message) => ({ id: message.id, text: spokenText(message.markdown, threadRef) }));
+  ];
+  // Preparing a reply can be a paid rewrite: two at a time, and none once a newer request moves on.
+  const request = ++readFromRequest;
+  const prepared = chosen
+    .slice(0, READ_FROM_PREPARED_AHEAD)
+    .map((message) => spokenText(message.markdown, threadRef));
   session.intake = session.intake.then(async () => {
     let moved = false;
-    for (const { id, text } of chosen) {
-      const spoken = await text;
+    for (const [position, { id }] of chosen.entries()) {
+      const spoken = await prepared[position]!;
+      if (session.stopped || request !== readFromRequest) return;
+      const ahead = chosen[position + READ_FROM_PREPARED_AHEAD];
+      if (ahead !== undefined) prepared.push(spokenText(ahead.markdown, threadRef));
       if (spoken.trim().length === 0) continue;
       const message = { id, text: spoken };
       dispatch(moved ? { type: "message", message } : { type: "readFrom", message }, session);

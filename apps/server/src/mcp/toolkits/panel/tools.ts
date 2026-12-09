@@ -16,13 +16,15 @@ import * as McpInvocationContext from "../../McpInvocationContext.ts";
 /** Fork: lets an agent put a file up in the user's side panel, such as a morning report. */
 const PanelOpenFileTool = Tool.make("t3_panel_open_file", {
   description:
-    "Open a file in a thread's side panel in T3 Code, in the viewer a clicked file link uses. Omit `threadId` for this thread. Held on the thread, so an app that opens it later shows the file too. A newer call replaces the last; the user's own panel changes win until the next.",
+    "Open a file in a thread's side panel in T3 Code, in the viewer a clicked file link uses. Omit `threadId` for this thread. Held on the thread, so an app that opens it later shows the file too. A newer call replaces the last; the user's own panel changes win until the next. Pass `path: null` to clear the held file, so apps stop opening it.",
   parameters: Schema.Struct({
     environmentId: OrchestratorMcpEnvironmentTarget,
     threadId: Schema.optional(ThreadId),
-    path: TrimmedNonEmptyString.annotate({ description: "Absolute path of the file." }),
+    path: Schema.NullOr(TrimmedNonEmptyString).annotate({
+      description: "Absolute path of the file, or null to clear the held file.",
+    }),
   }),
-  success: Schema.Struct({ threadId: ThreadId, path: Schema.String }),
+  success: Schema.Struct({ threadId: ThreadId, path: Schema.NullOr(Schema.String) }),
   failure: OrchestratorMcpFailure,
   failureMode: "return",
   dependencies: [

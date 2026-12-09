@@ -264,36 +264,6 @@ export function expandAssistantCitationsForProvider(prompt: string): string {
   return text;
 }
 
-function escapeMarkdownText(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/[\\`*_[\]{}()#+.!|~-]/g, "\\$&");
-}
-
-export function renderAssistantCitationsAsText(prompt: string): string {
-  const matches = collectAssistantCitations(prompt);
-  let text = "";
-  let cursor = 0;
-  for (const match of matches) {
-    const { citation } = match;
-    const heading = isFileCitation(citation)
-      ? `File quote, ${escapeMarkdownText(citation.path)} ${fileCitationLines(citation)}:`
-      : "Assistant quote:";
-    const quote = escapeMarkdownText(citation.text);
-    text += `${prompt.slice(cursor, match.start)}\n\n> ${heading}\n${quote
-      .split("\n")
-      .map((line) => `> ${line}`)
-      .join("\n")}\n\n`;
-    if (citation.comment !== undefined) {
-      text += `Comment: ${escapeMarkdownText(citation.comment)}\n\n`;
-    }
-    cursor = match.end;
-  }
-  return text + prompt.slice(cursor);
-}
-
 export type AssistantTextSelector = {
   readonly text: string;
   readonly start: number;

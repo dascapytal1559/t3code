@@ -41,6 +41,32 @@ export function PhoneNotificationSettings() {
   return environmentId === null ? null : <PhonePushRows environmentId={environmentId} />;
 }
 
+/** "Restore defaults" for the phone alert switch, on the same server the switch reads and writes. */
+export function usePhoneStateAlertsRestore() {
+  const environmentId = usePrimaryEnvironmentId();
+  const configs = useServerConfigs();
+  const canWriteSettings = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
+  const updateSettings = useAtomCommand(serverEnvironment.updateSettings);
+  const stateAlerts =
+    environmentId === null
+      ? undefined
+      : configs.get(environmentId)?.settings.phoneThreadStateAlerts;
+  const dirty =
+    canWriteSettings &&
+    stateAlerts !== undefined &&
+    stateAlerts !== DEFAULT_SERVER_SETTINGS.phoneThreadStateAlerts;
+  const restore = () => {
+    if (!dirty || environmentId === null) return;
+    void updateSettings({
+      environmentId,
+      input: {
+        patch: { phoneThreadStateAlerts: DEFAULT_SERVER_SETTINGS.phoneThreadStateAlerts },
+      },
+    });
+  };
+  return { dirty, restore };
+}
+
 function PhonePushRows({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const gt = useGT();
   const setting = useSearchableSetting();

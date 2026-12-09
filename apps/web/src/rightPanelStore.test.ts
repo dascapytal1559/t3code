@@ -1074,4 +1074,21 @@ describe("agent file requests", () => {
       `file:${report("2026-12-08")}`,
     );
   });
+
+  it("leaves a tab the user had or reopened for the same file when the next request comes", () => {
+    const store = useRightPanelStore.getState();
+    store.openFile(refA, report("2026-12-07"));
+    store.openAgentFile(refA, report("2026-12-07"), "request-1");
+    store.openAgentFile(refA, report("2026-12-08"), "request-2");
+    expect(surfaceIds()).toEqual([`file:${report("2026-12-07")}`, `file:${report("2026-12-08")}`]);
+
+    store.closeSurface(refA, `file:${report("2026-12-08")}`);
+    store.openFile(refA, report("2026-12-08"));
+    store.openAgentFile(refA, report("2026-12-09"), "request-3");
+    expect(surfaceIds()).toEqual([
+      `file:${report("2026-12-07")}`,
+      `file:${report("2026-12-08")}`,
+      `file:${report("2026-12-09")}`,
+    ]);
+  });
 });

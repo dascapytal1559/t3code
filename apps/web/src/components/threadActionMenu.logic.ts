@@ -149,11 +149,12 @@ export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean
     "project-settings",
     "mark-unread",
     "share-guest",
+    // This client's own read aloud mode.
+    "read-aloud-on",
+    "read-aloud-off",
     // A settings write: the server checks that grant.
     "phone-alerts-on",
     "phone-alerts-off",
-    "read-aloud-on",
-    "read-aloud-off",
     "copy",
     "copy-path",
     "copy-branch",

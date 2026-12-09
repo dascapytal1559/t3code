@@ -3,7 +3,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { PauseIcon, PlayIcon, SkipForwardIcon, Volume2Icon, XIcon } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useState, useSyncExternalStore, type PointerEvent } from "react";
+import { useEffect, useSyncExternalStore, type PointerEvent } from "react";
 
 import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
@@ -54,29 +54,14 @@ export function useReadAloudFloatShown(): boolean {
   return useSyncExternalStore(subscribeFloats, () => presentedFloats > 0);
 }
 
-/** Counts how far the voice has got between its own reports, a few times a second while it reads. */
-function useNow(ticking: boolean): number {
-  const [now, setNow] = useState(Date.now);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a clock: the voice reports its place only now and then, and the fill moves between reports
-  useEffect(() => {
-    if (!ticking) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 250);
-    return () => window.clearInterval(timer);
-  }, [ticking]);
-  return now;
-}
-
 function formatClock(seconds: number): string {
   const whole = Math.max(0, Math.round(seconds));
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
 }
 
-/** Where the voice is now in the reply in hand, from its last report at its measured pace. */
-function readPosition(view: AutoReadView, now: number): number {
-  const length = view.replies[0]?.length ?? 0;
-  const moving = view.status === "reading" && view.audible;
-  const since = moving ? (view.pace * Math.max(0, now - view.offsetAt)) / 1000 : 0;
-  return Math.min(length, view.offset + since);
+/** Where the voice last said it was in the reply in hand; the fill steps with its reports only. */
+function readPosition(view: AutoReadView): number {
+  return Math.min(view.replies[0]?.length ?? 0, view.offset);
 }
 
 const DASHES = "reply-dashes";
@@ -114,7 +99,7 @@ function ReplyBars(props: { view: AutoReadView; position: number }) {
             {current ? (
               <span
                 className={cn(
-                  "block h-full origin-left transition-[transform,background-color] duration-250 ease-linear motion-reduce:transition-none",
+                  "block h-full origin-left transition-[background-color] duration-250 motion-reduce:transition-none",
                   reading ? "bg-primary" : "bg-muted-foreground",
                 )}
                 style={{ transform: `scaleX(${Math.min(1, progress)})` }}
@@ -172,9 +157,8 @@ function ReadAloudCard(props: { threadRef: ScopedThreadRef }) {
   const name = useAtomValue(autoReadAgentNameAtom);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers this card so the top-of-window pill steps aside while it shows
   useEffect(presentFloat, []);
-  const now = useNow(view?.status === "reading" && view.audible);
   const bars = view !== null && view.replies.length > 0;
-  const position = bars ? readPosition(view, now) : 0;
+  const position = bars ? readPosition(view) : 0;
 
   const words = (() => {
     if (view === null) return gt`Read replies aloud`;

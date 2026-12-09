@@ -77,7 +77,9 @@ function harness(options: { readonly voiced?: boolean } = {}) {
   const events: SpeechEvent[] = [];
   const clipListeners = new Set<Parameters<ClipPlayer["subscribe"]>[0]>();
   const phoneListeners = new Set<(event: SpeechEvent) => void>();
-  const requests: Array<{ readonly text: string } & PromiseWithResolvers<Uint8Array>> = [];
+  const requests: Array<
+    { readonly text: string; readonly signal: AbortSignal } & PromiseWithResolvers<Uint8Array>
+  > = [];
   const speakers: Array<ScopedThreadRef | null> = [];
   const phoneUtterances: SpeechUtterance[] = [];
   const phone: SpeechEngine = {
@@ -105,8 +107,8 @@ function harness(options: { readonly voiced?: boolean } = {}) {
       speakers.push(agent);
       return options.voiced === false
         ? null
-        : (text) => {
-            const request = { text, ...Promise.withResolvers<Uint8Array>() };
+        : (text, signal) => {
+            const request = { text, signal, ...Promise.withResolvers<Uint8Array>() };
             requests.push(request);
             return request.promise;
           };
@@ -203,7 +205,9 @@ describe("the environment's voice", () => {
     h.requests[0]!.resolve(sound());
     await h.settle();
     h.clip("start", "m1/0");
+    expect(h.requests[1]!.signal.aborted).toBe(false);
     await h.engine.stop();
+    expect(h.requests[1]!.signal.aborted).toBe(true);
     h.clip("cancel", "m1/0");
     h.requests[1]!.resolve(sound());
     await h.settle();
@@ -215,6 +219,7 @@ describe("the environment's voice", () => {
     const h = harness();
     await h.engine.speak({ id: "m1", text: "One.", environmentId: MAC, agent: null });
     await h.engine.speak({ id: "m2", text: "Two.", environmentId: MAC, agent: null });
+    expect(h.requests.map((request) => request.signal.aborted)).toEqual([true, false]);
     h.requests[0]!.resolve(sound());
     h.requests[1]!.resolve(sound(7));
     await h.settle();
@@ -261,6 +266,7 @@ describe("the phone's voice as the fallback", () => {
     h.clip("start", "m1/0");
     h.requests[1]!.reject(new Error("the connection dropped"));
     await h.settle();
+    expect(h.requests[2]!.signal.aborted).toBe(true);
     expect(h.log).toEqual(["queue m1/0 (3) x1.15"]);
     h.clip("finish", "m1/0");
     await h.settle();
@@ -321,23 +327,28 @@ describe("asking for a piece in time", () => {
         said.push(sound);
         return sound.promise;
       };
+      const wanted = new AbortController().signal;
       const local = timedVoiceRequest(async () => chosen(true), say);
-      const first = local("A".repeat(100));
-      const second = local("B".repeat(100));
-      second.catch(() => {});
+      const first = local("A".repeat(100), wanted);
+      const second = local("B".repeat(100), wanted);
+      let secondSettled = false;
+      second.catch(() => {}).finally(() => (secondSettled = true));
       await vi.advanceTimersByTimeAsync(0);
       expect(said).toHaveLength(1);
       await vi.advanceTimersByTimeAsync(24_000);
       said[0]!.resolve(sound());
       await expect(first).resolves.toEqual(sound());
       expect(said).toHaveLength(2);
-      await vi.advanceTimersByTimeAsync(25_001);
+      // The second piece's deadline starts once the piece ahead of it is done.
+      await vi.advanceTimersByTimeAsync(24_999);
+      expect(secondSettled).toBe(false);
+      await vi.advanceTimersByTimeAsync(2);
       await expect(second).rejects.toThrow("took too long");
 
       const cloud = timedVoiceRequest(async () => chosen(false), say);
-      const third = cloud("C.");
+      const third = cloud("C.", wanted);
       third.catch(() => {});
-      void cloud("D.").catch(() => {});
+      void cloud("D.", wanted).catch(() => {});
       await vi.advanceTimersByTimeAsync(0);
       expect(said).toHaveLength(4);
       await vi.advanceTimersByTimeAsync(10_001);
@@ -345,5 +356,28 @@ describe("asking for a piece in time", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("aborts a piece on its way, or waiting for the one ahead, once the reading no longer wants it", async () => {
+    const signals: AbortSignal[] = [];
+    const ahead = Promise.withResolvers<Uint8Array>();
+    const say = (_text: string, _voiceId: string | undefined, signal: AbortSignal) => {
+      signals.push(signal);
+      return signals.length === 1 ? ahead.promise : new Promise<Uint8Array>(() => {});
+    };
+    const unwanted = new AbortController();
+    const local = timedVoiceRequest(async () => chosen(true), say);
+    const first = local("First.", unwanted.signal);
+    const second = local("Second.", unwanted.signal);
+    first.catch(() => {});
+    second.catch(() => {});
+    // oxlint-disable-next-line t3code/no-real-time-wait-in-tests -- a zero-delay macrotask boundary, not a wait for time
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    expect(signals).toHaveLength(1);
+    unwanted.abort(new Error("stopped"));
+    await expect(first).rejects.toThrow("stopped");
+    await expect(second).rejects.toThrow("stopped");
+    expect(signals).toHaveLength(1);
+    expect(signals[0]!.aborted).toBe(true);
   });
 });

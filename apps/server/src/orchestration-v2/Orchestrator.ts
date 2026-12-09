@@ -6080,7 +6080,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             ...(command.alertRunId === undefined ? {} : { alertRunId: command.alertRunId }),
             ...(command.panelFile === undefined
               ? {}
-              : { panelFile: { path: command.panelFile, requestId: command.commandId } }),
+              : {
+                  panelFile:
+                    command.panelFile === null
+                      ? null
+                      : { path: command.panelFile, requestId: command.commandId },
+                }),
             ...(command.linkedPullRequest === undefined
               ? {}
               : {

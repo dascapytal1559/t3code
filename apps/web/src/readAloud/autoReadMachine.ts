@@ -22,8 +22,6 @@ export type AutoReadReader =
       readonly from: number;
       /** How far into the message the voice has got. */
       readonly offset: number;
-      /** The first words are out: a voice made elsewhere can take a moment to arrive. */
-      readonly begun: boolean;
     }
   | { readonly kind: "held"; readonly message: AutoReadMessage; readonly offset: number };
 
@@ -94,7 +92,7 @@ function speak(state: AutoReadState, message: AutoReadMessage, from: number): Au
     state: {
       ...state,
       utterances: state.utterances + 1,
-      reader: { kind: "speaking", message, utteranceId, from, offset: from, begun: false },
+      reader: { kind: "speaking", message, utteranceId, from, offset: from },
     },
     effects: [{ type: "speak", utteranceId, text: message.text.slice(from) }],
   };
@@ -205,7 +203,7 @@ export function reduceAutoRead(state: AutoReadState, event: AutoReadEvent): Auto
       }
       return unchanged({
         ...state,
-        reader: { ...state.reader, offset: state.reader.from + event.offset, begun: true },
+        reader: { ...state.reader, offset: state.reader.from + event.offset },
       });
 
     case "speechFinished":

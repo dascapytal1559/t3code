@@ -4,10 +4,17 @@ import { splitMarkdown } from "@t3tools/shared/markdownChunks";
 const isElement = (node: Root["children"][number] | ElementContent): node is Element =>
   node.type === "element";
 
+// A bare CR ends a line too, as the file's pieces and its cited lines count them.
+const LINE_BREAK = /\r\n?|\n/g;
+
+export function countLineBreaks(text: string): number {
+  return text.match(LINE_BREAK)?.length ?? 0;
+}
+
 function lineStarts(text: string): number[] {
   const starts = [0];
-  for (let at = text.indexOf("\n"); at !== -1; at = text.indexOf("\n", at + 1)) {
-    starts.push(at + 1);
+  for (const { 0: lineBreak, index } of text.matchAll(LINE_BREAK)) {
+    starts.push(index + lineBreak.length);
   }
   return starts;
 }
@@ -26,7 +33,7 @@ function lineAt(starts: readonly number[], offset: number): number {
 
 /** The lines of a piece that hold text, as `first-last`, from the piece's first line. */
 function occupiedLines(piece: string, firstLine: number): string | null {
-  const lines = piece.split("\n");
+  const lines = piece.split(LINE_BREAK);
   const start = lines.findIndex((line) => line.trim() !== "");
   if (start === -1) return null;
   const end = lines.findLastIndex((line) => line.trim() !== "");

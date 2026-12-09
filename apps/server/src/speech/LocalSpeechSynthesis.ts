@@ -1439,11 +1439,12 @@ const make = Effect.gen(function* () {
     runtimeFile ? installOf(WORD_TIMING_MODEL_ID, [SPEECH_ALIGNER_FILE]) : Effect.undefined,
   );
 
-  // Settings ids that a model's own voice already uses are left out, so neither shadows the other.
+  // Unreadable entries, and settings ids a model's own voice already uses, are left out.
   const settingsVoices = settings.getSettings.pipe(
     Effect.map(({ speechClipVoices }) =>
       speechClipVoices.filter(
-        (voice) =>
+        (voice): voice is SpeechClipVoice =>
+          !("_tag" in voice) &&
           !LOCAL_SYNTHESIS_MODELS.some((model) =>
             model.voices.some((preset) => preset.id === voice.id),
           ),

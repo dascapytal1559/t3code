@@ -657,7 +657,6 @@ function CleanupModelRow() {
   );
 }
 
-/** Fork: the key of the ElevenLabs account whose voices read aloud on the phone, such as Albert's. */
 function ReadAloudWakeUpsRow() {
   const setting = useSearchableSetting();
   const gt = useGT();
@@ -678,6 +677,7 @@ function ReadAloudWakeUpsRow() {
   );
 }
 
+/** Fork: the key of the ElevenLabs account whose voices read aloud on the phone, such as Albert's. */
 function ElevenLabsKeyRow() {
   const setting = useSearchableSetting();
   const gt = useGT();

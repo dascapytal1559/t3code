@@ -43,9 +43,6 @@ vi.mock("./activeSpeechEngine", () => ({
   readAloudPreferences: () => ({}),
   environmentVoiceFor: async () => ({ id: undefined, reads: undefined }),
 }));
-vi.mock("./spokenText", () => ({
-  prepareSpokenText: async (markdown: string) => markdown,
-}));
 vi.mock("./replyRecorder", () => ({
   voiceModeMicrophone: () => "phone",
   createReplyRecorder: () => ({

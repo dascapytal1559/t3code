@@ -53,6 +53,9 @@ function voiceStatus(environmentId: EnvironmentId) {
         ? Promise.resolve(null)
         : runEnvironmentSpeech(getEnvironmentSpeechSynthesisStatus(prepared)).catch(() => null);
     statuses.set(environmentId, status);
+    void status.then((result) => {
+      if (result === null && statuses.get(environmentId) === status) statuses.delete(environmentId);
+    });
   }
   return status;
 }
@@ -162,6 +165,7 @@ function createSystemSpeechEngine(synthesis: SpeechSynthesis): SpeechEngine {
       stop(true);
       current = id;
       const utterance = new SpeechSynthesisUtterance(text);
+      utterance.rate = getClientSettings().readAloud.speed;
       utterance.onboundary = (event) => {
         if (current === id) emit({ type: "progress", id, offset: event.charIndex });
       };

@@ -200,7 +200,7 @@ const UsageLimitsRefreshTool = Tool.make("t3_usage_limits_refresh", {
   ...shared,
   dependencies: [...shared.dependencies, UsageLimitsOnDemand.UsageLimitsOnDemand],
   description:
-    "Read provider instances' usage limits now when their saved reading is older than `maxAgeSeconds`, even while background reads are paused. `instanceIds` (default every instance with limits). Calls at once share one read; a failed read keeps the old reading and is not retried for a minute (`waiting`).",
+    "Read provider instances' usage limits now when their saved reading is older than `maxAgeSeconds` (30 at least), even while background reads are paused. `instanceIds` (default every instance with limits). Calls at once share one read; a failed read keeps the old reading and is not retried for a minute (`waiting`).",
   parameters: Schema.Struct({
     maxAgeSeconds: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
     instanceIds: Schema.optional(Schema.Array(ProviderInstanceId)),

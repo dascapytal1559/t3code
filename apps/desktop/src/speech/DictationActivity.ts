@@ -4,7 +4,9 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
@@ -57,11 +59,11 @@ export const layer = Layer.effect(
     const hostEnvironment = yield* HostProcess.Environment;
     const helper = yield* AppleSpeech.helperPath;
     const scope = yield* Effect.scope;
+    const watchLock = yield* Semaphore.make(1);
 
     let report: DictationReport | null = null;
     let dictating: string | null = null;
-    let fiber: Fiber.Fiber<void> | undefined;
-    let running = false;
+    let fiber: Fiber.Fiber<unknown> | undefined;
 
     // The helper stays alive while its stdin is open; leaving the scope closes it.
     const run = (path: string) =>
@@ -86,9 +88,10 @@ export const layer = Layer.effect(
           Effect.logWarning("Dictation activity helper stopped", { cause }),
         ),
         Effect.ensuring(
-          Effect.sync(() => {
+          Effect.suspend(() => {
+            if (dictating === null) return Effect.void;
             dictating = null;
-            running = false;
+            return report?.(null) ?? Effect.void;
           }),
         ),
       );
@@ -97,17 +100,20 @@ export const layer = Layer.effect(
       watch: Effect.fn("DictationActivity.watch")(function* (next) {
         report = next;
         if (next === null) {
-          if (fiber !== undefined) yield* Fiber.interrupt(fiber);
+          const stopping = fiber;
           fiber = undefined;
+          if (stopping !== undefined) yield* Fiber.interrupt(stopping);
           return null;
         }
         if (helper === undefined) return null;
-        if (!running) {
-          running = true;
-          fiber = yield* run(helper).pipe(Effect.forkIn(scope));
+        if (fiber === undefined) {
+          fiber = yield* run(helper).pipe(
+            Effect.repeat(Schedule.spaced("5 seconds")),
+            Effect.forkIn(scope),
+          );
         }
         return dictating;
-      }),
+      }, watchLock.withPermits(1)),
     });
   }),
 );

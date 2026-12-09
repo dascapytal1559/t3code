@@ -74,6 +74,7 @@ export function makeSubagentChildThread(input: {
     statusLabel: _statusLabel,
     statusLabelSince: _statusLabelSince,
     alertRunId: _alertRunId,
+    panelFile: _panelFile,
     usageOrigin: _usageOrigin,
     causedBy: _causedBy,
     ...parentThread

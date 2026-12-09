@@ -6,6 +6,7 @@ import { useRef, type MouseEvent as ReactMouseEvent } from "react";
 import { normalizeMarkdownFragmentId } from "~/components/chat/markdownFragments";
 import { Spinner } from "~/components/ui/spinner";
 import { useClientSettings } from "~/hooks/useSettings";
+import { countLineBreaks } from "~/markdown/sourceLines";
 import { type MarkdownExtensions, wordsHast } from "~/markdown/wordsHast";
 import { FileMarkdownPreview } from "./FileMarkdownPreview";
 import { RenderedMarkdownFind } from "./RenderedMarkdownFind";
@@ -89,12 +90,6 @@ type ChunkItem =
       readonly index: number;
       readonly section: MarkdownFootnotesSection;
     };
-
-function lineBreaks(text: string): number {
-  let count = 0;
-  for (let at = text.indexOf("\n"); at !== -1; at = text.indexOf("\n", at + 1)) count += 1;
-  return count;
-}
 
 function findScopedFragmentTarget(
   container: HTMLElement,
@@ -372,7 +367,14 @@ export function ChunkedMarkdown(props: {
               // Fork: the piece marks its blocks from its own first line, after the shared prefix.
               data-source-line-shift={
                 props.sourceLines
-                  ? item.firstLine - 1 - lineBreaks(prepared.text.slice(0, prepared.offsetShift))
+                  ? item.firstLine -
+                    1 -
+                    countLineBreaks(prepared.text.slice(0, prepared.offsetShift))
+                  : undefined
+              }
+              data-source-piece-lines={
+                props.sourceLines
+                  ? `${item.firstLine}-${item.firstLine + item.chunk.lines - 1}`
                   : undefined
               }
             >

@@ -9,6 +9,7 @@ import {
 } from "./auth.ts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
 import * as SchemaGetter from "effect/SchemaGetter";
@@ -1496,6 +1497,51 @@ export const CloudSpeechCredentials = Schema.Struct({
   elevenlabs: CloudSpeechCredential,
 });
 
+const decodeSpeechClipVoice = Schema.decodeUnknownResult(SpeechClipVoice);
+
+/** A voice entry settings cannot read: the app ignores it and writes it back exactly as found. */
+const UnreadableSpeechClipVoice = Schema.TaggedStruct("UnreadableSpeechClipVoice", {
+  entry: Schema.Unknown,
+});
+
+const SpeechClipVoiceEntry = Schema.Union([
+  Schema.toType(SpeechClipVoice),
+  UnreadableSpeechClipVoice,
+]);
+type SpeechClipVoiceEntry = typeof SpeechClipVoiceEntry.Type;
+
+/** Each voice decodes alone, so a bad hand edit costs only that voice and stays in the file. */
+const SpeechClipVoices = Schema.Array(Schema.Unknown).pipe(
+  Schema.decodeTo(
+    Schema.Array(SpeechClipVoiceEntry),
+    SchemaTransformation.transformEffect<
+      ReadonlyArray<SpeechClipVoiceEntry>,
+      ReadonlyArray<unknown>
+    >({
+      decode: Effect.fn("ServerSettings.decodeSpeechClipVoices")(function* (
+        values: ReadonlyArray<unknown>,
+      ) {
+        const voices: Array<SpeechClipVoiceEntry> = [];
+        for (const [index, value] of values.entries()) {
+          const voice = decodeSpeechClipVoice(value);
+          if (Result.isSuccess(voice)) {
+            voices.push(voice.success);
+            continue;
+          }
+          yield* Effect.logWarning("ignoring a speech clip voice that settings cannot read", {
+            index,
+            reason: voice.failure.message,
+          });
+          voices.push({ _tag: "UnreadableSpeechClipVoice", entry: value });
+        }
+        return voices;
+      }),
+      encode: (voices) =>
+        Effect.succeed(voices.map((voice) => ("_tag" in voice ? voice.entry : voice))),
+    }),
+  ),
+);
+
 export const ServerSettings = Schema.Struct({
   // Null means unmigrated; empty is authoritative and must not resurrect cleared preferences.
   favorites: Schema.NullOr(ModelFavorites).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
@@ -1557,9 +1603,7 @@ export const ServerSettings = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
   /** Fork: private voices this environment's local speech model copies from recordings it keeps. */
-  speechClipVoices: Schema.Array(SpeechClipVoice).pipe(
-    Schema.withDecodingDefault(Effect.succeed([])),
-  ),
+  speechClipVoices: SpeechClipVoices.pipe(Schema.withDecodingDefault(Effect.succeed([]))),
   projectAgentBrowserAccessOverrides: Schema.Record(ProjectId, Schema.Boolean).pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
@@ -2305,7 +2349,6 @@ export const ServerSettingsPatch = Schema.Struct({
   enableProviderUpdateChecks: Schema.optionalKey(Schema.Boolean),
   continueThreadsAfterServerUpdate: Schema.optionalKey(Schema.Boolean),
   keepAwakeWhileAgentsWork: Schema.optionalKey(Schema.Boolean),
-  phoneAlertThreadIds: Schema.optionalKey(Schema.Array(ThreadId)),
   phoneThreadStateAlerts: Schema.optionalKey(Schema.Boolean),
   requireConnectDeviceApproval: Schema.optionalKey(Schema.Boolean),
   enableAgentBrowserAccess: Schema.optionalKey(Schema.Boolean),

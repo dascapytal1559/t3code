@@ -46,6 +46,23 @@ describe("toSpeakableText", () => {
       spoken: "The Acme Dusk straps on the same way.\nA source from Acmeshop is on screen.",
     },
     {
+      name: "reads a sentence that starts with a sources label and goes on past its link",
+      markdown:
+        "Reference: [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110) requires a 405 response to include an Allow header.",
+      spoken: "Reference: RFC 9110 requires a 405 response to include an Allow header.",
+    },
+    {
+      name: "reads a short sentence that goes on past the link after its sources label",
+      markdown: "Reference: [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110) is binding.",
+      spoken: "Reference: RFC 9110 is binding.",
+    },
+    {
+      name: "finds the sources cited after a sentence that started with a label",
+      markdown:
+        "Source: [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110) says so. Sources: [Errata](https://www.bbc.co.uk/news/x).",
+      spoken: "Source: RFC 9110 says so.\nA source from BBC is on screen.",
+    },
+    {
       name: "reads a path as its file name",
       markdown: "I changed `apps/mobile/src/features/voice/session.ts:42` and `README.md`.",
       spoken: "I changed session.ts and README.md.",

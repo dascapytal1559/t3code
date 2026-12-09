@@ -42,7 +42,7 @@ const layerWorkspaceFileSystem = WorkspaceFileSystem.layer.pipe(
 );
 
 it.layer(layerWorkspaceFileSystem, { excludeTestServices: true })("t3_panel_open_file", (it) => {
-  it.effect("holds a readable file on the thread and refuses what a file link could not open", () =>
+  it.effect("holds a file on the thread, clears it, and refuses what a link could not open", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
@@ -57,6 +57,11 @@ it.layer(layerWorkspaceFileSystem, { excludeTestServices: true })("t3_panel_open
       const locked = path.join(cwd, "locked.md");
       yield* fileSystem.writeFileString(locked, "# Locked\n");
       yield* fileSystem.chmod(locked, 0o000);
+      const dotEnv = path.join(cwd, ".env");
+      yield* fileSystem.writeFileString(dotEnv, "TOKEN=1\n");
+      const sshConfig = path.join(cwd, ".ssh", "config");
+      yield* fileSystem.makeDirectory(path.dirname(sshConfig));
+      yield* fileSystem.writeFileString(sshConfig, "Host example\n");
 
       const dispatched: Array<OrchestrationV2ServerCommand> = [];
       const shell = (id: ThreadId) => ({ ...liveThreadShell(id), worktreePath: cwd });
@@ -98,33 +103,28 @@ it.layer(layerWorkspaceFileSystem, { excludeTestServices: true })("t3_panel_open
           threadId: otherId,
           path: report,
         });
+        expect(yield* call({ path: null })).toEqual({ threadId: callerId, path: null });
 
         expect(yield* call({ path: "data/morning/2026-12-07.md" })).toMatchObject({
           code: "invalid_request",
           message: "Pass an absolute path, not `data/morning/2026-12-07.md`.",
         });
+        const cannotOpen = (target: string) => ({
+          code: "invalid_request",
+          message: `T3 Code cannot open \`${target}\` in the side panel.`,
+        });
         const missing = path.join(cwd, "data", "morning", "2026-12-08.md");
-        expect(yield* call({ path: missing })).toMatchObject({
-          code: "invalid_request",
-          message: `No file exists at \`${missing}\`.`,
-        });
-        expect(yield* call({ path: path.dirname(report) })).toMatchObject({
-          code: "invalid_request",
-          message: `\`${path.dirname(report)}\` is not a file.`,
-        });
+        expect(yield* call({ path: missing })).toMatchObject(cannotOpen(missing));
+        expect(yield* call({ path: path.dirname(report) })).toMatchObject(
+          cannotOpen(path.dirname(report)),
+        );
         // Windows has no unreadable mode, and root reads anything.
         if (HostProcess.Platform.defaultValue() !== "win32" && process.getuid?.() !== 0) {
-          const unreadable = yield* call({ path: locked });
-          expect(unreadable).toMatchObject({ code: "invalid_request" });
-          expect(unreadable).toHaveProperty(
-            "message",
-            expect.stringMatching(/^T3 Code cannot read `.*locked\.md`: EACCES/),
-          );
+          expect(yield* call({ path: locked })).toMatchObject(cannotOpen(locked));
         }
-        expect(yield* call({ path: secret })).toMatchObject({
-          code: "invalid_request",
-          message: `\`${secret}\` is not a file the side panel may open, as a file link could not.`,
-        });
+        expect(yield* call({ path: secret })).toMatchObject(cannotOpen(secret));
+        expect(yield* call({ path: dotEnv })).toMatchObject(cannotOpen(dotEnv));
+        expect(yield* call({ path: sshConfig })).toMatchObject(cannotOpen(sshConfig));
       }).pipe(
         Effect.provide(
           McpToolAccess.HandlersLayer.layer(PanelHandlers.layer).pipe(
@@ -142,6 +142,7 @@ it.layer(layerWorkspaceFileSystem, { excludeTestServices: true })("t3_panel_open
       ).toEqual([
         { threadId: callerId, panelFile: report },
         { threadId: otherId, panelFile: report },
+        { threadId: callerId, panelFile: null },
       ]);
     }),
   );
