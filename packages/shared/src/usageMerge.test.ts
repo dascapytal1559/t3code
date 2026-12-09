@@ -601,6 +601,9 @@ describe("mergeUsage", () => {
 
       expect(split.bands.map((band) => band.key)).toEqual(["Meat", "Bones"]);
       expect(split.spread).toEqual(["Coordination", ""]);
+      // All but the groups' own 900 tokens and $8 was spread.
+      expect(split.spreadAmount.totalTokens).toBeCloseTo(merged.totalTokens - 900, 6);
+      expect(split.spreadAmount.costUsd).toBeCloseTo(merged.costUsd - 8, 9);
       for (const day of merged.daily) {
         const bands = split.bands.map((band) => ({
           tokens: split.valueAt(day.day, band.key, "tokens"),
@@ -651,6 +654,7 @@ describe("mergeUsage", () => {
 
       expect(split.bands).toEqual([{ key: "", groupIndex: null, costUsd: 10, totalTokens: 1160 }]);
       expect(split.spread).toEqual([]);
+      expect(split.spreadAmount).toEqual({ costUsd: 0, totalTokens: 0 });
     });
   });
 

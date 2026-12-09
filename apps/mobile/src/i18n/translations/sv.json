@@ -7263,6 +7263,22 @@
   "be84917f473599ff": "Kostnad per dag efter riktning",
   "e037e4041fae28db": "Kostnad per timme efter hastighet",
   "412dd2e9d6db1277": "Kostnad per dag efter hastighet",
+  "0d4cdd8f9725f8ba": [
+    "Innehåller ",
+    ["amount"],
+    " från ",
+    ["groups"],
+    ", fördelat efter varje timmes förhållande ",
+    ["ratio"]
+  ],
+  "ac34fbfd5ec406b9": [
+    "Innehåller ",
+    ["amount"],
+    " från ",
+    ["groups"],
+    ", fördelat efter varje dags förhållande ",
+    ["ratio"]
+  ],
   "18ff825d8cf69a31": "Telefon",
   "ee59bf65742f5f0c": "Orkestrerat",
   "467235f1047c34a8": "Direkt",
@@ -7272,6 +7288,7 @@
   "8418a8185f7fa2db": "Incidenter",
   "015900a194eb7f24": "Direkt",
   "8918015ee8a914bf": "Övrigt",
+  "0a39e3829af0d081": "Inget projekt",
   "74c24f0b2b9e4311": "Utan cache",
   "84f46bbfb6d142e3": "Inmatning",
   "0d0ebe731397aaf5": "Utdata",

@@ -26,6 +26,7 @@ import {
   removeGroup,
   renameGroup,
   setGroupColor,
+  setGroupDefault,
   setGroupOpens,
   setGroupShowsOnly,
   setGroupShared,
@@ -66,6 +67,7 @@ export function UsageWorkGroupsSettings({
   const unsaved = unsavedWorkGroups(savedGroups, sent);
   if (unsaved !== sent) setSent(unsaved);
   const groups = unsaved ?? savedGroups;
+  const defaultGroup = groups.find((group) => group.default === true)?.name;
   const save = (next: readonly UsageWorkGroup[]) => {
     setSent(next);
     updateSettings(
@@ -119,7 +121,7 @@ export function UsageWorkGroupsSettings({
     >
       <SettingsRow
         title={gt`Groups`}
-        description={gt`The Usage page can split usage by these kinds of work. Usage in a project with no group, or in no project, counts as Other.`}
+        description={gt`The Usage page can split usage by these kinds of work. Usage in a project with no group, or in no project, counts to the default group, or as Other when none is the default.`}
       />
       {groups.map((group) => (
         <SettingsRow
@@ -165,6 +167,18 @@ export function UsageWorkGroupsSettings({
                   aria-label={gt`Give rows only to the members of ${{ group: group.name }} marked Shown; new members start hidden`}
                   onCheckedChange={(checked) =>
                     save(setGroupShowsOnly(groups, group.name, Boolean(checked)))
+                  }
+                />
+              </label>
+              <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                <T>Default</T>
+                <Switch
+                  size="sm"
+                  checked={group.name === defaultGroup}
+                  disabled={readOnly}
+                  aria-label={gt`Count usage no other group places to ${{ group: group.name }}`}
+                  onCheckedChange={(checked) =>
+                    save(setGroupDefault(groups, group.name, Boolean(checked)))
                   }
                 />
               </label>
@@ -285,6 +299,7 @@ export function UsageWorkGroupsSettings({
                   groups={groups}
                   value={current}
                   withOther
+                  {...(defaultGroup === undefined ? {} : { defaultGroup })}
                   disabled={readOnly}
                   label={gt`Kind of work for ${{ project: project.title }}`}
                   onChange={(group) => save(assignProject(groups, project.id, group))}
@@ -340,11 +355,15 @@ function ColorInput({
   );
 }
 
-/** Picks a group; with `withOther`, the empty value is Other and picking it gives null. */
+/**
+ * Picks a group; with `withOther`, the empty value is no group and picking it gives null. No
+ * group reads as Other, or as the default group a project in no group counts to.
+ */
 function GroupSelect({
   groups,
   value,
   withOther = false,
+  defaultGroup,
   disabled,
   label,
   onChange,
@@ -352,11 +371,15 @@ function GroupSelect({
   readonly groups: readonly UsageWorkGroup[];
   readonly value: string;
   readonly withOther?: boolean;
+  readonly defaultGroup?: string;
   readonly disabled: boolean;
   readonly label: string;
   readonly onChange: (group: string | null) => void;
 }) {
   const m = useMessages();
+  const gt = useGT();
+  const noGroup =
+    defaultGroup === undefined ? m(OTHER_WORK_LABEL) : gt`Default (${{ group: defaultGroup }})`;
   return (
     <Select
       value={value}
@@ -364,10 +387,10 @@ function GroupSelect({
       onValueChange={(next) => onChange(next === OTHER || next === null ? null : next)}
     >
       <SelectTrigger aria-label={label} size="sm" className="w-full sm:w-40">
-        <SelectValue>{value === OTHER ? m(OTHER_WORK_LABEL) : value}</SelectValue>
+        <SelectValue>{value === OTHER ? noGroup : value}</SelectValue>
       </SelectTrigger>
       <SelectPopup align="end" alignItemWithTrigger={false}>
-        {withOther ? <SelectItem value={OTHER}>{m(OTHER_WORK_LABEL)}</SelectItem> : null}
+        {withOther ? <SelectItem value={OTHER}>{noGroup}</SelectItem> : null}
         {groups.map((group) => (
           <SelectItem key={group.name} value={group.name}>
             {group.name}

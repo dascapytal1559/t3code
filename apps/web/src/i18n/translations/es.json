@@ -2692,6 +2692,24 @@
   "be84917f473599ff": "Coste diario según dirección",
   "e037e4041fae28db": "Coste por hora según velocidad",
   "412dd2e9d6db1277": "Coste diario según velocidad",
+  "0d4cdd8f9725f8ba": [
+    "Incluye ",
+    ["amount"],
+    " de ",
+    ["groups"],
+    ", repartido según la proporción ",
+    ["ratio"],
+    " de cada hora"
+  ],
+  "ac34fbfd5ec406b9": [
+    "Incluye ",
+    ["amount"],
+    " de ",
+    ["groups"],
+    ", repartido según la proporción ",
+    ["ratio"],
+    " de cada día"
+  ],
   "18ff825d8cf69a31": "Teléfono",
   "ee59bf65742f5f0c": "Orquestado",
   "467235f1047c34a8": "Directo",
@@ -2701,6 +2719,7 @@
   "8418a8185f7fa2db": "Incidentes",
   "015900a194eb7f24": "Directo",
   "8918015ee8a914bf": "Otro",
+  "0a39e3829af0d081": "Sin proyecto",
   "28b61d66af6934a2": "Lectura de caché",
   "8a51da6d48b38844": "Escritura de caché",
   "74c24f0b2b9e4311": "Sin caché",
@@ -21423,7 +21442,7 @@
   "f8c27abfba7ca539": ["Mostrar ", ["member"], " en su tipo de trabajo"],
   "5e4ba6ce03a0548c": "Grupo",
   "54182e3ac0810b4a": "Grupos",
-  "dd060a5e145e66b4": "La página de uso puede dividir el uso por estos tipos de trabajo. El uso en un proyecto sin grupo, o fuera de cualquier proyecto, cuenta como Otro.",
+  "5fb39b38ad3897b1": "La página de uso puede dividir el uso por estos tipos de trabajo. El uso en un proyecto sin grupo, o fuera de cualquier proyecto, cuenta en el grupo predeterminado, o como Otro si no hay ninguno.",
   "1f788b5fceee18e4": [
     [
       "projects",
@@ -21454,6 +21473,7 @@
     ["group"],
     " marcados como mostrados; los nuevos miembros empiezan ocultos"
   ],
+  "7a54c893901e02d2": ["Contar en ", ["group"], " el uso que ningún otro grupo ubica"],
   "22f31c694a629b7e": ["Repartir ", ["group"], " entre los demás grupos"],
   "ccfc74522130ba7d": "Repartir Otro",
   "d4e55439b625ee6c": "Reparte el uso sin grupo entre los grupos no compartidos, como un grupo compartido, para que el gráfico no tenga barra de Otro.",
@@ -21463,6 +21483,7 @@
   "ea00eff17dbd7296": "Una carpeta cuenta el uso en ella y en sus subcarpetas, pero no en worktrees de otros sitios. Si una carpeta y un proyecto contienen la carpeta de una sesión, gana el más cercano, y la carpeta en caso de empate.",
   "3b55687b2ec2f7aa": ["Tipo de trabajo de ", ["folder"]],
   "fd834e170ffe8c35": ["Tipo de trabajo de ", ["project"]],
+  "e5405ce1e5bdbd83": ["Predeterminado (", ["group"], ")"],
   "98b28d934fd1a647": "Carpeta",
   "07a5073e64f9be2a": "/ruta/a/la/carpeta",
   "00fa381f8c6c9062": "Grupo de la nueva carpeta",
@@ -21470,6 +21491,7 @@
   "eafbd3068441f8f8": "Añadir grupo",
   "77778bad196b035f": "Miembros",
   "8eb3a9ed8f2c6e04": "Solo mostrados",
+  "affaa9baf4210546": "Predeterminado",
   "012f2f5b52c0cbed": "Compartido",
   "d4d5c3f7ad6081dc": "Automático",
   "48127190ce8060ad": "Toca para alternar, mantén para hablar",

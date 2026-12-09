@@ -210,6 +210,17 @@ export function setGroupShared(
   );
 }
 
+/** Makes the group the default, or none; only one group is ever the default. */
+export function setGroupDefault(
+  groups: readonly UsageWorkGroup[],
+  name: string,
+  isDefault: boolean,
+): readonly UsageWorkGroup[] {
+  return groups.map(({ default: _wasDefault, ...group }) =>
+    isDefault && group.name === name ? { ...group, default: true } : group,
+  );
+}
+
 /** A trimmed name no other group has, or null when the name cannot be used. */
 export function usableGroupName(
   groups: readonly UsageWorkGroup[],

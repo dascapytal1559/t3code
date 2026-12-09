@@ -863,6 +863,8 @@ export interface UsageSplitBands {
   readonly bands: readonly UsageSplitBand[];
   /** Shared kinds of work whose usage the bands carry; `OTHER_WORK` for Other. */
   readonly spread: readonly string[];
+  /** How much of theirs the bands carry: what was spread, not what stayed Other for want of any. */
+  readonly spreadAmount: SplitAmount;
   /** A band's tokens or cost in one day (or hour, for an hourly split). */
   readonly valueAt: (period: string, key: string, metric: "cost" | "tokens") => number;
 }
@@ -896,7 +898,12 @@ function spreadWork(usage: MergedUsage, hourly: boolean) {
   const periods = hourly ? usage.work.hourly : usage.work.daily;
   return usage.sharedWork.length > 0
     ? spreadSharedWork(periods, new Set(usage.sharedWork))
-    : { periods, totals: usage.work.totals, spread: [] as readonly string[] };
+    : {
+        periods,
+        totals: usage.work.totals,
+        spread: [] as readonly string[],
+        spreadAmount: NO_AMOUNT,
+      };
 }
 
 export function usageSplitBands(
@@ -964,6 +971,7 @@ export function usageSplitBands(
   return {
     bands,
     spread: spread?.spread ?? [],
+    spreadAmount: spread?.spreadAmount ?? NO_AMOUNT,
     valueAt: (period, key, by) => {
       const amount = periods.get(period)?.get(key) ?? NO_AMOUNT;
       return by === "cost" ? amount.costUsd : amount.totalTokens;
@@ -1088,6 +1096,7 @@ function spreadSharedWork(
   readonly periods: Periods;
   readonly totals: ReadonlyMap<string, SplitAmount>;
   readonly spread: readonly string[];
+  readonly spreadAmount: SplitAmount;
 } {
   const receives = (key: string) => key !== OTHER_WORK && !shared.has(key);
   const window = new Map<string, { costUsd: number; totalTokens: number }>();
@@ -1103,6 +1112,7 @@ function spreadSharedWork(
 
   const out = new Map<string, Map<string, { costUsd: number; totalTokens: number }>>();
   const totals = new Map<string, { costUsd: number; totalTokens: number }>();
+  const spreadAmount = { costUsd: 0, totalTokens: 0 };
   for (const [period, amounts] of periods) {
     const next = new Map<string, { costUsd: number; totalTokens: number }>();
     let sharedTokens = 0;
@@ -1123,6 +1133,7 @@ function spreadSharedWork(
         addMeasure(next, OTHER_WORK, measure, amount);
         continue;
       }
+      spreadAmount[measure] += amount;
       for (const [key, weight] of weights) {
         addMeasure(next, key, measure, (amount * weight[measure]) / sum);
       }
@@ -1134,7 +1145,7 @@ function spreadSharedWork(
     (amount) => amount.totalTokens > 0 || amount.costUsd > 0,
   );
   const spread = received ? [...shared].filter((key) => sharedUsage.has(key)) : [];
-  return { periods: out, totals, spread };
+  return { periods: out, totals, spread, spreadAmount };
 }
 
 const sumOf = (amounts: readonly (readonly [string, SplitAmount])[], measure: keyof SplitAmount) =>

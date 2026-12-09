@@ -8,6 +8,7 @@ export const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown
 
 export const seedThread = Effect.fn("usageOriginsTestSeed.seedThread")(function* (input: {
   id: string;
+  projectId?: string;
   crewOf?: string;
   causedBy?: Record<string, string>;
   worktreePath?: string;
@@ -20,7 +21,7 @@ export const seedThread = Effect.fn("usageOriginsTestSeed.seedThread")(function*
   const sql = yield* SqlClient.SqlClient;
   yield* sql`INSERT INTO orchestration_v2_projection_threads ${sql.insert({
     thread_id: input.id,
-    project_id: "project",
+    project_id: input.projectId ?? "project",
     title: input.id,
     default_provider: "claudeAgent",
     runtime_mode: "full-access",

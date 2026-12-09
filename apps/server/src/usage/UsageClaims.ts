@@ -35,6 +35,11 @@ export interface UsageClaimBinding {
   readonly root?: { readonly threadId: string; readonly messageId: string };
   /** The moment of the thread's work it was bound from. */
   readonly boundAt?: string;
+  /**
+   * The thread whose work it was bound from (`fromThread`). A coordinator's turn claimed so
+   * counts to that thread's kind of work too, unless the thread is a coordinator.
+   */
+  readonly threadId?: string;
 }
 
 /**
@@ -63,6 +68,7 @@ const BoundJson = Schema.fromJsonString(
     claim: Schema.optional(Schema.String),
     root: Schema.optional(Schema.Struct({ threadId: Schema.String, messageId: Schema.String })),
     boundAt: Schema.optional(Schema.String),
+    threadId: Schema.optional(Schema.String),
   }),
 );
 const encodeBound = Schema.encodeSync(BoundJson);
@@ -71,12 +77,13 @@ const decodeBoundOption = Schema.decodeOption(BoundJson);
 const decodeBound = (json: string | null): UsageClaimBinding | undefined => {
   const decoded = json === null ? Option.none() : decodeBoundOption(json);
   if (Option.isNone(decoded)) return undefined;
-  const { claim, root, boundAt, ...binding } = decoded.value;
+  const { claim, root, boundAt, threadId, ...binding } = decoded.value;
   return {
     ...binding,
     ...(claim === undefined ? {} : { claim }),
     ...(root === undefined ? {} : { root }),
     ...(boundAt === undefined ? {} : { boundAt }),
+    ...(threadId === undefined ? {} : { threadId }),
   };
 };
 

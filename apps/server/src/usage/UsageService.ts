@@ -76,7 +76,9 @@ import {
   sharedWorkOf,
   workGroupColorsOf,
   USAGE_SESSION_FOLDERS_FILE_NAME,
+  type WorkClaimedTurn,
   type WorkFolders,
+  type WorkSession,
   type WorkWorktree,
 } from "./usageWork.ts";
 import { readUsageAnnotations, USAGE_ANNOTATIONS_FILE_NAME } from "./usageAnnotations.ts";
@@ -1771,28 +1773,101 @@ export const make = Effect.gen(function* () {
     WHERE CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.worktreePath') END
       IS NOT NULL
   `;
-  // Projects' and folders' usage counts to their groups; with neither, every group is empty.
+  // A session T3 ran counts to its thread's project, wherever it ran.
+  const SESSION_OF_PROVIDER_THREAD = `CASE WHEN json_valid(provider_thread.payload_json)
+    THEN json_extract(provider_thread.payload_json, '$.nativeThreadRef.nativeId') END`;
+  const threadSessions = sql<WorkSession>`
+    SELECT DISTINCT ${sql.literal(SESSION_OF_PROVIDER_THREAD)} AS "sessionId",
+      thread.project_id AS "projectId"
+    FROM orchestration_v2_projection_provider_threads AS provider_thread
+    JOIN orchestration_v2_projection_threads AS thread
+      ON thread.thread_id = provider_thread.thread_id
+    WHERE ${sql.literal(SESSION_OF_PROVIDER_THREAD)} IS NOT NULL
+  `;
+  // A coordinator's turn claimed with a work thread (`fromThread`, else a cause in that thread)
+  // counts with that thread; its other turns stay where the coordinator's folder places them.
+  const claimedTurnRows = sql<{
+    readonly sessionId: string;
+    readonly startedAt: string;
+    readonly completedAt: string | null;
+    readonly projectId: ProjectId;
+    readonly worktreePath: string | null;
+  }>`
+    SELECT ${sql.literal(SESSION_OF_PROVIDER_THREAD)} AS "sessionId",
+      turn.started_at AS "startedAt",
+      turn.completed_at AS "completedAt",
+      work.project_id AS "projectId",
+      json_extract(work.payload_json, '$.worktreePath') AS "worktreePath"
+    FROM usage_claims AS claim
+    JOIN orchestration_v2_projection_runs AS run ON run.run_id = claim.target
+    JOIN orchestration_v2_projection_threads AS coordinator ON coordinator.thread_id = run.thread_id
+    JOIN orchestration_v2_projection_threads AS work
+      ON work.thread_id = coalesce(
+        CASE WHEN json_valid(claim.bound_json) THEN json_extract(claim.bound_json, '$.threadId') END,
+        claim.cause_thread_id
+      )
+    JOIN orchestration_v2_projection_run_attempts AS attempt ON attempt.run_id = run.run_id
+    JOIN orchestration_v2_projection_provider_turns AS turn ON turn.run_attempt_id = attempt.attempt_id
+    JOIN orchestration_v2_projection_provider_threads AS provider_thread
+      ON provider_thread.provider_thread_id = turn.provider_thread_id
+    WHERE claim.target_kind = 'run'
+      AND json_extract(coordinator.payload_json, '$.coordinator') = 1
+      AND coalesce(json_extract(work.payload_json, '$.coordinator'), 0) <> 1
+      AND ${sql.literal(SESSION_OF_PROVIDER_THREAD)} IS NOT NULL
+  `;
+  const claimedTurns = claimedTurnRows.pipe(
+    Effect.map((rows) =>
+      rows.flatMap((row): WorkClaimedTurn[] => {
+        const startedAtMs = Date.parse(row.startedAt);
+        const completedAtMs = row.completedAt === null ? null : Date.parse(row.completedAt);
+        return Number.isNaN(startedAtMs) || Number.isNaN(completedAtMs)
+          ? []
+          : [
+              {
+                sessionId: row.sessionId,
+                startedAtMs,
+                completedAtMs,
+                thread: { projectId: row.projectId, worktreePath: row.worktreePath },
+              },
+            ];
+      }),
+    ),
+  );
+  // Projects' and folders' usage counts to their groups, the rest to the default group; with
+  // none of these, every group is empty.
   const placeWork = Effect.fn("UsageService.placeWork")(function* (
     settings: ServerSettingsValue,
     seen: WorkFolders,
   ) {
     const groups = settings.usageWorkGroups;
-    const [projects, worktrees] = groupsPlaceWork(groups)
-      ? yield* Effect.all([activeProjects, threadWorktrees]).pipe(
-          Effect.tapError((error) => Effect.logWarning("Usage could not read projects", error)),
-          Effect.orElseSucceed(() => [[], []] as const),
-        )
-      : [[], []];
+    // Each read that fails only loses what it adds: threads and claims refine the folder rule.
+    const orNone = <A, E>(read: Effect.Effect<readonly A[], E>, what: string) =>
+      read.pipe(
+        Effect.tapError((error) => Effect.logWarning(`Usage could not read ${what}`, error)),
+        Effect.orElseSucceed((): readonly A[] => []),
+      );
+    const [[projects, worktrees], sessions, turns] = groupsPlaceWork(groups)
+      ? yield* Effect.all([
+          Effect.all([activeProjects, threadWorktrees]).pipe(
+            Effect.tapError((error) => Effect.logWarning("Usage could not read projects", error)),
+            Effect.orElseSucceed(() => [[], []] as const),
+          ),
+          orNone(threadSessions, "thread sessions"),
+          orNone(claimedTurns, "claimed coordinator turns"),
+        ])
+      : [[[], []] as const, [], []];
     const nowMs = yield* Clock.currentTimeMillis;
     return yield* Effect.promise(() =>
-      usageWork.attribution(
+      usageWork.attribution({
         groups,
-        settings.usageWorkMemberLabel,
+        memberLabel: settings.usageWorkMemberLabel,
         projects,
         worktrees,
+        sessions,
+        claimedTurns: turns,
         seen,
-        nowMs,
-      ),
+        readAtMs: nowMs,
+      }),
     );
   });
 
@@ -2309,7 +2384,7 @@ export const make = Effect.gen(function* () {
       ...(placesWork
         ? {
             attributeWork: (record: UsageRecord, filePath: string | undefined) =>
-              work.placeOf(record.cwd, filePath),
+              work.placeOf(record, filePath),
           }
         : {}),
       ...(labelOf === null

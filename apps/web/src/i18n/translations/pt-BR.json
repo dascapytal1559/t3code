@@ -2686,6 +2686,24 @@
   "be84917f473599ff": "Custo diário por direção",
   "e037e4041fae28db": "Custo por hora por velocidade",
   "412dd2e9d6db1277": "Custo diário por velocidade",
+  "0d4cdd8f9725f8ba": [
+    "Inclui ",
+    ["amount"],
+    " de ",
+    ["groups"],
+    ", dividido pela proporção ",
+    ["ratio"],
+    " de cada hora"
+  ],
+  "ac34fbfd5ec406b9": [
+    "Inclui ",
+    ["amount"],
+    " de ",
+    ["groups"],
+    ", dividido pela proporção ",
+    ["ratio"],
+    " de cada dia"
+  ],
   "18ff825d8cf69a31": "Celular",
   "ee59bf65742f5f0c": "Orquestrado",
   "467235f1047c34a8": "Direto",
@@ -2695,6 +2713,7 @@
   "8418a8185f7fa2db": "Incidentes",
   "015900a194eb7f24": "Direto",
   "8918015ee8a914bf": "Outros",
+  "0a39e3829af0d081": "Nenhum projeto",
   "28b61d66af6934a2": "Leitura de cache",
   "8a51da6d48b38844": "Gravação de cache",
   "74c24f0b2b9e4311": "Sem cache",
@@ -21446,7 +21465,7 @@
   "f8c27abfba7ca539": ["Mostrar ", ["member"], " no seu tipo de trabalho"],
   "5e4ba6ce03a0548c": "Grupo",
   "54182e3ac0810b4a": "Grupos",
-  "dd060a5e145e66b4": "A página de uso pode dividir o uso por estes tipos de trabalho. O uso em um projeto sem grupo, ou fora de qualquer projeto, conta como Outros.",
+  "5fb39b38ad3897b1": "A página de uso pode dividir o uso por estes tipos de trabalho. O uso em um projeto sem grupo, ou fora de qualquer projeto, conta no grupo padrão, ou como Outros quando nenhum é o padrão.",
   "1f788b5fceee18e4": [
     [
       "projects",
@@ -21477,6 +21496,7 @@
     ["group"],
     " marcados como exibidos; novos membros começam ocultos"
   ],
+  "7a54c893901e02d2": ["Contar em ", ["group"], " o uso que nenhum outro grupo coloca"],
   "22f31c694a629b7e": ["Distribuir ", ["group"], " entre os outros grupos"],
   "ccfc74522130ba7d": "Distribuir Outros",
   "d4e55439b625ee6c": "Distribui o uso sem grupo entre os grupos não compartilhados, como um grupo compartilhado, para que o gráfico não tenha barra de Outros.",
@@ -21486,6 +21506,7 @@
   "ea00eff17dbd7296": "Uma pasta conta o uso nela e nas subpastas, mas não em worktrees em outros lugares. Quando uma pasta e um projeto contêm a pasta de uma sessão, vence o mais próximo, e a pasta em caso de empate.",
   "3b55687b2ec2f7aa": ["Tipo de trabalho de ", ["folder"]],
   "fd834e170ffe8c35": ["Tipo de trabalho de ", ["project"]],
+  "e5405ce1e5bdbd83": ["Padrão (", ["group"], ")"],
   "98b28d934fd1a647": "Pasta",
   "07a5073e64f9be2a": "/caminho/da/pasta",
   "00fa381f8c6c9062": "Grupo da nova pasta",
@@ -21493,6 +21514,7 @@
   "eafbd3068441f8f8": "Adicionar grupo",
   "77778bad196b035f": "Membros",
   "8eb3a9ed8f2c6e04": "Só os exibidos",
+  "affaa9baf4210546": "Padrão",
   "012f2f5b52c0cbed": "Compartilhado",
   "d4d5c3f7ad6081dc": "Automático",
   "48127190ce8060ad": "Toque para alternar, segure para falar",

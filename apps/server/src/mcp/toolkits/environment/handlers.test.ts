@@ -434,7 +434,7 @@ it.effect(
       yield* claim({ threadId, runId: wakeRun, causedBy: null });
 
       // The drain names the task: its own turn running now counts where the task's work counts,
-      // bound by value.
+      // bound by value, and keeps the task's thread for its kind of work.
       expect(yield* claim({ threadId, fromThread: { threadId: phoneTask } })).toEqual({
         threadId,
         runId: wakeRun,
@@ -452,7 +452,12 @@ it.effect(
           target: wakeRun,
           causeMessageId: null,
           device: "phone",
-          bound: { basis: "stamp", reason: "inherited", boundAt: "1970-01-01T00:00:00.000Z" },
+          bound: {
+            basis: "stamp",
+            reason: "inherited",
+            boundAt: "1970-01-01T00:00:00.000Z",
+            threadId: phoneTask,
+          },
         },
       ]);
       yield* claim({ threadId, runId: wakeRun, causedBy: null });

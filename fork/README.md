@@ -1578,7 +1578,9 @@ and what agents claim.
   that cause), `fromThread` (bound by value now, or at `at`, from where that
   thread's work counts, so a wake about a task follows the task after it is
   re-rooted; refused when that is no device; stored as the device plus
-  `bound_json`, its basis and reason) or `device` (counts straight to `phone`
+  `bound_json`, its basis, reason and the thread named, which places a
+  coordinator's turn in that thread's kind of work, see Kinds of work) or
+  `device` (counts straight to `phone`
   or `computer`, basis `claim`: FirstMate marks voice-journal work `phone`) or
   `process: "incident"` (FirstMate's incident response: an alert's wake, or a
   fix it patches unasked; stored as `computer` plus `bound_json` basis `claim`,
@@ -1745,17 +1747,57 @@ Usage splits into groups you name, such as Trading or Tooling, each holding
 projects, folders or both; a shared group spreads over the others.
 
 The captain wants to see what his tokens buy by kind of work, not by provider,
-so the server places every model call in a group by the folder its session ran
-in (`apps/server/src/usage/usageWork.ts`): a project covers its folder and the
-same places in its repository's worktrees, even removed ones T3 ran a thread
-in; a folder entry covers that folder only; the closest entry wins, a folder
-entry on a tie. A no-mistakes review counts to the repository it reviewed.
-Claude history with no folder is placed by its transcript folder's name, which
-Claude writes with `/` and `-` alike: a name longer than a project's counts to
-it unless a sibling folder of that name is on disk. A shared group, and with
-**Share Other** usage in no group, is spread over the other groups in each bar
-by their own share (`spreadSharedWork` in `packages/shared/src/usageMerge.ts`),
-so the bars still add up; the export keeps each call's own group. Groups open
+so the server places every model call in a group by what it was for, else by
+the folder its session ran in (`apps/server/src/usage/usageWork.ts`), in this
+order:
+
+1. A FirstMate coordinator's turn claimed with a work thread (below) counts as
+   that thread's own folder does: its worktree, else its project's folder.
+2. A session T3 ran for a thread (the thread's recorded
+   `nativeThreadRef.nativeId`) counts to the thread's project, wherever it
+   ran, so a scout run in FirstMate's worktree counts to its subject's project.
+   A folder entry still wins its own folder when it is as close as the
+   thread's project, so FirstMate's thread in its home stays in the shared
+   group.
+3. Any other session goes by its folder: a project covers its folder and the
+   same places in its repository's worktrees, even removed ones T3 ran a thread
+   in; a folder entry covers that folder only; the closest entry wins, a folder
+   entry on a tie. A no-mistakes review counts to the repository it reviewed.
+   Claude history with no folder is placed by its transcript folder's name,
+   which Claude writes with `/` and `-` alike: a name longer than a project's
+   counts to it unless a sibling folder of that name is on disk.
+4. A project in no group, and usage in no project or with no folder, counts to
+   the **default** group (`default: true`, the first such group) as a member:
+   the project, or `noProject`. With no default it is Other. The captain's
+   Engine is the specific group, so the default is Work: a new project never
+   falls into Other.
+
+A shared group, and with **Share Other** usage still in Other, is spread over
+the other groups in each bar by their own share (`spreadSharedWork` in
+`packages/shared/src/usageMerge.ts`), so the bars still add up; the export
+keeps each call's own group. The open kind-of-work card says how much it
+spread and over which groups (`workSpreadLine` in
+`packages/client-runtime/src/usageBreakdowns.ts`, on web and the React Native
+phone app; the Nitro phone app has no kind-of-work card), so usage no group
+placed can never hide in the bars again.
+
+**Coordinator claims.** A coordinator's supervision serves its workers, so a
+turn that is about one worker counts with that worker's kind of work, and only
+the rest is shared by the day's proportions. A coordinator ties a turn to a
+worker with the run claim it already makes for the phone vs computer split:
+`t3_usage_claim { threadId: <coordinator>, runId?, fromThread: { threadId:
+<worker> } }`. T3 keeps the named thread in the claim's `bound_json`
+(`threadId`), and a `causedBy` in another thread names that thread the same
+way. Usage reads the claims of pinned coordinator threads only
+(`$.coordinator`), on the provider turns of the claimed run, and ignores a
+claim naming a coordinator, its own thread included. What the coordinator
+does between turns, and turns no claim names (upkeep), stay where its folder
+places them. FirstMate's contract: name the worker thread the turn is about,
+once per turn; a turn that handles several workers counts whole to the one its
+claim names (a wake drain's first bound wake, `ifUnclaimed`), and a turn about
+none stays unclaimed. Claims made before T3 kept the thread name none.
+
+Groups open
 into their members unless turned off, and members can be hidden or given their
 own colour (`memberColors`). A group can take its own colour too (`color`),
 which its members without one take shades of (`workGroupColors` in
@@ -1763,7 +1805,7 @@ which its members without one take shades of (`workGroupColors` in
 guide's [Kinds of work](../docs/user/usage.md#split-the-chart-by-provider-kind-of-work-device-process-direction-or-speed)
 covers the settings.
 
-The groups are server settings (`usageWorkGroups`, `usageWorkShareOther`,
+The groups are server settings (`usageWorkGroups` with its `default`, `usageWorkShareOther`,
 `usageWorkMemberLabel` in `packages/contracts/src/settings.ts`), edited in
 **Settings → Providers → Kinds of work**
 (`apps/web/src/components/settings/UsageWorkGroupsSettings.tsx`), so every

@@ -12,6 +12,7 @@ import {
   typeBox,
   usageChartCaption,
   workBox,
+  workSpreadLine,
   type BoxModel,
   type UsageBreakdown,
   boxBandLabel,
@@ -240,8 +241,8 @@ export function UsageOverview({
         onBreakdownChange(kind);
       }}
       extras={{ provider: providerExtras }}
-      footers={
-        merged.speedCost.premium > 0
+      footers={{
+        ...(merged.speedCost.premium > 0
           ? {
               speed: (
                 <Text className="text-xs text-foreground-muted">
@@ -254,8 +255,17 @@ export function UsageOverview({
                 </Text>
               ),
             }
-          : {}
-      }
+          : {}),
+        ...(models.work.spread === undefined
+          ? {}
+          : {
+              work: (
+                <Text className="text-xs text-foreground-muted">
+                  {workSpreadLine(models.work.spread, format(valueOf(models.work.spread)), m)}
+                </Text>
+              ),
+            }),
+      }}
       dimmed={dimmed}
     />
   );

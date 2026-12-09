@@ -7333,6 +7333,24 @@
   "be84917f473599ff": "Coût quotidien selon le sens",
   "e037e4041fae28db": "Coût horaire par vitesse",
   "412dd2e9d6db1277": "Coût quotidien par vitesse",
+  "0d4cdd8f9725f8ba": [
+    "Inclut ",
+    ["amount"],
+    " de ",
+    ["groups"],
+    ", réparti selon le rapport ",
+    ["ratio"],
+    " de chaque heure"
+  ],
+  "ac34fbfd5ec406b9": [
+    "Inclut ",
+    ["amount"],
+    " de ",
+    ["groups"],
+    ", réparti selon le rapport ",
+    ["ratio"],
+    " de chaque jour"
+  ],
   "18ff825d8cf69a31": "Téléphone",
   "ee59bf65742f5f0c": "Orchestré",
   "467235f1047c34a8": "Direct",
@@ -7342,6 +7360,7 @@
   "8418a8185f7fa2db": "Incidents",
   "015900a194eb7f24": "Direct",
   "8918015ee8a914bf": "Autre",
+  "0a39e3829af0d081": "Aucun projet",
   "74c24f0b2b9e4311": "Hors cache",
   "84f46bbfb6d142e3": "Entrée",
   "0d0ebe731397aaf5": "Sortie",

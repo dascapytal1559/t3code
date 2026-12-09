@@ -2701,6 +2701,24 @@
   "be84917f473599ff": "Coût quotidien selon le sens",
   "e037e4041fae28db": "Coût horaire par vitesse",
   "412dd2e9d6db1277": "Coût quotidien par vitesse",
+  "0d4cdd8f9725f8ba": [
+    "Inclut ",
+    ["amount"],
+    " de ",
+    ["groups"],
+    ", réparti selon le rapport ",
+    ["ratio"],
+    " de chaque heure"
+  ],
+  "ac34fbfd5ec406b9": [
+    "Inclut ",
+    ["amount"],
+    " de ",
+    ["groups"],
+    ", réparti selon le rapport ",
+    ["ratio"],
+    " de chaque jour"
+  ],
   "18ff825d8cf69a31": "Téléphone",
   "ee59bf65742f5f0c": "Orchestré",
   "467235f1047c34a8": "Direct",
@@ -2710,6 +2728,7 @@
   "8418a8185f7fa2db": "Incidents",
   "015900a194eb7f24": "Direct",
   "8918015ee8a914bf": "Autre",
+  "0a39e3829af0d081": "Aucun projet",
   "28b61d66af6934a2": "Lecture du cache",
   "8a51da6d48b38844": "Écriture du cache",
   "74c24f0b2b9e4311": "Hors cache",
@@ -21558,7 +21577,7 @@
   "f8c27abfba7ca539": ["Afficher ", ["member"], " dans son type de travail"],
   "5e4ba6ce03a0548c": "Groupe",
   "54182e3ac0810b4a": "Groupes",
-  "dd060a5e145e66b4": "La page Utilisation peut répartir l’utilisation selon ces types de travail. L’utilisation dans un projet sans groupe, ou hors de tout projet, compte comme Autre.",
+  "5fb39b38ad3897b1": "La page Utilisation peut répartir l’utilisation selon ces types de travail. L’utilisation dans un projet sans groupe, ou hors de tout projet, compte dans le groupe par défaut, ou comme Autre s’il n’y en a aucun.",
   "1f788b5fceee18e4": [
     [
       "projects",
@@ -21589,6 +21608,7 @@
     ["group"],
     " marqués comme affichés ; les nouveaux membres commencent masqués"
   ],
+  "7a54c893901e02d2": ["Compter dans ", ["group"], " l’utilisation qu’aucun autre groupe ne place"],
   "22f31c694a629b7e": ["Répartir ", ["group"], " sur les autres groupes"],
   "ccfc74522130ba7d": "Répartir Autre",
   "d4e55439b625ee6c": "Répartit l’usage hors groupe sur les groupes non partagés, comme un groupe partagé, pour que le graphique n’ait pas de barre Autre.",
@@ -21598,6 +21618,7 @@
   "ea00eff17dbd7296": "Un dossier compte l’usage en lui et dans ses sous-dossiers, mais pas dans les worktrees ailleurs. Si un dossier et un projet contiennent tous deux le dossier d’une session, le plus proche l’emporte, et le dossier en cas d’égalité.",
   "3b55687b2ec2f7aa": ["Type de travail pour ", ["folder"]],
   "fd834e170ffe8c35": ["Type de travail pour ", ["project"]],
+  "e5405ce1e5bdbd83": ["Par défaut (", ["group"], ")"],
   "98b28d934fd1a647": "Dossier",
   "07a5073e64f9be2a": "/chemin/du/dossier",
   "00fa381f8c6c9062": "Groupe du nouveau dossier",
@@ -21605,6 +21626,7 @@
   "eafbd3068441f8f8": "Ajouter un groupe",
   "77778bad196b035f": "Membres",
   "8eb3a9ed8f2c6e04": "Seulement affichés",
+  "affaa9baf4210546": "Par défaut",
   "012f2f5b52c0cbed": "Partagé",
   "d4d5c3f7ad6081dc": "Auto",
   "48127190ce8060ad": "Appuyer pour basculer, maintenir pour parler",

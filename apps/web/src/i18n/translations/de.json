@@ -2707,6 +2707,24 @@
   "be84917f473599ff": "Tägliche Kosten nach Richtung",
   "e037e4041fae28db": "Stündliche Kosten nach Geschwindigkeit",
   "412dd2e9d6db1277": "Tägliche Kosten nach Geschwindigkeit",
+  "0d4cdd8f9725f8ba": [
+    "Enthält ",
+    ["amount"],
+    " aus ",
+    ["groups"],
+    ", aufgeteilt nach dem Verhältnis ",
+    ["ratio"],
+    " der jeweiligen Stunde"
+  ],
+  "ac34fbfd5ec406b9": [
+    "Enthält ",
+    ["amount"],
+    " aus ",
+    ["groups"],
+    ", aufgeteilt nach dem Verhältnis ",
+    ["ratio"],
+    " des jeweiligen Tages"
+  ],
   "18ff825d8cf69a31": "Telefon",
   "ee59bf65742f5f0c": "Orchestriert",
   "467235f1047c34a8": "Direkt",
@@ -2716,6 +2734,7 @@
   "8418a8185f7fa2db": "Vorfälle",
   "015900a194eb7f24": "Direkt",
   "8918015ee8a914bf": "Sonstiges",
+  "0a39e3829af0d081": "Kein Projekt",
   "28b61d66af6934a2": "Cache-Lesen",
   "8a51da6d48b38844": "Cache-Schreiben",
   "74c24f0b2b9e4311": "Ohne Cache",
@@ -21505,7 +21524,7 @@
   "f8c27abfba7ca539": [["member"], " in seiner Arbeitsart anzeigen"],
   "5e4ba6ce03a0548c": "Gruppe",
   "54182e3ac0810b4a": "Gruppen",
-  "dd060a5e145e66b4": "Die Nutzungsseite kann die Nutzung nach diesen Arbeitsarten aufteilen. Nutzung in einem Projekt ohne Gruppe oder außerhalb eines Projekts zählt als Sonstiges.",
+  "5fb39b38ad3897b1": "Die Nutzungsseite kann die Nutzung nach diesen Arbeitsarten aufteilen. Nutzung in einem Projekt ohne Gruppe oder außerhalb eines Projekts zählt zur Standardgruppe, oder als Sonstiges, wenn keine Standardgruppe festgelegt ist.",
   "1f788b5fceee18e4": [
     [
       "projects",
@@ -21535,6 +21554,7 @@
     ["group"],
     " eigene Zeilen geben; neue Mitglieder beginnen ausgeblendet"
   ],
+  "7a54c893901e02d2": ["Nutzung, die keine andere Gruppe zuordnet, zu ", ["group"], " zählen"],
   "22f31c694a629b7e": [["group"], " auf die anderen Gruppen verteilen"],
   "ccfc74522130ba7d": "Sonstiges teilen",
   "d4e55439b625ee6c": "Nutzung ohne Gruppe wie bei einer geteilten Gruppe auf die nicht geteilten Gruppen verteilen, sodass das Diagramm keinen Balken für Sonstiges hat.",
@@ -21544,6 +21564,7 @@
   "ea00eff17dbd7296": "Ein Ordner zählt die Nutzung in ihm und seinen Unterordnern, aber nicht in Worktrees anderswo. Enthalten ein Ordner und ein Projekt beide den Ordner einer Sitzung, gewinnt der nähere, bei Gleichstand der Ordner.",
   "3b55687b2ec2f7aa": ["Arbeitsart für ", ["folder"]],
   "fd834e170ffe8c35": ["Arbeitsart für ", ["project"]],
+  "e5405ce1e5bdbd83": ["Standard (", ["group"], ")"],
   "98b28d934fd1a647": "Ordner",
   "07a5073e64f9be2a": "/pfad/zum/ordner",
   "00fa381f8c6c9062": "Gruppe für den neuen Ordner",
@@ -21551,6 +21572,7 @@
   "eafbd3068441f8f8": "Gruppe hinzufügen",
   "77778bad196b035f": "Mitglieder",
   "8eb3a9ed8f2c6e04": "Nur angezeigte",
+  "affaa9baf4210546": "Standard",
   "012f2f5b52c0cbed": "Geteilt",
   "d4d5c3f7ad6081dc": "Automatisch",
   "48127190ce8060ad": "Tippen zum Umschalten, halten zum Sprechen",

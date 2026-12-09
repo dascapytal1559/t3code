@@ -120,6 +120,7 @@ import {
   typeBox,
   usageChartCaption,
   workBox,
+  workSpreadLine,
   type BoxModel,
   type UsageBreakdown,
   boxBandLabel,
@@ -1134,6 +1135,23 @@ function UsageOverview({
             {...(kind === "provider" ? { extras: providerExtras } : {})}
             {...(kind === "speed" && merged.speedCost.premium > 0
               ? { footer: <SpeedPremium premiumUsd={merged.speedCost.premium} /> }
+              : {})}
+            {...(kind === "work" && models.work.spread !== undefined
+              ? {
+                  footer: (
+                    <p className="text-xs text-muted-foreground">
+                      {workSpreadLine(
+                        models.work.spread,
+                        format(
+                          metric === "cost"
+                            ? models.work.spread.costUsd
+                            : models.work.spread.totalTokens,
+                        ),
+                        m,
+                      )}
+                    </p>
+                  ),
+                }
               : {})}
           />
         )}

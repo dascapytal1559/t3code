@@ -7290,6 +7290,24 @@
   "be84917f473599ff": "Custo diário por direção",
   "e037e4041fae28db": "Custo por hora por velocidade",
   "412dd2e9d6db1277": "Custo diário por velocidade",
+  "0d4cdd8f9725f8ba": [
+    "Inclui ",
+    ["amount"],
+    " de ",
+    ["groups"],
+    ", dividido pela proporção ",
+    ["ratio"],
+    " de cada hora"
+  ],
+  "ac34fbfd5ec406b9": [
+    "Inclui ",
+    ["amount"],
+    " de ",
+    ["groups"],
+    ", dividido pela proporção ",
+    ["ratio"],
+    " de cada dia"
+  ],
   "18ff825d8cf69a31": "Celular",
   "ee59bf65742f5f0c": "Orquestrado",
   "467235f1047c34a8": "Direto",
@@ -7299,6 +7317,7 @@
   "8418a8185f7fa2db": "Incidentes",
   "015900a194eb7f24": "Direto",
   "8918015ee8a914bf": "Outros",
+  "0a39e3829af0d081": "Nenhum projeto",
   "74c24f0b2b9e4311": "Sem cache",
   "84f46bbfb6d142e3": "Entrada",
   "0d0ebe731397aaf5": "Saída",

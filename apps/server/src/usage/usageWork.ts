@@ -1,11 +1,12 @@
 // @effect-diagnostics nodeBuiltinImport:off
 // Kind of work: which user-named group the project a usage record ran in belongs to.
-import type {
-  ProjectId,
-  UsageProviderKind,
-  UsageWorkGroup,
-  UsageWorkMember,
-  UsageWorkMemberLabel,
+import {
+  NO_PROJECT_WORK_MEMBER,
+  type ProjectId,
+  type UsageProviderKind,
+  type UsageWorkGroup,
+  type UsageWorkMember,
+  type UsageWorkMemberLabel,
 } from "@t3tools/contracts";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
@@ -30,6 +31,30 @@ export interface WorkWorktree {
   readonly projectId: ProjectId;
 }
 
+/** A T3 thread as work is placed by it: its project, and the worktree it ran in, if any. */
+export interface WorkThread {
+  readonly projectId: ProjectId;
+  readonly worktreePath: string | null;
+}
+
+/** A provider session T3 ran for a thread, by the native id its records carry. */
+export interface WorkSession {
+  readonly sessionId: string;
+  readonly projectId: ProjectId;
+}
+
+/**
+ * A coordinator's turn that a usage claim ties to one work thread: its session's usage while the
+ * turn runs counts with that thread's work.
+ */
+export interface WorkClaimedTurn {
+  readonly sessionId: string;
+  readonly startedAtMs: number;
+  /** Null while it runs. */
+  readonly completedAtMs: number | null;
+  readonly thread: WorkThread;
+}
+
 export const USAGE_SESSION_FOLDERS_FILE_NAME = "usage-session-folders.json";
 
 /** Claude's name for a working folder: each character but a letter or digit becomes `-`. */
@@ -49,6 +74,42 @@ const levelsBelow = (root: string, folder: string) => {
   const rest = NodePath.relative(root, folder);
   return rest === "" ? 0 : rest.split(NodePath.sep).length;
 };
+
+/** Folder levels from `root` down to `folder`, or undefined when `root` does not hold it. */
+const levelsInside = (root: string, folder: string) => {
+  const rest = NodePath.relative(root, folder);
+  return rest.startsWith("..") || NodePath.isAbsolute(rest) ? undefined : levelsBelow(root, folder);
+};
+
+/** The last item that started at or before the time; items are sorted by start. */
+function startedBy<T extends { readonly startedAtMs: number }>(items: readonly T[], atMs: number) {
+  let low = 0;
+  let high = items.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (items[middle]!.startedAtMs <= atMs) low = middle + 1;
+    else high = middle;
+  }
+  return items[low - 1];
+}
+
+/** Where a folder sits for placement: its closest folder entry, and the closest project. */
+interface Located {
+  readonly entry: {
+    readonly group: string;
+    readonly entry: string;
+    readonly levels: number;
+  } | null;
+  readonly project: { readonly id: ProjectId; readonly levels: number } | null;
+  /** The folder in its repository's main working tree, or the repository a review reviewed. */
+  readonly placed: string;
+}
+
+interface ClaimedTurnPlace {
+  readonly startedAtMs: number;
+  readonly endMs: number;
+  readonly place: WorkPlace | null;
+}
 
 /** A group's folder entries, `~` expanded; a folder two groups list counts to the first. */
 function workFolderEntries(
@@ -89,9 +150,16 @@ export const sharedWorkOf = (groups: readonly UsageWorkGroup[], shareOther: bool
   ...(shareOther ? [""] : []),
 ];
 
-/** Whether any group counts usage: one with a project or a folder in it. */
+/** Whether any group counts usage: the default, or one with a project or a folder in it. */
 export const groupsPlaceWork = (groups: readonly UsageWorkGroup[]) =>
-  groups.some((group) => group.projectIds.length > 0 || (group.folders?.length ?? 0) > 0);
+  groups.some(
+    (group) =>
+      group.default === true || group.projectIds.length > 0 || (group.folders?.length ?? 0) > 0,
+  );
+
+/** The group that counts what no other places; the first one marked, when several are. */
+const defaultGroupOf = (groups: readonly UsageWorkGroup[]) =>
+  groups.find((group) => group.default === true)?.name;
 
 /** Reads the `gitdir:` line of a linked worktree's `.git` file. */
 async function readGitFile(gitFile: string): Promise<string | null> {
@@ -215,10 +283,33 @@ export interface WorkPlace {
   readonly member: string | null;
 }
 
-/** A read's placement of records in groups, by the record's folder or else its transcript's. */
+/** What a record is placed by: its session, its time, and its own folder if it has one. */
+export interface WorkRecord {
+  readonly sessionId: string;
+  readonly timestampMs: number;
+  readonly cwd?: string | undefined;
+}
+
+/** What a read places its records by, beyond the groups. */
+export interface WorkAttributionInput {
+  readonly groups: readonly UsageWorkGroup[];
+  readonly memberLabel: UsageWorkMemberLabel;
+  readonly projects: readonly WorkProject[];
+  readonly worktrees: readonly WorkWorktree[];
+  /** Sessions of T3 threads: their usage counts to the thread's project. */
+  readonly sessions?: readonly WorkSession[];
+  readonly claimedTurns?: readonly WorkClaimedTurn[];
+  readonly seen: WorkFolders;
+  readonly readAtMs: number;
+}
+
+/**
+ * A read's placement of records in groups: by a claimed coordinator turn's work thread, else by
+ * the record's thread's project, else by its folder or its transcript's.
+ */
 export interface WorkAttribution {
   readonly groups: readonly string[];
-  readonly placeOf: (cwd: string | undefined, filePath: string | undefined) => WorkPlace | null;
+  readonly placeOf: (record: WorkRecord, filePath: string | undefined) => WorkPlace | null;
   /** The members places name, labelled; only those of groups that open into members. */
   readonly members: readonly UsageWorkMember[];
 }
@@ -377,25 +468,20 @@ export function makeUsageWork(options: UsageWorkOptions) {
     return folders;
   };
 
-  const attribution = async (
-    groups: readonly UsageWorkGroup[],
-    memberLabel: UsageWorkMemberLabel,
-    projects: readonly WorkProject[],
-    worktrees: readonly WorkWorktree[],
-    seen: WorkFolders,
-    readAtMs: number,
-  ): Promise<WorkAttribution> => {
-    nowMs = readAtMs;
+  const attribution = async (input: WorkAttributionInput): Promise<WorkAttribution> => {
+    const { groups, memberLabel, projects, worktrees, seen } = input;
+    nowMs = input.readAtMs;
     const groupByProject = new Map<ProjectId, string>();
     for (const group of groups) {
       for (const projectId of group.projectIds) {
         if (!groupByProject.has(projectId)) groupByProject.set(projectId, group.name);
       }
     }
+    const defaultGroup = defaultGroupOf(groups);
     const names = [...new Set(groups.map((group) => group.name))];
     const opening = new Set(groups.filter(opensIntoMembers).map((group) => group.name));
     const folderEntries = workFolderEntries(groups, homeDir);
-    if (groupByProject.size === 0 && folderEntries.length === 0) {
+    if (groupByProject.size === 0 && folderEntries.length === 0 && defaultGroup === undefined) {
       return { groups: names, placeOf: () => null, members: [] };
     }
 
@@ -407,6 +493,7 @@ export function makeUsageWork(options: UsageWorkOptions) {
       const key = NodePath.resolve(root);
       if (!projectByRoot.has(key)) projectByRoot.set(key, id);
     }
+    const rootById = new Map(roots.map((project) => [project.id, NodePath.resolve(project.root)]));
     // A thread's worktree stands for its project's folder, so a removed worktree still places.
     const rootOf = new Map(projects.map((project) => [project.id, project.root]));
     const worktreeRoots = new Map<string, string>();
@@ -426,25 +513,55 @@ export function makeUsageWork(options: UsageWorkOptions) {
       group,
       member: opening.has(group) ? member : null,
     });
-    // The closest entry wins: a folder entry by the folder itself, a project also by its worktrees.
-    const groupOfFolder = async (folder: string): Promise<WorkPlace | null> => {
-      const entry = nearest(entryByFolder, folder)?.value;
+    const groupOfProject = (id: ProjectId) => groupByProject.get(id) ?? defaultGroup;
+    const projectPlace = (id: ProjectId): WorkPlace | null => {
+      const group = groupOfProject(id);
+      return group === undefined ? null : memberIn(group, id);
+    };
+    const unplaced =
+      defaultGroup === undefined ? null : memberIn(defaultGroup, NO_PROJECT_WORK_MEMBER);
+
+    // A folder entry by the folder itself; a project also by its worktrees and reviews.
+    const locate = async (folder: string): Promise<Located> => {
+      const entry = nearest(entryByFolder, folder);
       const repo = reviewedRepo(noMistakesPath.exec(folder));
       const placed = await canonicalOf(repo ?? inProject(folder));
       const project = nearest(projectByRoot, placed);
+      return {
+        entry:
+          entry === undefined
+            ? null
+            : { ...entry.value, levels: levelsBelow(entry.folder, folder) },
+        project:
+          project === undefined
+            ? null
+            : { id: project.value, levels: levelsBelow(project.folder, placed) },
+        placed,
+      };
+    };
+    // The closest wins, a folder entry on a tie, so it keeps its own folder's sessions. A thread's
+    // project stands in for the closest one, and wins outright where its folder is not inside it.
+    const place = (at: Located | null, thread: ProjectId | undefined): WorkPlace | null => {
+      const root = thread === undefined ? undefined : rootById.get(thread);
+      const project =
+        thread === undefined
+          ? (at?.project ?? null)
+          : {
+              id: thread,
+              levels: at === null || root === undefined ? undefined : levelsInside(root, at.placed),
+            };
+      const entry = at?.entry ?? null;
       if (
-        entry !== undefined &&
-        (project === undefined ||
-          levelsBelow(entry.folder, folder) <= levelsBelow(project.folder, placed))
+        entry !== null &&
+        (project === null || (project.levels !== undefined && entry.levels <= project.levels))
       ) {
         return memberIn(entry.group, folderMemberKey(entry.entry));
       }
-      const group = project === undefined ? undefined : groupByProject.get(project.value);
-      return project === undefined || group === undefined ? null : memberIn(group, project.value);
+      return project === null ? unplaced : projectPlace(project.id);
     };
 
-    const byCwd = new Map<string, WorkPlace | null>();
-    await Promise.all([...seen.cwds].map(async (cwd) => byCwd.set(cwd, await groupOfFolder(cwd))));
+    const byCwd = new Map<string, Located>();
+    await Promise.all([...seen.cwds].map(async (cwd) => byCwd.set(cwd, await locate(cwd))));
     const codexPaths = [...seen.files].flatMap(([filePath, file]) =>
       file.provider === "codex" ? [filePath] : [],
     );
@@ -458,7 +575,7 @@ export function makeUsageWork(options: UsageWorkOptions) {
           )
         ).candidates
       : [];
-    const byFile = new Map<string, WorkPlace | null>();
+    const byFile = new Map<string, Located | null>();
     await Promise.all(
       [...seen.files].map(async ([filePath, file]) => {
         const folder =
@@ -467,11 +584,52 @@ export function makeUsageWork(options: UsageWorkOptions) {
             : file.provider === "claude"
               ? await decode(claudeFolderName(filePath, file.sourceDir), claudeNames)
               : null;
-        byFile.set(filePath, folder === null ? null : await groupOfFolder(folder));
+        byFile.set(filePath, folder === null ? null : await locate(folder));
       }),
     );
+
+    const projectOfSession = new Map<string, ProjectId>();
+    for (const session of input.sessions ?? []) {
+      if (!projectOfSession.has(session.sessionId)) {
+        projectOfSession.set(session.sessionId, session.projectId);
+      }
+    }
+    // A claimed turn counts as its work thread's own folder does: its worktree, else its project's.
+    const turnsBySession = new Map<string, ClaimedTurnPlace[]>();
+    await Promise.all(
+      (input.claimedTurns ?? []).map(async (turn) => {
+        const folder = turn.thread.worktreePath ?? rootOf.get(turn.thread.projectId);
+        const at = folder === undefined ? null : await locate(folder);
+        const claimed = {
+          startedAtMs: turn.startedAtMs,
+          endMs: turn.completedAtMs ?? Number.POSITIVE_INFINITY,
+          place: place(at, turn.thread.projectId),
+        };
+        const turns = turnsBySession.get(turn.sessionId);
+        if (turns === undefined) turnsBySession.set(turn.sessionId, [claimed]);
+        else turns.push(claimed);
+      }),
+    );
+    for (const turns of turnsBySession.values())
+      turns.sort((a, b) => a.startedAtMs - b.startedAtMs);
+    const claimedTurnAt = (record: WorkRecord) => {
+      const turns = turnsBySession.get(record.sessionId);
+      const turn = turns === undefined ? undefined : startedBy(turns, record.timestampMs);
+      return turn !== undefined && record.timestampMs <= turn.endMs ? turn : undefined;
+    };
+    // Records repeat their folder and thread thousands of times.
+    const placed = new Map<Located | null, Map<ProjectId | undefined, WorkPlace | null>>();
+    const placeOnce = (at: Located | null, thread: ProjectId | undefined) => {
+      let byThread = placed.get(at);
+      if (byThread === undefined) {
+        byThread = new Map();
+        placed.set(at, byThread);
+      }
+      if (!byThread.has(thread)) byThread.set(thread, place(at, thread));
+      return byThread.get(thread)!;
+    };
+
     // Every member a place can name: by project name, or by its repository's folder name.
-    const rootById = new Map(roots.map((project) => [project.id, project.root]));
     const groupByName = new Map(groups.map((group) => [group.name, group]));
     // A group lists either the members to show or the members to hide.
     const isHidden = (key: string, groupName: string) => {
@@ -492,7 +650,7 @@ export function makeUsageWork(options: UsageWorkOptions) {
     };
     const members: UsageWorkMember[] = [];
     for (const project of projects) {
-      const group = groupByProject.get(project.id);
+      const group = groupOfProject(project.id);
       if (group === undefined || !opening.has(group)) continue;
       const repository = NodePath.basename(rootById.get(project.id) ?? project.root);
       const name = memberLabel === "repository" ? repository : (project.title ?? repository);
@@ -504,14 +662,22 @@ export function makeUsageWork(options: UsageWorkOptions) {
         member(folderMemberKey(entry.entry), entry.group, NodePath.basename(entry.folder)),
       );
     }
+    if (defaultGroup !== undefined && opening.has(defaultGroup)) {
+      members.push(member(NO_PROJECT_WORK_MEMBER, defaultGroup, "No project"));
+    }
     return {
       groups: names,
-      placeOf: (cwd, filePath) =>
-        cwd !== undefined
-          ? (byCwd.get(cwd) ?? null)
-          : filePath === undefined
-            ? null
-            : (byFile.get(filePath) ?? null),
+      placeOf: (record, filePath) => {
+        const turn = claimedTurnAt(record);
+        if (turn !== undefined) return turn.place;
+        const at =
+          record.cwd !== undefined
+            ? (byCwd.get(record.cwd) ?? null)
+            : filePath === undefined
+              ? null
+              : (byFile.get(filePath) ?? null);
+        return placeOnce(at, projectOfSession.get(record.sessionId));
+      },
       members,
     };
   };

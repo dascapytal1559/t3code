@@ -1,4 +1,8 @@
-import type { UsageProcessBand, UsageProviderKind } from "@t3tools/contracts";
+import {
+  NO_PROJECT_WORK_MEMBER,
+  type UsageProcessBand,
+  type UsageProviderKind,
+} from "@t3tools/contracts";
 import {
   OTHER_WORK,
   usageMemberBands,
@@ -9,7 +13,7 @@ import {
   type UsageSpeedBand,
   type UsageTypeBand,
 } from "@t3tools/shared/usageMerge";
-import { msg, type M, type Msg } from "gt-i18n";
+import { mFallback, msg, type M, type Msg } from "gt-i18n";
 
 import {
   DEVICE_SPLIT_COLORS,
@@ -153,6 +157,33 @@ export interface BoxModel {
   readonly groups: readonly BoxGroup[];
   /** A group's or child's value in one day or hour; keys as the groups and children carry them. */
   readonly valueAt: (period: string, key: string, metric: "cost" | "tokens") => number;
+  /** The kind-of-work box's shared usage its rows carry; absent when none was spread. */
+  readonly spread?: WorkSpread;
+}
+
+/** Shared usage spread over the groups that are not shared, by each period's ratio of theirs. */
+export interface WorkSpread extends SplitAmount {
+  /** The kinds of work spread, as rows name them: a group's name, or Other. */
+  readonly from: readonly (string | Msg)[];
+  /** The groups it was spread over, in card order. */
+  readonly over: readonly string[];
+  readonly hourly: boolean;
+}
+
+/**
+ * The line under the kind-of-work card that says how much shared usage its rows carry, so usage
+ * no group placed never hides in them; `amount` is that, written by the box's metric.
+ */
+export function workSpreadLine(spread: WorkSpread, amount: string, resolve: M = mFallback): string {
+  const groups = spread.from
+    .map((name) => (typeof name === "string" ? name : resolve(name)))
+    .join(", ");
+  const ratio = spread.over.join(" : ");
+  return resolve(
+    spread.hourly
+      ? msg`Includes ${{ amount }} from ${{ groups }}, split by each hour's ${{ ratio }}`
+      : msg`Includes ${{ amount }} from ${{ groups }}, split by each day's ${{ ratio }}`,
+  );
 }
 
 const ink = (percent: number): UsageSplitColor => ({ ink: percent });
@@ -228,6 +259,10 @@ const PROCESSES: readonly { key: UsageProcessBand; label: string | Msg; color: U
   ];
 
 export const OTHER_WORK_LABEL = msg({ context: "usage kind of work: usage in no group" })`Other`;
+
+const NO_PROJECT_LABEL = msg({
+  context: "usage kind of work member: the default group's usage in no project",
+})`No project`;
 
 // What goes in opens into its token types; cost no category accounts for is Other.
 const INPUT_TYPES: readonly { key: UsageTypeBand; label: string | Msg; color: UsageSplitColor }[] =
@@ -412,8 +447,8 @@ export function workBox(
       ...(folded.remainder === null ? {} : { remainder: folded.remainder }),
       children: folded.shown.map((member, index) => ({
         key: member.key,
-        label: member.name,
-        named: true,
+        label: member.key === NO_PROJECT_WORK_MEMBER ? NO_PROJECT_LABEL : member.name,
+        named: member.key !== NO_PROJECT_WORK_MEMBER,
         // Members past the palette's three repeat its hues; the group's members are few.
         color: paint(
           member.color === undefined
@@ -427,9 +462,20 @@ export function workBox(
       })),
     };
   });
+  const ranked = largestFirst(groups, metric);
+  const spread =
+    split.spread.length === 0 || value(split.spreadAmount, metric) <= 0
+      ? undefined
+      : {
+          ...split.spreadAmount,
+          from: split.spread.map((key) => (key === OTHER_WORK ? OTHER_WORK_LABEL : key)),
+          over: ranked.flatMap((group) => (group.key === OTHER_WORK ? [] : [group.key])),
+          hourly,
+        };
   return {
     kind: "work",
-    groups: largestFirst(groups, metric),
+    groups: ranked,
+    ...(spread === undefined ? {} : { spread }),
     valueAt: (period, key, by) => {
       if (split.bands.some((band) => band.key === key)) return split.valueAt(period, key, by);
       const remainder = remainders.get(key);

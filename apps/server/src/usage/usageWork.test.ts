@@ -4,7 +4,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeZlib from "node:zlib";
 
-import { ProjectId, type UsageWorkGroup } from "@t3tools/contracts";
+import { NO_PROJECT_WORK_MEMBER, ProjectId, type UsageWorkGroup } from "@t3tools/contracts";
 import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
 
 import {
@@ -42,8 +42,9 @@ const groups = (entries: Record<string, readonly string[]>): readonly UsageWorkG
     name,
     projectIds: ids.map((id) => ProjectId.make(id)),
   }));
+const recordIn = (cwd: string | undefined) => ({ sessionId: "", timestampMs: 0, cwd });
 const groupOf = (placed: WorkAttribution, cwd: string | undefined, filePath: string | undefined) =>
-  placed.placeOf(cwd, filePath)?.group ?? null;
+  placed.placeOf(recordIn(cwd), filePath)?.group ?? null;
 const seen = (
   cwds: readonly string[],
   files: Record<string, { provider: "claude" | "codex"; sourceDir: string }> = {},
@@ -115,14 +116,14 @@ describe("makeUsageWork", () => {
     ];
     const removed = [{ path: at("pool/9/gone"), projectId: ProjectId.make("trader") }];
 
-    const placed = await work.attribution(
-      assigned,
-      "project",
-      projects(),
-      removed,
-      seen(folders),
-      0,
-    );
+    const placed = await work.attribution({
+      groups: assigned,
+      memberLabel: "project",
+      projects: projects(),
+      worktrees: removed,
+      seen: seen(folders),
+      readAtMs: 0,
+    });
 
     expect(folders.map((cwd) => groupOf(placed, cwd, undefined))).toEqual([
       "Tooling",
@@ -144,14 +145,14 @@ describe("makeUsageWork", () => {
     const bare = at("home", ".no-mistakes", "repos", "abc123.git");
     const unknown = at("home", ".no-mistakes", "worktrees", "fff000", "run-1");
 
-    const placed = await work.attribution(
-      assigned,
-      "project",
-      projects(),
-      [],
-      seen([review, bare, unknown]),
-      0,
-    );
+    const placed = await work.attribution({
+      groups: assigned,
+      memberLabel: "project",
+      projects: projects(),
+      worktrees: [],
+      seen: seen([review, bare, unknown]),
+      readAtMs: 0,
+    });
 
     expect(groupOf(placed, review, undefined)).toBe("Trading");
     expect(groupOf(placed, bare, undefined)).toBe("Trading");
@@ -185,14 +186,14 @@ describe("makeUsageWork", () => {
     };
 
     const removed = [{ path: at("pool/9/gone"), projectId: ProjectId.make("app") }];
-    const placed = await work.attribution(
-      assigned,
-      "project",
-      projects(),
-      removed,
-      seen([], files),
-      0,
-    );
+    const placed = await work.attribution({
+      groups: assigned,
+      memberLabel: "project",
+      projects: projects(),
+      worktrees: removed,
+      seen: seen([], files),
+      readAtMs: 0,
+    });
 
     expect(Object.keys(files).map((filePath) => groupOf(placed, undefined, filePath))).toEqual([
       "Docs",
@@ -217,24 +218,31 @@ describe("makeUsageWork", () => {
     };
     const first = make(options);
 
-    const placed = await first.work.attribution(
-      assigned,
-      "project",
-      projects(),
-      [],
-      seen([], files),
-      0,
-    );
-    await first.work.attribution(assigned, "project", projects(), [], seen([], files), 0);
+    const placed = await first.work.attribution({
+      groups: assigned,
+      memberLabel: "project",
+      projects: projects(),
+      worktrees: [],
+      seen: seen([], files),
+      readAtMs: 0,
+    });
+    await first.work.attribution({
+      groups: assigned,
+      memberLabel: "project",
+      projects: projects(),
+      worktrees: [],
+      seen: seen([], files),
+      readAtMs: 0,
+    });
     const restarted = make(options);
-    const again = await restarted.work.attribution(
-      assigned,
-      "project",
-      projects(),
-      [],
-      seen([], files),
-      0,
-    );
+    const again = await restarted.work.attribution({
+      groups: assigned,
+      memberLabel: "project",
+      projects: projects(),
+      worktrees: [],
+      seen: seen([], files),
+      readAtMs: 0,
+    });
 
     expect(groupOf(placed, undefined, session)).toBe("Trading");
     expect(groupOf(again, undefined, session)).toBe("Trading");
@@ -278,14 +286,14 @@ describe("makeUsageWork", () => {
       [transcript(review)]: { provider: "claude" as const, sourceDir: claudeDir },
     };
 
-    const placed = await work.attribution(
-      withFolders,
-      "project",
-      projects(),
-      removed,
-      seen(folders, files),
-      0,
-    );
+    const placed = await work.attribution({
+      groups: withFolders,
+      memberLabel: "project",
+      projects: projects(),
+      worktrees: removed,
+      seen: seen(folders, files),
+      readAtMs: 0,
+    });
 
     expect(folders.map((cwd) => groupOf(placed, cwd, undefined))).toEqual([
       "Coordination",
@@ -304,12 +312,15 @@ describe("makeUsageWork", () => {
     ]);
 
     // A group that opens into members names the project or folder entry; a shared one does not.
-    expect(placed.placeOf(at("pool/7/app/src"), undefined)).toEqual({
+    expect(placed.placeOf(recordIn(at("pool/7/app/src")), undefined)).toEqual({
       group: "Bones",
       member: "app",
     });
-    expect(placed.placeOf(at("app"), undefined)).toEqual({ group: "Coordination", member: null });
-    expect(placed.placeOf(at("app/docs/guide/drafts/x"), undefined)).toEqual({
+    expect(placed.placeOf(recordIn(at("app")), undefined)).toEqual({
+      group: "Coordination",
+      member: null,
+    });
+    expect(placed.placeOf(recordIn(at("app/docs/guide/drafts/x")), undefined)).toEqual({
       group: "Drafts",
       member: `folder:${at("app/docs/guide/drafts/")}`,
     });
@@ -319,72 +330,177 @@ describe("makeUsageWork", () => {
       { key: `folder:${at("app/docs/guide/drafts/")}`, group: "Drafts", name: "drafts" },
       { key: "folder:~/notes", group: "Notes", name: "notes" },
     ]);
-    const closed = await work.attribution(
-      withFolders.map((group) =>
+    const closed = await work.attribution({
+      groups: withFolders.map((group) =>
         group.name === "Bones" ? { ...group, opensIntoMembers: false } : group,
       ),
-      "project",
-      projects(),
-      removed,
-      seen(folders, files),
-      0,
-    );
-    expect(closed.placeOf(at("pool/7/app/src"), undefined)).toEqual({
+      memberLabel: "project",
+      projects: projects(),
+      worktrees: removed,
+      seen: seen(folders, files),
+      readAtMs: 0,
+    });
+    expect(closed.placeOf(recordIn(at("pool/7/app/src")), undefined)).toEqual({
       group: "Bones",
       member: null,
     });
     expect(closed.members.map((member) => member.key)).not.toContain("app");
     // Named by repository folder instead, a hidden member keeps its place but says so; a member
     // takes a colour only from the group that holds it.
-    const byRepository = await work.attribution(
-      withFolders.map((group) =>
+    const byRepository = await work.attribution({
+      groups: withFolders.map((group) =>
         group.name === "Docs"
           ? { ...group, hiddenMembers: ["app-docs"] }
           : group.name === "Bones"
             ? { ...group, memberColors: { app: "#2b5fd9", "app-docs": "#d9a747" } }
             : group,
       ),
-      "repository",
-      projects(),
-      removed,
-      seen(folders, files),
-      0,
-    );
+      memberLabel: "repository",
+      projects: projects(),
+      worktrees: removed,
+      seen: seen(folders, files),
+      readAtMs: 0,
+    });
     expect(byRepository.members.slice(0, 2)).toEqual([
       { key: "app", group: "Bones", name: "app", color: "#2b5fd9" },
       { key: "app-docs", group: "Docs", name: "docs", hidden: true },
     ]);
 
     // A show list names the members with rows; the rest are hidden, and the hide list is unread.
-    const showList = await work.attribution(
-      withFolders.map((group) =>
+    const showList = await work.attribution({
+      groups: withFolders.map((group) =>
         group.name === "Docs"
           ? { ...group, shownMembers: [] }
           : group.name === "Bones"
             ? { ...group, shownMembers: ["app"], hiddenMembers: ["app"] }
             : group,
       ),
-      "repository",
-      projects(),
-      removed,
-      seen(folders, files),
-      0,
-    );
+      memberLabel: "repository",
+      projects: projects(),
+      worktrees: removed,
+      seen: seen(folders, files),
+      readAtMs: 0,
+    });
     expect(showList.members.slice(0, 2)).toEqual([
       { key: "app", group: "Bones", name: "app" },
       { key: "app-docs", group: "Docs", name: "docs", hidden: true },
     ]);
 
     // Folder entries alone are enough to place usage.
-    const foldersOnly = await work.attribution(
-      withFolders.filter((group) => group.name === "Notes"),
-      "project",
-      projects(),
-      [],
-      seen([at("home/notes")]),
-      0,
-    );
+    const foldersOnly = await work.attribution({
+      groups: withFolders.filter((group) => group.name === "Notes"),
+      memberLabel: "project",
+      projects: projects(),
+      worktrees: [],
+      seen: seen([at("home/notes")]),
+      readAtMs: 0,
+    });
     expect(groupOf(foldersOnly, at("home/notes"), undefined)).toBe("Notes");
+  });
+
+  it("counts what no other group places to the default group: projects in none, then usage in no project", async () => {
+    const { work } = make();
+    const withDefault: readonly UsageWorkGroup[] = [
+      ...groups({ Tooling: ["app"], Trading: ["trader"] }),
+      { name: "Notes", projectIds: [], folders: ["~/notes"] },
+      { name: "Projects", projectIds: [], default: true },
+    ];
+
+    const placed = await work.attribution({
+      groups: withDefault,
+      memberLabel: "project",
+      projects: projects(),
+      worktrees: [],
+      seen: seen([at("app/docs"), at("home/notes"), at("home/x"), at("tmp/scratch")]),
+      readAtMs: 0,
+    });
+
+    expect(placed.placeOf(recordIn(at("app/docs")), undefined)).toEqual({
+      group: "Projects",
+      member: "app-docs",
+    });
+    expect(groupOf(placed, at("home/notes"), undefined)).toBe("Notes");
+    expect(groupOf(placed, at("home/x"), undefined)).toBe("Projects");
+    expect(placed.placeOf(recordIn(at("tmp/scratch")), undefined)).toEqual({
+      group: "Projects",
+      member: NO_PROJECT_WORK_MEMBER,
+    });
+    expect(placed.placeOf(recordIn(undefined), undefined)).toEqual({
+      group: "Projects",
+      member: NO_PROJECT_WORK_MEMBER,
+    });
+    expect(placed.members.filter((member) => member.group === "Projects")).toEqual([
+      { key: "app-docs", group: "Projects", name: "docs" },
+      { key: "home", group: "Projects", name: "home" },
+      { key: NO_PROJECT_WORK_MEMBER, group: "Projects", name: "No project" },
+    ]);
+
+    // A default group alone places everything.
+    const alone = await work.attribution({
+      groups: [{ name: "Projects", projectIds: [], default: true }],
+      memberLabel: "project",
+      projects: projects(),
+      worktrees: [],
+      seen: seen([at("trader")]),
+      readAtMs: 0,
+    });
+    expect(groupOf(alone, at("trader"), undefined)).toBe("Projects");
+  });
+
+  it("places a T3 thread's sessions by its project, and a claimed coordinator turn by its work thread", async () => {
+    await linkWorktree("app", "pool/7/app", "app1");
+    const { work } = make();
+    const withCoordinator: readonly UsageWorkGroup[] = [
+      ...groups({ Bones: ["app"], Docs: ["app-docs"], Trading: ["trader"] }),
+      { name: "Coordination", projectIds: [], folders: [at("app")], shared: true },
+    ];
+    const id = (value: string) => ProjectId.make(value);
+    const sessions = [
+      { sessionId: "coordinator", projectId: id("app") },
+      { sessionId: "scout", projectId: id("trader") },
+      { sessionId: "docs", projectId: id("app-docs") },
+    ];
+    const claimedTurns = [
+      {
+        sessionId: "coordinator",
+        startedAtMs: 100,
+        completedAtMs: 200,
+        thread: { projectId: id("trader"), worktreePath: null },
+      },
+      {
+        sessionId: "coordinator",
+        startedAtMs: 300,
+        completedAtMs: null,
+        thread: { projectId: id("app"), worktreePath: at("pool/7/app") },
+      },
+    ];
+
+    const placed = await work.attribution({
+      groups: withCoordinator,
+      memberLabel: "project",
+      projects: projects(),
+      worktrees: [],
+      sessions,
+      claimedTurns,
+      seen: seen([at("app"), at("app/docs"), at("pool/7/app")]),
+      readAtMs: 0,
+    });
+    const groupAt = (sessionId: string, cwd: string | undefined, timestampMs = 0) =>
+      placed.placeOf({ sessionId, timestampMs, cwd }, undefined)?.group ?? null;
+
+    // A folder entry still wins its own folder from the thread's project on a tie.
+    expect(groupAt("coordinator", at("app"))).toBe("Coordination");
+    // A thread's project wins where it does not hold the folder, even under a folder entry.
+    expect(groupAt("scout", at("pool/7/app"))).toBe("Trading");
+    expect(groupAt("scout", at("app"))).toBe("Trading");
+    expect(groupAt("scout", undefined)).toBe("Trading");
+    expect(groupAt("docs", at("app/docs"))).toBe("Docs");
+    // A session no thread ran keeps the folder rule.
+    expect(groupAt("other", at("pool/7/app"))).toBe("Bones");
+    // While a claimed turn runs, the coordinator's usage counts as its work thread's own folder.
+    expect(groupAt("coordinator", at("app"), 150)).toBe("Trading");
+    expect(groupAt("coordinator", at("app"), 250)).toBe("Coordination");
+    expect(groupAt("coordinator", at("app"), 400)).toBe("Bones");
   });
 
   it("prefers a record's own folder over its transcript's", async () => {
@@ -392,14 +508,14 @@ describe("makeUsageWork", () => {
     const { work } = make({ codex: { [session]: at("trader") } });
     const files = { [session]: { provider: "codex" as const, sourceDir: at("home/.codex") } };
 
-    const placed = await work.attribution(
-      assigned,
-      "project",
-      projects(),
-      [],
-      seen([at("app")], files),
-      0,
-    );
+    const placed = await work.attribution({
+      groups: assigned,
+      memberLabel: "project",
+      projects: projects(),
+      worktrees: [],
+      seen: seen([at("app")], files),
+      readAtMs: 0,
+    });
 
     expect(groupOf(placed, at("app"), session)).toBe("Tooling");
     expect(groupOf(placed, undefined, session)).toBe("Trading");

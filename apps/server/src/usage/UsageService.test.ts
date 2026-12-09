@@ -60,6 +60,7 @@ import * as AntigravityUsage from "../provider/Drivers/AntigravityUsage.ts";
 import * as ProviderHostLive from "../provider/ProviderHostLive.ts";
 import { totalTokens, type UsageRecord } from "@t3tools/provider-core/server/usage";
 import * as UsageService from "./UsageService.ts";
+import { seedRun, seedThread } from "./usageOriginsTestSeed.ts";
 import * as MuseSdk from "../../../../packages/provider-muse/src/server/sdk.ts";
 import { MuseUsageHome } from "@t3tools/provider-muse/server";
 import { makeScanCacheWriter, SCAN_CACHE_FILE_NAME } from "./usageScanCache.ts";
@@ -1480,7 +1481,11 @@ describe("UsageService", () => {
           await NodeFSP.writeFile(NodePath.join(encoded, "old.jsonl"), line(2, "session-old"));
           await NodeFSP.writeFile(
             transcript,
-            line(1, "session-app", NodePath.join(app, "src")) + line(4, "session-tmp"),
+            line(1, "session-app", NodePath.join(app, "src")) +
+              line(4, "session-tmp") +
+              // A trade thread's scout run in the app's folder, and the coordinator's claimed turn.
+              line(8, "session-scout", NodePath.join(app, "src")) +
+              line(16, "session-coordinator", app),
           );
         });
         const window: UsageSummaryInput = {
@@ -1491,14 +1496,45 @@ describe("UsageService", () => {
         yield* TestClock.setTime(Date.parse("2026-11-11T00:00:00Z"));
         yield* Effect.gen(function* () {
           const sql = yield* SqlClient.SqlClient;
-          yield* sql`INSERT INTO projection_projects ${sql.insert({
-            project_id: "project-app",
-            title: "App",
-            workspace_root: app,
-            scripts_json: "[]",
-            created_at: "2026-11-01T00:00:00Z",
-            updated_at: "2026-11-01T00:00:00Z",
-          })}`;
+          for (const [id, title, root] of [
+            ["project-app", "App", app],
+            ["project-trade", "Trade", NodePath.join(home, "trade")],
+          ]) {
+            yield* sql`INSERT INTO projection_projects ${sql.insert({
+              project_id: id,
+              title,
+              workspace_root: root,
+              scripts_json: "[]",
+              created_at: "2026-11-01T00:00:00Z",
+              updated_at: "2026-11-01T00:00:00Z",
+            })}`;
+          }
+          yield* seedThread({ id: "trade", projectId: "project-trade" });
+          yield* seedThread({ id: "coordinator", projectId: "project-app", coordinator: true });
+          yield* seedRun({
+            id: "scout",
+            ordinal: 1,
+            threadId: "trade",
+            sessionId: "session-scout",
+            startedAt: "2026-11-10T09:00:00.000Z",
+            completedAt: "2026-11-10T11:00:00.000Z",
+          });
+          yield* seedRun({
+            id: "wake",
+            ordinal: 1,
+            threadId: "coordinator",
+            sessionId: "session-coordinator",
+            startedAt: "2026-11-10T09:00:00.000Z",
+            completedAt: "2026-11-10T11:00:00.000Z",
+          });
+          const claims = yield* UsageClaims.UsageClaims;
+          yield* claims.claim({
+            target: { kind: "run", runId: "run-wake" },
+            value: {
+              device: "computer",
+              bound: { basis: "claim", reason: "upkeep", threadId: "trade" },
+            },
+          });
           const service = yield* UsageService.make;
           const summary = yield* service.readSummary(window);
           const records = yield* service.readRecords(window);
@@ -1513,6 +1549,7 @@ describe("UsageService", () => {
             [
               ["Tooling", 3],
               ["", 4],
+              ["Trading", 24],
             ],
           );
           const merged = mergeUsage(
@@ -1524,6 +1561,7 @@ describe("UsageService", () => {
             [
               ["Tooling", 3],
               ["", 4],
+              ["Trading", 24],
             ],
           );
           assert.deepStrictEqual(
@@ -1532,7 +1570,9 @@ describe("UsageService", () => {
               .toSorted(),
             [
               ["session-app", "Tooling", "App"],
+              ["session-coordinator", "Trading", "Trade"],
               ["session-old", "Tooling", "App"],
+              ["session-scout", "Trading", "Trade"],
               ["session-tmp", null, null],
             ],
           );
@@ -1543,6 +1583,7 @@ describe("UsageService", () => {
           );
           assert.deepStrictEqual(summary.workMembers, [
             { key: "project-app", group: "Tooling", name: "App" },
+            { key: "project-trade", group: "Trading", name: "Trade" },
           ]);
         }).pipe(
           Effect.scoped,
@@ -1558,7 +1599,7 @@ describe("UsageService", () => {
                     projectIds: [ProjectId.make("project-app")],
                     color: "#4a8a2c",
                   },
-                  { name: "Trading", projectIds: [] },
+                  { name: "Trading", projectIds: [ProjectId.make("project-trade")] },
                 ],
               },
             }),

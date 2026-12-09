@@ -7306,6 +7306,24 @@
   "be84917f473599ff": "Coste diario según dirección",
   "e037e4041fae28db": "Coste por hora según velocidad",
   "412dd2e9d6db1277": "Coste diario según velocidad",
+  "0d4cdd8f9725f8ba": [
+    "Incluye ",
+    ["amount"],
+    " de ",
+    ["groups"],
+    ", repartido según la proporción ",
+    ["ratio"],
+    " de cada hora"
+  ],
+  "ac34fbfd5ec406b9": [
+    "Incluye ",
+    ["amount"],
+    " de ",
+    ["groups"],
+    ", repartido según la proporción ",
+    ["ratio"],
+    " de cada día"
+  ],
   "18ff825d8cf69a31": "Teléfono",
   "ee59bf65742f5f0c": "Orquestado",
   "467235f1047c34a8": "Directo",
@@ -7315,6 +7333,7 @@
   "8418a8185f7fa2db": "Incidentes",
   "015900a194eb7f24": "Directo",
   "8918015ee8a914bf": "Otro",
+  "0a39e3829af0d081": "Sin proyecto",
   "74c24f0b2b9e4311": "Sin caché",
   "84f46bbfb6d142e3": "Entrada",
   "0d0ebe731397aaf5": "Salida",

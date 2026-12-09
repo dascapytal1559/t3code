@@ -2693,6 +2693,22 @@
   "be84917f473599ff": "Kostnad per dag efter riktning",
   "e037e4041fae28db": "Kostnad per timme efter hastighet",
   "412dd2e9d6db1277": "Kostnad per dag efter hastighet",
+  "0d4cdd8f9725f8ba": [
+    "Innehåller ",
+    ["amount"],
+    " från ",
+    ["groups"],
+    ", fördelat efter varje timmes förhållande ",
+    ["ratio"]
+  ],
+  "ac34fbfd5ec406b9": [
+    "Innehåller ",
+    ["amount"],
+    " från ",
+    ["groups"],
+    ", fördelat efter varje dags förhållande ",
+    ["ratio"]
+  ],
   "18ff825d8cf69a31": "Telefon",
   "ee59bf65742f5f0c": "Orkestrerat",
   "467235f1047c34a8": "Direkt",
@@ -2702,6 +2718,7 @@
   "8418a8185f7fa2db": "Incidenter",
   "015900a194eb7f24": "Direkt",
   "8918015ee8a914bf": "Övrigt",
+  "0a39e3829af0d081": "Inget projekt",
   "28b61d66af6934a2": "Cacheläsning",
   "8a51da6d48b38844": "Cacheskrivning",
   "74c24f0b2b9e4311": "Utan cache",
@@ -21310,7 +21327,7 @@
   "f8c27abfba7ca539": ["Visa ", ["member"], " i sin typ av arbete"],
   "5e4ba6ce03a0548c": "Grupp",
   "54182e3ac0810b4a": "Grupper",
-  "dd060a5e145e66b4": "Användningssidan kan dela upp användningen efter dessa typer av arbete. Användning i ett projekt utan grupp, eller utanför projekt, räknas som Övrigt.",
+  "5fb39b38ad3897b1": "Användningssidan kan dela upp användningen efter dessa typer av arbete. Användning i ett projekt utan grupp, eller utanför projekt, räknas till standardgruppen, eller som Övrigt när ingen är standard.",
   "1f788b5fceee18e4": [
     [
       "projects",
@@ -21341,6 +21358,7 @@
     ["group"],
     " som är markerade som visade; nya medlemmar börjar dolda"
   ],
+  "7a54c893901e02d2": ["Räkna användning som ingen annan grupp placerar till ", ["group"]],
   "22f31c694a629b7e": ["Fördela ", ["group"], " över de andra grupperna"],
   "ccfc74522130ba7d": "Fördela Övrigt",
   "d4e55439b625ee6c": "Fördelar användning utan grupp över grupperna som inte delas, som en delad grupp, så att diagrammet saknar stapel för Övrigt.",
@@ -21350,6 +21368,7 @@
   "ea00eff17dbd7296": "En mapp räknar användningen i den och dess undermappar, men inte i worktrees på andra ställen. Om både en mapp och ett projekt innehåller en sessions mapp vinner den närmaste, och mappen vid lika.",
   "3b55687b2ec2f7aa": ["Typ av arbete för ", ["folder"]],
   "fd834e170ffe8c35": ["Typ av arbete för ", ["project"]],
+  "e5405ce1e5bdbd83": ["Standard (", ["group"], ")"],
   "98b28d934fd1a647": "Mapp",
   "07a5073e64f9be2a": "/sökväg/till/mapp",
   "00fa381f8c6c9062": "Grupp för den nya mappen",
@@ -21357,6 +21376,7 @@
   "eafbd3068441f8f8": "Lägg till grupp",
   "77778bad196b035f": "Medlemmar",
   "8eb3a9ed8f2c6e04": "Endast visade",
+  "affaa9baf4210546": "Standard",
   "012f2f5b52c0cbed": "Delad",
   "d4d5c3f7ad6081dc": "Auto",
   "48127190ce8060ad": "Tryck för att växla, håll ned för att prata",

@@ -418,6 +418,11 @@ export const UsageWorkGroup = Schema.Struct({
   projectIds: Schema.Array(ProjectId),
   folders: Schema.optionalKey(Schema.Array(TrimmedNonEmptyString)),
   shared: Schema.optionalKey(Schema.Boolean),
+  /**
+   * Counts what no other group places, instead of Other: projects in no group, and usage in no
+   * project. One group at most; when several say so, the first does.
+   */
+  default: Schema.optionalKey(Schema.Boolean),
   /** Whether the Usage page can open the group into its members; it can unless false. */
   opensIntoMembers: Schema.optionalKey(Schema.Boolean),
   /** Members (`UsageWorkMember` keys) that count to the group but get no row of their own. */
@@ -434,12 +439,18 @@ export const UsageWorkGroup = Schema.Struct({
 });
 export type UsageWorkGroup = typeof UsageWorkGroup.Type;
 
+/** The default group's member for its usage in no project. */
+export const NO_PROJECT_WORK_MEMBER = "noProject";
+
 /**
  * A project or folder entry a kind-of-work group counts, named as `usageWorkMemberLabel` says.
  * A hidden member counts to its group and keeps its colour, but gets no row of its own.
  */
 export const UsageWorkMember = Schema.Struct({
-  /** A project id, or `folder:` and the folder entry as written. */
+  /**
+   * A project id, `folder:` and the folder entry as written, or `NO_PROJECT_WORK_MEMBER` for the
+   * default group's usage in no project.
+   */
   key: Schema.String,
   group: Schema.String,
   name: Schema.String,

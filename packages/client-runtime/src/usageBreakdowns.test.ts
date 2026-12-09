@@ -12,6 +12,7 @@ import {
   shownBreakdowns,
   speedBox,
   workBox,
+  workSpreadLine,
   type PaintUsageSplit,
 } from "./usageBreakdowns.ts";
 
@@ -250,6 +251,35 @@ describe("breakdown boxes", () => {
     const chartTotal = opened.reduce((sum, band) => sum + box.valueAt(day, band.key, "cost"), 0);
     expect(chartTotal).toBe(box.valueAt(day, "Tooling", "cost"));
     expect(box.valueAt(day, "remainder:Tooling", "cost")).toBe(5);
+  });
+
+  it("says how much shared usage the kind-of-work rows carry, and over which groups", () => {
+    const work = new Map([
+      ["Work", amount(300, 3)],
+      ["Engine", amount(100, 1)],
+      ["Mixed work", amount(80, 0.8)],
+      ["", amount(20, 0.2)],
+    ]);
+    const merged = (sharedWork: readonly string[]) =>
+      ({
+        work: { totals: work, daily: new Map([[day, work]]), hourly: new Map() },
+        workGroups: ["Engine", "Work", "Mixed work"],
+        workGroupColors: new Map(),
+        sharedWork,
+        workMembers: { totals: new Map(), daily: new Map(), hourly: new Map() },
+        workMemberInfo: [],
+      }) as unknown as MergedUsage;
+
+    const box = workBox(merged(["Mixed work", ""]), "tokens", false, paint);
+    expect(box.spread).toMatchObject({ totalTokens: 100, over: ["Work", "Engine"] });
+    expect(workSpreadLine(box.spread!, "100")).toBe(
+      "Includes 100 from Mixed work, Other, split by each day's Work : Engine",
+    );
+    expect(
+      workSpreadLine({ ...box.spread!, hourly: true }, "100").endsWith("each hour's Work : Engine"),
+    ).toBe(true);
+    // With nothing shared, the card says nothing.
+    expect(workBox(merged([]), "tokens", false, paint).spread).toBeUndefined();
   });
 
   it("names the bands a mirror chart draws below its centre line, or none when one side is empty", () => {

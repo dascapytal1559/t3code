@@ -2656,6 +2656,22 @@
   "be84917f473599ff": "Daily cost by direction",
   "e037e4041fae28db": "Hourly cost by speed",
   "412dd2e9d6db1277": "Daily cost by speed",
+  "0d4cdd8f9725f8ba": [
+    "Includes ",
+    ["amount"],
+    " from ",
+    ["groups"],
+    ", split by each hour's ",
+    ["ratio"]
+  ],
+  "ac34fbfd5ec406b9": [
+    "Includes ",
+    ["amount"],
+    " from ",
+    ["groups"],
+    ", split by each day's ",
+    ["ratio"]
+  ],
   "18ff825d8cf69a31": "Phone",
   "ee59bf65742f5f0c": "Orchestrated",
   "467235f1047c34a8": "Direct",
@@ -2665,6 +2681,7 @@
   "8418a8185f7fa2db": "Incidents",
   "015900a194eb7f24": "Direct",
   "8918015ee8a914bf": "Other",
+  "0a39e3829af0d081": "No project",
   "28b61d66af6934a2": "Cache read",
   "8a51da6d48b38844": "Cache write",
   "74c24f0b2b9e4311": "Uncached",
@@ -21169,7 +21186,7 @@
   "f8c27abfba7ca539": ["Show ", ["member"], " in its kind of work"],
   "5e4ba6ce03a0548c": "Group",
   "54182e3ac0810b4a": "Groups",
-  "dd060a5e145e66b4": "The Usage page can split usage by these kinds of work. Usage in a project with no group, or in no project, counts as Other.",
+  "5fb39b38ad3897b1": "The Usage page can split usage by these kinds of work. Usage in a project with no group, or in no project, counts to the default group, or as Other when none is the default.",
   "1f788b5fceee18e4": [
     [
       "projects",
@@ -21196,6 +21213,7 @@
     ["group"],
     " marked Shown; new members start hidden"
   ],
+  "7a54c893901e02d2": ["Count usage no other group places to ", ["group"]],
   "22f31c694a629b7e": ["Share ", ["group"], " across the other groups"],
   "ccfc74522130ba7d": "Share Other",
   "d4e55439b625ee6c": "Spread usage in no group across the groups that are not shared, as a shared group is, so the chart has no Other band.",
@@ -21205,6 +21223,7 @@
   "ea00eff17dbd7296": "A folder counts the usage in it and its subfolders, but not in worktrees elsewhere. Where a folder and a project both hold a session's folder, the closer one wins, and the folder on a tie.",
   "3b55687b2ec2f7aa": ["Kind of work for ", ["folder"]],
   "fd834e170ffe8c35": ["Kind of work for ", ["project"]],
+  "e5405ce1e5bdbd83": ["Default (", ["group"], ")"],
   "98b28d934fd1a647": "Folder",
   "07a5073e64f9be2a": "/path/to/folder",
   "00fa381f8c6c9062": "Group for the new folder",
@@ -21212,6 +21231,7 @@
   "eafbd3068441f8f8": "Add group",
   "77778bad196b035f": "Members",
   "8eb3a9ed8f2c6e04": "Only shown",
+  "affaa9baf4210546": "Default",
   "012f2f5b52c0cbed": "Shared",
   "d4d5c3f7ad6081dc": "Auto",
   "48127190ce8060ad": "Tap to toggle, hold to talk",

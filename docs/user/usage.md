@@ -162,7 +162,9 @@ In **Settings → Providers → Kinds of work**:
 
 ### How usage finds its group
 
-Each model call is placed by the folder its session ran in:
+A model call in a T3 thread's session counts to that thread's project, wherever the session ran. A
+folder entry still takes its own folder when it is as close as the thread's project. Any other call
+is placed by the folder its session ran in:
 
 1. A **project** covers its folder and subfolders, and the same places in the repository's
    worktrees, wherever they live. A worktree T3 ran a thread in still counts after it is removed,
@@ -171,9 +173,17 @@ Each model call is placed by the folder its session ran in:
    absolute path on the environment's machine, or start it with `~/` for the server's home.
 3. When several entries cover a call's folder, the **closest** wins: the one with the fewest
    folder levels between it and where the call ran. A folder entry wins a tie with a project. A
-   project in no group still takes its own folder, so its usage is **Other**.
+   project in no group still takes its own folder.
 4. Older Claude and Codex history with no folder of its own is placed by its session's folder.
-5. Usage no entry covers, or with no folder at all, is **Other**.
+
+Usage in a project with no group, in no project, or with no folder at all counts to the group with
+**Default** on, under the project it ran in or **No project**. With no default group, it is
+**Other**. Only one group can be the default. Make the default your broadest kind of work, so a
+project you add later never disappears into Other.
+
+A coordinator, such as FirstMate, can claim one of its turns for the worker it is about, with
+`t3_usage_claim` and `fromThread` naming the worker's thread. That turn then counts with the
+worker's kind of work instead of the coordinator's.
 
 ### Shared groups and sharing Other
 
@@ -185,7 +195,10 @@ a bar has no usage in those groups, the window's proportions are used instead; w
 none either, the usage stays **Other**.
 
 **Share Other** spreads usage in no group across the groups the same way, so the chart has no Other
-band. It is off by default. Exported records keep
+band. It is off by default, and with a default group there is nothing left to share. When the
+kind-of-work card is open and any usage was spread, a line under it says how much, from which
+groups, and that it was split by each day's ratio of the others, such as Work : Engine. Exported
+records keep
 each call's own group in `group`, and in `member` the project or folder entry in it that placed the
 call: its `key` (the project's id, or `folder:` and the folder entry as you typed it), its `name` as
 **Name members by** names it, and `hidden: true` when it gets no row of its own. Like the Usage

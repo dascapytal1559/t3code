@@ -13,6 +13,7 @@ import {
   removeGroup,
   renameGroup,
   setGroupColor,
+  setGroupDefault,
   setGroupOpens,
   setGroupShared,
   setGroupShowsOnly,
@@ -116,6 +117,19 @@ describe("usage work groups", () => {
     expect(usableGroupName(groups, "trading", "Trading")).toBe("trading");
     expect(usableGroupName(groups, "   ", null)).toBeNull();
     expect(newGroupName([...groups, { name: "Group 3", projectIds: [] }], "Group")).toBe("Group 4");
+  });
+
+  it("keeps one default group at most", () => {
+    const tooling = setGroupDefault(groups, "Tooling", true);
+    expect(tooling).toEqual([
+      { name: "Trading", projectIds: [trader] },
+      { name: "Tooling", projectIds: [], default: true },
+    ]);
+    expect(setGroupDefault(tooling, "Trading", true).map((group) => group.default)).toEqual([
+      true,
+      undefined,
+    ]);
+    expect(setGroupDefault(tooling, "Tooling", false)).toEqual(groups);
   });
 
   it("keeps a folder in one group, keeps folders and sharing when projects move, and removes with null", () => {

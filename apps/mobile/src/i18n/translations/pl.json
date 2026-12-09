@@ -8042,6 +8042,22 @@
   "be84917f473599ff": "Koszt dzienny według kierunku",
   "e037e4041fae28db": "Koszt godzinowy według szybkości",
   "412dd2e9d6db1277": "Koszt dzienny według szybkości",
+  "0d4cdd8f9725f8ba": [
+    "Includes ",
+    ["amount"],
+    " from ",
+    ["groups"],
+    ", split by each hour's ",
+    ["ratio"]
+  ],
+  "ac34fbfd5ec406b9": [
+    "Includes ",
+    ["amount"],
+    " from ",
+    ["groups"],
+    ", split by each day's ",
+    ["ratio"]
+  ],
   "18ff825d8cf69a31": "Phone",
   "ee59bf65742f5f0c": "Orchestrated",
   "467235f1047c34a8": "Direct",
@@ -8051,6 +8067,7 @@
   "8418a8185f7fa2db": "Incidents",
   "015900a194eb7f24": "Direct",
   "8918015ee8a914bf": "Other",
+  "0a39e3829af0d081": "No project",
   "74c24f0b2b9e4311": "Uncached",
   "84f46bbfb6d142e3": "Wejście",
   "0d0ebe731397aaf5": "Wyjście",

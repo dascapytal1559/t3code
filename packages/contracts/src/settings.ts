@@ -1838,7 +1838,10 @@ export const ServerSettings = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed(["~/.t3-usage-archive"])),
   ),
 
-  /** The Usage page's kinds of work; a project in none, or usage in no project, counts as Other. */
+  /**
+   * The Usage page's kinds of work; a project in none, or usage in no project, counts to the
+   * default group, else as Other.
+   */
   usageWorkGroups: Schema.Array(UsageWorkGroup).pipe(
     Schema.withDecodingDefault(
       Effect.succeed(["Trading", "Tooling", "Projects"].map((name) => ({ name, projectIds: [] }))),

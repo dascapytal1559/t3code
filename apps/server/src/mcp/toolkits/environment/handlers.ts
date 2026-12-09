@@ -76,7 +76,10 @@ const boundClaim = Effect.fn("mcp.boundUsageClaim")(function* (
       `fromThread: thread ${fromThread.threadId}'s work counts to no device then; nothing was claimed.`,
     );
   const { origin, ...binding } = stored;
-  return { device: origin, bound: binding } satisfies UsageClaims.UsageClaimValue;
+  return {
+    device: origin,
+    bound: { ...binding, threadId: fromThread.threadId },
+  } satisfies UsageClaims.UsageClaimValue;
 });
 
 const typedInClaim = Effect.fn("mcp.typedInUsageClaim")(function* (

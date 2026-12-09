@@ -7295,6 +7295,24 @@
   "be84917f473599ff": "Tägliche Kosten nach Richtung",
   "e037e4041fae28db": "Stündliche Kosten nach Geschwindigkeit",
   "412dd2e9d6db1277": "Tägliche Kosten nach Geschwindigkeit",
+  "0d4cdd8f9725f8ba": [
+    "Enthält ",
+    ["amount"],
+    " aus ",
+    ["groups"],
+    ", aufgeteilt nach dem Verhältnis ",
+    ["ratio"],
+    " der jeweiligen Stunde"
+  ],
+  "ac34fbfd5ec406b9": [
+    "Enthält ",
+    ["amount"],
+    " aus ",
+    ["groups"],
+    ", aufgeteilt nach dem Verhältnis ",
+    ["ratio"],
+    " des jeweiligen Tages"
+  ],
   "18ff825d8cf69a31": "Telefon",
   "ee59bf65742f5f0c": "Orchestriert",
   "467235f1047c34a8": "Direkt",
@@ -7304,6 +7322,7 @@
   "8418a8185f7fa2db": "Vorfälle",
   "015900a194eb7f24": "Direkt",
   "8918015ee8a914bf": "Sonstiges",
+  "0a39e3829af0d081": "Kein Projekt",
   "74c24f0b2b9e4311": "Ohne Cache",
   "84f46bbfb6d142e3": "Eingabe",
   "0d0ebe731397aaf5": "Ausgabe",
