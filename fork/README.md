@@ -579,8 +579,8 @@ played on the phone.
   wins. Every message is reworded for listening first, without cues. The
   model makes one piece at a time and loads again after ten idle minutes, so
   such a voice is given longer than others (below). An entry the settings
-  cannot read is dropped with a warning in the server log; the other voices
-  and settings stay. Stopping a reading cancels the pieces already asked for.
+  cannot read is ignored with a warning in the server log and kept in
+  `settings.json` exactly as written; the other voices and settings stay. Stopping a reading cancels the pieces already asked for.
 - **Cues for a voice that performs them.** A voice's catalog entry declares the
   cues it performs (Warm London and Warm Melbourne: `[softly]`, `[sighs]`,
   `[laughs]`); Eleven v4

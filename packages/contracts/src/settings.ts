@@ -1499,27 +1499,45 @@ export const CloudSpeechCredentials = Schema.Struct({
 
 const decodeSpeechClipVoice = Schema.decodeUnknownResult(SpeechClipVoice);
 
-/** Each voice decodes alone: a bad hand edit drops that voice with a warning, not the settings. */
+/** A voice entry settings cannot read: the app ignores it and writes it back exactly as found. */
+const UnreadableSpeechClipVoice = Schema.TaggedStruct("UnreadableSpeechClipVoice", {
+  entry: Schema.Unknown,
+});
+
+const SpeechClipVoiceEntry = Schema.Union([
+  Schema.toType(SpeechClipVoice),
+  UnreadableSpeechClipVoice,
+]);
+type SpeechClipVoiceEntry = typeof SpeechClipVoiceEntry.Type;
+
+/** Each voice decodes alone, so a bad hand edit costs only that voice and stays in the file. */
 const SpeechClipVoices = Schema.Array(Schema.Unknown).pipe(
   Schema.decodeTo(
-    Schema.Array(Schema.toType(SpeechClipVoice)),
-    SchemaTransformation.transformEffect<ReadonlyArray<SpeechClipVoice>, ReadonlyArray<unknown>>({
+    Schema.Array(SpeechClipVoiceEntry),
+    SchemaTransformation.transformEffect<
+      ReadonlyArray<SpeechClipVoiceEntry>,
+      ReadonlyArray<unknown>
+    >({
       decode: Effect.fn("ServerSettings.decodeSpeechClipVoices")(function* (
         values: ReadonlyArray<unknown>,
       ) {
-        const voices: Array<SpeechClipVoice> = [];
+        const voices: Array<SpeechClipVoiceEntry> = [];
         for (const [index, value] of values.entries()) {
           const voice = decodeSpeechClipVoice(value);
-          if (Result.isSuccess(voice)) voices.push(voice.success);
-          else
-            yield* Effect.logWarning("dropped a speech clip voice that settings cannot read", {
-              index,
-              reason: voice.failure.message,
-            });
+          if (Result.isSuccess(voice)) {
+            voices.push(voice.success);
+            continue;
+          }
+          yield* Effect.logWarning("ignoring a speech clip voice that settings cannot read", {
+            index,
+            reason: voice.failure.message,
+          });
+          voices.push({ _tag: "UnreadableSpeechClipVoice", entry: value });
         }
         return voices;
       }),
-      encode: Effect.succeed,
+      encode: (voices) =>
+        Effect.succeed(voices.map((voice) => ("_tag" in voice ? voice.entry : voice))),
     }),
   ),
 );

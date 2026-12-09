@@ -104,20 +104,23 @@ describe("storage cleanup settings", () => {
 });
 
 describe("speech clip voices", () => {
-  it("drops a voice it cannot read and keeps the others", () => {
+  it("ignores a voice it cannot read, keeps the others, and encodes it back as written", () => {
     const narrator = {
       id: "narrator",
       name: "Narrator",
       clip: "voices/narrator.wav",
       transcript: "Hello there.",
     };
-    const settings = decodeServerSettings({
-      speechClipVoices: [narrator, { id: "broken", name: "Broken", transcript: "No clip." }],
-    });
+    const broken = { id: "broken", name: "Broken", transcript: "No clip." };
+    const settings = decodeServerSettings({ speechClipVoices: [narrator, broken] });
     expect(settings.speechClipVoices).toEqual([
       { ...narrator, model: "qwen3-tts-1.7b-base", locale: "en", defaultForProjects: [] },
+      { _tag: "UnreadableSpeechClipVoice", entry: broken },
     ]);
-    expect(encodeServerSettings(settings).speechClipVoices).toEqual(settings.speechClipVoices);
+    expect(encodeServerSettings(settings).speechClipVoices).toEqual([
+      { ...narrator, model: "qwen3-tts-1.7b-base", locale: "en", defaultForProjects: [] },
+      broken,
+    ]);
   });
 });
 

@@ -198,6 +198,25 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
     }).pipe(Effect.provide(layerServerSettings())),
   );
 
+  it.effect("keeps a clip voice it cannot read exactly as written when other settings change", () =>
+    Effect.gen(function* () {
+      const config = yield* ServerConfig.ServerConfig;
+      const fs = yield* FileSystem.FileSystem;
+      const service = yield* ServerSettingsModule.ServerSettingsService;
+      const written = JSON.stringify(
+        [{ name: "Narrator", id: "narrator!", transcript: " Hello. ", locale: 7, note: "mine" }],
+        null,
+        2,
+      );
+      yield* fs.writeFileString(config.settingsPath, `{ "speechClipVoices": ${written} }`);
+
+      yield* service.updateSettings({ responseStreamingMode: "turn" });
+      const saved = JSON.parse(yield* fs.readFileString(config.settingsPath));
+      assert.equal(saved.responseStreamingMode, "turn");
+      assert.equal(JSON.stringify(saved.speechClipVoices, null, 2), written);
+    }).pipe(Effect.provide(layerServerSettings())),
+  );
+
   it.effect(
     "loads objectives saved with the retired lastReviewed day or beside retired pinnedReports",
     () =>
