@@ -1,9 +1,14 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import {
+  groupVoicesByAccent,
+  projectVoice,
+  type VoiceAccent,
+} from "@t3tools/client-runtime/read-aloud/voice";
+import type { EnvironmentSpeechSynthesisStatus, ScopedThreadRef } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { PauseIcon, PlayIcon, SkipForwardIcon, Volume2Icon, XIcon } from "lucide-react";
+import { PauseIcon, PlayIcon, SkipForwardIcon, SpeechIcon, Volume2Icon, XIcon } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useSyncExternalStore, type PointerEvent } from "react";
+import { useEffect, useState, useSyncExternalStore, type PointerEvent } from "react";
 
 import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
@@ -16,9 +21,27 @@ import {
   stopAutoRead,
   type AutoReadView,
 } from "~/readAloud/autoReadStore";
+import { environmentVoices } from "~/readAloud/autoReadSpeech";
+import { environmentPresentations } from "~/state/presentation";
+import { serverEnvironment } from "~/state/server";
+import { environmentThreadShells } from "~/state/threads";
+import { useAtomCommand } from "~/state/use-atom-command";
 import { buildThreadRouteParams } from "~/threadRoutes";
 import { Button } from "../ui/button";
+import {
+  Menu,
+  MenuGroup,
+  MenuGroupLabel,
+  MenuItem,
+  MenuItemDetail,
+  MenuPopup,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuRadioItemIndicator,
+  MenuTrigger,
+} from "../ui/menu";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { composerControlSurfaceClassName } from "./ComposerSurface";
 import { VoiceInputPill } from "./VoiceInputPill";
 
 const keepFocus = (event: PointerEvent) => event.preventDefault();
@@ -150,7 +173,113 @@ function CardButton(props: {
   );
 }
 
-/** Read aloud mode's control, floating above the reply box at its left edge, where the agent speaks. */
+/** The voice an agent's replies are read in, saved on its environment for every client. */
+function VoiceMenu(props: { agent: ScopedThreadRef; name: string | null }) {
+  const gt = useGT();
+  const { agent } = props;
+  const [status, setStatus] = useState<EnvironmentSpeechSynthesisStatus | null | undefined>();
+  const saved = useAtomValue(environmentPresentations.presentationAtom(agent.environmentId))
+    ?.serverConfig?.settings.readAloudAgentVoices[agent.threadId];
+  const projectId = useAtomValue(environmentThreadShells.threadShellAtom(agent))?.projectId;
+  const canChoose = useAtomValue(
+    serverEnvironment.updateSettings.permissionAtom(agent.environmentId),
+  );
+  const updateSettings = useAtomCommand(serverEnvironment.updateSettings, {
+    label: "read aloud voice update",
+  });
+  const voices = status?.voices ?? [];
+  // A saved voice the environment no longer offers reads as unset, as `agentVoiceId` treats it.
+  const chosen = voices.some((voice) => voice.id === saved) ? saved : undefined;
+  const ofProject = projectVoice(voices, projectId);
+  const unsetReads = voices.find((voice) => voice.id === (ofProject ?? status?.defaultVoiceId));
+  const accentTitle = (accent: VoiceAccent | null) => {
+    switch (accent) {
+      case "en-gb":
+        return gt`British`;
+      case "en-us":
+        return gt`American`;
+      case "en-au":
+        return gt`Australian`;
+      case "character":
+        return gt({ context: "storybook character voices" })`Characters`;
+      case null:
+        return gt`Other voices`;
+    }
+  };
+  const choose = (value: string) =>
+    void updateSettings({
+      environmentId: agent.environmentId,
+      input: {
+        patch: { readAloudAgentVoices: { [agent.threadId]: value === UNSET ? null : value } },
+      },
+    });
+  const label = gt({ context: "the voice replies are read aloud in" })`Voice`;
+
+  return (
+    <Menu
+      onOpenChange={(open) => {
+        if (open) void environmentVoices(agent.environmentId).then(setStatus);
+      }}
+    >
+      <MenuTrigger
+        render={
+          <Button
+            type="button"
+            size="icon-sm-pill"
+            variant="ghost"
+            aria-label={label}
+            className="shrink-0"
+          />
+        }
+      >
+        <SpeechIcon />
+      </MenuTrigger>
+      <MenuPopup side="top" align="start" className="max-h-96">
+        {status === undefined ? (
+          <MenuItem disabled>{gt`Checking…`}</MenuItem>
+        ) : status === null ? (
+          <MenuItem disabled>{gt`No voices to choose from right now`}</MenuItem>
+        ) : (
+          <MenuRadioGroup value={chosen ?? UNSET} onValueChange={choose}>
+            <MenuGroup>
+              <MenuGroupLabel>
+                {gt`Voice for ${{ agent: props.name ?? gt`this agent` }}`}
+              </MenuGroupLabel>
+              <MenuRadioItem value={UNSET} closeOnClick disabled={!canChoose}>
+                <span className="flex items-center">
+                  {ofProject ? gt`Project's voice` : gt({ context: "voice" })`Default`}
+                  <MenuItemDetail>{unsetReads?.name}</MenuItemDetail>
+                  <MenuRadioItemIndicator className="ms-3" />
+                </span>
+              </MenuRadioItem>
+            </MenuGroup>
+            {groupVoicesByAccent(voices, status.defaultVoiceId).map((group) => (
+              <MenuGroup key={group.accent ?? "other"}>
+                <MenuGroupLabel>{accentTitle(group.accent)}</MenuGroupLabel>
+                {group.voices.map((voice) => (
+                  <MenuRadioItem key={voice.id} value={voice.id} closeOnClick disabled={!canChoose}>
+                    <span className="flex items-center gap-3">
+                      {voice.name}
+                      <MenuRadioItemIndicator className="ms-auto" />
+                    </span>
+                  </MenuRadioItem>
+                ))}
+              </MenuGroup>
+            ))}
+          </MenuRadioGroup>
+        )}
+      </MenuPopup>
+    </Menu>
+  );
+}
+
+/** The value of the voice menu's first row: no voice saved, so the project's or the default. */
+const UNSET = "";
+
+/**
+ * Read aloud mode's control, on the reply box at its left edge, where the agent speaks. It is drawn
+ * in the box's own flat surface so it reads as part of the composer.
+ */
 function ReadAloudCard(props: { threadRef: ScopedThreadRef }) {
   const gt = useGT();
   const view = useAtomValue(autoReadAtom);
@@ -187,93 +316,104 @@ function ReadAloudCard(props: { threadRef: ScopedThreadRef }) {
   })();
 
   const exit = gt`Exit read aloud mode`;
-  const open = "delay-200 group-hover/float:delay-0 group-focus-within/float:delay-0";
+  // Shown on hover or focus, and kept while the voice menu is open.
+  const shown =
+    "group-hover/float:delay-0 group-focus-within/float:delay-0 group-has-data-popup-open/float:delay-0";
+  const open = cn("delay-200", shown);
 
   return (
     <div className="group/float pointer-events-auto relative" data-read-aloud-float="">
       <span
         aria-hidden
         className={cn(
-          "pointer-events-none absolute bottom-full left-0 mb-3 whitespace-nowrap rounded-lg border bg-popover px-3 py-1 text-popover-foreground text-xs/4 opacity-0 shadow-md/5 transition-opacity duration-200 group-hover/float:opacity-100 group-focus-within/float:opacity-100 motion-reduce:transition-none",
+          "pointer-events-none absolute bottom-full left-0 mb-3 whitespace-nowrap rounded-lg border bg-popover px-3 py-1 text-popover-foreground text-xs/4 opacity-0 shadow-md/5 transition-opacity duration-200 group-hover/float:opacity-100 group-focus-within/float:opacity-100 group-has-data-popup-open/float:opacity-0 motion-reduce:transition-none",
           open,
         )}
       >
         {words}
       </span>
-      {!bars ? (
-        <Button
-          type="button"
-          variant="glass"
-          size="icon-lg"
-          aria-label={view === null ? gt`Read replies aloud` : exit}
-          aria-pressed={view !== null}
-          onPointerDown={keepFocus}
-          onClick={() => (view === null ? startAutoRead(props.threadRef) : stopAutoRead())}
-        >
-          {view === null ? (
+      {view === null ? (
+        <div className={composerControlSurfaceClassName("flex size-9 items-center justify-center")}>
+          <CardButton label={gt`Read replies aloud`} onClick={() => startAutoRead(props.threadRef)}>
             <Volume2Icon />
-          ) : (
-            <Volume2Icon className="text-primary">
-              <path
-                d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"
-                fill="currentColor"
-              />
-            </Volume2Icon>
-          )}
-        </Button>
+          </CardButton>
+        </div>
       ) : (
         <div
           role="group"
           aria-label={gt`Read aloud mode`}
-          className="surface-glass relative flex h-9 items-center rounded-2xl border border-border/60 ps-2.75 pe-0.75 shadow-sm transition-opacity duration-200 starting:opacity-0 motion-reduce:transition-none"
+          className={composerControlSurfaceClassName(
+            cn(
+              "flex h-9 items-center pe-0.75 transition-opacity duration-200 starting:opacity-0 motion-reduce:transition-none",
+              bars ? "ps-2.75" : "ps-0.75",
+            ),
+          )}
         >
-          {/* A click on the bars pauses or plays, as Pause does; Pause is the way in for keys. */}
-          <div
-            aria-hidden
-            className="me-3 cursor-pointer"
-            onClick={() => controlAutoRead("toggle")}
-          >
-            <ReplyBars view={view} position={position} />
-          </div>
-          {view.resumable ? (
-            <CardButton
-              label={gt({ context: "verb" })`Play`}
-              pressed
-              onClick={() => controlAutoRead("play")}
-            >
-              <PlayIcon />
-            </CardButton>
+          {bars ? (
+            <>
+              {/* A click on the bars pauses or plays, as Pause does; Pause is the way in for keys. */}
+              <div
+                aria-hidden
+                className="me-3 cursor-pointer"
+                onClick={() => controlAutoRead("toggle")}
+              >
+                <ReplyBars view={view} position={position} />
+              </div>
+              {view.resumable ? (
+                <CardButton
+                  label={gt({ context: "verb" })`Play`}
+                  pressed
+                  onClick={() => controlAutoRead("play")}
+                >
+                  <PlayIcon />
+                </CardButton>
+              ) : (
+                <CardButton
+                  label={gt({ context: "verb" })`Pause`}
+                  onClick={() => controlAutoRead("pause")}
+                >
+                  <PauseIcon />
+                </CardButton>
+              )}
+            </>
           ) : (
-            <CardButton
-              label={gt({ context: "verb" })`Pause`}
-              onClick={() => controlAutoRead("pause")}
-            >
-              <PauseIcon />
+            <CardButton label={exit} onClick={stopAutoRead}>
+              <Volume2Icon className="text-primary">
+                <path
+                  d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"
+                  fill="currentColor"
+                />
+              </Volume2Icon>
             </CardButton>
           )}
           <div
             className={cn(
-              "grid grid-cols-[0fr] transition-[grid-template-columns] group-hover/float:grid-cols-[1fr] group-focus-within/float:grid-cols-[1fr]",
+              "grid grid-cols-[0fr] transition-[grid-template-columns] group-hover/float:grid-cols-[1fr] group-focus-within/float:grid-cols-[1fr] group-has-data-popup-open/float:grid-cols-[1fr]",
               MOVE,
               open,
             )}
           >
             <div
               className={cn(
-                "flex min-w-0 -translate-x-1 gap-1 overflow-hidden ps-1 opacity-0 transition-[opacity,translate] group-hover/float:translate-x-0 group-hover/float:opacity-100 group-focus-within/float:translate-x-0 group-focus-within/float:opacity-100",
+                "flex min-w-0 -translate-x-1 gap-1 overflow-hidden ps-1 opacity-0 transition-[opacity,translate] group-hover/float:translate-x-0 group-hover/float:opacity-100 group-focus-within/float:translate-x-0 group-focus-within/float:opacity-100 group-has-data-popup-open/float:translate-x-0 group-has-data-popup-open/float:opacity-100",
                 MOVE,
                 open,
               )}
             >
-              <CardButton
-                label={gt`Skip to the next reply`}
-                onClick={() => controlAutoRead("skip")}
-              >
-                <SkipForwardIcon />
-              </CardButton>
-              <CardButton label={exit} onClick={stopAutoRead}>
-                <XIcon />
-              </CardButton>
+              {bars ? (
+                <CardButton
+                  label={gt`Skip to the next reply`}
+                  onClick={() => controlAutoRead("skip")}
+                >
+                  <SkipForwardIcon />
+                </CardButton>
+              ) : null}
+              <VoiceMenu agent={view.threadRef} name={name} />
+              {bars ? (
+                <CardButton label={exit} onClick={stopAutoRead}>
+                  <XIcon />
+                </CardButton>
+              ) : null}
             </div>
           </div>
           {view.status === "recording" ? (

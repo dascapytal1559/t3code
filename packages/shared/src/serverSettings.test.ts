@@ -7,6 +7,7 @@ import {
   SecretProviderKind,
   ServerSettings,
   ServerSettingsPatch,
+  ThreadId,
   type ServerProvider,
 } from "@t3tools/contracts";
 import * as Duration from "effect/Duration";
@@ -468,6 +469,20 @@ describe("serverSettings helpers", () => {
 
     const removed = applyServerSettingsPatch(added, { secretProviders: { [personal]: null } });
     expect(Object.keys(removed.secretProviders)).toEqual([work]);
+  });
+
+  it("saves one agent's read aloud voice without touching another's, and null clears it", () => {
+    const firstmate = ThreadId.make("thread-firstmate");
+    const albert = ThreadId.make("thread-albert");
+    const current = { ...DEFAULT_SERVER_SETTINGS, readAloudAgentVoices: { [albert]: "maeve" } };
+
+    const chosen = applyServerSettingsPatch(current, {
+      readAloudAgentVoices: { [firstmate]: "hugh" },
+    });
+    expect(chosen.readAloudAgentVoices).toEqual({ [albert]: "maeve", [firstmate]: "hugh" });
+
+    const cleared = applyServerSettingsPatch(chosen, { readAloudAgentVoices: { [albert]: null } });
+    expect(cleared.readAloudAgentVoices).toEqual({ [firstmate]: "hugh" });
   });
 
   it("stores background activity profiles as a versioned object and syncs legacy aliases", () => {

@@ -1,6 +1,6 @@
 import {
+  agentVoiceId,
   createEnvironmentSpeechEngine,
-  projectVoice,
   timedVoiceRequest,
   type ChosenVoice,
   type EnvironmentSpeechDependencies,
@@ -15,6 +15,7 @@ import { voiceModeNative } from "../../native/voiceMode";
 import type { Preferences } from "../../persistence/mobile-preferences";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { mobilePreferencesAtom } from "../../state/preferences";
+import { environmentServerConfigsAtom } from "../../state/server";
 import { environmentThreadShells } from "../../state/threads";
 import { runSpeech } from "../voice-input/voiceDestination";
 import { readAloudVoices } from "./agentVoice";
@@ -39,8 +40,8 @@ export function phoneVoices(): ReadonlyArray<SpeechVoice> {
 }
 
 /**
- * The environment voice an agent is read in: its own choice, else the voice its environment gives
- * its project, else Settings. None reads while the phone reads instead.
+ * The environment voice an agent is read in: the one saved for it on its environment, else its
+ * project's, else Settings. None reads while the phone reads instead.
  */
 export async function environmentVoiceFor(
   environmentId: EnvironmentId,
@@ -55,11 +56,16 @@ export async function environmentVoiceFor(
     agent === null
       ? undefined
       : appAtomRegistry.get(environmentThreadShells.threadShellAtom(agent))?.projectId;
+  const saved =
+    agent === null
+      ? undefined
+      : appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId)?.settings
+          .readAloudAgentVoices[agent.threadId];
   const preferences = readAloudPreferences();
   const id = readAloudVoices(
     preferences,
     agent,
-    projectVoice(status?.voices, projectId),
+    agentVoiceId(status?.voices, saved, projectId),
   ).environmentVoice;
   const reads = status?.voices.find((voice) => voice.id === (id ?? status.defaultVoiceId));
   const usesEnvironment =

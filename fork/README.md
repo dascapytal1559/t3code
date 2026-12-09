@@ -540,9 +540,18 @@ played on the phone.
   top, plus a list of the phone's own voices for when the computer can't read.
   Each is a separate choice: one left on Same as Settings follows Settings →
   Voice. The speaker button reads in the agent's voice too, the user's own
-  messages included. The choices are kept on the phone by thread
-  (`readAloudAgentVoices`), so they survive restarts and need nothing on the
-  server.
+  messages included. The captain asked for one choice the desktop shares (9
+  Dec 2026): "save the choice per agent on the computer, so the phone and the
+  desktop share one choice". So the computer's voice for an agent is kept by
+  the computer the thread runs on, in its settings (`readAloudAgentVoices`,
+  by thread), and the desktop's [read aloud](#read-aloud-mode) chip reads and
+  writes the same one; choosing it needs a connection that may change
+  settings there. An agent reads in its saved voice, else its project's, else
+  this phone's Settings → Voice choice (the desktop: the computer's default).
+  A saved voice the computer no longer offers is passed over. The phone's own
+  voices are only on the phone, so that choice stays on the phone by thread.
+  Choices of a computer voice made on the phone before 9 Dec 2026 were kept on
+  the phone and were not carried over: pick them again once.
 - **Downloaded once, from the phone.** Settings → Voice → Download Phonon 31m
   has the environment fetch the model and Hugh (62 MB) from Hugging Face.
   Every file is pinned to a revision and checked against its SHA-256, and sits
@@ -695,7 +704,11 @@ under a name of its own;
 `phonon-tts` in `scripts/lib/cli-external-packages.ts`, so the packaged server
 ships it beside the bundle; `withListeningNote` at the two places a message
 reaches a provider (`ProviderTurnStartService.ts`,
-`ProviderTurnControlService.ts`); and the `spokenRewrite` capability with
+`ProviderTurnControlService.ts`); the agents' saved voices,
+`readAloudAgentVoices` in the server settings (merged per thread in
+`applyServerSettingsPatch`), resolved by `agentVoiceId` in
+[voices.ts](../packages/client-runtime/src/read-aloud/voices.ts), which also
+groups voices by accent for both clients; and the `spokenRewrite` capability with
 [SpokenRewrite.ts](../apps/server/src/speech/SpokenRewrite.ts) and its prompt
 in [SpokenRewrite.ts](../apps/server/src/textGeneration/SpokenRewrite.ts). The
 rewrite reuses upstream's transcript cleanup operation with its own prompt
@@ -4439,12 +4452,23 @@ uses OpenSuperWhisper) or T3's own microphone. The captain designed the
 control on a review board, 7-8 Dec 2026, and approved it with "yeah ok send
 it".
 
-- **A control that floats above the reply box,** at its left edge, where the
-  agent speaks. His words: "it's read aloud controls, it's not really even to
-  do with input." Off, it is an outline speaker, and a click turns read
-  aloud mode on. On with nothing to read, the speaker turns blue with its body filled,
+- **A control on the reply box,** at its left edge, where the agent speaks.
+  His words: "it's read aloud controls, it's not really even to do with
+  input." Off, it is an outline speaker, and a click turns read aloud mode
+  on. On with nothing to read, the speaker turns blue with its body filled,
   and a click turns it off. It was headphones until 9 Dec 2026: "I'd probably
   prefer if it's just a speaker icon."
+- **Flat, in the reply box's own look.** The captain (9 Dec 2026): "get rid
+  of the shadow and change it from a floating chip to something that is more
+  T3 native, which is like the input box". It has no shadow and uses the
+  box's surface, outline, highlight and corner radius
+  (`composerControlSurfaceClassName` in
+  [ComposerSurface.tsx](../apps/web/src/components/chat/ComposerSurface.tsx),
+  which shares the box's colour tokens), so it reads as part of the composer.
+  The box itself keeps upstream's faint shadow.
+
+  <img src="media/read-aloud-voice-menu.png" width="420" alt="The read aloud chip on the reply box, flat in the box's surface: reply bars, Play, Skip, Voice and Exit, with the Voice menu open above it: Voice for go, Default (Hugh), then British voices with Maeve ticked">
+
 - **Where it sits:** on the reply box, 4 px above it, when nothing but the
   Stash tab is on the box's top edge; it sits beside Stash, so a stash coming
   or going never moves it. A notice, an agent question or a crew approval
@@ -4466,7 +4490,15 @@ it".
   Hover or focus slides in Skip and Exit, with a line above saying what it is
   doing: the time left at the voice's measured pace, how many more, Paused,
   or the dictating app. Paused, the bars turn grey, and a click on the bars
-  pauses or plays too. Nothing moves while paused or waiting.
+  pauses or plays too. Nothing moves while paused or waiting. With nothing to
+  read, hover or focus slides in Voice beside the speaker.
+- **Voice** (the speaking head, after Skip) lists the computer's voices by
+  accent, with Project's voice or Default on top, and ticks the agent's. A
+  pick is saved for that agent on the computer the thread runs on, the one
+  saved choice the phone's per-agent Voice list also reads and writes
+  ([Voice mode](#voice-mode)), and the voice is asked for piece by piece, so
+  it reads from the next sentence the voice has not yet fetched. The chip
+  stays open while the menu is.
 - **The cursor:** turning it on puts the cursor after the last finished
   reply, so nothing already on screen is read unasked. Each agent reply has
   Read aloud from here (a speaker) in its footer, beside Copy, Fork and
@@ -4500,9 +4532,9 @@ it".
   a reply playing through upstream's Read aloud (below), and upstream's
   starting pauses read aloud mode.
 - **The voice:** the agent's environment speaks it a piece at a time, in the
-  voice it gives the agent's project (Albert's own) or else the
-  environment's default; the phone's per-agent voice choices stay on the
-  phone. Without the model or a connection, or when a piece takes too long
+  voice saved for the agent (from the chip or the phone), else the voice it
+  gives the agent's project (Albert's own), else the environment's default.
+  Without the model or a connection, or when a piece takes too long
   (as on the phone), the Mac's own system voice reads on. It plays at
   Settings → Voice → Read aloud → Speed, as the reply's Read aloud button
   does, whatever that button's provider. A voice that performs gets the
@@ -4534,6 +4566,7 @@ Carry forward: [autoReadMachine.ts](../apps/web/src/readAloud/autoReadMachine.ts
 [autoReadSpeech.ts](../apps/web/src/readAloud/autoReadSpeech.ts) (clip player,
 system voice, the agent's voice), [AutoReadControls.tsx](../apps/web/src/components/chat/AutoReadControls.tsx)
 with the card's mount in `ChatView.tsx` and the pill's in `routes/_chat.tsx`
+(its surface from `composerControlSurfaceClassName` in `ComposerSurface.tsx`)
 and `AppRouteModal.tsx`, the `reply-dashes` utility in `index.css`, and
 `ReadAloudFromHereButton` in `TimelineAssistantRows.tsx`;
 the `read-aloud-on`/`read-aloud-off` thread menu items in

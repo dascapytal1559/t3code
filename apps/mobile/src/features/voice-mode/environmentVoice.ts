@@ -5,7 +5,11 @@ import {
   getEnvironmentSpeechSynthesisStatus,
   removeEnvironmentSpeechSynthesisModel,
 } from "@t3tools/client-runtime/voice-input";
-import { AuthSettingsWriteScope, type EnvironmentId } from "@t3tools/contracts";
+import {
+  AuthSettingsWriteScope,
+  type EnvironmentId,
+  type ScopedThreadRef,
+} from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useGT } from "gt-react-native";
@@ -14,8 +18,11 @@ import { useEffect, useState } from "react";
 import * as Dialog from "../../components/ui/Dialog";
 import { m } from "../../i18n/messages";
 import { formatBytes } from "@t3tools/shared/formatBytes";
+import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentPresentations } from "../../state/presentation";
+import { environmentServerConfigsAtom, serverEnvironment } from "../../state/server";
 import { environmentSession, useEnvironmentScope } from "../../state/session";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { runSpeech, speechAtom } from "../voice-input/voiceDestination";
 
 /** What a preview says in an environment's voice. Those voices speak English, so it stays English. */
@@ -117,3 +124,43 @@ export function useEnvironmentVoice(environmentId: EnvironmentId, label: string)
 }
 
 export type EnvironmentVoice = ReturnType<typeof useEnvironmentVoice>;
+
+/** The environment voice saved for an agent in its environment's settings, by any client. */
+export function savedAgentVoice(agent: ScopedThreadRef): string | undefined {
+  return appAtomRegistry.get(environmentServerConfigsAtom).get(agent.environmentId)?.settings
+    .readAloudAgentVoices[agent.threadId];
+}
+
+/**
+ * Saves the environment voice an agent reads in, for every client of its environment; undefined
+ * returns it to its project's voice or Settings. Resolves true once this phone's copy of the
+ * settings shows the change, so what reads next reads in it.
+ */
+export function useSaveAgentVoice() {
+  const updateSettings = useAtomCommand(serverEnvironment.updateSettings, {
+    label: "agent voice update",
+    reportFailure: true,
+  });
+  return async (agent: ScopedThreadRef, voiceId: string | undefined): Promise<boolean> => {
+    let stop = () => {};
+    const shown = new Promise<void>((resolve) => {
+      const check = () => {
+        if (savedAgentVoice(agent) !== voiceId) return;
+        stop();
+        resolve();
+      };
+      stop = appAtomRegistry.subscribe(environmentServerConfigsAtom, check);
+      check();
+    });
+    const result = await updateSettings({
+      environmentId: agent.environmentId,
+      input: { patch: { readAloudAgentVoices: { [agent.threadId]: voiceId ?? null } } },
+    });
+    if (result._tag === "Failure") {
+      stop();
+      return false;
+    }
+    await shown;
+    return true;
+  };
+}

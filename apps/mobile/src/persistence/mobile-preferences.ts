@@ -194,7 +194,7 @@ export interface Preferences {
   readonly readAloudSource?: ReadAloudSource;
   /** Fork: which of the environment's voices reads aloud. Unset is the environment's default. */
   readonly readAloudEnvironmentVoice?: string;
-  /** Fork: voices some agents read in instead of the two above, by thread key. */
+  /** Fork: phone voices some agents read in instead of `readAloudVoice`, by thread key. */
   readonly readAloudAgentVoices?: AgentVoices;
   readonly readAloudSpeed?: ReadAloudSpeed;
   /** Fork: have the agent's environment rewrite a message for the ear before it is read. */

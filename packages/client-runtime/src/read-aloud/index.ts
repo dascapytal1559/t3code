@@ -16,4 +16,11 @@ export { isNoOpReply } from "./noOpReply.ts";
 export { sentenceStartBefore, toSpeakableText } from "./speakableText.ts";
 export type { SpeechEngine, SpeechEvent, SpeechUtterance } from "./speechEngine.ts";
 export { prepareSpokenText, type SpokenTextDependencies } from "./spokenText.ts";
-export { performerOf, projectVoice, type ChosenVoice } from "./voices.ts";
+export {
+  agentVoiceId,
+  groupVoicesByAccent,
+  performerOf,
+  projectVoice,
+  type ChosenVoice,
+  type VoiceAccent,
+} from "./voices.ts";

@@ -74,6 +74,7 @@ import {
   SpeechModelUnloadTimeout,
   SpeechClipVoice,
   SpeechPostProcessingPromptSettings,
+  SpeechVoiceId,
 } from "./speech.ts";
 import {
   DisabledSkills,
@@ -1604,6 +1605,10 @@ export const ServerSettings = Schema.Struct({
   ),
   /** Fork: private voices this environment's local speech model copies from recordings it keeps. */
   speechClipVoices: SpeechClipVoices.pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+  /** Fork: the voice each agent is read aloud in, chosen from any client, by thread. */
+  readAloudAgentVoices: Schema.Record(ThreadId, SpeechVoiceId).pipe(
+    Schema.withDecodingDefault(Effect.succeed({})),
+  ),
   projectAgentBrowserAccessOverrides: Schema.Record(ProjectId, Schema.Boolean).pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
@@ -2366,6 +2371,8 @@ export const ServerSettingsPatch = Schema.Struct({
   speechModelUnloadTimeout: Schema.optionalKey(SpeechModelUnloadTimeout),
   speechProjectCustomWords: Schema.optionalKey(SpeechCustomWords),
   speechPostProcessingModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
+  /** Each entry sets one agent's voice; `null` returns it to its project's voice or the default. */
+  readAloudAgentVoices: Schema.optionalKey(Schema.Record(ThreadId, Schema.NullOr(SpeechVoiceId))),
   projectAgentBrowserAccessOverrides: Schema.optionalKey(
     Schema.Record(ProjectId, Schema.NullOr(Schema.Boolean)),
   ),

@@ -1,15 +1,22 @@
+import { groupVoicesByAccent, type VoiceAccent } from "@t3tools/client-runtime/read-aloud/voice";
 import type { EnvironmentSpeechVoice } from "@t3tools/contracts";
 import { msg, useGT, useMessages, type Msg } from "gt-react-native";
 
 import { ListChoiceRow } from "../../components/ui/ListChoiceRow";
 import { SettingsSection } from "../settings/components/SettingsSection";
 import type { SpeechVoice } from "./speechEngine";
-import { groupVoicesByAccent } from "./voiceGroups";
 
 const QUALITY_LABEL: Record<SpeechVoice["quality"], string | Msg> = {
   premium: msg({ context: "voice quality" })`Premium`,
   enhanced: msg({ context: "voice quality" })`Enhanced`,
   default: msg({ context: "voice quality" })`Standard`,
+};
+
+const ACCENT_TITLE: Record<VoiceAccent, string | Msg> = {
+  "en-gb": msg("British"),
+  "en-us": msg("American"),
+  "en-au": msg("Australian"),
+  character: msg({ context: "storybook character voices" })`Characters`,
 };
 
 /** An environment's voices, one section per accent, its default voice leading its group. */
@@ -18,12 +25,13 @@ export function EnvironmentVoiceGroups(props: {
   readonly defaultVoiceId: string;
   /** The voice ticked; none when the choice lies elsewhere. */
   readonly selectedId: string | null;
+  readonly disabled?: boolean;
   readonly onChoose: (voice: EnvironmentSpeechVoice) => void;
 }) {
   const gt = useGT();
   const m = useMessages();
   const groups = groupVoicesByAccent(props.voices, props.defaultVoiceId).map((group) => ({
-    title: group.title === null ? gt`Other voices` : m(group.title),
+    title: group.accent === null ? gt`Other voices` : m(ACCENT_TITLE[group.accent]),
     voices: group.voices,
   }));
   return groups.map((group) => (
@@ -35,6 +43,7 @@ export function EnvironmentVoiceGroups(props: {
           description={voice.description}
           separated={index > 0}
           selected={voice.id === props.selectedId}
+          disabled={props.disabled}
           onPress={() => props.onChoose(voice)}
         />
       ))}

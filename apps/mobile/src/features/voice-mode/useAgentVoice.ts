@@ -5,9 +5,10 @@ import { useGT } from "gt-react-native";
 
 import type { Preferences } from "../../persistence/mobile-preferences";
 import { mobilePreferencesAtom } from "../../state/preferences";
+import { environmentServerConfigsAtom } from "../../state/server";
 import { environmentThreadShells } from "../../state/threads";
 import { phoneVoices } from "./activeSpeechEngine";
-import { projectVoice } from "@t3tools/client-runtime/read-aloud/voice";
+import { agentVoiceId } from "@t3tools/client-runtime/read-aloud/voice";
 import { readAloudVoices } from "./agentVoice";
 import { environmentVoiceConnectionAtom, environmentVoiceStatusAtom } from "./environmentVoice";
 import { deviceLanguage, pickDefaultVoice } from "./speechEngine";
@@ -25,10 +26,12 @@ export function useAgentVoiceName(agent: ScopedThreadRef): string {
     () => null,
   );
   const projectId = useAtomValue(environmentThreadShells.threadShellAtom(agent))?.projectId;
+  const saved = useAtomValue(environmentServerConfigsAtom).get(agent.environmentId)?.settings
+    .readAloudAgentVoices[agent.threadId];
   const { environmentVoice, phoneVoice } = readAloudVoices(
     preferences,
     agent,
-    projectVoice(status?.voices, projectId),
+    agentVoiceId(status?.voices, saved, projectId),
   );
   if (preferences.readAloudSource !== "phone" && connection !== null && status?.state === "ready") {
     const id = environmentVoice ?? status.defaultVoiceId;

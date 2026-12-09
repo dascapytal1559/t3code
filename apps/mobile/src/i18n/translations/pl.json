@@ -14966,6 +14966,16 @@
   "4dd0db5cb94b5266": ["Głos dla ", ["agent"]],
   "a9739fecc1607772": "tego agenta",
   "0a12a0a20ad9b464": "Głos, którym czytane są wiadomości tego agenta, przyciskiem głośnika i w trybie głosowym. Tak jak w Ustawieniach podąża za Ustawienia, Głos.",
+  "215ba1a5d9544797": [
+    "Zapisany na ",
+    ["environment"],
+    ", więc jego aplikacja na komputer też czyta tego agenta tym głosem."
+  ],
+  "1eddfd9f41dce263": [
+    "Tylko połączenie, które może zmieniać ustawienia ",
+    ["environment"],
+    ", może wybrać ten głos."
+  ],
   "8d1aff37e5ea503a": "Głos projektu",
   "690f3278c829f12f": "Tak jak w Ustawieniach",
   "1da83b84bac536b7": ["Czyta tego agenta zawsze, gdy ", ["environment"], " nie może."],
@@ -14974,6 +14984,10 @@
   "e0b956816a77d70f": "Premium",
   "6f9d97474974057e": "Ulepszony",
   "737a14a13b6f20dd": "Standardowy",
+  "892e461f671544f7": "Brytyjskie",
+  "0443ae4b84452c02": "Amerykańskie",
+  "39d9985f1d90084c": "Australijskie",
+  "a79c7a8ac30a1504": "Postacie",
   "fd6aa55bdac255e4": "Inne głosy",
   "dac950adc89d0892": ["Tryb głosowy u ", ["agent"], ": ", ["status"]],
   "b0f0f56b9f51011f": "Pokazuje kontrolki trybu głosowego",
@@ -15034,10 +15048,6 @@
   ],
   "b886cff83def6ccf": "Usuń",
   "274026774635c323": "Nie udało się usunąć modelu",
-  "892e461f671544f7": "Brytyjskie",
-  "0443ae4b84452c02": "Amerykańskie",
-  "39d9985f1d90084c": "Australijskie",
-  "a79c7a8ac30a1504": "Postacie",
   "37c1b221fecf4796": "Czeka na następną wiadomość",
   "fe40082176f4080a": "Czyta",
   "3e6068da0444c911": "Wstrzymano",

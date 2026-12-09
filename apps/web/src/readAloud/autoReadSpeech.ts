@@ -1,6 +1,6 @@
 import {
+  agentVoiceId,
   createEnvironmentSpeechEngine,
-  projectVoice,
   timedVoiceRequest,
   type ChosenVoice,
   type ClipPlayer,
@@ -44,7 +44,7 @@ export function environmentConnection(environmentId: EnvironmentId, capability: 
 const statuses = new Map<EnvironmentId, Promise<EnvironmentSpeechSynthesisStatus | null>>();
 
 /** An environment's voices, asked once per auto read; null while it cannot be asked. */
-function voiceStatus(environmentId: EnvironmentId) {
+export function environmentVoices(environmentId: EnvironmentId) {
   let status = statuses.get(environmentId);
   if (status === undefined) {
     const prepared = environmentConnection(environmentId, "speechSynthesis");
@@ -65,16 +65,22 @@ export function forgetVoiceStatus(): void {
   statuses.clear();
 }
 
+/** The voice saved for an agent in its environment's settings, from this chip or the phone. */
+function savedAgentVoice(agent: ScopedThreadRef): string | undefined {
+  return appAtomRegistry.get(environmentPresentations.presentationAtom(agent.environmentId))
+    ?.serverConfig?.settings.readAloudAgentVoices[agent.threadId];
+}
+
 /**
- * The environment voice an agent is read in: the one its environment gives the agent's project
- * (such as Albert's own), else the environment's default. The phone's per-agent choices live on
- * the phone, so the desktop does not see them.
+ * The environment voice an agent is read in: the one saved for it, else the one its environment
+ * gives the agent's project (such as Albert's own), else the environment's default. Asked for each
+ * piece, so a new choice reads from the next one.
  */
 export async function agentVoice(agent: ScopedThreadRef | null): Promise<ChosenVoice> {
-  const status = agent === null ? null : await voiceStatus(agent.environmentId);
+  const status = agent === null ? null : await environmentVoices(agent.environmentId);
   if (agent === null || status === null) return { id: undefined, reads: undefined };
   const projectId = appAtomRegistry.get(environmentThreadShells.threadShellAtom(agent))?.projectId;
-  const id = projectVoice(status.voices, projectId);
+  const id = agentVoiceId(status.voices, savedAgentVoice(agent), projectId);
   const reads = status.voices.find((voice) => voice.id === (id ?? status.defaultVoiceId));
   return { id, reads };
 }

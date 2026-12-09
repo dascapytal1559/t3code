@@ -12,21 +12,27 @@ import { ListChoiceRow } from "../../components/ui/ListChoiceRow";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { useEnvironments } from "../../state/environments";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
+import { environmentServerConfigsAtom } from "../../state/server";
 import { environmentThreadShells } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { SettingsSection } from "../settings/components/SettingsSection";
 import { phoneVoices, speechEngine } from "./activeSpeechEngine";
 import { projectVoice } from "@t3tools/client-runtime/read-aloud/voice";
-import { type AgentVoice, agentVoiceKey, withAgentVoice } from "./agentVoice";
-import { ENVIRONMENT_VOICE_SAMPLE, useEnvironmentVoice } from "./environmentVoice";
+import { agentVoiceKey, withAgentVoice } from "./agentVoice";
+import {
+  ENVIRONMENT_VOICE_SAMPLE,
+  useEnvironmentVoice,
+  useSaveAgentVoice,
+} from "./environmentVoice";
 import { deviceLanguage, offeredVoices, pickDefaultVoice } from "./speechEngine";
 import { EnvironmentVoiceGroups, PhoneVoiceRows } from "./VoiceChoices";
 
 /**
- * One agent's own read-aloud voice: which of its environment's voices reads it, and which of the
- * phone's own takes over when that environment can't. Either left on "Same as Settings" follows
- * Settings, Voice. Choosing one plays it.
+ * One agent's own read-aloud voice: which of its environment's voices reads it, saved on that
+ * environment so the desktop reads it the same, and which of the phone's own takes over when that
+ * environment can't. Either left on its first row follows the project or Settings, Voice.
+ * Choosing one plays it.
  */
 export function ThreadVoiceRouteScreen({
   route,
@@ -44,6 +50,9 @@ export function ThreadVoiceRouteScreen({
   const { status } = environmentVoice;
   const preferences = useAtomValue(mobilePreferencesAtom);
   const savePreferences = useAtomCommand(saveMobilePreferences);
+  const saveAgentVoice = useSaveAgentVoice();
+  const saved = useAtomValue(environmentServerConfigsAtom).get(environmentId)?.settings
+    .readAloudAgentVoices[threadId];
   const language = deviceLanguage();
   // Read once per visit: the list changes only when a voice is downloaded in iOS Settings.
   const [voices] = useState(() => offeredVoices(phoneVoices(), language));
@@ -51,25 +60,39 @@ export function ThreadVoiceRouteScreen({
   const engine = speechEngine;
   const { readAloudSource, readAloudVoice, readAloudEnvironmentVoice, readAloudAgentVoices } =
     preferences.value;
-  const own = readAloudAgentVoices?.[key];
+  const ownPhoneVoice = readAloudAgentVoices?.[key]?.phoneVoice;
+  // The saved voice reads unless the environment no longer offers it (`agentVoiceId`).
+  const ownEnvironmentVoice = status?.voices.some((voice) => voice.id === saved)
+    ? saved
+    : undefined;
   const voiced = environment?.serverConfig?.environment.capabilities.speechSynthesis === true;
   const usesEnvironment = voiced && readAloudSource !== "phone";
 
   // Spoken once the change is saved: the engine reads the saved choice for each utterance.
-  const choose = (change: { readonly [Field in keyof AgentVoice]?: string | undefined }) =>
+  const chooseEnvironmentVoice = (voiceId: string | undefined) =>
+    void saveAgentVoice(agent, voiceId)
+      .then((done) =>
+        done
+          ? engine.speak({
+              id: "preview",
+              text: ENVIRONMENT_VOICE_SAMPLE,
+              environmentId,
+              agent,
+            })
+          : undefined,
+      )
+      .catch(() => {});
+  const choosePhoneVoice = (voiceId: string | undefined) =>
     void savePreferences({
       transform: (current) => ({
-        readAloudAgentVoices: withAgentVoice(current.readAloudAgentVoices, key, change),
+        readAloudAgentVoices: withAgentVoice(current.readAloudAgentVoices, key, voiceId),
       }),
     })
       .then(() =>
         engine.speak({
           id: "preview",
-          text:
-            "environmentVoice" in change
-              ? ENVIRONMENT_VOICE_SAMPLE
-              : gt`This is how your messages will sound.`,
-          environmentId: "environmentVoice" in change ? environmentId : null,
+          text: gt`This is how your messages will sound.`,
+          environmentId: null,
           agent,
         }),
       )
@@ -99,19 +122,28 @@ export function ThreadVoiceRouteScreen({
         {usesEnvironment ? (
           status?.state === "ready" ? (
             <>
-              <SettingsSection title={gt`Voice on ${{ environment: label }}`}>
+              <SettingsSection
+                title={gt`Voice on ${{ environment: label }}`}
+                footer={
+                  environmentVoice.canManage
+                    ? gt`Saved on ${{ environment: label }}, so its desktop app reads this agent in it too.`
+                    : gt`Only a connection that may change ${{ environment: label }}'s settings can choose this voice.`
+                }
+              >
                 <ListChoiceRow
                   label={projectDefault ? gt`Project's voice` : gt`Same as Settings`}
                   description={defaultEnvironmentVoice?.name}
-                  selected={own?.environmentVoice === undefined}
-                  onPress={() => choose({ environmentVoice: undefined })}
+                  selected={ownEnvironmentVoice === undefined}
+                  disabled={!environmentVoice.canManage}
+                  onPress={() => chooseEnvironmentVoice(undefined)}
                 />
               </SettingsSection>
               <EnvironmentVoiceGroups
                 voices={status.voices}
                 defaultVoiceId={status.defaultVoiceId}
-                selectedId={own?.environmentVoice ?? null}
-                onChoose={(voice) => choose({ environmentVoice: voice.id })}
+                selectedId={ownEnvironmentVoice ?? null}
+                disabled={!environmentVoice.canManage}
+                onChoose={(voice) => chooseEnvironmentVoice(voice.id)}
               />
             </>
           ) : (
@@ -142,13 +174,13 @@ export function ThreadVoiceRouteScreen({
           <ListChoiceRow
             label={gt`Same as Settings`}
             description={settingsPhoneVoice?.name ?? gt`The phone's standard voice`}
-            selected={own?.phoneVoice === undefined}
-            onPress={() => choose({ phoneVoice: undefined })}
+            selected={ownPhoneVoice === undefined}
+            onPress={() => choosePhoneVoice(undefined)}
           />
           <PhoneVoiceRows
             voices={voices}
-            selectedId={own?.phoneVoice ?? null}
-            onChoose={(voice) => choose({ phoneVoice: voice.id })}
+            selectedId={ownPhoneVoice ?? null}
+            onChoose={(voice) => choosePhoneVoice(voice.id)}
           />
         </SettingsSection>
       </ScrollView>
