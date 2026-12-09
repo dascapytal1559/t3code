@@ -21573,7 +21573,7 @@
   "4817dcff4ca87b3a": [["elapsed"], "% used by now"],
   "9915572f1f5d2fac": ["지금까지 ", ["timeLeft"], "% 남음"],
   "1c882890d60a10ff": "복원",
-  "7dc4e6864b63526b": [["percent"], "% of pool"],
+  "396f01db7682f4eb": ["풀의 −", ["percent"], "%"],
   "978ddc74c8ebe025": ["풀의 +", ["percent"], "%"],
   "4a6f3ca33db73ac2": "Updated",
   "1d276746d73a51bd": "초기화 크레딧 사용 중…",

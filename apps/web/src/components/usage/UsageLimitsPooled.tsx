@@ -220,7 +220,7 @@ function SegmentPopover({
         {reset && reset.restoresPercent > 0 ? (
           <Row label={gt({ context: "a reset credit restores part of the pool" })`Restores`}>
             {showUsed
-              ? gt`${{ percent: reset.restoresPercent }}% of pool`
+              ? gt`−${{ percent: reset.restoresPercent }}% of pool`
               : gt`+${{ percent: reset.restoresPercent }}% of pool`}
           </Row>
         ) : null}
