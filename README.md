@@ -14,6 +14,7 @@ Every difference from upstream, in the order [fork/README.md](fork/README.md) de
 - [Breakdown boxes and the chart split](fork/README.md#breakdown-boxes-and-the-chart-split): five boxes beside the Usage chart, by provider, kind of work, device, process and direction; the open one splits the chart.
 - [Accounts in your order](fork/README.md#accounts-in-your-order): usage lists accounts in the Settings › Providers order.
 - [Limits in the sidebar](fork/README.md#limits-in-the-sidebar): today's tokens, and one bar per account shows what is left this week, with a pace mark.
+- [Quota counts up](fork/README.md#quota-counts-up): one switch turns every quota bar and figure, on desktop and phone, to show what is used and how much of the window has passed.
 - [Archived usage](fork/README.md#archived-usage): usage counts machines and accounts that no longer run T3.
 - [Phone vs computer split](fork/README.md#phone-vs-computer-split): tokens and cost split by phone or computer, typed or started by an agent.
 - [Kinds of work](fork/README.md#kinds-of-work): usage split into groups of projects and folders you name; a shared group spreads over the rest.

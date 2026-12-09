@@ -55,6 +55,12 @@ vi.mock("@effect/atom-react", async (importOriginal) => ({
     ]),
 }));
 
+// The atom mock above answers every atom with the map, so the direction is mocked on its own.
+vi.mock("../../state/presentation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../state/presentation")>()),
+  useLimitsShowUsed: () => false,
+}));
+
 const ui = () => <UsageLimitsSection selectedEnvironmentIds={null} hiddenProviders={new Set()} />;
 
 /** The weekly row names its pace and reset, which both follow the clock. */

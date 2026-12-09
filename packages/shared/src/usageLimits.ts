@@ -1113,6 +1113,26 @@ export function paceRemainingPercent(
   return elapsed === null ? null : Math.round((1 - elapsed) * 100);
 }
 
+/**
+ * Fork: a share left (of a quota, or of a window's time) as the bars show it. With Settings › Usage
+ * limits › "Show quota as used" on, bars count up: the share used, and the share of the window
+ * gone. Taking it from the rounded share left keeps both readings summing to 100.
+ */
+export function shownPercent(leftPercent: number, showUsed: boolean): number;
+export function shownPercent(leftPercent: number | null, showUsed: boolean): number | null;
+export function shownPercent(leftPercent: number | null, showUsed: boolean): number | null {
+  if (leftPercent === null) return null;
+  return showUsed ? 100 - leftPercent : leftPercent;
+}
+
+/** Fork: whether quota counts up, which it does once any connected environment turned it on. */
+export function limitsShowUsed(
+  settings: Iterable<Pick<ServerSettings, "usageLimitsShowUsed"> | null | undefined>,
+): boolean {
+  for (const entry of settings) if (entry?.usageLimitsShowUsed === true) return true;
+  return false;
+}
+
 export type LimitPace = "ahead" | "on" | "under";
 
 export function paceOf(window: ServerProviderUsageWindow, now: number): LimitPace | null {

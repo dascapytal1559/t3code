@@ -10621,6 +10621,20 @@
   "72bb31e6b2a673a8": "Wöchentlich",
   "c936d9781e252590": "Monatlich",
   "988c50e4064bcff2": ["Konto ", ["number"]],
+  "b99058cea28bc11d": [
+    ["account"],
+    ", ",
+    ["window"],
+    ": ",
+    ["used"],
+    " % genutzt, ",
+    ["pace"],
+    ", ",
+    ["resetsIn"]
+  ],
+  "3b30dec5276abadf": [["account"], ", ", ["window"], ": ", ["used"], " % genutzt, ", ["resetsIn"]],
+  "628ab3c66b526b07": [["account"], ", ", ["window"], ": ", ["used"], " % genutzt, ", ["pace"]],
+  "e0682af9059b99e9": [["account"], ", ", ["window"], ": ", ["used"], " % genutzt"],
   "801d589578167628": [
     ["account"],
     ", ",
@@ -12668,6 +12682,8 @@
   "1c86fec6cd534e04": [["item"], " nach hinten verschieben"],
   "7a9aecbb0df4bf6b": [["item"], " nach ", ["line"], " verschieben"],
   "2c1b72057929c0eb": [["item"], " entfernen"],
+  "3ca437b1c4f2c6ea": "Kontingent als genutzt statt übrig anzeigen",
+  "642ab1f3ef2cb037": "Balken füllen sich mit der Nutzung, Zahlen zeigen den genutzten Anteil, und die Tempolinie markiert, wie viel des Zeitfensters vergangen ist.",
   "c8c52fccfab3ed12": "Inaktive Tage",
   "bd1801b4c1402c9f": "Standards für automatisches Erledigen unterscheiden sich",
   "a39859173ceced06": "Laufende und überwachende Threads im Bereich „In Arbeit“ bündeln. Sie rücken in der Liste wieder nach oben, sobald sie dich brauchen. Solange das aktiv ist, werden aktive Threads nach Zeit sortiert und können nicht verschoben werden.",
@@ -12749,6 +12765,7 @@
   "fdd539ba2fe4dd04": "zurückstellen",
   "c574c9ec59fa6145": "nutzungslimits",
   "0fd8b9a4441ca901": "automatisch fortsetzen",
+  "60c30249e2f08911": "Kontingent",
   "4fa5f8de74277060": "thread-verhalten",
   "71f9ecae9e2b676f": "co-autoren",
   "b97458947ebf9019": "in host-ordner klonen",
@@ -13791,6 +13808,7 @@
     ". Öffne ChatGPT mit dem verbundenen Konto."
   ],
   "94cdb67e3a37baf6": "Kontodetails anzeigen",
+  "0f31682a17c49180": [["used"], " % genutzt"],
   "d0fa717d49d42313": "Konto-E-Mail ausblenden",
   "9028c87074e02483": "Konto-E-Mail anzeigen",
   "b7acf0c0efd31ce8": "Gerade aktualisiert",
@@ -13803,6 +13821,13 @@
     " konnte die Limits nicht aktualisieren. Die zuletzt bekannten Werte werden angezeigt."
   ],
   "726ece0c7139ce8a": "Dieses Konto meldet in den ausgewählten Umgebungen keine Limits mehr.",
+  "e888395725d21116": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " % genutzt"
+  ],
   "3ef5c308620f2dd2": [
     {
       "i": 1,
@@ -13817,6 +13842,14 @@
       "i": 1,
       "v": "v"
     }
+  ],
+  "e38451cf750023a4": [
+    "Gleichmäßiges Tempo: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " % sollten jetzt genutzt sein"
   ],
   "d0c561575b60fb4c": [
     "Gleichmäßiges Tempo: ",

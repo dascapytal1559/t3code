@@ -559,6 +559,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("usage quota rate limit reset recover continue")],
   },
   {
+    id: "usage-limits-show-used",
+    title: msg("Show quota as used instead of left"),
+    to: "/settings/threads",
+    searchTerms: [msg("usage quota rate limit bar count up down fill drain remaining direction")],
+  },
+  {
     id: "working-shelf",
     title: msg("Working section"),
     to: "/settings/general",

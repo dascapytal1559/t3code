@@ -14,6 +14,7 @@ import {
   paceOf,
   paceRemainingPercent,
   remainingPercent,
+  shownPercent,
 } from "@t3tools/shared/usageLimits";
 import { formatDuration, limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 import { Link } from "@tanstack/react-router";
@@ -22,6 +23,7 @@ import { useId, useState, type ReactNode } from "react";
 
 import { usePrimarySettings } from "../../hooks/useSettings";
 import { useNowMinute } from "../../hooks/useNowMinute";
+import { useLimitsShowUsed } from "../../state/presentation";
 import { useEnvironmentScope } from "../../state/session";
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
 import { useFormattingLocale } from "../../i18n/I18nProvider";
@@ -63,7 +65,10 @@ function limitTone(left: number): UsageTone {
   return null;
 }
 
-/** The selected provider's limit windows. Each row reads as room left and opens the usage page. */
+/**
+ * The selected provider's limit windows. Each row reads as room left, or as quota used with "Show
+ * quota as used" on, and opens the usage page.
+ */
 export function ThreadDetailsUsage({
   environmentId,
   providerInstanceId,
@@ -270,14 +275,22 @@ function LimitRow({
   const gt = useGT();
   const m = useMessages();
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
+  const showUsed = useLimitsShowUsed();
   const left = remainingPercent(window);
+  const used = shownPercent(left, true);
+  const shown = shownPercent(left, showUsed);
   const pace = paceOf(window, now);
   const timeLeft = paceRemainingPercent(window, now);
+  const elapsed = shownPercent(timeLeft, true);
   const resetsAt = window.resetsAt ? Date.parse(window.resetsAt) : Number.NaN;
   const details = [
     accountLabel || null,
-    pace && timeLeft !== null
-      ? `${m(PACE_LABEL[pace])} · ${gt`${{ timeLeft }}% of the window left`}`
+    pace && timeLeft !== null && elapsed !== null
+      ? `${m(PACE_LABEL[pace])} · ${
+          showUsed
+            ? gt`${{ elapsed }}% of the window elapsed`
+            : gt`${{ timeLeft }}% of the window left`
+        }`
       : null,
     window.resetsAt && resetsAt > now
       ? gt`Resets in ${{ duration: formatDuration(resetsAt - now, m) }} · ${{ time: formatUpcomingTimestamp(window.resetsAt, timestampFormat, now, undefined, m) }}`
@@ -286,17 +299,19 @@ function LimitRow({
   return (
     <UsageRow
       label={window.label}
-      fill={left}
+      fill={shown}
       tone={limitTone(left)}
-      tick={timeLeft}
-      value={`${left}%`}
-      ariaValue={gt`${{ left }}% left`}
+      tick={shownPercent(timeLeft, showUsed)}
+      value={`${shown}%`}
+      ariaValue={showUsed ? gt`${{ used }}% used` : gt`${{ left }}% left`}
       description={details}
       opensUsage
       tooltip={
         <>
           <span className="text-foreground">
-            {gt`${{ label: window.label }}: ${{ left }}% left`}
+            {showUsed
+              ? gt`${{ label: window.label }}: ${{ used }}% used`
+              : gt`${{ label: window.label }}: ${{ left }}% left`}
           </span>
           {details.map((detail) => (
             <span key={detail} className="text-muted-foreground">
@@ -313,7 +328,10 @@ function PoolRow({ window, now }: { readonly window: LimitPoolWindow; readonly n
   const gt = useGT();
   const m = useMessages();
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
+  const showUsed = useLimitsShowUsed();
   const left = window.remainingPercent;
+  const used = shownPercent(left, true);
+  const shown = shownPercent(left, showUsed);
   const accounts = window.members.length;
   const from = poolSources(window);
   const sourceLabels = [...from.hubs, ...(from.signedIn ? [gt`Signed-in accounts`] : [])];
@@ -330,7 +348,9 @@ function PoolRow({ window, now }: { readonly window: LimitPoolWindow; readonly n
     window.pace ? m(PACE_LABEL[window.pace]) : null,
     next && reset
       ? accounts > 1
-        ? gt`+${{ percent: next.restoresPercent }}% in ${{ duration: reset.duration }} · ${{ time: reset.time }}`
+        ? showUsed
+          ? gt`−${{ percent: next.restoresPercent }}% in ${{ duration: reset.duration }} · ${{ time: reset.time }}`
+          : gt`+${{ percent: next.restoresPercent }}% in ${{ duration: reset.duration }} · ${{ time: reset.time }}`
         : gt`Resets in ${{ duration: reset.duration }} · ${{ time: reset.time }}`
       : null,
     sourceLabels.length > 0 ? gt`From ${{ sources: sourceLabels.join(", ") }}` : null,
@@ -338,19 +358,23 @@ function PoolRow({ window, now }: { readonly window: LimitPoolWindow; readonly n
   return (
     <UsageRow
       label={window.label}
-      fill={left}
+      fill={shown}
       tone={limitTone(left)}
-      tick={window.paceRemainingPercent}
-      value={`${left}%`}
-      ariaValue={gt`${{ left }}% left`}
+      tick={shownPercent(window.paceRemainingPercent, showUsed)}
+      value={`${shown}%`}
+      ariaValue={showUsed ? gt`${{ used }}% used` : gt`${{ left }}% left`}
       description={details}
       opensUsage
       tooltip={
         <>
           <span className="text-foreground">
-            {accounts > 1
-              ? gt`${{ label: window.label }}: ${{ left }}% left across ${{ accounts }} accounts`
-              : gt`${{ label: window.label }}: ${{ left }}% left`}
+            {showUsed
+              ? accounts > 1
+                ? gt`${{ label: window.label }}: ${{ used }}% used across ${{ accounts }} accounts`
+                : gt`${{ label: window.label }}: ${{ used }}% used`
+              : accounts > 1
+                ? gt`${{ label: window.label }}: ${{ left }}% left across ${{ accounts }} accounts`
+                : gt`${{ label: window.label }}: ${{ left }}% left`}
           </span>
           {details.map((detail) => (
             <span key={detail} className="text-muted-foreground">

@@ -29,7 +29,10 @@ vi.mock("../../components/ProviderIcon", () => ({ ProviderIcon: () => null }));
 vi.mock("../../components/ui/ScreenScrollView", () => ({ ScreenScrollView: () => null }));
 vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({}) }));
 vi.mock("../settings/components/SettingsScreen", () => ({ SettingsScreen: () => null }));
-vi.mock("../../state/presentation", () => ({ environmentPresentations: {} }));
+vi.mock("../../state/presentation", () => ({
+  environmentPresentations: {},
+  useLimitsShowUsed: () => false,
+}));
 vi.mock("../../native/v5-workspace-context", async () => ({
   NativeWorkspaceTabActivityContext: (await import("react")).createContext(null),
 }));

@@ -5,7 +5,15 @@ import {
 } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 
-import { filterSharedServerPatch } from "./sharedSettings.ts";
+import { filterSharedServerPatch, splitSharedServerPatch } from "./sharedSettings.ts";
+
+describe("splitSharedServerPatch", () => {
+  it("writes Show quota as used to every connected environment, so one switch covers each client", () => {
+    expect(splitSharedServerPatch({ usageLimitsShowUsed: true }).sharedPatch).toEqual({
+      usageLimitsShowUsed: true,
+    });
+  });
+});
 
 describe("filterSharedServerPatch", () => {
   it.each(["missing", "disabled", "different-driver", "enabled"] as const)(

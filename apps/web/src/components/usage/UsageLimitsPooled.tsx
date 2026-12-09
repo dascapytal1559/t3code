@@ -15,6 +15,7 @@ import {
   remainingPercent,
   type ResetCreditChoice,
   resetCreditsForWindow,
+  shownPercent,
 } from "@t3tools/shared/usageLimits";
 import { T, useGT, useMessages } from "gt-react";
 import type { Popover as PopoverPrimitive } from "@base-ui/react/popover";
@@ -41,6 +42,7 @@ import { OpenAI } from "../Icons";
 import { Alert, AlertTitle } from "../ui/alert";
 import { Popover, PopoverCreateHandle, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { useLimitsAge } from "./LimitsUpdated";
+import { useLimitsShowUsed } from "../../state/presentation";
 import { ResetCreditDialog, barColor, usePaceMark, useResetCredit } from "./UsageLimits";
 import { limitsDriverLabel } from "./usageProviders";
 import {
@@ -143,8 +145,11 @@ function SegmentPopover({
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
   const gt = useGT();
   const m = useMessages();
+  const showUsed = useLimitsShowUsed();
   const remaining = remainingPercent(window);
   const timeLeft = paceRemainingPercent(window, now);
+  const used = shownPercent(remaining, true);
+  const elapsed = shownPercent(timeLeft, true);
   const resetsIn = formatResetsIn(window, now, m, "in");
   const where =
     account.environments.length > 0
@@ -196,7 +201,11 @@ function SegmentPopover({
           <span className="font-medium text-foreground">{label}</span>
           {description ? <span className="text-muted-foreground">{description}</span> : null}
         </span>
-        <Row label={gt({ context: "remaining usage" })`Left`}>{remaining}%</Row>
+        {showUsed ? (
+          <Row label={gt({ context: "share of a usage limit already used" })`Used`}>{used}%</Row>
+        ) : (
+          <Row label={gt({ context: "remaining usage" })`Left`}>{remaining}%</Row>
+        )}
         {window.resetsAt ? (
           <Row label={gt({ context: "when the usage window resets" })`Resets`}>
             {formatUpcomingTimestamp(window.resetsAt, timestampFormat, now, undefined, m)}
@@ -204,11 +213,15 @@ function SegmentPopover({
           </Row>
         ) : null}
         {timeLeft !== null ? (
-          <Row label={gt`Even pace`}>{gt`${{ timeLeft }}% left by now`}</Row>
+          <Row label={gt`Even pace`}>
+            {showUsed ? gt`${{ elapsed }}% used by now` : gt`${{ timeLeft }}% left by now`}
+          </Row>
         ) : null}
         {reset && reset.restoresPercent > 0 ? (
           <Row label={gt({ context: "a reset credit restores part of the pool" })`Restores`}>
-            {gt`+${{ percent: reset.restoresPercent }}% of pool`}
+            {showUsed
+              ? gt`${{ percent: reset.restoresPercent }}% of pool`
+              : gt`+${{ percent: reset.restoresPercent }}% of pool`}
           </Row>
         ) : null}
         {age ? (
@@ -296,21 +309,26 @@ function ActiveSegmentPopover({
 }
 
 /**
- * Fork: one account's thin bar for one limit: the quota left in one colour, and the even-pace tick
- * across it in a gap cut from the bar. A side limit's bar is quiet, drawn at reduced strength.
+ * Fork: one account's thin bar for one limit: the quota left (or used) in one colour, and the
+ * even-pace tick across it in a gap cut from the bar. A side limit's bar is quiet, drawn at reduced
+ * strength.
  */
 function ThinBar({
   window,
   color,
   quiet,
   now,
+  showUsed,
 }: {
   readonly window: LimitPoolMember["window"] | null;
   readonly color: string;
   readonly quiet: boolean;
   readonly now: number;
+  readonly showUsed: boolean;
 }) {
-  const [barRef, paceMark] = usePaceMark(window ? paceRemainingPercent(window, now) : null);
+  const [barRef, paceMark] = usePaceMark(
+    window ? shownPercent(paceRemainingPercent(window, now), showUsed) : null,
+  );
   return (
     <span ref={barRef} aria-hidden className="relative block h-[5px]">
       <span className="absolute inset-0" style={paceMark?.gap}>
@@ -318,7 +336,10 @@ function ThinBar({
         {window ? (
           <span
             className={cn("absolute inset-y-0 left-0 rounded-full", quiet && "opacity-40")}
-            style={{ width: `${remainingPercent(window)}%`, backgroundColor: color }}
+            style={{
+              width: `${shownPercent(remainingPercent(window), showUsed)}%`,
+              backgroundColor: color,
+            }}
           />
         ) : null}
       </span>
@@ -500,6 +521,7 @@ function AccountLimitCells({
 }: AccountLimitRowProps & { readonly redeem: ReturnType<typeof useResetCredit> | null }) {
   const popover = use(SegmentPopoverContext) ?? undefined;
   const m = useMessages();
+  const showUsed = useLimitsShowUsed();
   return (
     <div className="flex gap-3">
       {row.cells.map((cell, index) => {
@@ -507,7 +529,7 @@ function AccountLimitCells({
         const heading = headings[index] ?? null;
         const lead = index === 0;
         const window = cell?.member.window ?? null;
-        const percent = window ? remainingPercent(window) : null;
+        const percent = window ? shownPercent(remainingPercent(window), showUsed) : null;
         const resetsIn = window ? formatResetsIn(window, now, m) : null;
         const figure = percent === null ? "" : `${percent}%`;
         const content = lead ? (
@@ -532,7 +554,7 @@ function AccountLimitCells({
                 {figure}
               </span>
             </span>
-            <ThinBar window={window} color={color} quiet={false} now={now} />
+            <ThinBar window={window} color={color} quiet={false} now={now} showUsed={showUsed} />
           </>
         ) : (
           <>
@@ -540,7 +562,7 @@ function AccountLimitCells({
               <SideWidth heading={heading} />
               <span className={cn(SIDE_FIGURE, "h-6")}>{figure}</span>
             </span>
-            <ThinBar window={window} color={color} quiet now={now} />
+            <ThinBar window={window} color={color} quiet now={now} showUsed={showUsed} />
           </>
         );
         const key = `${columns[index]!.kind}:${columns[index]!.id}`;
@@ -553,7 +575,7 @@ function AccountLimitCells({
           );
         }
         const spoken = limitCellSpokenLabel(
-          { pool, column, name: spokenName, window, lead, now },
+          { pool, column, name: spokenName, window, lead, now, showUsed },
           m,
         );
         const details =
@@ -600,6 +622,7 @@ export function UsageLimitsPooled({
 }) {
   const gt = useGT();
   const m = useMessages();
+  const showUsed = useLimitsShowUsed();
   const [segmentPopover] = useState(() => PopoverCreateHandle<SegmentPayload>());
   const segmentPopoverActions = useRef<PopoverPrimitive.Root.Actions | null>(null);
   const pools = collectLimitPools(collectLimitAccounts(presentations), now);
@@ -634,7 +657,9 @@ export function UsageLimitsPooled({
                     >
                       <span>{window.label}</span>
                       <span>
-                        {gt`${{ remaining: remainingPercent(window) }}% left`}
+                        {showUsed
+                          ? gt`${{ used: shownPercent(remainingPercent(window), true) }}% used`
+                          : gt`${{ remaining: remainingPercent(window) }}% left`}
                         {reset ? ` · ${reset}` : ""}
                       </span>
                     </div>

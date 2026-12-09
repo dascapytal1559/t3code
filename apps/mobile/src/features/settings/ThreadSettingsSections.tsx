@@ -133,6 +133,7 @@ export function AutoSettleSettingsRows(props: {
     patch: Partial<AutoSettleSettings> & {
       autoResumeLimitedThreads?: boolean;
       snoozeLimitedThreads?: boolean;
+      usageLimitsShowUsed?: boolean;
     },
   ) => props.write(patch);
 
@@ -174,6 +175,14 @@ export function AutoSettleSettingsRows(props: {
             value={uniformMobileSetting(displayTargets, "snoozeLimitedThreads")}
             disabled={disabledFor("snoozeLimitedThreads")}
             onValueChange={(value) => writeToAll({ snoozeLimitedThreads: value })}
+          />
+          <SettingsSwitchRow
+            icon="chart.bar.xaxis"
+            label={gt`Show quota as used instead of left`}
+            subtitle={gt`Bars fill up as you use quota, figures read as used, and the pace line marks how much of the window has passed.`}
+            value={uniformMobileSetting(displayTargets, "usageLimitsShowUsed")}
+            disabled={disabledFor("usageLimitsShowUsed")}
+            onValueChange={(value) => writeToAll({ usageLimitsShowUsed: value })}
           />
         </SettingsSection>
       ) : null}

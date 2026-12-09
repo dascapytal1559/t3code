@@ -10580,6 +10580,20 @@
   "72bb31e6b2a673a8": "Semanal",
   "c936d9781e252590": "Mensual",
   "988c50e4064bcff2": ["Cuenta ", ["number"]],
+  "b99058cea28bc11d": [
+    ["account"],
+    ", ",
+    ["window"],
+    ": ",
+    ["used"],
+    "% used, ",
+    ["pace"],
+    ", ",
+    ["resetsIn"]
+  ],
+  "3b30dec5276abadf": [["account"], ", ", ["window"], ": ", ["used"], "% used, ", ["resetsIn"]],
+  "628ab3c66b526b07": [["account"], ", ", ["window"], ": ", ["used"], "% used, ", ["pace"]],
+  "e0682af9059b99e9": [["account"], ", ", ["window"], ": ", ["used"], "% used"],
   "801d589578167628": [
     ["account"],
     ", ",
@@ -12647,6 +12661,8 @@
   "1c86fec6cd534e04": ["Mover ", ["item"], " después"],
   "7a9aecbb0df4bf6b": ["Mover ", ["item"], " a ", ["line"]],
   "2c1b72057929c0eb": ["Quitar ", ["item"]],
+  "3ca437b1c4f2c6ea": "Show quota as used instead of left",
+  "642ab1f3ef2cb037": "Bars fill up as you use quota, figures read as used, and the pace line marks how much of the window has passed.",
   "c8c52fccfab3ed12": "Días de inactividad",
   "bd1801b4c1402c9f": "Los valores predeterminados de resolución automática difieren",
   "a39859173ceced06": "Agrupa los hilos activos y en seguimiento en la sección En curso. Vuelven arriba de la lista cuando te necesitan. Mientras esté activado, los hilos activos se ordenan por tiempo y no se pueden mover.",
@@ -12728,6 +12744,7 @@
   "fdd539ba2fe4dd04": "posponer",
   "c574c9ec59fa6145": "límites de uso",
   "0fd8b9a4441ca901": "reanudación automática",
+  "60c30249e2f08911": "quota",
   "4fa5f8de74277060": "comportamiento de los hilos",
   "71f9ecae9e2b676f": "coautores",
   "b97458947ebf9019": "clonar en carpetas por host",
@@ -13747,6 +13764,7 @@
     ". Abre ChatGPT con la cuenta que conectaste."
   ],
   "94cdb67e3a37baf6": "Mostrar detalles de la cuenta",
+  "0f31682a17c49180": [["used"], "% used"],
   "d0fa717d49d42313": "Ocultar el correo de la cuenta",
   "9028c87074e02483": "Mostrar el correo de la cuenta",
   "b7acf0c0efd31ce8": "Actualizado ahora mismo",
@@ -13759,6 +13777,13 @@
     " no pudo actualizar los límites. Se muestran los últimos valores conocidos."
   ],
   "726ece0c7139ce8a": "Esta cuenta ya no informa de límites en los entornos seleccionados.",
+  "e888395725d21116": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "% used"
+  ],
   "3ef5c308620f2dd2": [
     "Queda un ",
     {
@@ -13774,6 +13799,14 @@
       "i": 1,
       "v": "v"
     }
+  ],
+  "e38451cf750023a4": [
+    "Even pace: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "% used by now"
   ],
   "d0c561575b60fb4c": [
     "Ritmo uniforme: debería quedar un ",

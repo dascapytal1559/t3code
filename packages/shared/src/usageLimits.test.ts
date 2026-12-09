@@ -22,11 +22,14 @@ import {
   elapsedShare,
   exhaustedUsageWindow,
   hasProviderUsageLimits,
+  limitsShowUsed,
   paceOf,
   paceRemainingPercent,
   providerAccountNumbers,
   resetCreditsForWindow,
+  remainingPercent,
   resolveNewThreadModelSelection,
+  shownPercent,
   unshownFailedHubAccounts,
 } from "./usageLimits.ts";
 import { formatResetsIn, resetCreditChoices } from "./usageLimitsCopy.ts";
@@ -194,6 +197,25 @@ describe("pace", () => {
     expect(paceOf(window, now)).toBe("under");
     expect(paceOf({ ...window, usedPercent: 62 }, now)).toBe("on");
     expect(paceOf({ ...window, usedPercent: 80 }, now)).toBe("ahead");
+  });
+
+  it("counts up only once a connected environment turns on Show quota as used", () => {
+    expect(limitsShowUsed([DEFAULT_SERVER_SETTINGS, null, undefined])).toBe(false);
+    expect(limitsShowUsed([])).toBe(false);
+    const showUsed = limitsShowUsed([
+      DEFAULT_SERVER_SETTINGS,
+      { ...DEFAULT_SERVER_SETTINGS, usageLimitsShowUsed: true },
+    ]);
+    expect(showUsed).toBe(true);
+    // 40% used with 40% of the window's time left: the bar and the pace tick both flip.
+    expect(shownPercent(remainingPercent(window), false)).toBe(60);
+    expect(shownPercent(paceRemainingPercent(window, now), false)).toBe(40);
+    expect(shownPercent(remainingPercent(window), showUsed)).toBe(40);
+    expect(shownPercent(paceRemainingPercent(window, now), showUsed)).toBe(60);
+    // Rounding happens once, on the share left, so the two readings always sum to 100.
+    const half = { ...window, usedPercent: 37.5 };
+    expect(shownPercent(remainingPercent(half), true) + remainingPercent(half)).toBe(100);
+    expect(shownPercent(null, true)).toBeNull();
   });
 });
 

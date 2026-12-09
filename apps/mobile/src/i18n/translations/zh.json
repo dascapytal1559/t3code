@@ -9749,6 +9749,20 @@
   "72bb31e6b2a673a8": "每周",
   "c936d9781e252590": "每月",
   "988c50e4064bcff2": ["账户 ", ["number"]],
+  "b99058cea28bc11d": [
+    ["account"],
+    ", ",
+    ["window"],
+    ": ",
+    ["used"],
+    "% used, ",
+    ["pace"],
+    ", ",
+    ["resetsIn"]
+  ],
+  "3b30dec5276abadf": [["account"], ", ", ["window"], ": ", ["used"], "% used, ", ["resetsIn"]],
+  "628ab3c66b526b07": [["account"], ", ", ["window"], ": ", ["used"], "% used, ", ["pace"]],
+  "e0682af9059b99e9": [["account"], ", ", ["window"], ": ", ["used"], "% used"],
   "801d589578167628": [
     ["account"],
     "，",
@@ -11592,6 +11606,8 @@
   "1c86fec6cd534e04": ["将 ", ["item"], " 后移"],
   "7a9aecbb0df4bf6b": ["将", ["item"], "移到", ["line"]],
   "2c1b72057929c0eb": ["移除", ["item"]],
+  "3ca437b1c4f2c6ea": "Show quota as used instead of left",
+  "642ab1f3ef2cb037": "Bars fill up as you use quota, figures read as used, and the pace line marks how much of the window has passed.",
   "c8c52fccfab3ed12": "不活跃天数",
   "bd1801b4c1402c9f": "自动搞定默认值不一致",
   "a39859173ceced06": "将正在执行和监控的会话收起到“运行中”分组。需要你处理时，它们会回到列表顶部。开启后，活跃会话按时间排序，且无法移动。",
@@ -11664,6 +11680,7 @@
   "fdd539ba2fe4dd04": "稍后处理",
   "c574c9ec59fa6145": "用量限制",
   "0fd8b9a4441ca901": "自动继续",
+  "60c30249e2f08911": "quota",
   "4fa5f8de74277060": "会话行为",
   "71f9ecae9e2b676f": "共同作者",
   "b97458947ebf9019": "克隆到主机文件夹",
@@ -12618,6 +12635,7 @@
     "。请使用你连接的账户打开 ChatGPT。"
   ],
   "94cdb67e3a37baf6": "显示账户详情",
+  "0f31682a17c49180": [["used"], "% used"],
   "d0fa717d49d42313": "隐藏账户邮箱",
   "9028c87074e02483": "显示账户邮箱",
   "b7acf0c0efd31ce8": "刚刚更新",
@@ -12630,6 +12648,13 @@
     " 无法刷新限制。正在显示最近已知的值。"
   ],
   "726ece0c7139ce8a": "此账户已不再在所选环境上报告限制。",
+  "e888395725d21116": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "% used"
+  ],
   "3ef5c308620f2dd2": [
     "剩余 ",
     {
@@ -12645,6 +12670,14 @@
       "i": 1,
       "v": "v"
     }
+  ],
+  "e38451cf750023a4": [
+    "Even pace: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "% used by now"
   ],
   "d0c561575b60fb4c": [
     "均匀进度：此时应剩余 ",

@@ -10414,6 +10414,20 @@
   "72bb31e6b2a673a8": "Weekly",
   "c936d9781e252590": "Monthly",
   "988c50e4064bcff2": ["Account ", ["number"]],
+  "b99058cea28bc11d": [
+    ["account"],
+    ", ",
+    ["window"],
+    ": ",
+    ["used"],
+    "% used, ",
+    ["pace"],
+    ", ",
+    ["resetsIn"]
+  ],
+  "3b30dec5276abadf": [["account"], ", ", ["window"], ": ", ["used"], "% used, ", ["resetsIn"]],
+  "628ab3c66b526b07": [["account"], ", ", ["window"], ": ", ["used"], "% used, ", ["pace"]],
+  "e0682af9059b99e9": [["account"], ", ", ["window"], ": ", ["used"], "% used"],
   "801d589578167628": [
     ["account"],
     ", ",
@@ -12446,6 +12460,8 @@
   "1c86fec6cd534e04": ["Move ", ["item"], " later"],
   "7a9aecbb0df4bf6b": ["Move ", ["item"], " to ", ["line"]],
   "2c1b72057929c0eb": ["Remove ", ["item"]],
+  "3ca437b1c4f2c6ea": "Show quota as used instead of left",
+  "642ab1f3ef2cb037": "Bars fill up as you use quota, figures read as used, and the pace line marks how much of the window has passed.",
   "c8c52fccfab3ed12": "Inactive days",
   "bd1801b4c1402c9f": "Auto-settle defaults differ",
   "a39859173ceced06": "Fold working and monitoring threads into a Working section. They return to the top of the list when they need you. While this is on, active threads are ordered by time and cannot be moved.",
@@ -12523,6 +12539,7 @@
   "fdd539ba2fe4dd04": "snooze",
   "c574c9ec59fa6145": "usage limits",
   "0fd8b9a4441ca901": "auto-resume",
+  "60c30249e2f08911": "quota",
   "4fa5f8de74277060": "thread behavior",
   "71f9ecae9e2b676f": "co-authors",
   "b97458947ebf9019": "clone into host folders",
@@ -13527,6 +13544,7 @@
     ". Open ChatGPT with the account you connected."
   ],
   "94cdb67e3a37baf6": "Show account details",
+  "0f31682a17c49180": [["used"], "% used"],
   "d0fa717d49d42313": "Hide account email",
   "9028c87074e02483": "Reveal account email",
   "b7acf0c0efd31ce8": "Updated just now",
@@ -13539,6 +13557,13 @@
     " could not refresh limits. Showing the last known values."
   ],
   "726ece0c7139ce8a": "This account is no longer reporting limits on the selected environments.",
+  "e888395725d21116": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "% used"
+  ],
   "3ef5c308620f2dd2": [
     {
       "i": 1,
@@ -13553,6 +13578,14 @@
       "i": 1,
       "v": "v"
     }
+  ],
+  "e38451cf750023a4": [
+    "Even pace: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "% used by now"
   ],
   "d0c561575b60fb4c": [
     "Even pace: ",

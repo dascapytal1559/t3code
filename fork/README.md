@@ -1395,6 +1395,37 @@ Upstream: none. Open PR [#31597](https://github.com/pingdotgg/t3code/pull/31597)
 (by an outside contributor, not merged) adds a different, opt-in usage popover
 to the sidebar.
 
+## Quota counts up
+
+Settings › Threads › Usage limits › Show quota as used instead of left turns
+every quota reading around: bars fill as quota is used, figures read "38%
+used", and the pace line marks how much of the window has passed, so bar and
+line still compare in one direction. It is off by default, which keeps
+upstream's countdown.
+
+The captain wanted to watch quota fill up rather than drain. It covers the web
+and desktop sidebar bars, the Usage page cards and their popovers, the
+composer's `/usage-limits` card, the thread details rows, and the phone's
+Usage cards, account screen and `/usage-limits` card, with their tooltips and
+spoken labels. Warning colours still follow what is left, so a nearly spent
+limit stays red either way, and a pooled reset reads "−12%" instead of "+12%".
+The home-screen widgets still count down.
+
+The setting is the server setting `usageLimitsShowUsed`, one of upstream's
+shared keys (`sharedSettings.ts`), so switching it on either client writes it to
+every connected environment's `settings.json`, and a client counts up when any
+connected environment has it on.
+Carry forward: `usageLimitsShowUsed` in `ServerSettings` and
+`ServerSettingsPatch` (`packages/contracts/src/settings.ts`) and in
+`SHARED_SERVER_SETTING_KEYS`; `shownPercent` and `limitsShowUsed` in
+`packages/shared/src/usageLimits.ts`; `limitsShowUsedAtom` in
+`createEnvironmentPresentationAtoms` with `useLimitsShowUsed` in each app's
+`state/presentation.ts`; the `showUsed` option of `limitCellSpokenLabel`; the
+switch rows in `SettingsPanels.tsx` (with its search entry and reset lists) and
+in the phone's `ThreadSettingsSections.tsx`.
+
+Upstream: none.
+
 ## Archived usage
 
 Usage includes copies of history from machines and accounts that no longer run

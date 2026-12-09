@@ -29,6 +29,11 @@ export const environmentPresentations = createEnvironmentPresentationAtoms({
   serverConfigValueAtom: presentationConfigAtom,
 });
 
+/** Fork: Settings › Usage limits › "Show quota as used": quota bars count up instead of down. */
+export function useLimitsShowUsed(): boolean {
+  return useAtomValue(environmentPresentations.limitsShowUsedAtom);
+}
+
 // Host telemetry replaces the config on every sample. Only pressure widgets read the samples.
 export const environmentHostPressureAtom = Atom.make((get) => {
   const next = new Map<EnvironmentId, HostPressure>();

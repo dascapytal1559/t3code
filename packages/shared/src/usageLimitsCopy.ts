@@ -22,6 +22,7 @@ import {
   remainingPercent,
   type ResetCreditChoice,
   resetCountdown,
+  shownPercent,
   unshownFailedHubAccounts,
 } from "./usageLimits.ts";
 
@@ -136,7 +137,8 @@ const PACE_COPY: Record<LimitPace, string> = {
 };
 
 /**
- * Fork: one account's reading of one limit, read aloud. Only the row's lead limit reads its pace.
+ * Fork: one account's reading of one limit, read aloud, as the share left or, with `showUsed`, the
+ * share used. Only the row's lead limit reads its pace.
  */
 export function limitCellSpokenLabel(
   {
@@ -146,6 +148,7 @@ export function limitCellSpokenLabel(
     window,
     lead,
     now,
+    showUsed = false,
   }: {
     readonly pool: LimitPool;
     readonly column: LimitPoolWindow;
@@ -154,6 +157,7 @@ export function limitCellSpokenLabel(
     readonly window: ServerProviderUsageWindow;
     readonly lead: boolean;
     readonly now: number;
+    readonly showUsed?: boolean;
   },
   resolve: M = mFallback,
 ): string {
@@ -162,6 +166,21 @@ export function limitCellSpokenLabel(
   const resetsIn = formatResetsIn(window, now, resolve);
   const paceOfWindow = lead ? paceOf(window, now) : null;
   const pace = paceOfWindow ? resolve(PACE_COPY[paceOfWindow]) : null;
+  if (showUsed) {
+    const used = shownPercent(remaining, true);
+    if (resetsIn && pace) {
+      return resolve(
+        msg`${{ account }}, ${{ window: label }}: ${{ used }}% used, ${{ pace }}, ${{ resetsIn }}`,
+      );
+    }
+    if (resetsIn) {
+      return resolve(msg`${{ account }}, ${{ window: label }}: ${{ used }}% used, ${{ resetsIn }}`);
+    }
+    if (pace) {
+      return resolve(msg`${{ account }}, ${{ window: label }}: ${{ used }}% used, ${{ pace }}`);
+    }
+    return resolve(msg`${{ account }}, ${{ window: label }}: ${{ used }}% used`);
+  }
   if (resetsIn && pace) {
     return resolve(
       msg`${{ account }}, ${{ window: label }}: ${{ remaining }}% left, ${{ pace }}, ${{ resetsIn }}`,

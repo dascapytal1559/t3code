@@ -11368,6 +11368,20 @@
   "72bb31e6b2a673a8": "Tygodniowy",
   "c936d9781e252590": "Miesięczny",
   "988c50e4064bcff2": ["Konto ", ["number"]],
+  "b99058cea28bc11d": [
+    ["account"],
+    ", ",
+    ["window"],
+    ": ",
+    ["used"],
+    "% used, ",
+    ["pace"],
+    ", ",
+    ["resetsIn"]
+  ],
+  "3b30dec5276abadf": [["account"], ", ", ["window"], ": ", ["used"], "% used, ", ["resetsIn"]],
+  "628ab3c66b526b07": [["account"], ", ", ["window"], ": ", ["used"], "% used, ", ["pace"]],
+  "e0682af9059b99e9": [["account"], ", ", ["window"], ": ", ["used"], "% used"],
   "801d589578167628": [
     ["account"],
     ", ",
@@ -13669,6 +13683,8 @@
   "1c86fec6cd534e04": ["Przesuń ", ["item"], " dalej"],
   "7a9aecbb0df4bf6b": ["Przenieś ", ["item"], " do: ", ["line"]],
   "2c1b72057929c0eb": ["Usuń: ", ["item"]],
+  "3ca437b1c4f2c6ea": "Show quota as used instead of left",
+  "642ab1f3ef2cb037": "Bars fill up as you use quota, figures read as used, and the pace line marks how much of the window has passed.",
   "c8c52fccfab3ed12": "Dni bezczynności",
   "bd1801b4c1402c9f": "Domyślne automatyczne dokańczanie różni się",
   "a39859173ceced06": "Składaj wątki robocze i monitorujące do Sekcji roboczej. Wracają na górę listy, gdy Cię potrzebują. Gdy to jest włączone, aktywne wątki są uporządkowane według czasu i nie można ich przenosić.",
@@ -13746,6 +13762,7 @@
   "fdd539ba2fe4dd04": "uśpij",
   "c574c9ec59fa6145": "limity użycia",
   "0fd8b9a4441ca901": "automatyczne wznawianie",
+  "60c30249e2f08911": "quota",
   "4fa5f8de74277060": "zachowanie wątków",
   "71f9ecae9e2b676f": "współautorzy",
   "b97458947ebf9019": "klonuj do folderów hosta",
@@ -14818,6 +14835,7 @@
     ". Otwórz ChatGPT na połączonym koncie."
   ],
   "94cdb67e3a37baf6": "Pokaż szczegóły konta",
+  "0f31682a17c49180": [["used"], "% used"],
   "d0fa717d49d42313": "Ukryj adres e-mail konta",
   "9028c87074e02483": "Odkryj adres e-mail konta",
   "b7acf0c0efd31ce8": "Zaktualizowano przed chwilą",
@@ -14830,6 +14848,13 @@
     " nie udało się odświeżyć limitów. Wyświetlam ostatnie znane wartości."
   ],
   "726ece0c7139ce8a": "To konto nie zgłasza już limitów w wybranych środowiskach.",
+  "e888395725d21116": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "% used"
+  ],
   "3ef5c308620f2dd2": [
     {
       "i": 1,
@@ -14844,6 +14869,14 @@
       "i": 1,
       "v": "v"
     }
+  ],
+  "e38451cf750023a4": [
+    "Even pace: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "% used by now"
   ],
   "d0c561575b60fb4c": [
     "Równe tempo: ",

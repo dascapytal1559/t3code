@@ -27,6 +27,11 @@ export const threadListEnvironmentsAtom = createThreadListEnvironmentsAtom(
   connectedEnvironmentIdsAtom,
 );
 
+/** Fork: Settings › Usage limits › "Show quota as used": quota bars count up instead of down. */
+export function useLimitsShowUsed(): boolean {
+  return useAtomValue(environmentPresentations.limitsShowUsedAtom);
+}
+
 const EMPTY_ENVIRONMENT_PRESENTATION_ATOM = Atom.make<EnvironmentPresentation | null>(null).pipe(
   Atom.withLabel("mobile-environment-presentation:empty"),
 );

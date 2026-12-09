@@ -10,6 +10,7 @@ import {
   paceRemainingPercent,
   remainingPercent,
   resetCreditsForWindow,
+  shownPercent,
   type LimitAccountRow,
   type LimitAccountTable,
   type LimitPool,
@@ -39,7 +40,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ProviderIcon } from "../../components/ProviderIcon";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
-import { environmentPresentations } from "../../state/presentation";
+import { environmentPresentations, useLimitsShowUsed } from "../../state/presentation";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 import { useAtomValueWhileVisible } from "../home/home-route-visibility";
 import { ResetCredits } from "./UsageLimitsSection";
@@ -47,10 +48,8 @@ import { LIMITS_GAP, limitsColumnCount, packLimitsColumns } from "./usageLimitsC
 import { limitsDriverLabel, usageProviderKind, useProviderColors } from "./usageProviders";
 
 /** Where a bar's even-pace tick sits, kept 3 pt inside either end; null without a pace clock. */
-function paceTickX(width: number, timeLeft: number | null) {
-  return timeLeft === null || width < 6
-    ? null
-    : Math.min(Math.max((width * timeLeft) / 100, 3), width - 3);
+function paceTickX(width: number, pace: number | null) {
+  return pace === null || width < 6 ? null : Math.min(Math.max((width * pace) / 100, 3), width - 3);
 }
 
 /** A provider's card, and the page's other cards in its shape. */
@@ -61,23 +60,28 @@ const HEADING = "text-xs text-foreground-muted";
 const SIDE_FIGURE = "text-sm leading-[23px] font-t3-medium tabular-nums text-foreground-muted";
 
 /**
- * Fork: one account's thin bar for one limit: the quota left in one colour, and the even-pace tick
- * across it in a gap of the card's colour. A side limit's bar is quiet, drawn at reduced strength.
+ * Fork: one account's thin bar for one limit: the quota left (or used) in one colour, and the
+ * even-pace tick across it in a gap of the card's colour. A side limit's bar is quiet, drawn at
+ * reduced strength.
  */
 function ThinBar({
   member,
   color,
   quiet,
   now,
+  showUsed,
 }: {
   readonly member: LimitPoolMember | null;
   readonly color: string;
   readonly quiet: boolean;
   readonly now: number;
+  readonly showUsed: boolean;
 }) {
   const [width, setWidth] = useState(0);
   const window = member?.window;
-  const tickX = window ? paceTickX(width, paceRemainingPercent(window, now)) : null;
+  const tickX = window
+    ? paceTickX(width, shownPercent(paceRemainingPercent(window, now), showUsed))
+    : null;
   return (
     <View
       pointerEvents="none"
@@ -89,7 +93,7 @@ function ThinBar({
           <View
             className="h-full rounded-full"
             style={{
-              width: `${remainingPercent(window)}%`,
+              width: `${shownPercent(remainingPercent(window), showUsed)}%`,
               backgroundColor: color,
               opacity: quiet ? 0.42 : 1,
             }}
@@ -233,6 +237,7 @@ function AccountLimitRow({
 }) {
   const gt = useGT();
   const m = useMessages();
+  const showUsed = useLimitsShowUsed();
   return (
     <View className="flex-row gap-[12px]">
       {row.cells.map((cell, index) => {
@@ -241,7 +246,7 @@ function AccountLimitRow({
         const lead = index === 0;
         const member = cell?.member ?? null;
         const window = member?.window ?? null;
-        const percent = window ? remainingPercent(window) : null;
+        const percent = window ? shownPercent(remainingPercent(window), showUsed) : null;
         const resetsIn = window ? formatResetsIn(window, now, m) : null;
         // A space keeps an unread limit's line as tall as a read one, so the bars stay in line.
         const figure = percent === null ? " " : `${percent}%`;
@@ -276,7 +281,7 @@ function AccountLimitRow({
                 {figure}
               </Text>
             </View>
-            <ThinBar member={member} color={color} quiet={false} now={now} />
+            <ThinBar member={member} color={color} quiet={false} now={now} showUsed={showUsed} />
           </>
         ) : (
           <>
@@ -284,7 +289,7 @@ function AccountLimitRow({
               <SideWidth heading={heading} />
               <Text className={SIDE_FIGURE}>{figure}</Text>
             </View>
-            <ThinBar member={member} color={color} quiet now={now} />
+            <ThinBar member={member} color={color} quiet now={now} showUsed={showUsed} />
           </>
         );
         const key = `${columns[index]!.kind}:${columns[index]!.id}`;
@@ -297,7 +302,7 @@ function AccountLimitRow({
           );
         }
         const spoken = limitCellSpokenLabel(
-          { pool, column, name: spokenName, window, lead, now },
+          { pool, column, name: spokenName, window, lead, now, showUsed },
           m,
         );
         return (
@@ -433,6 +438,7 @@ export function UsageLimitsSection({
   const externalLinks = collectExternalUsageLinks(selected, m);
   const colors = useProviderColors();
   const gt = useGT();
+  const showUsed = useLimitsShowUsed();
   return (
     <View className="gap-[12px]">
       {pools.length === 0 &&
@@ -465,7 +471,9 @@ export function UsageLimitsSection({
                             {window.label}
                           </Text>
                           <Text className="text-sm text-foreground-muted">
-                            {gt`${{ remaining: remainingPercent(window) }}% left`}
+                            {showUsed
+                              ? gt`${{ used: shownPercent(remainingPercent(window), true) }}% used`
+                              : gt`${{ remaining: remainingPercent(window) }}% left`}
                             {reset ? ` · ${reset}` : ""}
                           </Text>
                         </View>
@@ -575,6 +583,7 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
   const cursor =
     limitPool?.driver === "cursor" ? cursorUsageWindowDetails(windowId, limitPool, m) : undefined;
   const window = pool?.members.find((member) => member.account.key === accountKey)?.window;
+  const showUsed = useLimitsShowUsed();
   const evenPace = window ? paceRemainingPercent(window, now) : null;
   const reset = pool?.resets.find((candidate) => candidate.member.account.key === accountKey);
   const credits = window ? resetCreditsForWindow(account?.limits.resetCredits, window) : undefined;
@@ -637,9 +646,15 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
                 ) : null}
               </View>
               <Text className="text-3xl font-t3-bold tabular-nums text-foreground">
-                <T>
-                  <Var>{remainingPercent(window)}</Var>% left
-                </T>
+                {showUsed ? (
+                  <T>
+                    <Var>{shownPercent(remainingPercent(window), true)}</Var>% used
+                  </T>
+                ) : (
+                  <T>
+                    <Var>{remainingPercent(window)}</Var>% left
+                  </T>
+                )}
               </Text>
               {window.resetsAt ? (
                 <Text selectable className="text-sm text-foreground-muted">
@@ -657,9 +672,15 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
               ) : null}
               {evenPace !== null ? (
                 <Text className="text-sm text-foreground-muted">
-                  <T>
-                    Even pace: <Var>{evenPace}</Var>% left by now
-                  </T>
+                  {showUsed ? (
+                    <T>
+                      Even pace: <Var>{shownPercent(evenPace, true)}</Var>% used by now
+                    </T>
+                  ) : (
+                    <T>
+                      Even pace: <Var>{evenPace}</Var>% left by now
+                    </T>
+                  )}
                 </Text>
               ) : null}
               {reset && reset.restoresPercent > 0 ? (

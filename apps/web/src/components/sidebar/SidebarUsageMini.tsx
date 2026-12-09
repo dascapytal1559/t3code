@@ -10,6 +10,7 @@ import {
   meteringGroup,
   paceRemainingPercent,
   remainingPercent,
+  shownPercent,
 } from "@t3tools/shared/usageLimits";
 import { formatTokens } from "@t3tools/shared/usageFormat";
 import { formatResetsIn } from "@t3tools/shared/usageLimitsCopy";
@@ -17,6 +18,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
 
 import { useNowMinuteMs } from "../../hooks/useNowMinute";
+import { useLimitsShowUsed } from "../../state/presentation";
 import { useTodayUsageTokens } from "../../state/usage";
 import { formatRelativeTimeLabel } from "../../timestampFormat";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
@@ -32,8 +34,10 @@ interface UsageRow {
   readonly providerLabel: string;
   readonly name: string;
   readonly window: ServerProviderUsageWindow;
-  readonly remaining: number;
-  readonly timeLeft: number | null;
+  /** The share left, or used with "Show quota as used" on. */
+  readonly percent: number;
+  /** Where the pace tick sits: the share of the window left, or gone when counting up. */
+  readonly pace: number | null;
 }
 
 /**
@@ -49,7 +53,11 @@ function minimapWindows(windows: readonly LimitPoolWindow[]): readonly LimitPool
  * One row per account the Limits view shows, in its order: the account's own weekly window, or its
  * first one without a weekly. Accounts reset on their own clocks.
  */
-function usageRows(presentations: LimitPresentations, now: number): readonly UsageRow[] {
+function usageRows(
+  presentations: LimitPresentations,
+  now: number,
+  showUsed: boolean,
+): readonly UsageRow[] {
   return collectLimitPools(collectLimitAccounts(presentations), now).flatMap((pool) => {
     const providerLabel = limitsDriverLabel(pool.driver);
     return pool.accounts.flatMap((account) => {
@@ -65,18 +73,23 @@ function usageRows(presentations: LimitPresentations, now: number): readonly Usa
           providerLabel,
           name: account.displayName ?? providerLabel,
           window,
-          remaining: remainingPercent(window),
-          timeLeft: paceRemainingPercent(window, now),
+          percent: shownPercent(remainingPercent(window), showUsed),
+          pace: shownPercent(paceRemainingPercent(window, now), showUsed),
         },
       ];
     });
   });
 }
 
-function rowSummary(row: UsageRow, gt: ReturnType<typeof useGT>): string {
-  return row.timeLeft === null
-    ? gt`${{ name: row.name }} ${{ remaining: row.remaining }}% left`
-    : gt`${{ name: row.name }} ${{ remaining: row.remaining }}% left, ${{ timeLeft: row.timeLeft }}% of the window left`;
+function rowSummary(row: UsageRow, showUsed: boolean, gt: ReturnType<typeof useGT>): string {
+  if (showUsed) {
+    return row.pace === null
+      ? gt`${{ name: row.name }} ${{ used: row.percent }}% used`
+      : gt`${{ name: row.name }} ${{ used: row.percent }}% used, ${{ elapsed: row.pace }}% of the window elapsed`;
+  }
+  return row.pace === null
+    ? gt`${{ name: row.name }} ${{ remaining: row.percent }}% left`
+    : gt`${{ name: row.name }} ${{ remaining: row.percent }}% left, ${{ timeLeft: row.pace }}% of the window left`;
 }
 
 function rowColor(row: UsageRow): string {
@@ -91,7 +104,8 @@ export function SidebarUsageMini() {
   const { isMobile, setOpenMobile } = useSidebar();
   const gt = useGT();
   const now = useNowMinuteMs();
-  const rows = usageRows(presentations, now);
+  const showUsed = useLimitsShowUsed();
+  const rows = usageRows(presentations, now, showUsed);
   if (rows.length === 0 && todayTokens === null) return null;
   const today =
     todayTokens === null ? null : gt`${{ tokens: formatTokens(todayTokens) }} tokens today`;
@@ -109,7 +123,7 @@ export function SidebarUsageMini() {
             type="button"
             data-sidebar-usage
             aria-label={gt`Usage: ${{
-              summary: [today, ...rows.map((row) => rowSummary(row, gt))]
+              summary: [today, ...rows.map((row) => rowSummary(row, showUsed, gt))]
                 .filter(Boolean)
                 .join(", "),
             }}`}
@@ -137,13 +151,13 @@ export function SidebarUsageMini() {
             />
             <UsageBar row={row} />
             <span className="w-8 shrink-0 text-right text-2xs text-sidebar-muted-foreground tabular-nums">
-              {row.remaining}%
+              {row.percent}%
             </span>
           </span>
         ))}
       </TooltipTrigger>
       <TooltipPopup side="top" align="start">
-        <UsageTooltip today={today} rows={rows} now={now} />
+        <UsageTooltip today={today} rows={rows} now={now} showUsed={showUsed} />
       </TooltipPopup>
     </Tooltip>
   );
@@ -151,17 +165,17 @@ export function SidebarUsageMini() {
 
 /** The tick marks where the bar would be if usage kept pace with the window, as on the Usage page. */
 function UsageBar({ row }: { readonly row: UsageRow }) {
-  const [barRef, paceMark] = usePaceMark(row.timeLeft);
+  const [barRef, paceMark] = usePaceMark(row.pace);
   return (
     <span ref={barRef} data-usage-segment className="relative h-1.5 min-w-0 flex-1">
       <span
         className="absolute inset-0 overflow-hidden rounded-full bg-foreground/8"
         style={paceMark?.gap}
       >
-        {row.remaining > 0 ? (
+        {row.percent > 0 ? (
           <span
             className="absolute inset-y-0 left-0 rounded-full opacity-60"
-            style={{ width: `${row.remaining}%`, backgroundColor: rowColor(row) }}
+            style={{ width: `${row.percent}%`, backgroundColor: rowColor(row) }}
           />
         ) : null}
       </span>
@@ -181,10 +195,12 @@ function UsageTooltip({
   today,
   rows,
   now,
+  showUsed,
 }: {
   readonly today: string | null;
   readonly rows: readonly UsageRow[];
   readonly now: number;
+  readonly showUsed: boolean;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -203,15 +219,19 @@ function UsageTooltip({
         return (
           <div key={row.account.key} className="flex flex-col gap-0.5">
             <span className="text-foreground">
-              {row.timeLeft === null
-                ? gt`${{ name: row.name }} · ${{ window: row.window.label }} · ${{ remaining: row.remaining }}% left`
-                : gt`${{ name: row.name }} · ${{ window: row.window.label }} · ${{ remaining: row.remaining }}% left · ${{ timeLeft: row.timeLeft }}% of the window left`}
+              {showUsed
+                ? row.pace === null
+                  ? gt`${{ name: row.name }} · ${{ window: row.window.label }} · ${{ used: row.percent }}% used`
+                  : gt`${{ name: row.name }} · ${{ window: row.window.label }} · ${{ used: row.percent }}% used · ${{ elapsed: row.pace }}% of the window elapsed`
+                : row.pace === null
+                  ? gt`${{ name: row.name }} · ${{ window: row.window.label }} · ${{ remaining: row.percent }}% left`
+                  : gt`${{ name: row.name }} · ${{ window: row.window.label }} · ${{ remaining: row.percent }}% left · ${{ timeLeft: row.pace }}% of the window left`}
             </span>
             <span className="text-muted-foreground tabular-nums">{details.join(" · ")}</span>
           </div>
         );
       })}
-      {rows.some((row) => row.timeLeft !== null) ? (
+      {rows.some((row) => row.pace !== null) ? (
         <span className="text-muted-foreground">
           <T>The line is where even spending would be.</T>
         </span>

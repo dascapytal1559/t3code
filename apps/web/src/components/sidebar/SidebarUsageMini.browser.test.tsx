@@ -20,6 +20,7 @@ import { SidebarUsageMini } from "./SidebarUsageMini";
 const state = vi.hoisted(() => ({
   presentations: new Map() as LimitPresentations,
   todayTokens: null as number | null,
+  showUsed: false,
   listeners: new Set<() => void>(),
   navigate: vi.fn(),
 }));
@@ -39,6 +40,11 @@ vi.mock("@effect/atom-react", async (importOriginal) => {
   };
 });
 vi.mock("../../state/usage", () => ({ useTodayUsageTokens: () => state.todayTokens }));
+// The atom mock above answers every atom with the map, so the direction is mocked on its own.
+vi.mock("../../state/presentation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../state/presentation")>()),
+  useLimitsShowUsed: () => state.showUsed,
+}));
 
 const checkedAt = "2026-11-06T00:00:00.000Z";
 const resetsAt = "2026-11-10T00:00:00.000Z";
@@ -88,6 +94,7 @@ function setup(
   todayTokens: number | null = null,
 ) {
   state.todayTokens = todayTokens;
+  state.showUsed = false;
   saveUsagePagePreferences({ metric: "limits", windowDays: 30, hiddenProviders: [] });
   const providerInstances = Object.fromEntries(
     savedInstanceIds.map((id) => [id, { driver: ProviderDriverKind.make("claudeAgent") }]),
@@ -305,6 +312,29 @@ describe("SidebarUsageMini", () => {
       expect.stringContaining("43%"),
       expect.stringContaining("57%"),
     ]);
+  });
+
+  it("counts up with Show quota as used: figures, fills and pace marks read as used", async () => {
+    using _timers = fakeTimers({ now });
+    using _bar = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(0, 0, 100, 6));
+    setup([
+      provider("Claude", "claudeAgent", "one@example.com", [window("seven_day", "Weekly", 91)]),
+    ]);
+    state.showUsed = true;
+    await using screen = await render(ui());
+    await expect
+      .element(
+        screen.getByRole("button", {
+          name: "Usage: Claude 91% used, 57% of the window elapsed",
+        }),
+      )
+      .toBeVisible();
+    const fill = screen.container.querySelector<HTMLElement>("[data-usage-segment] span span");
+    expect(fill?.style.width).toBe("91%");
+    const mark = screen.container.querySelector<HTMLElement>("[data-usage-pace]");
+    expect(mark?.style.left).toContain("57%");
   });
 
   it("follows Antigravity's Gemini models allowance, not its Claude and GPT one", async () => {

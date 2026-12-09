@@ -6,6 +6,7 @@ import {
   type ServerConfig,
   type ServerProvider,
 } from "@t3tools/contracts";
+import { limitsShowUsed } from "@t3tools/shared/usageLimits";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 
@@ -236,6 +237,13 @@ export function createEnvironmentPresentationAtoms<E>(input: {
     return previous !== null && mapsEqual(previous, next) ? previous : next;
   }).pipe(Atom.withLabel("environment-presentations-with-providers"));
 
+  /** Fork: Settings › Usage limits › "Show quota as used", for every usage surface. */
+  const limitsShowUsedAtom = Atom.make((get) =>
+    limitsShowUsed(
+      Array.from(get(serverConfigsAtom).values(), (serverConfig) => serverConfig.settings),
+    ),
+  ).pipe(Atom.withLabel("environment-limits-show-used"));
+
   return {
     presentationAtom,
     connectionPhaseAtom,
@@ -243,6 +251,7 @@ export function createEnvironmentPresentationAtoms<E>(input: {
     serverConfigsAtom,
     providersByEnvironmentAtom,
     presentationsWithProvidersAtom,
+    limitsShowUsedAtom,
   };
 }
 

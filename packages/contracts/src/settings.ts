@@ -1841,6 +1841,13 @@ export const ServerSettings = Schema.Struct({
   /** Spreads usage in no group (Other) over the groups, as a shared group is. */
   usageWorkShareOther: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
 
+  /**
+   * Fork: quota bars and figures count up (share used, window time elapsed) instead of down. One
+   * of the shared keys, so a switch writes every connected environment; clients count up when any
+   * connected environment has it on.
+   */
+  usageLimitsShowUsed: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+
   /** How the Usage page names a kind of work's members: by project name or repository folder. */
   usageWorkMemberLabel: UsageWorkMemberLabel.pipe(
     Schema.withDecodingDefault(Effect.succeed("project" as const)),
@@ -2504,6 +2511,7 @@ export const ServerSettingsPatch = Schema.Struct({
   /** Replaced whole. */
   usageWorkGroups: Schema.optionalKey(Schema.Array(UsageWorkGroup)),
   usageWorkShareOther: Schema.optionalKey(Schema.Boolean),
+  usageLimitsShowUsed: Schema.optionalKey(Schema.Boolean),
   usageWorkMemberLabel: Schema.optionalKey(UsageWorkMemberLabel),
   /** Replaced whole; null clears them. */
   objectives: Schema.optionalKey(Schema.NullOr(Objectives)),
