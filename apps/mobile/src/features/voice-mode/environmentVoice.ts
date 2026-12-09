@@ -13,7 +13,7 @@ import {
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useGT } from "gt-react-native";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import * as Dialog from "../../components/ui/Dialog";
 import { m } from "../../i18n/messages";
@@ -141,14 +141,21 @@ export function useSaveAgentVoice() {
     label: "agent voice update",
     reportFailure: true,
   });
+  const abandon = useRef(() => {});
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drops a pending save's settings listener on unmount
+  useEffect(() => () => abandon.current(), []);
   return async (agent: ScopedThreadRef, voiceId: string | undefined): Promise<boolean> => {
+    abandon.current();
     let stop = () => {};
-    const shown = new Promise<void>((resolve) => {
-      const check = () => {
-        if (savedAgentVoice(agent) !== voiceId) return;
+    const shown = new Promise<boolean>((resolve) => {
+      const end = (done: boolean) => {
         stop();
-        resolve();
+        resolve(done);
       };
+      const check = () => {
+        if (savedAgentVoice(agent) === voiceId) end(true);
+      };
+      abandon.current = () => end(false);
       stop = appAtomRegistry.subscribe(environmentServerConfigsAtom, check);
       check();
     });
@@ -160,7 +167,6 @@ export function useSaveAgentVoice() {
       stop();
       return false;
     }
-    await shown;
-    return true;
+    return shown;
   };
 }

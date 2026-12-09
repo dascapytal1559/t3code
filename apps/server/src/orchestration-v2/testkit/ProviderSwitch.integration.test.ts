@@ -5656,11 +5656,16 @@ describe("orchestration v2 provider switching", () => {
     }),
   );
 
-  it.live(
-    "starts a scheduled fresh run while the previous run's session still has background work",
-    () =>
+  it.live.each([
+    ["", false],
+    [" and retires that session on FirstMate's main thread", true],
+  ] as const)(
+    "starts a scheduled fresh run while the previous run's session still has background work%s",
+    ([, coordinator]) =>
       Effect.gen(function* () {
-        const cwd = yield* checkpointWorkspace("scheduled-fresh-background");
+        const cwd = yield* checkpointWorkspace(
+          `scheduled-fresh-background${coordinator ? "-coordinator" : ""}`,
+        );
         const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
         const closedSessions = yield* Ref.make<ReadonlyArray<string>>([]);
         const backgroundWork = yield* Ref.make(false);
@@ -5711,9 +5716,17 @@ describe("orchestration v2 provider switching", () => {
             branch: null,
             worktreePath: cwd,
           });
+          if (coordinator) {
+            yield* orchestrator.dispatch({
+              type: "thread.metadata.update",
+              commandId: CommandId.make("command:scheduled-fresh-background:coordinator"),
+              threadId,
+              coordinator: true,
+            });
+          }
           yield* fire("first");
           yield* worker.drain();
-          yield* waitForIdle(threadId);
+          const firstSession = (yield* waitForIdle(threadId)).providerSessions[0]!;
           // The first run left a background command running after its turn ended.
           yield* Ref.set(backgroundWork, true);
           yield* fire("second");
@@ -5724,8 +5737,9 @@ describe("orchestration v2 provider switching", () => {
             turns.find((turn) => turn.text.endsWith(`Scheduled ${name}`));
           assert.isDefined(turnFor("second"));
           assert.notEqual(turnFor("second")!.nativeThreadId, turnFor("first")!.nativeThreadId);
-          // Closing the busy session would end its background work.
-          assert.deepEqual(yield* Ref.get(closedSessions), []);
+          // Closing the busy session would end its background work. Fork: FirstMate's main
+          // thread retires it, or it keeps the session lock and takes turns nobody sees.
+          assert.deepEqual(yield* Ref.get(closedSessions), coordinator ? [firstSession.id] : []);
         }).pipe(
           Effect.provide(
             ProviderReplayHarness.layerWithRegistry(

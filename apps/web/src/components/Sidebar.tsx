@@ -80,6 +80,10 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { resolveListedAncestorThreadRef } from "@t3tools/client-runtime/state/threads";
+import {
+  adjacentGroupMembers,
+  placeInboxGroups,
+} from "@t3tools/client-runtime/state/thread-groups";
 
 import {
   CheckIcon,
@@ -788,6 +792,8 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
       ).push(thread);
     }
   }
+  // A group lives on one shelf and lists together at its highest member's place.
+  placeInboxGroups(pinned, active, working);
   // Availability gates dragging only; sorting must stay consistent across clients.
   const sortedPinned = sortPinnedThreadsForSidebar(pinned);
   const sortedActive = sortActiveBySend
@@ -798,7 +804,8 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
   return {
     coordinatorThreads: coordinators.toSorted(newestFirst),
     crewThreads: crew.toSorted(newestFirst),
-    pinnedThreads:
+    // A pending reorder can split a group, so its members are put back together.
+    pinnedThreads: adjacentGroupMembers(
       optimisticDrop?.section !== "pinned" || optimisticDrop.order === null
         ? sortedPinned
         : orderItemsByPreferredIds({
@@ -806,8 +813,9 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
             preferredIds: optimisticDrop.order,
             getId: threadShellKey,
           }),
+    ),
     draggableThreadKeys,
-    activeThreads:
+    activeThreads: adjacentGroupMembers(
       optimisticDrop?.section !== "active" || optimisticDrop.order === null
         ? sortedActive
         : orderItemsByPreferredIds({
@@ -815,13 +823,19 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
             preferredIds: optimisticDrop.order,
             getId: threadShellKey,
           }),
-    workingThreads: sortWorkingThreadsBySend(working),
-    scheduledThreads: scheduled.toSorted(
-      (left, right) => snoozeTimestampMs(left.snoozedUntil) - snoozeTimestampMs(right.snoozedUntil),
+    ),
+    workingThreads: adjacentGroupMembers(sortWorkingThreadsBySend(working)),
+    scheduledThreads: adjacentGroupMembers(
+      scheduled.toSorted(
+        (left, right) =>
+          snoozeTimestampMs(left.snoozedUntil) - snoozeTimestampMs(right.snoozedUntil),
+      ),
     ),
     // Parked threads share one wake marker, so the latest parked comes first.
-    parkedThreads: parked.toSorted(
-      (left, right) => snoozeTimestampMs(right.snoozedAt) - snoozeTimestampMs(left.snoozedAt),
+    parkedThreads: adjacentGroupMembers(
+      parked.toSorted(
+        (left, right) => snoozeTimestampMs(right.snoozedAt) - snoozeTimestampMs(left.snoozedAt),
+      ),
     ),
     visibleThreads: visible,
     snoozeNow: preciseNow,

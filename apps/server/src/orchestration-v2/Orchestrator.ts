@@ -3294,7 +3294,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ]);
       // A busy session left behind by a user's fresh run would wake on its background work and
       // take turns outside the new conversation, so it ends; its release reports that work.
-      const endsBusySessions = freshContext && queuedMessage.scheduledTaskId === undefined;
+      const endsBusySessions =
+        (freshContext && queuedMessage.scheduledTaskId === undefined) ||
+        retiresBusySessions(queuedRun.freshContext === true, projection.thread);
       const busySessionIds = new Set<ProviderSessionId>();
       for (const session of endsBusySessions ? [] : releasableSessions) {
         if (yield* sessionHasBackgroundWork(session, projection.providerThreads)) {

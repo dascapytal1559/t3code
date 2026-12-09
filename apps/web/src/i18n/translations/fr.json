@@ -22934,7 +22934,7 @@
   "4817dcff4ca87b3a": [["elapsed"], " % utilisé à ce stade"],
   "9915572f1f5d2fac": [["timeLeft"], " % restant à ce stade"],
   "1c882890d60a10ff": "Restaure",
-  "7dc4e6864b63526b": [["percent"], " % du quota"],
+  "396f01db7682f4eb": ["−", ["percent"], " % du quota"],
   "978ddc74c8ebe025": ["+", ["percent"], " % du quota"],
   "4a6f3ca33db73ac2": "Updated",
   "1d276746d73a51bd": "Utilisation du crédit de réinitialisation…",

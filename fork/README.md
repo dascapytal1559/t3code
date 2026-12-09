@@ -2845,10 +2845,11 @@ carry anything it left mid-way to the new session. A fresh message still queues
 behind a running turn as before. Every other thread, secondmates included,
 keeps upstream's behaviour. Since 0.1.15 upstream itself ends a busy old
 session on every queued fresh start that is not a scheduled run (#51118), which
-covers FirstMate's queued `/clear`; a fresh start sent to an idle thread whose
-old session is busy is still refused upstream. Code: `retiresBusySessions` and
-its one remaining use, in `message.dispatch` in
-`apps/server/src/orchestration-v2/Orchestrator.ts`.
+covers FirstMate's queued `/clear`; upstream still leaves a busy old session
+running on a scheduled task's queued fresh start, and refuses a fresh start
+sent to an idle thread whose old session is busy. Code: `retiresBusySessions`
+and its two uses in `apps/server/src/orchestration-v2/Orchestrator.ts` (the
+queued start, beside upstream's rule, and `message.dispatch`).
 
 FirstMate half, in the FirstMate fork:
 [Fresh sessions take over](https://github.com/dascapytal1559/firstmate/blob/main/FORK.md#fresh-sessions-take-over).

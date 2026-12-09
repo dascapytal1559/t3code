@@ -24413,7 +24413,7 @@
   "4817dcff4ca87b3a": [["elapsed"], "% used by now"],
   "9915572f1f5d2fac": ["Do tej pory zostało ", ["timeLeft"], "%"],
   "1c882890d60a10ff": "Przywraca",
-  "7dc4e6864b63526b": [["percent"], "% of pool"],
+  "396f01db7682f4eb": ["−", ["percent"], "% puli"],
   "978ddc74c8ebe025": ["+", ["percent"], "% puli"],
   "4a6f3ca33db73ac2": "Updated",
   "1d276746d73a51bd": "Wykorzystywanie kredytu resetu…",
