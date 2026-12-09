@@ -16,7 +16,7 @@ const CITATION_HREF_PREFIX = `${CITATION_PROTOCOL}//v1/`;
 const FILE_CITATION_PATH = "file";
 // Percent encoding needs up to nine characters per UTF-16 code unit; 1k covers keys and offsets.
 // A file citation's path fits in the budget of the three ids.
-const MAX_CITATION_HREF_LENGTH =
+export const MAX_CITATION_HREF_LENGTH =
   9 *
     (ASSISTANT_CITATION_MAX_TEXT_LENGTH +
       ASSISTANT_CITATION_MAX_COMMENT_LENGTH +

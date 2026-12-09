@@ -1165,6 +1165,7 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
         const orchestrationSystemPrompt = t3OrchestrationSystemPrompt(
           hasT3Mcp,
           mcpSession?.capabilities?.has("device") === true,
+          mcpSession?.capabilities?.has("preview") === true,
           input.runtimePolicy.leanT3Instructions === true,
         );
         if (hasT3Mcp) {

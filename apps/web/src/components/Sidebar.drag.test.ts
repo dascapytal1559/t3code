@@ -382,6 +382,54 @@ describe("sidebar drag projection", () => {
     expect(result.get(sidebarMarkerId("scheduled-header"))?.scaleY).toBe(0);
   });
 
+  it.each(["active", "scheduled"] as const)(
+    "keeps bottom-pinned shelves in place when %s ends with a collapsed group",
+    (section) => {
+      const collapsed: SidebarListItem[] = [
+        { kind: "group", key: "heading", section, group: "G" },
+        { kind: "thread", key: "g1", section, group: "G", hidden: true },
+      ];
+      const items = [
+        pinnedHeader,
+        divider,
+        thread("a1", "active"),
+        thread("a2", "active"),
+        ...(section === "active" ? collapsed : []),
+        scheduledHeader,
+        thread("z", "scheduled"),
+        ...(section === "scheduled" ? collapsed : []),
+      ];
+      const isHidden = (item: SidebarListItem) => item.kind === "thread" && item.hidden === true;
+      const mounted = layout(
+        items.filter((item) => !isHidden(item)),
+        "a1",
+        "a2",
+      );
+      // Collapsed members mount no row, so dnd-kit leaves holes; the shelf sits 200px lower.
+      const rects: typeof mounted.rects = Array(items.length);
+      let next = 0;
+      for (const [index, item] of items.entries()) {
+        if (isHidden(item)) continue;
+        const rect = mounted.rects[next++]!;
+        rects[index] =
+          index >= items.indexOf(scheduledHeader)
+            ? { ...rect, top: rect.top + 200, bottom: rect.bottom + 200 }
+            : rect;
+      }
+      const strategy = createSidebarSortingStrategy({
+        items,
+        snoozedThreadCounts: { scheduled: section === "scheduled" ? 2 : 1, parked: 0 },
+      });
+      const args = { ...mounted, rects, activeIndex: 2, overIndex: 3 };
+      expect(strategy({ ...args, index: 3 })?.y).toBe(-83);
+      for (const id of [sidebarMarkerId("scheduled-header"), "z", "heading"]) {
+        expect(
+          strategy({ ...args, index: items.findIndex((item) => sidebarListItemId(item) === id) }),
+        ).toEqual(stationary);
+      }
+    },
+  );
+
   it("updates the projection when the target or measured geometry changes", () => {
     const strategy = createSidebarSortingStrategy({ items: pinned });
     const args = layout(pinned, "p1", "p1");

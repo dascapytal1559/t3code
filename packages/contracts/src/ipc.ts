@@ -1173,6 +1173,12 @@ export interface DesktopBridge {
   /** Fork: grows the main window while the right panel is open, so the chat keeps its width. */
   setRightPanelOpen: (request: RightPanelWindowRequest) => Promise<RightPanelWindowResult>;
   /**
+   * A thread pop-out is an empty window this page draws into. The main process refuses
+   * `window.open`, so this lets the next `window.open("about:blank", name)` through.
+   */
+  allowThreadPopout: (name: string) => Promise<void>;
+  revealThreadPopout: (name: string) => Promise<void>;
+  /**
    * The OS locale as a BCP-47 tag, which the renderer cannot read for itself:
    * the packaged app ships only the `en-US` Chromium locale pak, so
    * `navigator.language` and the default `Intl` locale are pinned to `en-US`

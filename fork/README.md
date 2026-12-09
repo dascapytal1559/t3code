@@ -152,9 +152,10 @@ thread's options menu.
   context, model and send on its right. Its buttons keep their own room at any
   width: the "Type here" placeholder gives way first, then attachment previews,
   which show only the whole tiles that fit (a count tile stands for the rest).
-- **The options menu**, top right on a thread: the open thread's Files,
-  Terminal and Unpin, then Workers and the agents past the first two. End voice
-  mode tops it while voice mode is on.
+- **The options menu**, top right on a thread: the open thread's Agents (its
+  subagents, when it has any; upstream's toolbar button on the split view and
+  Android), Files, Terminal and Unpin, then Workers and the agents past the
+  first two. End voice mode tops it while voice mode is on.
 - **Workers** is the home's list as a page of its own: the threads the Workers
   section held, open, under a Workers title with search, and no agents. A
   worker opens over it with Back. It opens from a thread's options menu rather
@@ -265,8 +266,9 @@ enough."
   narrow so at least six agents fit; past that they scroll, starting with the
   open one in view.
 - **Worker threads** keep their title and project line.
-- **Options:** the git menu is gone. Files and Terminal (its scripts and Open
-  new terminal) sit behind one ••• button on every thread.
+- **Options:** the git menu is gone. Agents (when the thread has subagents),
+  Files and Terminal (its scripts and Open new terminal) sit behind one •••
+  button on every thread.
 - **Without a home** ([Phone without a home](#phone-without-a-home)) an agent's
   thread shows its name and •••, with no Back or tabs; its ••• also holds
   Unpin, Workers and the agents past the first two. A worker's thread keeps
@@ -2621,10 +2623,13 @@ removed so it builds against the fork's runtime; its Settled section and
 Auto-settle settings remain.
 
 Upstream's thread groups (Labs, off by default; #51000) come in without Settle:
-a group heading's menu offers Snooze and Wake (Unpark in Parked) but no Settle
-or Reopen group, and has no settled count or paging
+a group heading's menu offers Pin and Unpin group, Snooze and Wake (Unpark in
+Parked; no Pin there, since pinning wakes a snoozed thread) but no Settle or
+Reopen group, and has no settled count or paging
 (`sidebar/SidebarThreadGroup.tsx`, whose `canTriage` replaces upstream's
-`canSettle`); group drops and the Working rule run over the fork's sections,
+`canSettle`); group drops and the Working rule run over the fork's sections, where a
+grouped thread stays with its group in Active rather than moving to Working
+(upstream's #51571, applied to the fork's `partitionSidebarThreads`),
 and crew rows stay in the crew tree, never under a group heading. Upstream's
 change that keeps a pinned thread's Active position when a settle is undone
 (#50606, `threadUndo.ts`) stays out with the settle undo.

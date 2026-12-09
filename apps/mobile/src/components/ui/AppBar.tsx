@@ -80,11 +80,13 @@ export function AppBar(props: AppBarProps) {
   );
   const listBeside = layout.usesSplitView && props.onBackToList !== undefined && !threadBelow;
   const rootBack =
-    !layout.usesSplitView && props.onBackToList && navigation?.canGoBack() === false
-      ? props.onBackToList
-      : props.guardBack && props.onBack
-        ? props.onBack
-        : null;
+    ownsInspectorBar && props.onBack
+      ? props.onBack
+      : !layout.usesSplitView && props.onBackToList && navigation?.canGoBack() === false
+        ? props.onBackToList
+        : props.guardBack && props.onBack
+          ? props.onBack
+          : null;
   const { themeVariables } = useAppearancePreferences();
   const { colors } = useControlTheme();
   const usesNativeMailSearchToolbar = useNativeMailSearchToolbar();
@@ -168,11 +170,10 @@ export function AppBar(props: AppBarProps) {
             !listBeside &&
             !(props.guardBack && props.onBack) &&
             !props.noBack,
-          ...(props.guardBack
-            ? { gestureEnabled: false }
-            : props.noBack !== undefined
-              ? { gestureEnabled: !props.noBack }
-              : undefined),
+          // Header options merge, so a guard that ends must turn swipe-back on again.
+          ...(props.guardBack !== undefined || props.noBack !== undefined
+            ? { gestureEnabled: !props.guardBack && !props.noBack }
+            : undefined),
           title: props.title,
           headerTitle: props.titleContent ? () => props.titleContent : undefined,
           unstable_headerSubtitle: props.subtitle || undefined,

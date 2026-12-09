@@ -11,6 +11,7 @@ import { makeQueuedMessageMetadata } from "../lib/commandMetadata";
 import {
   describeUnavailableModelSelection,
   isModelSelectionUnavailable,
+  resolveThreadModelSelection,
 } from "../lib/modelOptions";
 import type { EnvironmentRuntimeState } from "./remote-runtime-types";
 import { readEnvironmentScope } from "./session";
@@ -28,8 +29,8 @@ export async function queueThreadCommand(input: {
     return null;
   }
   // Commands belong to the thread itself, not the model or modes picked in the draft.
-  const modelSelection = thread.modelSelection;
   const serverConfig = runtime?.serverConfig;
+  const modelSelection = resolveThreadModelSelection(serverConfig, thread);
   if (connected && isModelSelectionUnavailable(serverConfig, modelSelection, thread.projectId)) {
     const { title, detail } = describeUnavailableModelSelection(
       serverConfig,

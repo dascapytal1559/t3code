@@ -1,7 +1,7 @@
 import {
   adjacentGroupMembers,
   groupRowsEqual,
-  placeInboxGroups,
+  placePinnedGroups,
   threadGroupRows,
   type ThreadGroupRow,
 } from "@t3tools/client-runtime/state/thread-groups";
@@ -362,12 +362,13 @@ export function getThreadListV2OrderedSection(input: {
   const ordered =
     input.section === "pinned"
       ? sortPinnedThreadsByOrderKey(threads)
-      : sortActiveThreadsByOrderKey(threads);
+      : sortActiveThreadsByOrderKey(threads, undefined, visible);
   const pending =
     input.pendingOrder?.section === input.section
       ? reconcilePendingThreadOrder(input.pendingOrder, ordered)
       : null;
-  return applyPendingThreadOrder(ordered, input.section, pending);
+  // Moves plan against the visible order, which keeps group members together.
+  return [...adjacentGroupMembers(applyPendingThreadOrder(ordered, input.section, pending))];
 }
 
 /** Where a card's Move up and Move down land: past the card it shows above or below it. */
@@ -899,7 +900,12 @@ export function buildThreadListV2Items(input: {
     }
     if (thread.pinnedAt != null) {
       pinned.push(thread);
-    } else if (workingShelfEnabled && (input.isWorking ?? isThreadWorking)(thread)) {
+    } else if (
+      workingShelfEnabled &&
+      // A group stays in place while its members work, so its threads never wait in Working.
+      !thread.group &&
+      (input.isWorking ?? isThreadWorking)(thread)
+    ) {
       working.push(thread);
     } else {
       active.push(thread);
@@ -960,14 +966,18 @@ export function buildThreadListV2Items(input: {
     };
   }
 
-  // A group lives on one shelf and lists together at its highest member's place.
-  placeInboxGroups(pinned, active, working);
+  // A pinned member keeps its whole group in Pinned; a group lists together at its first member's place.
+  placePinnedGroups(pinned, active);
   const orderedActive = adjacentGroupMembers(
     projectFolders !== null
       ? sortWorkingThreadsBySend(active)
       : workingShelfEnabled
-        ? sortInboxThreadsByReturn(active, input.inboxReturnAt)
-        : applyPendingThreadOrder(sortActiveThreadsByOrderKey(active), "active", pending),
+        ? sortInboxThreadsByReturn(active, input.inboxReturnAt, listedThreads)
+        : applyPendingThreadOrder(
+            sortActiveThreadsByOrderKey(active, undefined, listedThreads),
+            "active",
+            pending,
+          ),
   );
   const orderedWorking = adjacentGroupMembers(sortWorkingThreadsBySend(working));
   const orderedScheduled = adjacentGroupMembers(

@@ -47,6 +47,8 @@ type ThreadHeaderProps = {
   readonly cwd: string | null;
   readonly inspectorMode: ThreadInspectorMode | null;
   readonly onOpenFilesInspector: () => void;
+  readonly hasSubagents?: boolean;
+  readonly onOpenAgentsInspector?: () => void;
 };
 
 export function ThreadHeader(props: ThreadHeaderProps) {
@@ -61,10 +63,10 @@ export function ThreadHeader(props: ThreadHeaderProps) {
 
 type PhoneThreadActionsInput = Pick<
   ThreadHeaderProps,
-  "gitControls" | "hasThreadCwd" | "onOpenFilesInspector"
+  "gitControls" | "hasThreadCwd" | "onOpenFilesInspector" | "hasSubagents" | "onOpenAgentsInspector"
 >;
 
-/** Fork: what an iPhone thread offers beyond its reply box: its files and its terminal. */
+/** Fork: what an iPhone thread offers beyond its reply box: its subagents, files and terminal. */
 function phoneThreadActions(
   props: PhoneThreadActionsInput,
   gt: ReturnType<typeof useGT>,
@@ -72,6 +74,16 @@ function phoneThreadActions(
 ): AppBarMenuItem[] {
   const terminalMenu = threadTerminalMenu(props.gitControls, m);
   return [
+    ...(props.hasSubagents && props.onOpenAgentsInspector
+      ? [
+          {
+            id: "agents",
+            title: gt`Agents`,
+            icon: "person.2",
+            onPress: props.onOpenAgentsInspector,
+          },
+        ]
+      : []),
     ...(props.hasThreadCwd
       ? [
           {
@@ -206,18 +218,27 @@ function ThreadToolbarHeader(props: ThreadHeaderProps) {
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const openInEditor = useAtomCommand(shellEnvironment.openInEditor, { reportFailure: false });
   const filesVisible = props.inspectorMode === "files" && panes.auxiliaryPaneVisible;
-  const actions: AppBarAction[] = props.hasThreadCwd
-    ? [
-        {
-          accessibilityLabel: filesVisible ? gt`Close files` : gt`Open files`,
-          icon: "folder",
-          selected: filesVisible,
-          disabled: !props.gitControls.canOpenFiles,
-          separateBackground: false,
-          onPress: filesVisible ? toggleAuxiliaryPane : props.onOpenFilesInspector,
-        },
-      ]
-    : [];
+  const agentsVisible = props.inspectorMode === "agents" && panes.auxiliaryPaneVisible;
+  const actions: AppBarAction[] = [];
+  if (props.hasSubagents && props.onOpenAgentsInspector) {
+    actions.push({
+      accessibilityLabel: gt`Agents`,
+      icon: "person.2",
+      selected: agentsVisible,
+      separateBackground: false,
+      onPress: agentsVisible ? toggleAuxiliaryPane : props.onOpenAgentsInspector,
+    });
+  }
+  if (props.hasThreadCwd) {
+    actions.push({
+      accessibilityLabel: filesVisible ? gt`Close files` : gt`Open files`,
+      icon: "folder",
+      selected: filesVisible,
+      disabled: !props.gitControls.canOpenFiles,
+      separateBackground: false,
+      onPress: filesVisible ? toggleAuxiliaryPane : props.onOpenFilesInspector,
+    });
+  }
   if (props.cwd && serverConfig?.availableEditors.includes("devin")) {
     actions.push({
       accessibilityLabel: gt`Open in ${{ editor: "Devin" }}`,

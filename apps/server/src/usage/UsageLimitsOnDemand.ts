@@ -21,7 +21,7 @@ import * as Stream from "effect/Stream";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 
 export const RETRY_AFTER_FAILURE_MS = 60_000;
-export const MIN_READ_INTERVAL_MS = 30_000;
+const MIN_READ_INTERVAL_MS = 30_000;
 // Antigravity publishes its reading after its read call returns, so the read ends when the
 // reading lands. Inside FirstMate's 20-second bound on a sizing read.
 export const READ_LANDS_WITHIN = "15 seconds";
