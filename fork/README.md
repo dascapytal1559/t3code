@@ -1361,7 +1361,7 @@ the page. Each bar carries the Usage page's pace mark: a small line, in a gap
 cut from the bar, where the bar would end if usage kept pace with the time
 elapsed in that account's window. The tooltip names each account (its display
 name, else the provider) with its figure, how much of the window is left and
-its reset time, and says what the line means; a click opens the Usage page. The
+its reset time, and says what the line means; a click opens the Usage page on Limits. The
 bars read the same provider statuses as the Limits view and fetch nothing. Above
 them a Today line shows the tokens the Usage page counts for the local calendar
 day, reread every five minutes without its price refresh, and hidden while the
@@ -4510,7 +4510,7 @@ and `AppRouteModal.tsx`, the `reply-dashes` utility in `index.css`, and
 `ReadAloudFromHereButton` in `TimelineAssistantRows.tsx`;
 the `read-aloud-on`/`read-aloud-off` thread menu items in
 `threadActionMenu.logic.ts`, `useThreadActionMenu.ts` and `Sidebar.tsx`, with
-the `headphones` icon in `contextMenuFallback.ts` and
+the `volume-2` icon in `contextMenuFallback.ts` and
 `CommandPaletteThreadActions.tsx`; `readAloudWakeUps` in `ClientSettings`
 with its row in `VoiceSettingsPanel.tsx` and search entry; the
 `dictationActivity` bridge (`ipc.ts`, `preload.ts`, `channels.ts`,
