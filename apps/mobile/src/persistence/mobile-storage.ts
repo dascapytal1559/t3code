@@ -131,23 +131,34 @@ export const make = Effect.fn("MobileStorage.make")(function* () {
     yield* secureStorage.setItem(key, encoded);
   });
 
+  // Ids never change once written, and the Keychain refuses reads while the phone is locked,
+  // which background audio lets the app run through; so each is read once per launch.
+  const knownIds = new Map<string, string>();
+  const loadRandomId = Effect.fn("MobileStorage.loadRandomId")(function* (key: string) {
+    const known = knownIds.get(key);
+    if (known !== undefined) return known;
+    const existing = yield* secureStorage.getItem(key);
+    if (!existing?.trim()) return null;
+    knownIds.set(key, existing);
+    return existing;
+  });
+
   const loadOrCreateRandomId = Effect.fn("MobileStorage.loadOrCreateRandomId")(function* (
     key: string,
   ) {
-    const existing = yield* secureStorage.getItem(key);
-    if (existing?.trim()) return existing;
+    const existing = yield* loadRandomId(key);
+    if (existing !== null) return existing;
     const created = yield* Effect.tryPromise({
       try: () => import("../lib/uuid").then(({ uuidv4 }) => uuidv4()),
       catch: (cause) => new MobileDeviceIdGenerationError({ cause }),
     });
     yield* secureStorage.setItem(key, created);
+    knownIds.set(key, created);
     return created;
   }, deviceIdLock.withPermits(1));
   const loadOrCreateAgentAwarenessDeviceId = loadOrCreateRandomId(AGENT_AWARENESS_DEVICE_ID_KEY);
 
-  const loadAgentAwarenessDeviceId = secureStorage
-    .getItem(AGENT_AWARENESS_DEVICE_ID_KEY)
-    .pipe(Effect.map((existing) => (existing?.trim() ? existing : null)));
+  const loadAgentAwarenessDeviceId = loadRandomId(AGENT_AWARENESS_DEVICE_ID_KEY);
 
   const loadAgentAwarenessRegistrationRecord = readJson<AgentAwarenessRegistrationRecord>(
     AGENT_AWARENESS_REGISTRATION_KEY,

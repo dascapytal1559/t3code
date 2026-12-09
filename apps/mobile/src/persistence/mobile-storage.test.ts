@@ -66,4 +66,16 @@ describe("mobile device identity", () => {
       expect(setItemAsync).not.toHaveBeenCalled();
     }),
   );
+
+  it.effect("reads the device identity once, so a phone that locks later still has it", () =>
+    Effect.gen(function* () {
+      values.set(deviceIdKey, "existing-device");
+      const storage = yield* makeStorage;
+
+      expect(yield* storage.loadOrCreateAgentAwarenessDeviceId).toBe("existing-device");
+      expect(yield* storage.loadOrCreateAgentAwarenessDeviceId).toBe("existing-device");
+      expect(yield* storage.loadAgentAwarenessDeviceId).toBe("existing-device");
+      expect(getItemAsync).toHaveBeenCalledTimes(1);
+    }),
+  );
 });

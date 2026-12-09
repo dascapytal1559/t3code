@@ -123,3 +123,25 @@ it("still lets a computer be removed when the phone cannot read its device id", 
   mocks.deviceIdUnreadable = false;
   expect(mocks.calls).toEqual([]);
 });
+
+it("skips a sync a locked phone cannot read its device id for, and finishes it on the next", async () => {
+  vi.resetModules();
+  const fresh = await import("./environmentPushRegistration");
+  const registry = (await import("../../state/atom-registry")).appAtomRegistry;
+  const connected = (await import("../../state/presentation"))
+    .connectedEnvironmentIdsAtom as unknown as Atom.Writable<ReadonlyArray<EnvironmentId>>;
+  mocks.calls.length = 0;
+  mocks.phoneAlertsEnabled = false;
+  mocks.deviceIdUnreadable = true;
+  const uninstall = fresh.installEnvironmentPushRegistration();
+  // A connection change syncs without anyone awaiting it; a rejection here was unhandled.
+  registry.set(connected, [desk]);
+  expect(await fresh.setPhoneAlertsEnabled(false)).toBe("done");
+  expect(mocks.calls).toEqual([]);
+
+  mocks.deviceIdUnreadable = false;
+  expect(await fresh.setPhoneAlertsEnabled(false)).toBe("done");
+  expect(mocks.calls).toEqual([{ command: "unregister", environmentId: desk }]);
+  uninstall();
+  mocks.phoneAlertsEnabled = true;
+});

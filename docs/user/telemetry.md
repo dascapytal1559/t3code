@@ -19,7 +19,7 @@ The mobile app saves its own JavaScript errors and sends each one to a single T3
 
 - An error raised on a screen of one server, such as one of its threads, goes only to that server, and waits on the phone while that server is offline.
 - An error raised on a screen that shows no single server (Home, Settings, Usage, a new task, connections, or while the app starts) goes to your server only when the phone is paired with just one. With two or more servers paired, those errors are dropped.
-- An error whose server you have since removed from the phone is dropped, never sent to another server. Each report holds the error's type and its call frames with folders removed, plus the app build, the time, and the screen. It never holds the error's message, which can quote what you were writing.
+- An error whose server you have since removed from the phone is dropped, never sent to another server. Each report holds the error's type and its call frames with folders removed, plus the app build, the time, and the screen. It also holds the error's message and what caused it, with quoted text, names, addresses, folders and long numbers cut out; lowercase words in a message can still come from what you were writing.
 
 ## Relay connection diagnostics
 

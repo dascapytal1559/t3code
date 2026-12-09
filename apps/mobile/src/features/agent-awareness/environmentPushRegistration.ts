@@ -109,41 +109,46 @@ let unregisteredFrom = new Set<EnvironmentId>();
  */
 function sync(): Promise<void> {
   return schedule(async () => {
-    let next: PhonePushDeviceRegistration | null;
     try {
-      next = await readRegistration();
-    } catch {
-      return;
+      await syncNow();
+    } catch (error) {
+      // Such as a Keychain read refused while the phone is locked and audio keeps the app
+      // running; the next connection change or return to the foreground syncs again.
+      console.warn("[phone-push] skipped a registration sync", error);
     }
-    const changed =
-      next?.pushToken !== registration?.pushToken || next?.deviceId !== registration?.deviceId;
-    const connected = appAtomRegistry.get(connectedEnvironmentIdsAtom);
-    if (next === null) {
-      const deviceId = registration?.deviceId ?? (await loadOrCreateAgentAwarenessDeviceId());
-      registration = null;
-      unregisteredFrom = new Set([...unregisteredFrom].filter((id) => connected.includes(id)));
-      await Promise.all(
-        connected
-          .filter((environmentId) => !unregisteredFrom.has(environmentId))
-          .map(async (environmentId) => {
-            if (await unregisterFrom(environmentId, deviceId)) unregisteredFrom.add(environmentId);
-          }),
-      );
-      appAtomRegistry.set(environmentPushStatesAtom, new Map());
-      return;
-    }
-    registration = next;
-    unregisteredFrom = new Set();
-    const states = appAtomRegistry.get(environmentPushStatesAtom);
-    for (const [environmentId] of states) {
-      if (!connected.includes(environmentId)) setEnvironmentPushState(environmentId, null);
-    }
+  });
+}
+
+async function syncNow(): Promise<void> {
+  const next = await readRegistration();
+  const changed =
+    next?.pushToken !== registration?.pushToken || next?.deviceId !== registration?.deviceId;
+  const connected = appAtomRegistry.get(connectedEnvironmentIdsAtom);
+  if (next === null) {
+    const deviceId = registration?.deviceId ?? (await loadOrCreateAgentAwarenessDeviceId());
+    registration = null;
+    unregisteredFrom = new Set([...unregisteredFrom].filter((id) => connected.includes(id)));
     await Promise.all(
       connected
-        .filter((environmentId) => changed || states.get(environmentId)?.status !== "registered")
-        .map((environmentId) => registerWith(environmentId, next)),
+        .filter((environmentId) => !unregisteredFrom.has(environmentId))
+        .map(async (environmentId) => {
+          if (await unregisterFrom(environmentId, deviceId)) unregisteredFrom.add(environmentId);
+        }),
     );
-  });
+    appAtomRegistry.set(environmentPushStatesAtom, new Map());
+    return;
+  }
+  registration = next;
+  unregisteredFrom = new Set();
+  const states = appAtomRegistry.get(environmentPushStatesAtom);
+  for (const [environmentId] of states) {
+    if (!connected.includes(environmentId)) setEnvironmentPushState(environmentId, null);
+  }
+  await Promise.all(
+    connected
+      .filter((environmentId) => changed || states.get(environmentId)?.status !== "registered")
+      .map((environmentId) => registerWith(environmentId, next)),
+  );
 }
 
 /** The Settings switch. Off removes this phone from every connected environment. */

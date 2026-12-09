@@ -4,8 +4,11 @@ import {
   MobileErrorReport,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
+vi.mock("expo-secure-store", () => ({}));
+
+import { MobileSecureStorageError } from "../../persistence/mobile-secure-storage";
 import {
   buildMobileErrorReport,
   type MobileErrorContext,
@@ -35,7 +38,7 @@ const frames = (count: number) =>
   Array.from({ length: count }, (_, index) => `    at frame${index} (main.jsbundle:1:${index})`);
 
 describe("buildMobileErrorReport", () => {
-  it("keeps an error's type, call frames, time and screen, and never its message", () => {
+  it("keeps an error's type, call frames, time, screen and message, without names or folders", () => {
     const error = new TypeError("Draft: meet Sam\nat noon in /Users/sam/plans.md");
     error.stack = [
       "TypeError: Draft: meet Sam",
@@ -51,6 +54,8 @@ describe("buildMobileErrorReport", () => {
       kind: "error",
       fatal: true,
       name: "TypeError",
+      message: "Draft: meet … at noon in …/plans.md",
+      cause: null,
       stack: [
         "    at send (main.jsbundle:1:2345)",
         "    at anonymous (address at main.jsbundle:1:99)",
@@ -64,8 +69,54 @@ describe("buildMobileErrorReport", () => {
       osVersion: "26.1",
       screen: "Thread",
     });
-    expect(JSON.stringify(report)).not.toMatch(/Draft|Sam|noon|Users|private|192\.168/);
+    expect(JSON.stringify(report)).not.toMatch(/Sam|Users|sam\/|private|192\.168/);
     expect(isReport(report)).toBe(true);
+  });
+
+  it("names a refused Keychain read and its native cause", () => {
+    const native = Object.assign(
+      new Error(
+        "Calling the 'getValueWithKeyAsync' function has failed\n→ Caused by: User interaction is not allowed.",
+      ),
+      { code: "ERR_KEY_CHAIN" },
+    );
+    const report = build(
+      new MobileSecureStorageError({
+        operation: "read",
+        key: "t3code.agent-awareness.device-id",
+        cause: native,
+      }),
+    );
+    expect(report).toMatchObject({
+      name: "MobileSecureStorageError",
+      message:
+        "Mobile secure storage operation read failed for key t3code.agent-awareness.device-id.",
+      cause:
+        "Error (ERR_KEY_CHAIN): Calling the 'getValueWithKeyAsync' function has failed → Caused by: User interaction is not allowed.",
+    });
+    expect(isReport(report)).toBe(true);
+  });
+
+  it("cuts what can name a person, a machine or a place out of messages", () => {
+    const scrubbed = (message: string) => build(new Error(message)).message;
+    expect(scrubbed('Could not open "Plans for Alex" from Sam\'s MacBook Pro')).toBe(
+      'Could not open "…" from … MacBook …',
+    );
+    expect(scrubbed("Sent to sam@example.com and @example, call +61 491 570 156")).toBe(
+      "Sent to … and @…, call …",
+    );
+    expect(
+      scrubbed(
+        "Fetch https://devbox.example.ts.net:3773/api/x?token=1 failed; wss://10.0.0.5:3773",
+      ),
+    ).toBe("Fetch …/ failed; …/");
+    expect(scrubbed("Reading ~/notes/today.md on your-mac.local failed")).toBe(
+      "Reading …/today.md on … failed",
+    );
+    expect(scrubbed("can't read 'title' of 'My secret plan', it isn't an object")).toBe(
+      "can't read 'title' of '…', it isn't an object",
+    );
+    expect(scrubbed("   ")).toBeNull();
   });
 
   it("keeps no message line once the message has changed since the stack was built", () => {

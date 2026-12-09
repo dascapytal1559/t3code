@@ -4,9 +4,11 @@ import { IsoDateTime, TrimmedNonEmptyString } from "./baseSchemas.ts";
 
 /** Fork: the phone keeps its JavaScript errors and sends them to its server on the next launch. */
 export const MOBILE_ERROR_STACK_MAX_LENGTH = 16_000;
+export const MOBILE_ERROR_MESSAGE_MAX_LENGTH = 2_000;
 export const MOBILE_ERROR_REPORTS_MAX_PER_CALL = 50;
 
 const Label = Schema.String.check(Schema.isMaxLength(128));
+const Message = Schema.String.check(Schema.isMaxLength(MOBILE_ERROR_MESSAGE_MAX_LENGTH));
 
 export const MobileErrorKind = Schema.Literals(["error", "unhandled-rejection"]);
 export type MobileErrorKind = typeof MobileErrorKind.Type;
@@ -17,8 +19,16 @@ export const MobileErrorReport = Schema.Struct({
   kind: MobileErrorKind,
   /** React Native aborts the app after a fatal error. */
   fatal: Schema.Boolean,
-  /** The error's type, such as TypeError. Never its message, which can hold what the user wrote. */
+  /** The error's type, such as TypeError. */
   name: Schema.NullOr(Label),
+  /**
+   * The error's message with what can name a person, a machine or a place left out: quoted text,
+   * capitalized words inside a sentence, folders, addresses and long numbers. Optional because a
+   * phone on an older build sends none.
+   */
+  message: Schema.optionalKey(Schema.NullOr(Message)),
+  /** The errors that caused it, outermost first, one per line as `Type: message`, cut the same way. */
+  cause: Schema.optionalKey(Schema.NullOr(Message)),
   /** Call frames only, each file named without its folders. */
   stack: Schema.NullOr(Schema.String.check(Schema.isMaxLength(MOBILE_ERROR_STACK_MAX_LENGTH))),
   occurredAt: IsoDateTime,

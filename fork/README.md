@@ -838,8 +838,11 @@ reinstalling the commit's exact packages; the script's header shows how.
 
 The phone saves every JavaScript error, fatal or not, to its own storage before
 React Native can abort the app: its type, its call frames, build, time and the
-screen it was on. A report never holds the error's message, which can quote a
-draft, and its frames keep file names without folders. It sends each error only
+screen it was on, and its message and its causes' messages with what can name a
+person, a machine or a place cut out: quoted text, capitalized words inside a
+sentence, folders, addresses and long numbers. Lowercase free text in a message
+stays, so a message can still quote part of a draft; its frames keep file names
+without folders. It sends each error only
 to the environment whose screen raised it, since another paired server may be
 someone else's; an error from a screen of no one environment (Home, Settings,
 launch) goes only to a phone's sole paired environment and is dropped on a phone

@@ -37,7 +37,9 @@ const secureKey = (key: string) => key.replace(/[^\w.-]/g, "_");
 const unconfirmedForks = makeUnconfirmedSideChatForks(() => ({
   getItem: (key) => SecureStore.getItem(secureKey(key), deviceOnly),
   setItem: (key, value) => SecureStore.setItem(secureKey(key), value, deviceOnly),
-  removeItem: (key) => void SecureStore.deleteItemAsync(secureKey(key), deviceOnly),
+  // Best effort like the rest of this store; a refused delete leaves a fork it checks on reuse.
+  removeItem: (key) =>
+    void SecureStore.deleteItemAsync(secureKey(key), deviceOnly).catch(() => undefined),
 }));
 
 export type SideChatMessage = Pick<
