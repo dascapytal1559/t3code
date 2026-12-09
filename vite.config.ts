@@ -652,7 +652,8 @@ export default defineConfig({
         },
       },
       {
-        // ESNext types allow APIs absent from Hermes; restrict shared client code, exempting Node tests.
+        // Code the phone bundles, exempting Node tests: ESNext types allow APIs absent from Hermes,
+        // and Metro's importAll reads every react-native export.
         files: [
           "apps/mobile/src/**",
           "packages/client-runtime/src/**",
@@ -660,7 +661,10 @@ export default defineConfig({
           "packages/shared/src/**",
         ],
         excludeFiles: ["**/*.test.ts", "**/*.test.tsx"],
-        rules: { "t3code/no-hermes-unsupported-apis": "error" },
+        rules: {
+          "t3code/no-hermes-unsupported-apis": "error",
+          "t3code/no-react-native-import-all": "error",
+        },
       },
       {
         // Directives hide bailouts from mobile's compiler-coverage check; retain hooks until its allowlist is empty.

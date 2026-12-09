@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { PROVIDER_SEND_TURN_MAX_IMAGE_BYTES } from "@t3tools/contracts";
 import type { ImagePickerAsset } from "expo-image-picker";
 
@@ -97,7 +97,6 @@ vi.mock("expo-image-picker", () => ({
   launchCameraAsync: mocks.takePhoto,
 }));
 vi.mock("./cameraAccess", () => ({ ensureCameraAccess: mocks.ensureCameraAccess }));
-vi.mock("react-native", () => ({ Platform: { OS: "ios" } }));
 vi.mock("expo-device", () => ({
   get isDevice() {
     return mocks.isDevice;
@@ -131,7 +130,12 @@ function sizeOtherFilesAs(bytes: number): void {
 }
 
 describe("composer file attachments", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   beforeEach(() => {
+    vi.stubEnv("EXPO_OS", "ios");
     mocks.documentUri = "file:///documents";
     mocks.cacheUri = "file:///caches";
     mocks.pickFile.mockReset();
