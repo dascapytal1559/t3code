@@ -15,12 +15,12 @@ import {
   remainingPercent,
   type ResetCreditChoice,
   resetCreditsForWindow,
-  shownPercent,
+  usageLimitDisplayPercent,
 } from "@t3tools/shared/usageLimits";
 import { T, useGT, useMessages } from "gt-react";
 import type { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
-import { AlertTriangleIcon, ExternalLinkIcon } from "lucide-react";
+import { AlertTriangleIcon, ExternalLinkIcon, InfoIcon } from "lucide-react";
 import {
   createContext,
   type ReactNode,
@@ -148,8 +148,8 @@ function SegmentPopover({
   const showUsed = useLimitsShowUsed();
   const remaining = remainingPercent(window);
   const timeLeft = paceRemainingPercent(window, now);
-  const used = shownPercent(remaining, true);
-  const elapsed = shownPercent(timeLeft, true);
+  const used = usageLimitDisplayPercent(remaining, true);
+  const elapsed = usageLimitDisplayPercent(timeLeft, true);
   const resetsIn = formatResetsIn(window, now, m, "in");
   const where =
     account.environments.length > 0
@@ -327,7 +327,7 @@ function ThinBar({
   readonly showUsed: boolean;
 }) {
   const [barRef, paceMark] = usePaceMark(
-    window ? shownPercent(paceRemainingPercent(window, now), showUsed) : null,
+    window ? usageLimitDisplayPercent(paceRemainingPercent(window, now), showUsed) : null,
   );
   return (
     <span ref={barRef} aria-hidden className="relative block h-[5px]">
@@ -337,7 +337,7 @@ function ThinBar({
           <span
             className={cn("absolute inset-y-0 left-0 rounded-full", quiet && "opacity-40")}
             style={{
-              width: `${shownPercent(remainingPercent(window), showUsed)}%`,
+              width: `${usageLimitDisplayPercent(remainingPercent(window), showUsed)}%`,
               backgroundColor: color,
             }}
           />
@@ -384,10 +384,12 @@ function ProviderLimitsCard({
   pool,
   table: { columns, rows },
   now,
+  links,
 }: {
   readonly pool: LimitPool;
   readonly table: LimitAccountTable;
   readonly now: number;
+  readonly links: readonly ExternalUsageLink[];
 }) {
   const m = useMessages();
   const headings = columns.map((column) => limitColumnLabel(pool, column, m));
@@ -397,7 +399,7 @@ function ProviderLimitsCard({
     <section className={CARD}>
       <div className="flex items-center gap-3">
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          <ProviderLimitsTitle pool={pool} />
+          <ProviderLimitsTitle pool={pool} links={links} />
           {headings[0] ? <span className={HEADING}>{headings[0]}</span> : null}
         </div>
         {columns.slice(1).map((column, index) => {
@@ -432,19 +434,33 @@ function ProviderLimitsCard({
   );
 }
 
-function ProviderLimitCard({ pool, now }: { readonly pool: LimitPool; readonly now: number }) {
+function ProviderLimitCard({
+  pool,
+  now,
+  links,
+}: {
+  readonly pool: LimitPool;
+  readonly now: number;
+  readonly links: readonly ExternalUsageLink[];
+}) {
   const table = limitAccountCard(pool);
   if (!table) {
     return (
       <section className={CARD}>
-        <ProviderLimitsTitle pool={pool} />
+        <ProviderLimitsTitle pool={pool} links={links} />
       </section>
     );
   }
-  return <ProviderLimitsCard pool={pool} table={table} now={now} />;
+  return <ProviderLimitsCard pool={pool} table={table} now={now} links={links} />;
 }
 
-function ProviderLimitsTitle({ pool }: { readonly pool: LimitPool }) {
+function ProviderLimitsTitle({
+  pool,
+  links,
+}: {
+  readonly pool: LimitPool;
+  readonly links: readonly ExternalUsageLink[];
+}) {
   const driverLabel = limitsDriverLabel(pool.driver);
   return (
     <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -456,7 +472,68 @@ function ProviderLimitsTitle({ pool }: { readonly pool: LimitPool }) {
         iconClassName="size-4 text-foreground/80"
       />
       <h2 className="truncate text-sm font-medium text-foreground">{driverLabel}</h2>
+      {links.map((link) => (
+        <ExternalUsageInfo key={`${link.driver}:${link.url}`} link={link} />
+      ))}
     </div>
+  );
+}
+
+type ExternalUsageLink = ReturnType<typeof collectExternalUsageLinks>[number];
+
+function ExternalUsageMessage({ link }: { readonly link: ExternalUsageLink }) {
+  return link.url === CHATGPT_USAGE_URL ? (
+    <T>
+      T3 Code cannot show limits for ChatGPT connections. View your usage in ChatGPT, or use a Codex
+      CLI subscription login to see limits here.
+    </T>
+  ) : (
+    (link.message ?? null)
+  );
+}
+
+function ManageUsageButton({ link }: { readonly link: ExternalUsageLink }) {
+  const gt = useGT();
+  return (
+    <Button
+      variant="ghost-muted"
+      size="xs"
+      onClick={() => void ensureLocalApi().shell.openExternal(link.url)}
+    >
+      {gt`Manage usage`}
+      <ExternalLinkIcon className="size-3.5" aria-hidden="true" />
+    </Button>
+  );
+}
+
+/** A provider that already has limit bars keeps its external usage note behind an info button. */
+function ExternalUsageInfo({ link }: { readonly link: ExternalUsageLink }) {
+  return (
+    <Popover>
+      <PopoverTrigger
+        openOnHover
+        render={<Button size="icon-micro" variant="ghost-muted" aria-label={link.label} />}
+      >
+        <InfoIcon className="size-3.5" />
+      </PopoverTrigger>
+      <PopoverPopup
+        side="bottom"
+        align="start"
+        width="md"
+        padding="compact"
+        aria-label={link.label}
+      >
+        <div className="flex flex-col items-start gap-1.5 text-xs">
+          <p className="text-foreground">
+            <ExternalUsageMessage link={link} />
+          </p>
+          <p className="break-words text-muted-foreground">{link.accounts.join(", ")}</p>
+          <span className="-ms-2">
+            <ManageUsageButton link={link} />
+          </span>
+        </div>
+      </PopoverPopup>
+    </Popover>
   );
 }
 
@@ -529,7 +606,9 @@ function AccountLimitCells({
         const heading = headings[index] ?? null;
         const lead = index === 0;
         const window = cell?.member.window ?? null;
-        const percent = window ? shownPercent(remainingPercent(window), showUsed) : null;
+        const percent = window
+          ? usageLimitDisplayPercent(remainingPercent(window), showUsed)
+          : null;
         const resetsIn = window ? formatResetsIn(window, now, m) : null;
         const figure = percent === null ? "" : `${percent}%`;
         const content = lead ? (
@@ -629,6 +708,9 @@ export function UsageLimitsPooled({
   const quotaSources = collectHttpQuotaSources(presentations);
   const notices = collectLimitNotices(presentations, m, showUsed);
   const externalLinks = collectExternalUsageLinks(presentations, m);
+  const unplacedLinks = externalLinks.filter(
+    (link) => !pools.some((pool) => pool.driver === link.driver),
+  );
   return (
     <div className="flex flex-col gap-3">
       {pools.length === 0 &&
@@ -662,7 +744,7 @@ export function UsageLimitsPooled({
                       <span>{window.label}</span>
                       <span>
                         {showUsed
-                          ? gt`${{ used: shownPercent(remainingPercent(window), true) }}% used`
+                          ? gt`${{ used: usageLimitDisplayPercent(remainingPercent(window), true) }}% used`
                           : gt`${{ remaining: remainingPercent(window) }}% left`}
                         {reset ? ` · ${reset}` : ""}
                       </span>
@@ -675,11 +757,16 @@ export function UsageLimitsPooled({
         ))}
         <SegmentPopoverContext value={segmentPopover}>
           {pools.map((pool) => (
-            <ProviderLimitCard key={pool.driver} pool={pool} now={now} />
+            <ProviderLimitCard
+              key={pool.driver}
+              pool={pool}
+              now={now}
+              links={externalLinks.filter((link) => link.driver === pool.driver)}
+            />
           ))}
         </SegmentPopoverContext>
-        {externalLinks.map((link) => (
-          <section key={link.url} className={CARD}>
+        {unplacedLinks.map((link) => (
+          <section key={`${link.driver}:${link.url}`} className={CARD}>
             <div className="flex min-w-0 items-center gap-2">
               {link.url === CHATGPT_USAGE_URL ? (
                 <OpenAI className="size-4 shrink-0" aria-hidden="true" />
@@ -687,22 +774,12 @@ export function UsageLimitsPooled({
               <h2 className="truncate text-sm font-medium text-foreground">{link.label}</h2>
             </div>
             <p className="text-xs break-words text-muted-foreground">{link.accounts.join(", ")}</p>
-            {link.url === CHATGPT_USAGE_URL ? (
-              <p className="text-xs text-muted-foreground">
-                <T>View usage in ChatGPT with your connected account.</T>
-              </p>
-            ) : link.message ? (
-              <p className="text-xs text-muted-foreground">{link.message}</p>
-            ) : null}
-            <Button
-              variant="ghost-muted"
-              size="xs"
-              className="self-start"
-              onClick={() => void ensureLocalApi().shell.openExternal(link.url)}
-            >
-              {gt`Manage usage`}
-              <ExternalLinkIcon className="size-3.5" aria-hidden="true" />
-            </Button>
+            <p className="text-xs text-muted-foreground empty:hidden">
+              <ExternalUsageMessage link={link} />
+            </p>
+            <span className="self-start">
+              <ManageUsageButton link={link} />
+            </span>
           </section>
         ))}
       </div>

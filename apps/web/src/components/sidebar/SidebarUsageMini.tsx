@@ -10,7 +10,7 @@ import {
   meteringGroup,
   paceRemainingPercent,
   remainingPercent,
-  shownPercent,
+  usageLimitDisplayPercent,
 } from "@t3tools/shared/usageLimits";
 import { formatTokens } from "@t3tools/shared/usageFormat";
 import { formatResetsIn } from "@t3tools/shared/usageLimitsCopy";
@@ -73,8 +73,8 @@ function usageRows(
           providerLabel,
           name: account.displayName ?? providerLabel,
           window,
-          percent: shownPercent(remainingPercent(window), showUsed),
-          pace: shownPercent(paceRemainingPercent(window, now), showUsed),
+          percent: usageLimitDisplayPercent(remainingPercent(window), showUsed),
+          pace: usageLimitDisplayPercent(paceRemainingPercent(window, now), showUsed),
         },
       ];
     });

@@ -286,6 +286,7 @@ export const replayServer = (
           ? undefined
           : OpenCode2Server.shellEnvironment(options.environment),
       forget: Effect.void,
+      closeIdle: Effect.void,
       connections: Stream.never,
     });
   });

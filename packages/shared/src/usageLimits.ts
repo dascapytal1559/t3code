@@ -290,6 +290,7 @@ export function collectExternalUsageLinks(
     {
       readonly label: string;
       readonly url: string;
+      readonly driver: ServerProvider["driver"];
       readonly message: string | undefined;
       readonly accounts: readonly string[];
     }
@@ -302,10 +303,13 @@ export function collectExternalUsageLinks(
           provider.displayName ?? provider.instanceId,
           presentation.entry.target.label,
         );
-        links.set(external.url, {
+        const key = `${provider.driver}\0${external.url}`;
+        const existing = links.get(key);
+        links.set(key, {
           ...external,
-          message: provider.usageLimits?.unavailable?.message,
-          accounts: [...new Set([...(links.get(external.url)?.accounts ?? []), account])],
+          driver: provider.driver,
+          message: existing?.message ?? provider.usageLimits?.unavailable?.message,
+          accounts: [...new Set([...(existing?.accounts ?? []), account])],
         });
       }
     }
@@ -1090,6 +1094,24 @@ export function remainingPercent(window: ServerProviderUsageWindow): number {
   return Math.round(100 - Math.max(0, Math.min(100, window.usedPercent)));
 }
 
+/**
+ * A share left (of a quota, or of a window's time) as the bars show it: with "Show quota as used"
+ * on, the share used or gone. Taking it from the rounded share left keeps both readings summing
+ * to 100.
+ */
+export function usageLimitDisplayPercent(remaining: number, showUsed: boolean): number;
+export function usageLimitDisplayPercent(
+  remaining: number | null,
+  showUsed: boolean,
+): number | null;
+export function usageLimitDisplayPercent(
+  remaining: number | null,
+  showUsed: boolean,
+): number | null {
+  if (remaining === null) return null;
+  return showUsed ? 100 - remaining : remaining;
+}
+
 function resetMillis(window: ServerProviderUsageWindow): number | null {
   if (window.resetsAt === undefined) return null;
   const at = Date.parse(window.resetsAt);
@@ -1104,25 +1126,13 @@ export function elapsedShare(window: ServerProviderUsageWindow, now: number): nu
   return Math.max(0, Math.min(1, (length - (resetsAt - now)) / length));
 }
 
-// Bars show quota remaining, so even pace tracks time remaining.
+// The remaining view places even pace at time remaining.
 export function paceRemainingPercent(
   window: ServerProviderUsageWindow,
   now: number,
 ): number | null {
   const elapsed = elapsedShare(window, now);
   return elapsed === null ? null : Math.round((1 - elapsed) * 100);
-}
-
-/**
- * Fork: a share left (of a quota, or of a window's time) as the bars show it. With Settings › Usage
- * limits › "Show quota as used" on, bars count up: the share used, and the share of the window
- * gone. Taking it from the rounded share left keeps both readings summing to 100.
- */
-export function shownPercent(leftPercent: number, showUsed: boolean): number;
-export function shownPercent(leftPercent: number | null, showUsed: boolean): number | null;
-export function shownPercent(leftPercent: number | null, showUsed: boolean): number | null {
-  if (leftPercent === null) return null;
-  return showUsed ? 100 - leftPercent : leftPercent;
 }
 
 /** Fork: whether quota counts up, which it does once any connected environment turned it on. */

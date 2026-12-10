@@ -65,7 +65,7 @@ export function resolveExistingSnapShotTarget(
   if (typeof target === "string") {
     const draftSession = store.getDraftSession(target);
     if (draftSession?.promotedTo) return draftSession.promotedTo;
-    return draftSession ? target : null;
+    return draftSession ? target : store.getPromotedDraftRedirect(target);
   }
   if (readIsCrewThread(target)) return null;
   const targetIsCurrentRoute =
@@ -392,8 +392,13 @@ export function SnapShotCoordinator() {
           try {
             // Pending captures may have arrived without a requested event; pin before reading.
             resolveSnapShotAttachmentTarget(questionPinsRef.current, item.id, target);
+            // The draft may be sent while the capture is read, so resolve its target again.
             await deliverSnapShot(bridge, item, () =>
-              resolveSnapShotAttachmentTarget(questionPinsRef.current, item.id, target),
+              resolveSnapShotAttachmentTarget(
+                questionPinsRef.current,
+                item.id,
+                resolveExistingSnapShotTarget(target, routeThreadRef) ?? target,
+              ),
             );
             captureTargetsRef.current.delete(item.id);
             questionPinsRef.current.delete(item.id);

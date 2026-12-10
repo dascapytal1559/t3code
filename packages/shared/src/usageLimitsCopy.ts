@@ -22,8 +22,8 @@ import {
   remainingPercent,
   type ResetCreditChoice,
   resetCountdown,
-  shownPercent,
   unshownFailedHubAccounts,
+  usageLimitDisplayPercent,
 } from "./usageLimits.ts";
 
 const MINUTE = 60_000;
@@ -167,7 +167,7 @@ export function limitCellSpokenLabel(
   const paceOfWindow = lead ? paceOf(window, now) : null;
   const pace = paceOfWindow ? resolve(PACE_COPY[paceOfWindow]) : null;
   if (showUsed) {
-    const used = shownPercent(remaining, true);
+    const used = usageLimitDisplayPercent(remaining, true);
     if (resetsIn && pace) {
       return resolve(
         msg`${{ account }}, ${{ window: label }}: ${{ used }}% used, ${{ pace }}, ${{ resetsIn }}`,

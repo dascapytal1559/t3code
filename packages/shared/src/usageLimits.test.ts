@@ -29,8 +29,8 @@ import {
   resetCreditsForWindow,
   remainingPercent,
   resolveNewThreadModelSelection,
-  shownPercent,
   unshownFailedHubAccounts,
+  usageLimitDisplayPercent,
 } from "./usageLimits.ts";
 import { formatResetsIn, resetCreditChoices } from "./usageLimitsCopy.ts";
 
@@ -191,6 +191,13 @@ describe("new thread model fallback", () => {
 });
 
 describe("pace", () => {
+  it("shows consumed quota and elapsed pace when used display is selected", () => {
+    expect(usageLimitDisplayPercent(80, false)).toBe(80);
+    expect(usageLimitDisplayPercent(80, true)).toBe(20);
+    expect(usageLimitDisplayPercent(40, true)).toBe(60);
+    expect(usageLimitDisplayPercent(100, true)).toBe(0);
+    expect(usageLimitDisplayPercent(0, true)).toBe(100);
+  });
   it("places the clock three fifths through a five-hour window with two hours left", () => {
     expect(elapsedShare(window, now)).toBeCloseTo(0.6);
     expect(paceRemainingPercent(window, now)).toBe(40);
@@ -208,14 +215,16 @@ describe("pace", () => {
     ]);
     expect(showUsed).toBe(true);
     // 40% used with 40% of the window's time left: the bar and the pace tick both flip.
-    expect(shownPercent(remainingPercent(window), false)).toBe(60);
-    expect(shownPercent(paceRemainingPercent(window, now), false)).toBe(40);
-    expect(shownPercent(remainingPercent(window), showUsed)).toBe(40);
-    expect(shownPercent(paceRemainingPercent(window, now), showUsed)).toBe(60);
+    expect(usageLimitDisplayPercent(remainingPercent(window), false)).toBe(60);
+    expect(usageLimitDisplayPercent(paceRemainingPercent(window, now), false)).toBe(40);
+    expect(usageLimitDisplayPercent(remainingPercent(window), showUsed)).toBe(40);
+    expect(usageLimitDisplayPercent(paceRemainingPercent(window, now), showUsed)).toBe(60);
     // Rounding happens once, on the share left, so the two readings always sum to 100.
     const half = { ...window, usedPercent: 37.5 };
-    expect(shownPercent(remainingPercent(half), true) + remainingPercent(half)).toBe(100);
-    expect(shownPercent(null, true)).toBeNull();
+    expect(usageLimitDisplayPercent(remainingPercent(half), true) + remainingPercent(half)).toBe(
+      100,
+    );
+    expect(usageLimitDisplayPercent(null, true)).toBeNull();
   });
 });
 

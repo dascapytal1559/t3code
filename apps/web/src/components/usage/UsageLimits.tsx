@@ -17,8 +17,8 @@ import {
   paceOf,
   paceRemainingPercent,
   remainingPercent,
+  usageLimitDisplayPercent,
   type ResetCreditChoice,
-  shownPercent,
 } from "@t3tools/shared/usageLimits";
 import { GaugeIcon, TrendingDownIcon, TrendingUpIcon } from "lucide-react";
 import { msg, T, useGT, useMessages } from "gt-react";
@@ -139,15 +139,15 @@ function WindowBar({
   const m = useMessages();
   const remaining = remainingPercent(window);
   const timeLeft = paceRemainingPercent(window, now);
-  const fill = shownPercent(remaining, showUsed);
-  const [barRef, paceMark] = usePaceMark(shownPercent(timeLeft, showUsed));
+  const fill = usageLimitDisplayPercent(remaining, showUsed);
+  const [barRef, paceMark] = usePaceMark(usageLimitDisplayPercent(timeLeft, showUsed));
   const resetsIn = formatResetsIn(window, now, m);
   const resetsAt = window.resetsAt
     ? formatUpcomingTimestamp(window.resetsAt, timestampFormat, now, undefined, m)
     : null;
   const label = window.label;
-  const used = shownPercent(remaining, true);
-  const elapsed = shownPercent(timeLeft, true);
+  const used = usageLimitDisplayPercent(remaining, true);
+  const elapsed = usageLimitDisplayPercent(timeLeft, true);
   const summary = showUsed
     ? elapsed === null
       ? resetsIn
@@ -258,7 +258,7 @@ export function LimitWindows({
               <span className="truncate text-muted-foreground">{window.label}</span>
               <span className="ms-auto shrink-0 font-medium text-foreground tabular-nums">
                 {showUsed
-                  ? gt`${{ used: shownPercent(remainingPercent(window), true) }}% used`
+                  ? gt`${{ used: usageLimitDisplayPercent(remainingPercent(window), true) }}% used`
                   : gt`${{ remaining: remainingPercent(window) }}% left`}
               </span>
             </span>

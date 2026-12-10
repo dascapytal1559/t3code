@@ -1425,8 +1425,8 @@ every connected environment's `settings.json`, and a client counts up when any
 connected environment has it on.
 Carry forward: `usageLimitsShowUsed` in `ServerSettings` and
 `ServerSettingsPatch` (`packages/contracts/src/settings.ts`) and in
-`SHARED_SERVER_SETTING_KEYS`; `shownPercent` and `limitsShowUsed` in
-`packages/shared/src/usageLimits.ts`; `limitsShowUsedAtom` in
+`SHARED_SERVER_SETTING_KEYS`; `limitsShowUsed` and the null-tolerant overload of
+upstream's `usageLimitDisplayPercent` in `packages/shared/src/usageLimits.ts`; `limitsShowUsedAtom` in
 `createEnvironmentPresentationAtoms` with `useLimitsShowUsed` in each app's
 `state/presentation.ts`; the `showUsed` option of `limitCellSpokenLabel` and
 the `showUsed` argument of `limitsNotice` and `collectLimitNotices`
@@ -1434,7 +1434,13 @@ the `showUsed` argument of `limitsNotice` and `collectLimitNotices`
 switch rows in `SettingsPanels.tsx` (with its search entry and reset lists) and
 in the phone's `ThreadSettingsSections.tsx`.
 
-Upstream: none.
+Upstream: since its nightly 20261210 (#49835) a per-device "Show usage consumed"
+switch (Settings › Display on the web, Appearance on the phone) fills the bars and
+figures the same way, as a client setting with the same key. The fork keeps its one
+shared server setting and its own switch rows, and leaves out upstream's client key
+(`ClientSettingsSchema`, the phone's `Preferences` and `usageLimitsShowUsedAtom`)
+and both of its switch rows; upstream's display code reads `useLimitsShowUsed`
+instead. Upstream's `usageLimitDisplayPercent` replaced the fork's own copy of it.
 
 ## Archived usage
 
@@ -3038,7 +3044,10 @@ Code: `resolveIdleCompaction` in `packages/contracts/src/settings.ts`,
 `idle_compaction` column added by `apps/server/src/persistence/forkSchema.ts`,
 and `IdleCompactionService.ts`.
 
-Upstream: environment and per-instance modes only.
+Upstream: environment and per-instance modes only. Since its nightly 20261210
+(0923c44090) a thread that a scheduled task continues compacts right after the
+run, under any mode but `"off"`, when the next run would miss the cache; that
+reads the same resolved mode, so a project set to `"off"` opts out.
 
 ## Agent context choices
 
@@ -3204,6 +3213,9 @@ can use, and `makeRuntime` in
 Upstream: since its 0.1.14 nightly 20261203 (#47994) an Antigravity thread also
 gets the global MCP servers in `~/.gemini/config/mcp_config.json`, linked into
 T3's private Antigravity profile. A folder's `.mcp.json` is still the fork's.
+Since its nightly 20261209.5980 (#51858) T3 leaves out a server that profile already
+loads, so a folder server with the same name as a global one gives way to the
+global one.
 
 ## T3's tools say what they are
 

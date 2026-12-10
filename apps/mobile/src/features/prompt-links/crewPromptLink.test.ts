@@ -121,7 +121,11 @@ vi.mock("../../state/workspace", async () => {
 });
 vi.mock("../../state/use-composer-drafts", () => ({
   createNewTaskDraft: () => "new-task",
-  getComposerDraftSnapshot: (key: string) => ({ text: fixture.drafts.get(key) ?? "" }),
+  getComposerDraftSnapshot: (key: string) => ({
+    text: fixture.drafts.get(key) ?? "",
+    attachments: [],
+  }),
+  replaceComposerDraftAttachments: () => {},
   setComposerDraftText: (key: string, text: string) => fixture.drafts.set(key, text),
   updateComposerDraftSettings: () => {},
   waitForComposerDraftsLoaded: async () => {},

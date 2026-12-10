@@ -17,7 +17,7 @@ import {
   paceRemainingPercent,
   remainingPercent,
   resetCountdown,
-  shownPercent,
+  usageLimitDisplayPercent,
 } from "@t3tools/shared/usageLimits";
 import { formatDuration, limitsNotice, resetCreditChoices } from "@t3tools/shared/usageLimitsCopy";
 import { msg, T, useGT, useMessages, Var } from "gt-react-native";
@@ -66,8 +66,8 @@ function WindowRow(props: {
   const showUsed = useLimitsShowUsed();
   const remaining = remainingPercent(window);
   // Warnings follow what is left in either direction; the bar and tick follow the setting.
-  const fill = shownPercent(remaining, showUsed);
-  const tick = shownPercent(paceRemainingPercent(window, now), showUsed);
+  const fill = usageLimitDisplayPercent(remaining, showUsed);
+  const tick = usageLimitDisplayPercent(paceRemainingPercent(window, now), showUsed);
   const pace = paceOf(window, now);
   const m = useMessages();
   const resetsIn = resetLabels(window, now, m)?.full;

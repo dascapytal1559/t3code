@@ -14,7 +14,7 @@ import {
   paceOf,
   paceRemainingPercent,
   remainingPercent,
-  shownPercent,
+  usageLimitDisplayPercent,
 } from "@t3tools/shared/usageLimits";
 import { formatDuration, limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 import { Link } from "@tanstack/react-router";
@@ -286,11 +286,11 @@ function LimitRow({
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
   const showUsed = useLimitsShowUsed();
   const left = remainingPercent(window);
-  const used = shownPercent(left, true);
-  const shown = shownPercent(left, showUsed);
+  const used = usageLimitDisplayPercent(left, true);
+  const shown = usageLimitDisplayPercent(left, showUsed);
   const pace = paceOf(window, now);
   const timeLeft = paceRemainingPercent(window, now);
-  const elapsed = shownPercent(timeLeft, true);
+  const elapsed = usageLimitDisplayPercent(timeLeft, true);
   const resetsAt = window.resetsAt ? Date.parse(window.resetsAt) : Number.NaN;
   const details = [
     accountLabel || null,
@@ -310,7 +310,7 @@ function LimitRow({
       label={window.label}
       fill={shown}
       tone={limitTone(left)}
-      tick={shownPercent(timeLeft, showUsed)}
+      tick={usageLimitDisplayPercent(timeLeft, showUsed)}
       value={`${shown}%`}
       ariaValue={showUsed ? gt`${{ used }}% used` : gt`${{ left }}% left`}
       description={details}
@@ -339,8 +339,8 @@ function PoolRow({ window, now }: { readonly window: LimitPoolWindow; readonly n
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
   const showUsed = useLimitsShowUsed();
   const left = window.remainingPercent;
-  const used = shownPercent(left, true);
-  const shown = shownPercent(left, showUsed);
+  const used = usageLimitDisplayPercent(left, true);
+  const shown = usageLimitDisplayPercent(left, showUsed);
   const accounts = window.members.length;
   const from = poolSources(window);
   const sourceLabels = [...from.hubs, ...(from.signedIn ? [gt`Signed-in accounts`] : [])];
@@ -369,7 +369,7 @@ function PoolRow({ window, now }: { readonly window: LimitPoolWindow; readonly n
       label={window.label}
       fill={shown}
       tone={limitTone(left)}
-      tick={shownPercent(window.paceRemainingPercent, showUsed)}
+      tick={usageLimitDisplayPercent(window.paceRemainingPercent, showUsed)}
       value={`${shown}%`}
       ariaValue={showUsed ? gt`${{ used }}% used` : gt`${{ left }}% left`}
       description={details}

@@ -10,7 +10,7 @@ import {
   paceRemainingPercent,
   remainingPercent,
   resetCreditsForWindow,
-  shownPercent,
+  usageLimitDisplayPercent,
   type LimitAccountRow,
   type LimitAccountTable,
   type LimitPool,
@@ -80,7 +80,7 @@ function ThinBar({
   const [width, setWidth] = useState(0);
   const window = member?.window;
   const tickX = window
-    ? paceTickX(width, shownPercent(paceRemainingPercent(window, now), showUsed))
+    ? paceTickX(width, usageLimitDisplayPercent(paceRemainingPercent(window, now), showUsed))
     : null;
   return (
     <View
@@ -93,7 +93,7 @@ function ThinBar({
           <View
             className="h-full rounded-full"
             style={{
-              width: `${shownPercent(remainingPercent(window), showUsed)}%`,
+              width: `${usageLimitDisplayPercent(remainingPercent(window), showUsed)}%`,
               backgroundColor: color,
               opacity: quiet ? 0.42 : 1,
             }}
@@ -246,7 +246,9 @@ function AccountLimitRow({
         const lead = index === 0;
         const member = cell?.member ?? null;
         const window = member?.window ?? null;
-        const percent = window ? shownPercent(remainingPercent(window), showUsed) : null;
+        const percent = window
+          ? usageLimitDisplayPercent(remainingPercent(window), showUsed)
+          : null;
         const resetsIn = window ? formatResetsIn(window, now, m) : null;
         // A space keeps an unread limit's line as tall as a read one, so the bars stay in line.
         const figure = percent === null ? " " : `${percent}%`;
@@ -476,7 +478,7 @@ export function UsageLimitsSection({
                           </Text>
                           <Text className="text-sm text-foreground-muted">
                             {showUsed
-                              ? gt`${{ used: shownPercent(remainingPercent(window), true) }}% used`
+                              ? gt`${{ used: usageLimitDisplayPercent(remainingPercent(window), true) }}% used`
                               : gt`${{ remaining: remainingPercent(window) }}% left`}
                             {reset ? ` · ${reset}` : ""}
                           </Text>
@@ -502,7 +504,7 @@ export function UsageLimitsSection({
             ),
           })),
           ...externalLinks.map((link) => ({
-            key: `link:${link.url}`,
+            key: `link:${link.driver}:${link.url}`,
             node: (
               <View className={CARD}>
                 <Text className="text-sm font-t3-medium text-foreground">{link.label}</Text>
@@ -663,7 +665,7 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
               <Text className="text-3xl font-t3-bold tabular-nums text-foreground">
                 {showUsed ? (
                   <T>
-                    <Var>{shownPercent(remainingPercent(window), true)}</Var>% used
+                    <Var>{usageLimitDisplayPercent(remainingPercent(window), true)}</Var>% used
                   </T>
                 ) : (
                   <T>
@@ -689,7 +691,7 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
                 <Text className="text-sm text-foreground-muted">
                   {showUsed ? (
                     <T>
-                      Even pace: <Var>{shownPercent(evenPace, true)}</Var>% used by now
+                      Even pace: <Var>{usageLimitDisplayPercent(evenPace, true)}</Var>% used by now
                     </T>
                   ) : (
                     <T>
