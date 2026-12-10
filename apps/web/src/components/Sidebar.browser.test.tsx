@@ -300,6 +300,43 @@ describe("sidebar project labels for older records", () => {
   );
 });
 
+describe("sidebar thread groups", () => {
+  // Fork: the sidebar partitions threads itself, and merges have twice dropped this placement.
+  it("lists a group under one Pinned heading when one of its threads is pinned", async () => {
+    const groupedProject = project("grouped");
+    const group = { id: "g", name: "Group" };
+    const pinned = {
+      ...threadShell(groupedProject.id, 0),
+      group,
+      pinnedAt: "2026-01-03T00:00:00.000Z",
+    };
+    const unpinned = { ...threadShell(groupedProject.id, 1), group };
+    const loose = threadShell(groupedProject.id, 2);
+    const threadRef = scopeThreadRef(groupedProject.environmentId, loose.id);
+    vi.mocked(useProjects).mockReturnValue([groupedProject]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([pinned, unpinned, loose]);
+    vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef });
+    vi.mocked(useHandleNewThread).mockReturnValue({
+      activeDraftThread: null,
+      activeThread: null,
+      defaultProjectRef: scopeProjectRef(groupedProject.environmentId, groupedProject.id),
+      defaultProjectFallbackReady: true,
+      handleNewThread: vi.fn(),
+      routeDraftId: null,
+      routeThreadRef: threadRef,
+    });
+
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+    await expect.element(screen.getByText("Thread 1").first()).toBeInTheDocument();
+    const headings = [...document.querySelectorAll<HTMLElement>('[data-sidebar-row^="group:"]')];
+    expect(headings.map((heading) => heading.dataset.sidebarRow)).toEqual(["group:pinned:g"]);
+  });
+});
+
 describe("sidebar render isolation", () => {
   // regression: #33100 Cmd+J re-rendered every sidebar row, which took hundreds of ms with many threads
   it("does not re-render thread rows when a quick Mod shortcut opens and focuses the terminal", async () => {

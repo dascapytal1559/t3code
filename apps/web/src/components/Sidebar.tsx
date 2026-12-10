@@ -82,7 +82,7 @@ import {
 import { resolveListedAncestorThreadRef } from "@t3tools/client-runtime/state/threads";
 import {
   adjacentGroupMembers,
-  placeInboxGroups,
+  placePinnedGroups,
 } from "@t3tools/client-runtime/state/thread-groups";
 
 import {
@@ -792,8 +792,8 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
       ).push(thread);
     }
   }
-  // A group lives on one shelf and lists together at its highest member's place.
-  placeInboxGroups(pinned, active, working);
+  // A pinned member keeps its whole group in Pinned; a group lists together at its first member's place.
+  placePinnedGroups(pinned, active);
   // Availability gates dragging only; sorting must stay consistent across clients.
   const sortedPinned = sortPinnedThreadsForSidebar(pinned);
   const sortedActive = sortActiveBySend

@@ -2671,7 +2671,9 @@ Reopen group, and has no settled count or paging
 (`sidebar/SidebarThreadGroup.tsx`, whose `canTriage` replaces upstream's
 `canSettle`); group drops and the Working rule run over the fork's sections, where a
 grouped thread stays with its group in Active rather than moving to Working
-(upstream's #51571, applied to the fork's `partitionSidebarThreads`),
+(upstream's #51571, applied to the fork's `partitionSidebarThreads`, which
+calls upstream's `placePinnedGroups` itself because it does not use
+`partitionThreadList`; the Sidebar browser test "sidebar thread groups" guards it),
 and crew rows stay in the crew tree, never under a group heading. Upstream's
 change that keeps a pinned thread's Active position when a settle is undone
 (#50606, `threadUndo.ts`) stays out with the settle undo.
