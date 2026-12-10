@@ -75,7 +75,7 @@ tailnet.
 | Home-screen name | T3 Code                                              | T3 Fork                                                  |
 | Bundle id        | `com.t3tools.t3code`                                 | `capytal.phoneapps.t3fork`                               |
 | Link scheme      | `t3code://`                                          | `t3code-fork://`                                         |
-| Icon             | The T3 mark                                          | A fork on teal (`apps/mobile/assets/fork/`)              |
+| Icon             | The T3 mark                                          | The T3 mark                                              |
 | New versions     | Over the air from upstream's Expo channel, at launch | A new TestFlight build; the app never checks for updates |
 | Apple team       | Upstream's                                           | `T3CODE_APPLE_TEAM_ID` at build time                     |
 

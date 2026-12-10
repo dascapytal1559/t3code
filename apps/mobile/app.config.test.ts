@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vite-plus/test";
 
+import { BRAND_ASSET_PATHS } from "../../scripts/lib/brand-assets.ts";
 import FORK_MOBILE_IDENTITY from "./src/forkIdentity.json" with { type: "json" };
 
 // Keep config parsing independent of local env files and build credentials. Unset names stay
@@ -42,11 +43,12 @@ it.each([
   expect(config.scheme).toBe(scheme);
 });
 
-it("names the production build as the fork, with its own icon", async () => {
+it("names the production build as the fork, with upstream's release icon", async () => {
   const config = await loadConfig("production");
   expect(config.name).toBe(FORK_MOBILE_IDENTITY.appName);
-  expect(config.ios?.icon).toBe(FORK_MOBILE_IDENTITY.iosIcon);
-  expect(config.icon).toBe(FORK_MOBILE_IDENTITY.iconPng);
+  expect(config.ios?.icon).toBe(`../../${BRAND_ASSET_PATHS.productionIconComposerProject}`);
+  expect(config.icon).toBe(`../../${BRAND_ASSET_PATHS.productionIosIconPng}`);
+  expect(config.android?.icon).toBe(config.icon);
 });
 
 it.each(["development", "preview", "production"])(

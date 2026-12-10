@@ -2,7 +2,7 @@ import type { ExpoConfig } from "expo/config";
 
 import { BRAND_ASSET_PATHS } from "../../scripts/lib/brand-assets.ts";
 import { loadRepoEnv } from "../../scripts/lib/public-config.ts";
-// Fork: the phone app's own name, ids and icon, kept apart so upstream's edits here merge around it.
+// Fork: the phone app's own name and ids, kept apart so upstream's edits here merge around it.
 import FORK_MOBILE_IDENTITY from "./src/forkIdentity.json" with { type: "json" };
 
 type AppVariant = "development" | "preview" | "production";
@@ -93,12 +93,7 @@ const VARIANT_CONFIG = {
     scheme: FORK_MOBILE_IDENTITY.scheme,
     iosBundleIdentifier: FORK_MOBILE_IDENTITY.bundleIdentifier,
     androidPackage: FORK_MOBILE_IDENTITY.bundleIdentifier,
-    assets: {
-      ...RELEASE_ASSETS,
-      appIcon: FORK_MOBILE_IDENTITY.iconPng,
-      iosIcon: FORK_MOBILE_IDENTITY.iosIcon,
-      splashIcon: FORK_MOBILE_IDENTITY.iconPng,
-    },
+    assets: RELEASE_ASSETS,
   },
 } as const;
 
