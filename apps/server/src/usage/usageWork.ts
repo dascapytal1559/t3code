@@ -544,12 +544,9 @@ export function makeUsageWork(options: UsageWorkOptions) {
     const place = (at: Located | null, thread: ProjectId | undefined): WorkPlace | null => {
       const root = thread === undefined ? undefined : rootById.get(thread);
       const project =
-        thread === undefined
+        thread === undefined || root === undefined
           ? (at?.project ?? null)
-          : {
-              id: thread,
-              levels: at === null || root === undefined ? undefined : levelsInside(root, at.placed),
-            };
+          : { id: thread, levels: at === null ? undefined : levelsInside(root, at.placed) };
       const entry = at?.entry ?? null;
       if (
         entry !== null &&

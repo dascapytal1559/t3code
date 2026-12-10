@@ -459,6 +459,7 @@ describe("makeUsageWork", () => {
       { sessionId: "coordinator", projectId: id("app") },
       { sessionId: "scout", projectId: id("trader") },
       { sessionId: "docs", projectId: id("app-docs") },
+      { sessionId: "removed", projectId: id("gone") },
     ];
     const claimedTurns = [
       {
@@ -495,8 +496,10 @@ describe("makeUsageWork", () => {
     expect(groupAt("scout", at("app"))).toBe("Trading");
     expect(groupAt("scout", undefined)).toBe("Trading");
     expect(groupAt("docs", at("app/docs"))).toBe("Docs");
-    // A session no thread ran keeps the folder rule.
+    // A session no thread ran, or whose thread's project is deleted, keeps the folder rule.
     expect(groupAt("other", at("pool/7/app"))).toBe("Bones");
+    expect(groupAt("removed", at("app"))).toBe("Coordination");
+    expect(groupAt("removed", at("pool/7/app"))).toBe("Bones");
     // While a claimed turn runs, the coordinator's usage counts as its work thread's own folder.
     expect(groupAt("coordinator", at("app"), 150)).toBe("Trading");
     expect(groupAt("coordinator", at("app"), 250)).toBe("Coordination");
