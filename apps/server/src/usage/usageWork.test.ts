@@ -474,6 +474,12 @@ describe("makeUsageWork", () => {
         completedAtMs: null,
         thread: { projectId: id("app"), worktreePath: at("pool/7/app") },
       },
+      {
+        sessionId: "scout",
+        startedAtMs: 100,
+        completedAtMs: 200,
+        thread: { projectId: id("gone"), worktreePath: at("pool/3/gone") },
+      },
     ];
 
     const placed = await work.attribution({
@@ -504,6 +510,8 @@ describe("makeUsageWork", () => {
     expect(groupAt("coordinator", at("app"), 150)).toBe("Trading");
     expect(groupAt("coordinator", at("app"), 250)).toBe("Coordination");
     expect(groupAt("coordinator", at("app"), 400)).toBe("Bones");
+    // A turn claimed with a deleted project's thread leaves the session where it was.
+    expect(groupAt("scout", at("app"), 150)).toBe("Trading");
   });
 
   it("prefers a record's own folder over its transcript's", async () => {

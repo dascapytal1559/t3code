@@ -594,18 +594,20 @@ export function makeUsageWork(options: UsageWorkOptions) {
     // A claimed turn counts as its work thread's own folder does: its worktree, else its project's.
     const turnsBySession = new Map<string, ClaimedTurnPlace[]>();
     await Promise.all(
-      (input.claimedTurns ?? []).map(async (turn) => {
-        const folder = turn.thread.worktreePath ?? rootOf.get(turn.thread.projectId);
-        const at = folder === undefined ? null : await locate(folder);
-        const claimed = {
-          startedAtMs: turn.startedAtMs,
-          endMs: turn.completedAtMs ?? Number.POSITIVE_INFINITY,
-          place: place(at, turn.thread.projectId),
-        };
-        const turns = turnsBySession.get(turn.sessionId);
-        if (turns === undefined) turnsBySession.set(turn.sessionId, [claimed]);
-        else turns.push(claimed);
-      }),
+      (input.claimedTurns ?? [])
+        .filter((turn) => rootById.has(turn.thread.projectId))
+        .map(async (turn) => {
+          const folder = turn.thread.worktreePath ?? rootOf.get(turn.thread.projectId);
+          const at = folder === undefined ? null : await locate(folder);
+          const claimed = {
+            startedAtMs: turn.startedAtMs,
+            endMs: turn.completedAtMs ?? Number.POSITIVE_INFINITY,
+            place: place(at, turn.thread.projectId),
+          };
+          const turns = turnsBySession.get(turn.sessionId);
+          if (turns === undefined) turnsBySession.set(turn.sessionId, [claimed]);
+          else turns.push(claimed);
+        }),
     );
     for (const turns of turnsBySession.values())
       turns.sort((a, b) => a.startedAtMs - b.startedAtMs);
