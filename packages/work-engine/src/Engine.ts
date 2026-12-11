@@ -8,8 +8,8 @@ import type * as SqlError from "effect/sql/SqlError";
 import { extractTags } from "./backlog/grammar.ts";
 import { sha256 } from "./backlog/holdRecords.ts";
 import { importBacklog } from "./backlog/importBacklog.ts";
-import { type CommandMeta, doorAllows, type WorkCommand, WorkRefused } from "./commands.ts";
-import { findViolations } from "./invariants.ts";
+import { type CommandMeta, doorAllows, WorkCommand, WorkRefused } from "./commands.ts";
+import { findViolations, isRuleKey } from "./invariants.ts";
 import {
   type DecisionRow,
   type EventRow,
@@ -21,6 +21,7 @@ import {
 const JsonText = Schema.fromJsonString(Schema.Unknown);
 const encodeJson = Schema.encodeEffect(JsonText);
 const decodeJson = Schema.decodeEffect(JsonText);
+const encodeCommand = Schema.encodeEffect(Schema.fromJsonString(WorkCommand));
 
 export interface CommandContext {
   readonly sql: SqlClient.SqlClient;
@@ -89,6 +90,17 @@ const checkTitle = (title: string) =>
         `The title ends in text the Markdown backlog reads as a tag ("${title.slice(extractTags(title).title.length).trim()}"). Reword the end of the title.`,
       );
 
+// A reason holding another link would read back as two links.
+const checkReason = (kind: string, target: string, reason: string) => {
+  const read = extractTags(`${kind}: ${target} - ${reason}`).deps;
+  return read.length === 1 && read[0]!.reason === reason
+    ? Effect.void
+    : refuse(
+        "reason-reads-as-link",
+        "The reason holds text the Markdown backlog reads as another link. Reword it.",
+      );
+};
+
 const trimNotes = (notes: string) => notes.replace(/\r\n/g, "\n").replace(/\s+$/, "");
 
 const ensureProject = (ctx: CommandContext, project: string | null | undefined) =>
@@ -106,6 +118,7 @@ const addLink = Effect.fnUntraced(function* (
   targetSlug: string,
   reason: string | null,
 ) {
+  if (reason !== null) yield* checkReason(kind, targetSlug, reason);
   const target = yield* resolveSlug(ctx.sql, targetSlug);
   if (target === undefined) {
     return yield* refuse("no-such-target", `There is no task "${targetSlug}" to link to.`);
@@ -181,6 +194,12 @@ const apply = Effect.fnUntraced(function* (
         return yield* refuse("notes-twice", "Give notes or appendNotes, not both.");
       }
       if (command.title !== undefined) yield* checkTitle(command.title);
+      if (command.kind === "idea" && task.state === "in_flight") {
+        return yield* refuse(
+          "idea-in-flight",
+          `"${task.slug}" is in flight, and an idea never starts. Finish or reopen it first.`,
+        );
+      }
       yield* ensureProject(ctx, command.project);
       const notes =
         command.notes !== undefined
@@ -259,7 +278,8 @@ const apply = Effect.fnUntraced(function* (
             opened_on = ${task.opened_on ?? ctx.today}
         WHERE id = ${task.id}
       `;
-      yield* dropLayoutHints(ctx, task.id);
+      // Reopened, it leaves the place it was imported at and lays out like a task added since.
+      yield* sql`DELETE FROM import_layout WHERE task_id = ${task.id}`;
       return { slug: task.slug, id: task.id };
     }
     case "task.remove": {
@@ -495,7 +515,7 @@ const apply = Effect.fnUntraced(function* (
           VALUES ('invariant', ${finding.key}, ${finding.taskId}, ${finding.detail}, ${ctx.at})
         `;
       }
-      const cleared = open.filter((row) => !found.has(row.key));
+      const cleared = open.filter((row) => isRuleKey(row.key) && !found.has(row.key));
       for (const row of cleared) {
         yield* sql`
           UPDATE requests SET resolved_at = ${ctx.at}, resolution = 'no longer found'
@@ -507,17 +527,21 @@ const apply = Effect.fnUntraced(function* (
   }
 });
 
-/** What an event keeps of a command: all of it, except an import's two whole files. */
-const eventPayload = (command: WorkCommand): unknown =>
-  command.type === "record.import"
-    ? {
+/**
+ * What an event keeps of a command: all of it in the schema's field order, so a repeat compares
+ * equal whichever door built it, except an import's two whole files.
+ */
+const eventPayload = (command: WorkCommand) =>
+  (command.type === "record.import"
+    ? encodeJson({
         type: command.type,
         backlogSha256: sha256(command.backlog),
         archiveSha256: sha256(command.archive),
         replace: command.replace ?? false,
         allowLoss: command.allowLoss ?? false,
-      }
-    : command;
+      })
+    : encodeCommand(command)
+  ).pipe(Effect.orDie);
 
 /**
  * Runs one command in one transaction and appends its event. A request id seen before returns
@@ -547,21 +571,21 @@ export const execute = Effect.fn("WorkEngine.execute")(function* (
   };
   return yield* sql.withTransaction(
     Effect.gen(function* () {
+      const payload = yield* eventPayload(command);
       const prior = yield* sql<EventRow>`
         SELECT * FROM events WHERE request_id = ${meta.requestId}
       `;
       if (prior[0] !== undefined) {
-        if (prior[0].command !== command.type) {
+        if (prior[0].payload !== payload) {
           return yield* refuse(
             "request-id-reused",
-            `Request id "${meta.requestId}" already ran "${prior[0].command}". Use a new id.`,
+            `Request id "${meta.requestId}" already ran a different "${prior[0].command}". Use a new id.`,
           );
         }
         const first = yield* decodeJson(prior[0].result).pipe(Effect.orDie);
         return { ...(first as CommandResult), replayed: true };
       }
       const result = yield* apply(ctx, command);
-      const payload = yield* encodeJson(eventPayload(command)).pipe(Effect.orDie);
       const stored = yield* encodeJson(result).pipe(Effect.orDie);
       yield* sql`
         INSERT INTO events (at, door, actor, request_id, command, payload, result)

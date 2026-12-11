@@ -1441,6 +1441,9 @@ shared server setting and its own switch rows, and leaves out upstream's client 
 (`ClientSettingsSchema`, the phone's `Preferences` and `usageLimitsShowUsedAtom`)
 and both of its switch rows; upstream's display code reads `useLimitsShowUsed`
 instead. Upstream's `usageLimitDisplayPercent` replaced the fork's own copy of it.
+This holds for `apps/mobile` only: `apps/mobile-nitro`, which the fork does not
+ship, keeps upstream's per-device key and its Appearance switch, and the shared
+setting has no effect there.
 
 ## Archived usage
 

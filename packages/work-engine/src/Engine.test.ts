@@ -199,15 +199,35 @@ it.effect("an import gives both files back byte for byte, with every hold typed"
         ["undated-hold", "not-before"],
       ],
     );
+    // A request opened by hand stays open until someone resolves it.
+    yield* cli({ type: "request.open", kind: "invariant", key: "by-hand", detail: "Look at this" });
     assert.deepStrictEqual(
-      (yield* execute(
+      yield* execute(
         { type: "record.check" },
         { door: "engine", actor: "checker", requestId: "check" },
-      )).findings,
-      0,
+      ),
+      { findings: 0, opened: 0, cleared: 0 },
     );
   }).pipe(Effect.provide(record)),
 );
+
+it("an import names the finished items its export could not give back in place", () => {
+  const backlog = (done: string) => `# Backlog\n\n## In flight\n\n## Queued\n\n## Done\n${done}\n`;
+  const finished = (count: number) =>
+    Array.from(
+      { length: count },
+      (_, index) => `- [x] d${index} - Done ${index} (done 2026-01-01)`,
+    );
+  const report = (done: string) => planImport(backlog(done), "", "1970-01-01T00:00:00Z").report;
+  assert.deepStrictEqual(
+    [
+      report(finished(10).join("\n")).unkept,
+      report(finished(11).join("\n")).unkept.length,
+      report("- [x] undated - No closing date").refused,
+    ],
+    [[], 1, ["undated: a finished item with no closing date"]],
+  );
+});
 
 it.effect("a record changed after the import still exports a backlog the old format reads", () =>
   Effect.gen(function* () {
@@ -241,8 +261,15 @@ it.effect("a record changed after the import still exports a backlog the old for
       origin: "run-one",
     });
     yield* cli({ type: "task.done", slug: "run-one" });
+    // Reopened and finished again, an archived task is finished in the backlog, not its old section.
+    yield* cli({ type: "task.reopen", slug: "reused" });
+    yield* cli({ type: "task.done", slug: "reused" });
 
     const files = yield* exportBacklog();
+    assert.deepStrictEqual(
+      [files.archive.includes("Second life"), files.backlog.includes("- [x] reused - Second life")],
+      [false, true],
+    );
     const again = planImport(files.backlog, files.archive, "1970-01-01T00:00:00Z");
     assert.deepStrictEqual(
       [again.report.refused, again.report.unkept, again.report.keptAsText],
@@ -280,9 +307,12 @@ it.effect("a repeated request id returns the first result and changes nothing", 
     const second = yield* cli(add, { requestId: "same" });
     assert.deepStrictEqual(second, { ...first, replayed: true });
     assert.strictEqual((yield* listEvents({})).length, 1);
-    assert.strictEqual(
-      yield* refusal({ type: "task.start", slug: "once" }, { requestId: "same" }),
-      "request-id-reused",
+    assert.deepStrictEqual(
+      [
+        yield* refusal({ type: "task.start", slug: "once" }, { requestId: "same" }),
+        yield* refusal({ ...add, slug: "other" }, { requestId: "same" }),
+      ],
+      ["request-id-reused", "request-id-reused"],
     );
     // A refused command leaves no trace, so the same id may be sent again once it would pass.
     assert.strictEqual(
@@ -328,6 +358,14 @@ it.effect("commands are refused by the rules FirstMate's wrapper used to hold", 
           kind: "blocked-by",
           target: "nowhere",
         }),
+        yield* refusal({ type: "task.update", slug: "run-one", kind: "idea" }),
+        yield* refusal({
+          type: "link.add",
+          slug: "run-one",
+          kind: "blocked-by",
+          target: "ready-one",
+          reason: "see parent: an-idea",
+        }),
         yield* refusal({ type: "record.import", backlog: BACKLOG, archive: ARCHIVE }),
       ],
       [
@@ -341,6 +379,8 @@ it.effect("commands are refused by the rules FirstMate's wrapper used to hold", 
         "title-reads-as-tag",
         "blocker-cycle",
         "no-such-target",
+        "idea-in-flight",
+        "reason-reads-as-link",
         "record-not-empty",
       ],
     );

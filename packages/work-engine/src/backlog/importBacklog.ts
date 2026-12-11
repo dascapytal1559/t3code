@@ -19,6 +19,7 @@ import {
   BACKLOG_PREAMBLE,
   BACKLOG_SECTIONS,
   type BacklogItem,
+  DONE_KEEP,
   type ParsedItem,
   parseDocument,
   renderItem,
@@ -342,6 +343,10 @@ export const planImport = (backlog: string, archive: string, at: string): Import
     if (item.body.some((line) => line.includes("tasks-axi:public-followup"))) {
       return void refused.push(`${item.id}: public follow-ups have no place in the record`);
     }
+    // The export archives finished backlog items under their closing date.
+    if (place.source === "backlog" && item.state === "done" && item.closed === undefined) {
+      return void refused.push(`${item.id}: a finished item with no closing date`);
+    }
     const before = { ...ids };
     let planned = planItem(parsed, place, ids, at, true);
     let rendered = renderItem(
@@ -423,6 +428,15 @@ export const planImport = (backlog: string, archive: string, at: string): Import
         add(parsed, { source: "backlog", archiveSection: null, archivedOn: null });
       }
     }
+  }
+  const doneHeader = BACKLOG_SECTIONS.find(([, known]) => known === "done")![0];
+  const finished = document.sections
+    .filter((section) => section.header === doneHeader)
+    .reduce((sum, section) => sum + section.items.length, 0);
+  if (finished > DONE_KEEP) {
+    unkept.push(
+      `backlog.md: ${finished} finished items, and the export keeps only the newest ${DONE_KEEP} there`,
+    );
   }
   for (const section of document.sections) {
     if (!BACKLOG_SECTIONS.some(([known]) => known === section.header)) {

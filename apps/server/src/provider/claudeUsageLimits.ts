@@ -15,6 +15,7 @@ import {
   makeUnavailableUsageLimits,
   makeUsageLimits,
 } from "@t3tools/provider-core/server/usageLimits";
+import { MONTHLY_SPEND_WINDOW_ID } from "@t3tools/shared/usageLimits";
 
 const SESSION_MINS = 5 * 60;
 const WEEK_MINS = 7 * 24 * 60;
@@ -284,7 +285,7 @@ export function claudeUsageResponseToLimits(input: {
   const extra = response.rate_limits.extra_usage;
   if (spendPercent !== undefined) {
     windows.push({
-      id: "monthly_spend",
+      id: MONTHLY_SPEND_WINDOW_ID,
       kind: "monthly",
       label: "Monthly spend",
       usedPercent: spendPercent,
