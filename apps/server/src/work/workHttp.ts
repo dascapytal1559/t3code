@@ -1,5 +1,4 @@
 import { AuthEnvironmentMaintainScope, WORK_COMMAND_PATH } from "@t3tools/contracts";
-import { WorkCommand } from "@t3tools/work-engine/commands";
 import * as ByteSize from "effect/ByteSize";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -17,7 +16,7 @@ import * as WorkRecord from "./WorkRecord.ts";
 // The one-time import sends both backlog files whole; every other command is a few hundred bytes.
 const MAX_BODY_BYTES = 32 * 1024 * 1024;
 
-const Body = Schema.Struct({ command: WorkCommand, requestId: Schema.String });
+const Body = Schema.Struct({ command: Schema.Unknown, requestId: Schema.String });
 const decodeBody = Schema.decodeUnknownEffect(Body);
 
 /**
@@ -38,7 +37,7 @@ export const layer = HttpRouter.add(
     );
     if (body._tag === "None") {
       return HttpServerResponse.text(
-        "The body must be {command, requestId} with a known command.",
+        "The body must be {command, requestId}.",
         {
           status: 400,
         },

@@ -21,7 +21,7 @@ import {
 const JsonText = Schema.fromJsonString(Schema.Unknown);
 const encodeJson = Schema.encodeEffect(JsonText);
 const decodeJson = Schema.decodeEffect(JsonText);
-const encodeCommand = Schema.encodeEffect(Schema.fromJsonString(WorkCommand));
+const decodeCommand = Schema.decodeUnknownEffect(WorkCommand);
 
 export interface CommandContext {
   readonly sql: SqlClient.SqlClient;
@@ -532,29 +532,40 @@ const apply = Effect.fnUntraced(function* (
  * equal whichever door built it, except an import's two whole files.
  */
 const eventPayload = (command: WorkCommand) =>
-  (command.type === "record.import"
-    ? encodeJson({
-        type: command.type,
-        backlogSha256: sha256(command.backlog),
-        archiveSha256: sha256(command.archive),
-        replace: command.replace ?? false,
-        allowLoss: command.allowLoss ?? false,
-      })
-    : encodeCommand(command)
+  encodeJson(
+    command.type === "record.import"
+      ? {
+          type: command.type,
+          backlogSha256: sha256(command.backlog),
+          archiveSha256: sha256(command.archive),
+          replace: command.replace ?? false,
+          allowLoss: command.allowLoss ?? false,
+        }
+      : command,
   ).pipe(Effect.orDie);
 
 /**
  * Runs one command in one transaction and appends its event. A request id seen before returns
  * the first result, so a caller that cannot tell whether a command landed may send it again.
+ * Every door's input is checked here, so anything off the closed list is refused by name.
  */
 export const execute = Effect.fn("WorkEngine.execute")(function* (
-  command: WorkCommand,
+  input: unknown,
   meta: CommandMeta,
 ): Effect.fn.Return<
   CommandResult,
   WorkRefused | SqlError.SqlError,
   SqlClient.SqlClient | DateTime.CurrentTimeZone
 > {
+  const command = yield* decodeCommand(input).pipe(
+    Effect.mapError(
+      (error) =>
+        new WorkRefused({
+          rule: "not-a-command",
+          detail: `That is not a command the record knows: ${error.message}`,
+        }),
+    ),
+  );
   if (!doorAllows(meta.door, command.type)) {
     return yield* refuse(
       "door-closed",

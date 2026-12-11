@@ -1,5 +1,5 @@
 import { WorkReadError, type WorkView } from "@t3tools/contracts";
-import type { CommandMeta, WorkCommand, WorkRefused } from "@t3tools/work-engine/commands";
+import type { CommandMeta, WorkRefused } from "@t3tools/work-engine/commands";
 import { type CommandResult, execute } from "@t3tools/work-engine/Engine";
 import { workView } from "@t3tools/work-engine/queries";
 import * as Context from "effect/Context";
@@ -31,7 +31,7 @@ export class WorkRecord extends Context.Service<
   {
     /** Runs one command, stamped with who the host saw sending it. */
     readonly execute: (
-      command: WorkCommand,
+      command: unknown,
       meta: CommandMeta,
     ) => Effect.Effect<CommandResult, WorkRefused | WorkReadError>;
     /** Runs a read from the engine's closed list. */
