@@ -4475,10 +4475,16 @@ A table in an assistant message may grow past the readable text column up to
 the whole message pane, clear of the details card and a mini player, and
 scrolls inside itself only when even that is not enough; a table no wider than
 the column stays on it, and everything else keeps the column's width.
+A Markdown file in the side panel (a project file or an attachment) does the
+same: its tables may grow past the centered text column up to the panel's
+padding.
 Carry forward: the `table` lane in `chatCanvasLayout.ts`, the
 `--chat-table-gap-*` properties `ChatCanvas` sets from it, the
 `.chat-markdown-wide-tables` rules in `index.css`, and `runsWiderThanLane` in
 `MessagesTimeline.tsx`, which lifts the lane's sideways clip for assistant rows.
+For Markdown files, the `.markdown-file-lane` rules in `index.css` set the same
+gaps from the lane's own width (a CSS container), used by `FileMarkdownPreview`
+and the Markdown attachment preview in `AttachmentFilePreview.tsx`.
 
 Upstream: none. It keeps every table inside the text column and scrolls it there.
 

@@ -187,6 +187,7 @@ vi.mock(import("../speech/readAloud"), async () => {
 });
 
 import ChatMarkdown from "./ChatMarkdown";
+import { FileMarkdownPreview } from "./files/FileMarkdownPreview";
 import {
   chatMarkdownClipboardPayload,
   serializeRenderedMarkdownFragment,
@@ -1159,6 +1160,64 @@ describe("assistant message tables", () => {
     );
     const frame = screen.container.querySelector(".chat-markdown-table-frame")!;
     expect(frame.getBoundingClientRect().width).toBe(600);
+  });
+
+  describe("in a Markdown file", () => {
+    // The file's text column is 896px wide with 24px of padding on each side.
+    const renderFile = (width: number, text: string) =>
+      render(
+        <div style={{ width }}>
+          <FileMarkdownPreview
+            cwd="/tmp/project"
+            relativePath="notes.md"
+            text={`Intro paragraph.\n\n${text}`}
+            threadRef={{
+              environmentId: EnvironmentId.make("workspace"),
+              threadId: ThreadId.make("thread"),
+            }}
+            workspaceMutationId={null}
+          />
+        </div>,
+      );
+    const fileBounds = (screen: Awaited<ReturnType<typeof renderFile>>) => {
+      const lane = screen.container.querySelector(".markdown-file-lane")!.getBoundingClientRect();
+      const frame = screen.container.querySelector(".chat-markdown-table-frame")!;
+      const box = frame.getBoundingClientRect();
+      const viewport = frame.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]')!;
+      return {
+        paragraph: screen.container.querySelector("p")!.getBoundingClientRect().width,
+        left: box.left - lane.left,
+        width: box.width,
+        scrolls: viewport.scrollWidth > viewport.clientWidth,
+      };
+    };
+
+    it("keeps a narrow table on the text column", async () => {
+      setup();
+      await using screen = await renderFile(
+        1400,
+        table(2, () => "x"),
+      );
+      expect(fileBounds(screen)).toEqual({ paragraph: 848, left: 276, width: 848, scrolls: false });
+    });
+
+    it("grows a wide table toward the panel's edges and scrolls only past them", async () => {
+      setup();
+      await using screen = await renderFile(
+        1400,
+        table(30, () => "a-fairly-long-word"),
+      );
+      expect(fileBounds(screen)).toEqual({ paragraph: 848, left: 24, width: 1352, scrolls: true });
+    });
+
+    it("scrolls a wide table on the column when the panel is no wider than it", async () => {
+      setup();
+      await using screen = await renderFile(
+        700,
+        table(30, () => "a-fairly-long-word"),
+      );
+      expect(fileBounds(screen)).toEqual({ paragraph: 652, left: 24, width: 652, scrolls: true });
+    });
   });
 });
 

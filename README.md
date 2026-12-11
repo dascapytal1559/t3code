@@ -75,7 +75,7 @@ Every difference from upstream, in the order [fork/README.md](fork/README.md) de
 - [Closing a tab goes back](fork/README.md#closing-a-tab-goes-back): closing a side-panel tab shows the tab you viewed before it.
 - [Mouse Back and Forward do nothing](fork/README.md#mouse-back-and-forward-do-nothing): the mouse thumb buttons take no action in the app, so they stay free for your own bindings.
 - [Hide the timeline minimap](fork/README.md#hide-the-timeline-minimap): a setting hides the tick marks beside the conversation.
-- [Wide tables](fork/README.md#wide-tables): a wide table in an assistant message uses the whole message pane instead of the text column.
+- [Wide tables](fork/README.md#wide-tables): a wide table in an assistant message or a Markdown file uses the whole pane instead of the text column.
 - [Recording across app switches](fork/README.md#recording-across-app-switches): a voice recording on the iPhone keeps going when you switch apps or lock the screen.
 - [Agents open files in the side panel](fork/README.md#agents-open-files-in-the-side-panel): an agent can put a file, such as a morning report, up in a thread's side panel, and it stays up for the next time you open the app.
 - [Read aloud mode](fork/README.md#read-aloud-mode): on the desktop, the speaker above the reply box reads an agent's new replies aloud, and steps aside while your dictation app records.

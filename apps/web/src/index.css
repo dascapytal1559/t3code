@@ -2594,8 +2594,8 @@ code {
   }
 }
 
-/* An assistant message's table may grow past the text column into the free space
-   ChatCanvas measures beside it (the gaps), up to the full message pane, before it
+/* A table may grow past the text column into the free space beside it (the gaps,
+   which ChatCanvas measures for a message), up to the full pane, before it
    scrolls. The spacers shrink in proportion, so a table at least as wide as the
    column grows evenly around it, and a narrower one stays on the column. */
 .chat-markdown-wide-tables > .chat-markdown-table-container {
@@ -2624,6 +2624,21 @@ code {
   flex: none;
   min-width: calc(100% - var(--table-gap-start) - var(--table-gap-end));
   max-width: 100%;
+}
+
+/* A Markdown file reads in a centered text column, and its tables grow past it
+   toward the panel's edges as an assistant message's do. The lane is the query
+   container, so the free space beside the column comes from its own width. */
+.markdown-file-lane {
+  container-type: inline-size;
+}
+
+.markdown-file-lane > .chat-markdown {
+  --chat-table-gap-left: max(0px, (100cqw - var(--container-4xl)) / 2);
+  --chat-table-gap-right: var(--chat-table-gap-left);
+  max-width: var(--container-4xl);
+  margin-inline: auto;
+  padding-inline: calc(var(--spacing) * 6);
 }
 
 /* Keep overflow discoverable when the edge fade falls between columns. */
