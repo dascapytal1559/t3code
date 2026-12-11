@@ -13749,6 +13749,14 @@
     },
     "% of the pool"
   ],
+  "5a762f1ab530731a": "Monthly extra usage spend",
+  "3df6d968e7f0b470": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "% of the limit"
+  ],
   "427c46cf712e8cb6": "Reset credits",
   "79846f578813afa9": "Hide account label",
   "405bf172f0f71621": "Reveal account label",

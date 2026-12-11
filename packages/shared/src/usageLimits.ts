@@ -707,6 +707,9 @@ export function displayLimitWindows(pool: LimitPool) {
     .sort((left, right) => cursorUsageWindowRank(left.id) - cursorUsageWindowRank(right.id));
 }
 
+/** Claude's monthly extra-usage spend; reported only while extra usage is on. */
+export const MONTHLY_SPEND_WINDOW_ID = "monthly_spend";
+
 /** Fork: one account's reading of one limit in its provider's table. */
 export interface LimitAccountCell {
   /** The limit this reading belongs to; in a provider's card, a column stands for every allowance's
@@ -737,7 +740,9 @@ export interface LimitAccountTable {
  * weekly (Fable's), the session and the rest follow as side columns. Spend is money, so stays off.
  */
 export function limitAccountTables(pool: LimitPool): readonly LimitAccountTable[] {
-  const windows = displayLimitWindows(pool).filter((window) => window.id !== "monthly_spend");
+  const windows = displayLimitWindows(pool).filter(
+    (window) => window.id !== MONTHLY_SPEND_WINDOW_ID,
+  );
   const groups = new Map<string | null, LimitPoolWindow[]>();
   for (const window of windows) {
     const group = meteringGroup(window);

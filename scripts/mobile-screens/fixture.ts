@@ -34,6 +34,8 @@ export interface ClaudeAccount {
   readonly weekly: number;
   readonly fable: number;
   readonly session: number;
+  /** Percent of the monthly extra-usage limit spent; absent with extra usage off. */
+  readonly extraUsage?: number;
   readonly weeklyResetsIn: number;
   readonly sessionResetsIn: number;
 }
@@ -45,6 +47,7 @@ export const CLAUDE_ACCOUNTS: ReadonlyArray<ClaudeAccount> = [
     weekly: 63,
     fable: 81,
     session: 42,
+    extraUsage: 30,
     weeklyResetsIn: 2 * DAY + 4 * HOUR,
     sessionResetsIn: 2 * HOUR + 10 * MINUTE,
   },
@@ -155,6 +158,12 @@ export function claudeUsageResponse(account: ClaudeAccount) {
           resets_at: at(account.weeklyResetsIn),
         },
       ],
+      extra_usage: {
+        is_enabled: account.extraUsage !== undefined,
+        monthly_limit: account.extraUsage === undefined ? null : 10_000,
+        used_credits: account.extraUsage === undefined ? null : account.extraUsage * 100,
+        utilization: account.extraUsage ?? null,
+      },
     },
   };
 }

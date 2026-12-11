@@ -333,8 +333,8 @@ A provider with one account shows only the reset. The short, paler bars to the r
 limits, such as Fable's share of the weekly or the 5-hour session, each under its own heading. A
 gap means the account does not report that limit. The line across a bar marks even pace: how much
 would be left now if you spread the limit evenly over its window. Claude's monthly spend is not
-shown. Antigravity counts Gemini models apart from Claude and GPT models, so its card lists each
-as a row of its own.
+shown here. Antigravity counts Gemini models apart from Claude and GPT models, so its card lists
+each as a row of its own.
 
 To see quota counting up instead, turn on **Settings → Threads → Usage limits → Show quota as used
 instead of left**. Bars then fill as you use quota, figures read as used, and the pace line marks how
@@ -343,7 +343,8 @@ much of the window has passed, and the usage screens say quotas where they said 
 applies on desktop, web and phone alike. Home-screen widgets still show what is left.
 
 Tap a bar, or on web and desktop hover or click it, for that limit's reset time, the account's plan,
-where it is signed in, and its banked reset credits, with **Use reset** to spend one.
+where it is signed in, and its banked reset credits, with **Use reset** to spend one. On a phone, a
+Claude account with extra usage also shows how much of its monthly spending limit is used.
 Claude resets are not available when the server runs on macOS, where Claude keeps its login in the
 Keychain.
 

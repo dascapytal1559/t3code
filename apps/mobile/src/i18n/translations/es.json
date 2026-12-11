@@ -13980,6 +13980,14 @@
     },
     "% del total"
   ],
+  "5a762f1ab530731a": "Gasto mensual por uso adicional",
+  "3df6d968e7f0b470": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "% del límite"
+  ],
   "427c46cf712e8cb6": "Créditos de restablecimiento",
   "79846f578813afa9": "Ocultar la etiqueta de la cuenta",
   "405bf172f0f71621": "Mostrar la etiqueta de la cuenta",

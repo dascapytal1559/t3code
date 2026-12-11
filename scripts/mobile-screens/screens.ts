@@ -142,6 +142,12 @@ async function openLimits(context: ScreenContext) {
   await context.device.run(["scroll", "top", "--settle"]);
 }
 
+async function leaveAccount(context: ScreenContext) {
+  await tap(context.device, /^Back$/);
+  await waitGone(context.device, /^Reveal account email$/);
+  await toBase(context);
+}
+
 const closeSheet = (label: RegExp) => async (context: ScreenContext) => {
   await tap(context.device, label);
   await waitGone(context.device, label);
@@ -238,6 +244,30 @@ export const SCREENS: ReadonlyArray<ScreenState> = [
       await context.device.run(["scroll", "bottom", "--settle"]);
     },
     leave: toBase,
+  },
+  {
+    screen: "usage",
+    state: "account-extra-usage",
+    title: "A Claude account's details, with extra usage on",
+    covers: ["The account's monthly extra-usage spend"],
+    go: async (context) => {
+      await openLimits(context);
+      await tap(context.device, /^Account 1, Weekly: /);
+      await waitFor(context.device, /^Reveal account email$/);
+    },
+    leave: leaveAccount,
+  },
+  {
+    screen: "usage",
+    state: "account",
+    title: "A Claude account's details, with extra usage off",
+    covers: ["No spend without extra usage"],
+    go: async (context) => {
+      await openLimits(context);
+      await tap(context.device, /^Account 2, Weekly: /);
+      await waitFor(context.device, /^Reveal account email$/);
+    },
+    leave: leaveAccount,
   },
   {
     screen: "seat-menu",

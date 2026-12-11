@@ -7,6 +7,7 @@ import {
   collectLimitAccounts,
   collectLimitPools,
   limitAccountCard,
+  MONTHLY_SPEND_WINDOW_ID,
   paceRemainingPercent,
   remainingPercent,
   resetCreditsForWindow,
@@ -597,6 +598,9 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
     limitPool?.driver === "cursor" ? cursorUsageWindowDetails(windowId, limitPool, m) : undefined;
   const window = pool?.members.find((member) => member.account.key === accountKey)?.window;
   const showUsed = useLimitsShowUsed();
+  const spend = account?.limits.windows.find(
+    (candidate) => candidate.id === MONTHLY_SPEND_WINDOW_ID,
+  );
   const evenPace = window ? paceRemainingPercent(window, now) : null;
   const reset = pool?.resets.find((candidate) => candidate.member.account.key === accountKey);
   const credits = window ? resetCreditsForWindow(account?.limits.resetCredits, window) : undefined;
@@ -717,6 +721,19 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
                 </Text>
               ) : null}
             </View>
+            {spend ? (
+              <View className="gap-2 rounded-[24px] border-continuous bg-grouped-card p-4">
+                <Text className="text-sm font-t3-medium text-foreground">
+                  <T>Monthly extra usage spend</T>
+                </Text>
+                <Text className="text-xl font-t3-bold tabular-nums text-foreground">
+                  <T>
+                    <Var>{usageLimitDisplayPercent(remainingPercent(spend), true)}</Var>% of the
+                    limit
+                  </T>
+                </Text>
+              </View>
+            ) : null}
             <View className="gap-2 rounded-[24px] border-continuous bg-grouped-card p-4">
               <Text className="text-sm font-t3-medium text-foreground">
                 {account.environments.length
