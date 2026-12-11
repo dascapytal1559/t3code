@@ -536,8 +536,7 @@ const exportCommand = Command.make("export", {
       const files = yield* withStore(flags, "read", (store) => store.run(exportBacklog()));
       const targets = [
         { name: "backlog.md", text: files.backlog },
-        // A record with nothing archived has no archive file, as a fresh backlog has none.
-        ...(files.archive === "" ? [] : [{ name: "done-archive.md", text: files.archive }]),
+        { name: "done-archive.md", text: files.archive },
       ].map((file) => ({ ...file, path: path.resolve(flags.to, file.name) }));
       if (!flags.overwrite) {
         for (const target of targets) {
