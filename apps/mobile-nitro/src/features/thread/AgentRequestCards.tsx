@@ -142,6 +142,18 @@ function SecretRequestCard(props: {
   const m = useMessages();
   const { item, visibility } = props.projectedItem;
   if (item.type !== "secret_request") return null;
+  if (item.confirmUrl !== undefined) {
+    return (
+      <RequestOutcome
+        icon="lock"
+        label={
+          item.secretStatus === "pending"
+            ? m(msg("Open T3 Code on your iPhone or Mac to confirm."))
+            : item.label
+        }
+      />
+    );
+  }
   const display = secretRequestDisplay(item, visibility, m);
   if (display.kind === "pending") {
     return <PendingSecretRequest environmentId={props.environmentId} item={item} />;

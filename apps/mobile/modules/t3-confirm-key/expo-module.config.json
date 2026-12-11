@@ -1,0 +1,7 @@
+{
+  "platforms": ["apple"],
+  "apple": {
+    "modules": ["T3ConfirmKeyModule"],
+    "podspecPath": "ios/T3ConfirmKey.podspec"
+  }
+}

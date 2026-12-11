@@ -80,6 +80,7 @@ Every difference from upstream, in the order [fork/README.md](fork/README.md) de
 - [Agents open files in the side panel](fork/README.md#agents-open-files-in-the-side-panel): an agent can put a file, such as a morning report, up in a thread's side panel, and it stays up for the next time you open the app.
 - [Read aloud mode](fork/README.md#read-aloud-mode): on the desktop, the speaker above the reply box reads an agent's new replies aloud, and steps aside while your dictation app records.
 - [Work record](fork/README.md#work-record): one database of tasks, waits and questions for you inside T3's server, with a `t3 work` command, a read-only Work page and a Markdown export.
+- [Confirm card](fork/README.md#confirm-card): an email from the life archive goes out only after your Face ID or Touch ID, on a card that shows the whole message.
 
 Details and pictures: [fork/README.md](fork/README.md).
 

@@ -4777,6 +4777,79 @@ the Work page from the sidebar and from the command palette.
 
 Upstream: none.
 
+## Confirm card
+
+Sending an email from the life archive needs your own confirm. A card in the
+thread shows the whole email; **Confirm send** opens Face ID on the iPhone or
+Touch ID on the Mac (the Mac's password with the lid shut), then ten seconds
+count down with **Stop**.
+
+<img src="media/confirm-card.png" width="700" alt="The confirm card in a thread: Send this email?, its From, To and Subject, the whole message as plain text, and the buttons Reject and Confirm send">
+
+- **Setting a device up**, once for each iPhone or Mac: the card offers **Set
+  up this iPhone to confirm**, then shows the command to run in the archive's
+  folder on its computer, which asks for that computer's password. From then on
+  the card has Confirm send. Asking an agent to set up this device shows the
+  card with no email in it.
+- **How a request reaches T3.** The archive's `mail_send` gives the agent an
+  address, and the agent passes it to T3's `request_confirm` tool, which waits
+  for the outcome up to an hour. The address is all the agent gives: everything
+  on the card comes from the archive, so an agent cannot put its own words on
+  it. The card outlives the agent's wait, for as long as the archive keeps the
+  request (24 hours).
+- **The card is a secret card with an address.** It is the `secret_request`
+  turn item with one more field, `confirmUrl`, so "Input" in the sidebar, the
+  phone's notification, saving and closing all come from upstream's secret
+  card. No value is ever asked for, and `secrets.answerRequest` refuses it.
+- **T3's server is only a relay.** A device asks through it
+  (`confirmRequest.ask`), it reaches only the address on that card, follows no
+  redirect, and passes the archive's answer on unread. The archive checks the
+  signature, so a wrong or hostile server can refuse a send but never make one.
+- **The key** is made inside the device's Secure Enclave and cannot leave it.
+  The device keeps the Enclave's sealed copy (the web view's `localStorage` on
+  the Mac, SecureStore on the phone), one per archive and environment. It is
+  useless on another machine and to anyone who is not recognised. On the phone
+  a changed face or a new one ends the key, and the card offers to set up again.
+- **A new format** shows "Update the app", and nothing is signed.
+- A browser tab and an Android phone show the email and Reject, and say to open
+  T3 Code on an iPhone or a Mac. The Nitro phone app shows a line saying so. The
+  Mac side needs macOS 26, as the speech helper built beside it does.
+- On the Mac the prompt comes from a small helper whose file is named "T3 Code
+  (Fork)", because macOS names the prompt after it.
+
+Carry forward: the fork-only files
+`packages/contracts/src/confirmRequest.ts`,
+`packages/client-runtime/src/confirmRequest.ts` and its test,
+`apps/server/src/confirm/`, `apps/server/src/mcp/toolkits/confirm/`,
+`native/confirm-key/`, `apps/mobile/modules/t3-confirm-key/`,
+`apps/mobile/src/native/confirmKey.ts`, the two `ConfirmRequestCard.tsx` (web
+and phone) and `apps/desktop/src/ipc/methods/confirmKey.ts`. The lines in
+upstream's files are the ones a merge can drop:
+
+- contracts: the line in `index.ts`, `confirmUrl` on the `secret_request` item
+  in `orchestrationV2.ts`, `confirmRequest.ask` in `rpc.ts`, and `confirmKey`
+  on the desktop bridge in `ipc.ts`;
+- client runtime: the `./confirm-request` export in `package.json` and
+  `askConfirmRequest` in `state/server.ts`;
+- shared: `request_confirm` in `turnFoldReplies.ts`, which keeps the card out of
+  a folded turn;
+- server: `confirmUrl` in `Orchestrator.ts`'s secret request, the refusal in
+  `SecretRequests.ts`, the handler in `ws.ts`, its scope in
+  `RpcAuthorization.ts` and its name in `RpcInstrumentation.ts`,
+  `layerConfirmToolkit` in `McpHttpServer.ts`, and the tool's bytes in
+  `agentContextBudget.json`;
+- web and phones: the branch to `ConfirmRequestCard` in
+  `TimelineV2EventRow.tsx` and `ThreadFeed.tsx`, and the line in the Nitro app's
+  `AgentRequestCards.tsx`; on the phone also the Face ID text in `app.config.ts`
+  and the Swift file in `fingerprint.config.js`;
+- desktop: the second helper in `scripts/build-apple-speech.mjs`, the two
+  channels, their handlers, and `confirmKey` in `preload.ts`.
+
+After each upstream merge, run `packages/client-runtime/src/confirmRequest.test.ts`
+and `packages/contracts/src/secretRequest.test.ts`.
+
+Upstream: none.
+
 ## Version
 
 The fork keeps upstream's version number. The desktop app sets up an SSH or

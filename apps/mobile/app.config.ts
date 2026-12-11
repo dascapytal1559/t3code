@@ -361,7 +361,10 @@ const config: ExpoConfig = {
         },
       },
     ],
-    "expo-secure-store",
+    [
+      "expo-secure-store",
+      { faceIDPermission: "$(PRODUCT_NAME) asks for Face ID to confirm sending." },
+    ],
     "expo-sqlite",
     ...(isIosPersonalTeamBuild
       ? [sharingPlugin]

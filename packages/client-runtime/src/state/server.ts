@@ -2643,6 +2643,10 @@ export function createServerEnvironmentAtoms<R, E>(
           JSON.stringify([environmentId, input.threadId, input.turnItemId]),
       },
     }),
+    askConfirmRequest: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:confirm-request:ask",
+      tag: WS_METHODS.confirmRequestAsk,
+    }),
     answerFeedbackRequest: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:agent-feedback:answer-request",
       tag: WS_METHODS.agentFeedbackAnswerRequest,

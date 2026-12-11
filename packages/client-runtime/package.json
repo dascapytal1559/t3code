@@ -168,6 +168,10 @@
       "types": "./src/promptLinks.ts",
       "default": "./src/promptLinks.ts"
     },
+    "./confirm-request": {
+      "types": "./src/confirmRequest.ts",
+      "default": "./src/confirmRequest.ts"
+    },
     "./secret-request": {
       "types": "./src/secretRequest.ts",
       "default": "./src/secretRequest.ts"

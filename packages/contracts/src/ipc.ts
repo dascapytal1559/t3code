@@ -1143,6 +1143,30 @@ export const DesktopAppleSpeechTranscribeInputSchema = Schema.Struct({
   pcm: Schema.Uint8Array,
 });
 
+/** `message` is the system's own words; empty when the owner closed the prompt. */
+const DesktopConfirmKeyRefusalSchema = Schema.Struct({
+  ok: Schema.Literal(false),
+  message: Schema.String,
+});
+export const DesktopConfirmKeyMakeResultSchema = Schema.Union([
+  Schema.Struct({ ok: Schema.Literal(true), key: Schema.String, publicKey: Schema.String }),
+  DesktopConfirmKeyRefusalSchema,
+]);
+export type DesktopConfirmKeyMakeResult = typeof DesktopConfirmKeyMakeResultSchema.Type;
+
+export const DesktopConfirmKeySignInputSchema = Schema.Struct({
+  key: Schema.String,
+  statement: Schema.String,
+  prompt: Schema.String,
+});
+export type DesktopConfirmKeySignInput = typeof DesktopConfirmKeySignInputSchema.Type;
+
+export const DesktopConfirmKeySignResultSchema = Schema.Union([
+  Schema.Struct({ ok: Schema.Literal(true), signature: Schema.String }),
+  DesktopConfirmKeyRefusalSchema,
+]);
+export type DesktopConfirmKeySignResult = typeof DesktopConfirmKeySignResultSchema.Type;
+
 export const SystemSettingsPaneSchema = Schema.Literals(["full-disk-access"]);
 export type SystemSettingsPane = typeof SystemSettingsPaneSchema.Type;
 
@@ -1307,6 +1331,11 @@ export interface DesktopBridge {
     supportedLocales: () => Promise<readonly string[]>;
     prepare: (locale: string) => Promise<DesktopAppleSpeechResult>;
     transcribe: (input: { locale: string; pcm: Uint8Array }) => Promise<DesktopAppleSpeechResult>;
+  };
+  /** Fork: a confirm card's Secure Enclave key behind Touch ID or the password; Mac only. */
+  confirmKey?: {
+    make: () => Promise<DesktopConfirmKeyMakeResult>;
+    sign: (input: DesktopConfirmKeySignInput) => Promise<DesktopConfirmKeySignResult>;
   };
   /**
    * The dictation app recording on the Mac, by name, such as OpenSuperWhisper; null when none is.

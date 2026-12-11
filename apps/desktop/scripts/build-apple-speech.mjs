@@ -23,54 +23,74 @@ if (hostPlatform !== "darwin") {
   ];
   if (targets === undefined) throw new Error(`Unsupported macOS architecture: ${values.arch}`);
   const root = NodeURL.fileURLToPath(new URL("../../../native/apple-speech/", import.meta.url));
-  const sources = ["AppleSpeech.swift", "AppleSpeechEngine.swift", "RecordingApps.swift"].map(
-    (file) => NodePath.resolve(root, file),
-  );
-  const output = values.output ?? NodePath.resolve(root, "build", values.arch, "t3-apple-speech");
-  let current = false;
-  try {
-    current =
-      NodeFS.statSync(output).mtimeMs >=
-      Math.max(
-        ...sources.map((source) => NodeFS.statSync(source).mtimeMs),
-        NodeFS.statSync(NodeURL.fileURLToPath(import.meta.url)).mtimeMs,
-      );
-  } catch {}
-  if (!current) {
-    NodeFS.mkdirSync(NodePath.dirname(output), { recursive: true });
-    const temporary = `${output}.${process.pid}.tmp`;
-    const slices = targets.map((target) => `${temporary}.${target}`);
+  const speech = values.output ?? NodePath.resolve(root, "build", values.arch, "t3-apple-speech");
+  const build = (sources, output) => {
+    let current = false;
     try {
-      targets.forEach((target, index) =>
+      current =
+        NodeFS.statSync(output).mtimeMs >=
+        Math.max(
+          ...sources.map((source) => NodeFS.statSync(source).mtimeMs),
+          NodeFS.statSync(NodeURL.fileURLToPath(import.meta.url)).mtimeMs,
+        );
+    } catch {}
+    if (!current) {
+      NodeFS.mkdirSync(NodePath.dirname(output), { recursive: true });
+      const temporary = `${output}.${process.pid}.tmp`;
+      const slices = targets.map((target) => `${temporary}.${target}`);
+      try {
+        targets.forEach((target, index) =>
+          NodeChildProcess.execFileSync(
+            "xcrun",
+            [
+              "swiftc",
+              "-O",
+              "-swift-version",
+              "5",
+              ...(sources.some((source) => source.endsWith("main.swift"))
+                ? []
+                : ["-parse-as-library"]),
+              "-target",
+              `${target}-apple-macos26.0`,
+              ...sources,
+              "-o",
+              slices[index],
+            ],
+            { stdio: "inherit" },
+          ),
+        );
         NodeChildProcess.execFileSync(
           "xcrun",
-          [
-            "swiftc",
-            "-O",
-            "-swift-version",
-            "5",
-            "-parse-as-library",
-            "-target",
-            `${target}-apple-macos26.0`,
-            ...sources,
-            "-o",
-            slices[index],
-          ],
-          { stdio: "inherit" },
-        ),
-      );
-      NodeChildProcess.execFileSync("xcrun", ["lipo", "-create", ...slices, "-output", temporary], {
-        stdio: "inherit",
-      });
-      NodeFS.renameSync(temporary, output);
-    } catch (cause) {
-      if (required)
-        throw new Error("Building the Apple Speech helper requires Xcode 26 or later.", { cause });
-      console.warn(
-        "Skipping the Apple Speech helper (needs Xcode 26 or later); on-device Mac dictation is unavailable in this build.",
-      );
-    } finally {
-      for (const file of [temporary, ...slices]) NodeFS.rmSync(file, { force: true });
+          ["lipo", "-create", ...slices, "-output", temporary],
+          {
+            stdio: "inherit",
+          },
+        );
+        NodeFS.renameSync(temporary, output);
+      } catch (cause) {
+        if (required)
+          throw new Error("Building the Apple Speech helper requires Xcode 26 or later.", {
+            cause,
+          });
+        console.warn(
+          "Skipping the Apple Speech helper (needs Xcode 26 or later); on-device Mac dictation is unavailable in this build.",
+        );
+      } finally {
+        for (const file of [temporary, ...slices]) NodeFS.rmSync(file, { force: true });
+      }
     }
-  }
+  };
+  build(
+    ["AppleSpeech.swift", "AppleSpeechEngine.swift", "RecordingApps.swift"].map((file) =>
+      NodePath.resolve(root, file),
+    ),
+    speech,
+  );
+  // Fork: macOS's Touch ID prompt names the program that asks, so this one is named for the app.
+  build(
+    ["ConfirmKey.swift", "main.swift"].map((file) =>
+      NodePath.resolve(root, "../confirm-key", file),
+    ),
+    NodePath.join(NodePath.dirname(speech), "T3 Code (Fork)"),
+  );
 }

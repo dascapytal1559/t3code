@@ -122,6 +122,8 @@ import {
 import * as HtmlHandlers from "./toolkits/html/handlers.ts";
 import { MessageToolkit } from "./toolkits/message/tools.ts";
 import * as MessageHandlers from "./toolkits/message/handlers.ts";
+import { ConfirmToolkit } from "./toolkits/confirm/tools.ts";
+import * as ConfirmHandlers from "./toolkits/confirm/handlers.ts";
 import { PhoneToolkit } from "./toolkits/phone/tools.ts";
 import * as PhoneHandlers from "./toolkits/phone/handlers.ts";
 import { WorkToolkit } from "./toolkits/work/tools.ts";
@@ -1585,6 +1587,8 @@ const layerWorkflowToolkit = toolkitRegistration(WorkflowToolkit, WorkflowHandle
 
 export const layerMessageToolkit = toolkitRegistration(MessageToolkit, MessageHandlers.layer);
 
+const layerConfirmToolkit = toolkitRegistration(ConfirmToolkit, ConfirmHandlers.layer);
+
 const layerPhoneToolkit = toolkitRegistration(PhoneToolkit, PhoneHandlers.layer);
 
 const layerWorkToolkit = toolkitRegistration(WorkToolkit, WorkHandlers.layer);
@@ -1700,6 +1704,7 @@ export const layerTools = Layer.mergeAll(
   layerDeviceToolkit,
   layerHtmlToolkit,
   layerMessageToolkit,
+  layerConfirmToolkit,
   layerPhoneToolkit,
   layerWorkToolkit,
   layerPanelToolkit,

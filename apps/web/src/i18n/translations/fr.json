@@ -3,6 +3,10 @@
   "ee478f4526b4ca8f": "Fil",
   "e059497cb4d3306a": ["Fil sur ", ["machine"]],
   "921d084f1108785b": "Machine",
+  "3286abe604774ebb": "En attente d’une réponse dans le fil d’origine",
+  "008aed57fa05dfe6": "Demande terminée",
+  "a5fabff04c839b98": "Could not reach the life archive. Try again.",
+  "45d580b86f06f065": "That did not work. Try again.",
   "246f4ced8ab2303e": "Récupérer la branche de base",
   "3086508951da85a5": "Extraire les fichiers",
   "fcf990eb937638a9": "Initialiser les sous-modules",
@@ -269,14 +273,12 @@
   "8e4409d2062d8f3d": "Impossible d’obtenir un code d’appairage là-bas",
   "123b603bb41f3798": "Association impossible",
   "778771cda9fabf61": "une machine",
-  "3286abe604774ebb": "En attente d’une réponse dans le fil d’origine",
   "c2214771bde36125": "Machine associée",
   "2cf067643b7be5e5": [["target"], " associé"],
   "19b00cde38765136": ["Machine associée · ", ["access"]],
   "e6555a3c44282e13": [["target"], " associé · ", ["access"]],
   "20f581223726cde5": "Association impossible : l’autre environnement a refusé",
   "d68415f421614d0b": ["Association impossible : ", ["failure"]],
-  "008aed57fa05dfe6": "Demande terminée",
   "27fa584b3d179633": "Impossible de répondre à la demande. Réessayez.",
   "19f516bedbfd712b": ["Impossible de lire ce fil via ", ["via"]],
   "7f700cec3baf64a3": [
@@ -10243,6 +10245,40 @@
   "5c40f1cc9782862d": "Cliquez pour afficher le compte",
   "e8077c880effb48e": "Cliquez pour masquer le compte",
   "6df4c22a9ae17336": "Gérer l’utilisation",
+  "ae9f6b47f459a7e0": "This Mac can confirm sending.",
+  "c226642db89edb2d": "Asking the life archive…",
+  "0d92fbff15f76d0c": "Could not reach the life archive. Trying again…",
+  "65d4a198d2d2bf2a": "Update the app",
+  "66ddf255d650cbd4": "Confirm sending with this device",
+  "c5568ddc5f544e33": {
+    "t": "Plural",
+    "i": 1,
+    "d": {
+      "b": {
+        "one": {
+          "t": "C2",
+          "i": 2,
+          "c": "Sending in 1 second"
+        },
+        "other": [
+          "Sending in ",
+          {
+            "i": 2,
+            "v": "v"
+          },
+          " seconds"
+        ]
+      },
+      "t": "p"
+    }
+  },
+  "5b30ae788fdc4fd0": "Envoi…",
+  "eaae155ca942423f": "Stop",
+  "80f4b638bce58201": "Open T3 Code on your iPhone or Mac to confirm.",
+  "f64166e7eeff71ec": "Reject",
+  "7045c3e2ae20559c": "Set up this Mac to confirm",
+  "c24a26484c24e0f6": "Set up this Mac again",
+  "fb23558ee084cbfd": "To let this Mac confirm, run this in the life archive's folder on its computer, then type that computer's password:",
   "5256905854c9a6b9": ["Context window ", ["used"], " used"],
   "4376844b31638931": ["Context window ", ["tokens"], " tokens used"],
   "dc603f5047028d44": "Context window usage",
@@ -11458,7 +11494,6 @@
   "5661986afecc9e5e": "Réorientation · en attente de lecture",
   "7aed2deab99c1f43": "Réorientation",
   "6e597eeb80483dda": "Modifier à partir d’ici",
-  "5b30ae788fdc4fd0": "Envoi…",
   "835b802a3c6cb7ef": [
     "Télécharger ",
     {

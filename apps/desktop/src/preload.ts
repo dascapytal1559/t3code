@@ -1,5 +1,6 @@
 import type {
   DesktopBridge,
+  DesktopConfirmKeySignInput,
   DesktopPreviewAnnotationVoiceEvent,
   DesktopPreviewFindResultEvent,
   DesktopPreviewOpenLinkEvent,
@@ -296,6 +297,15 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     transcribe: (input: { locale: string; pcm: Uint8Array }) =>
       ipcRenderer.invoke(IpcChannels.APPLE_SPEECH_TRANSCRIBE_CHANNEL, input),
   },
+  ...(clientPlatform === "darwin"
+    ? {
+        confirmKey: {
+          make: () => ipcRenderer.invoke(IpcChannels.CONFIRM_KEY_MAKE_CHANNEL, undefined),
+          sign: (input: DesktopConfirmKeySignInput) =>
+            ipcRenderer.invoke(IpcChannels.CONFIRM_KEY_SIGN_CHANNEL, input),
+        },
+      }
+    : {}),
   dictationActivity: {
     watch: (on: boolean) => ipcRenderer.invoke(IpcChannels.DICTATION_ACTIVITY_WATCH_CHANNEL, on),
     onChange: (listener) => {

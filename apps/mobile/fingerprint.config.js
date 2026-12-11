@@ -22,5 +22,10 @@ module.exports = {
       filePath: "../../native/apple-speech/AppleSpeechEngine.swift",
       reasons: ["appleSpeech"],
     },
+    {
+      type: "file",
+      filePath: "../../native/confirm-key/ConfirmKey.swift",
+      reasons: ["confirmKey"],
+    },
   ],
 };

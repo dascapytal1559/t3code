@@ -55,6 +55,8 @@ import { ThreadGuestPendingMessage, useThreadGuestShare } from "./ThreadGuestSha
 import { LinkRequestCard } from "./LinkRequestCard";
 import { FeedbackRequestCard } from "./FeedbackRequestCard";
 import { HandoffRequestCard } from "./HandoffRequestCard";
+import { isConfirmRequest } from "@t3tools/client-runtime/confirm-request";
+import { ConfirmRequestCard } from "./ConfirmRequestCard";
 import { SecretRequestCard } from "./SecretRequestCard";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import {
@@ -2395,6 +2397,17 @@ function renderFeedEntry(
   }
 
   if (entry.type === "activity-group" && isSecretRequestActivityGroup(entry)) {
+    const { item, visibility } = entry.activities[0]!.projectedItem;
+    if (isConfirmRequest(item)) {
+      return (
+        <ConfirmRequestCard
+          environmentId={props.environmentId}
+          item={item}
+          visibility={visibility}
+          iconColor={iconSubtleColor}
+        />
+      );
+    }
     return (
       <SecretRequestCard
         environmentId={props.environmentId}

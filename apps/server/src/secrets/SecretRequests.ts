@@ -168,7 +168,12 @@ const make = Effect.gen(function* () {
       })
       .pipe(Effect.mapError((cause) => new SecretRequestError({ reason: "load_failed", cause })));
     const item = records.turnItems.find((candidate) => candidate.id === input.turnItemId);
-    if (item?.type !== "secret_request" || item.runId === null || item.nodeId === null) {
+    if (
+      item?.type !== "secret_request" ||
+      item.confirmUrl !== undefined ||
+      item.runId === null ||
+      item.nodeId === null
+    ) {
       return yield* new SecretRequestError({ reason: "not_found" });
     }
     if (item.secretStatus !== "pending") {

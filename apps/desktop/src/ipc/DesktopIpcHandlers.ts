@@ -8,6 +8,7 @@ import {
   appleSpeechTranscribe,
   dictationActivityWatch,
 } from "./methods/appleSpeech.ts";
+import { confirmKeyMake, confirmKeySign } from "./methods/confirmKey.ts";
 import * as DesktopIpc from "./DesktopIpc.ts";
 import { installNotificationBadge } from "./methods/notificationBadge.ts";
 import { getClientSettings, setClientSettings } from "./methods/clientSettings.ts";
@@ -183,6 +184,8 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(appleSpeechAvailable);
   yield* ipc.handle(appleSpeechPrepare);
   yield* ipc.handle(appleSpeechTranscribe);
+  yield* ipc.handle(confirmKeyMake);
+  yield* ipc.handle(confirmKeySign);
   yield* ipc.handle(dictationActivityWatch);
   yield* ipc.handle(pasteAsText);
   yield* ipc.handle(revealWindow);

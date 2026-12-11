@@ -148,6 +148,8 @@ export const CHECK_SYSTEM_PERMISSION_CHANNEL = "desktop:check-system-permission"
 export const APPLE_SPEECH_AVAILABLE_CHANNEL = "desktop:apple-speech-available";
 export const APPLE_SPEECH_PREPARE_CHANNEL = "desktop:apple-speech-prepare";
 export const APPLE_SPEECH_TRANSCRIBE_CHANNEL = "desktop:apple-speech-transcribe";
+export const CONFIRM_KEY_MAKE_CHANNEL = "desktop:confirm-key-make";
+export const CONFIRM_KEY_SIGN_CHANNEL = "desktop:confirm-key-sign";
 export const DICTATION_ACTIVITY_WATCH_CHANNEL = "desktop:dictation-activity-watch";
 export const DICTATION_ACTIVITY_CHANNEL = "desktop:dictation-activity";
 
