@@ -36,12 +36,9 @@ export const layer = HttpRouter.add(
       Effect.option,
     );
     if (body._tag === "None") {
-      return HttpServerResponse.text(
-        "The body must be {command, requestId}.",
-        {
-          status: 400,
-        },
-      );
+      return HttpServerResponse.text("The body must be {command, requestId}.", {
+        status: 400,
+      });
     }
     const record = yield* WorkRecord.WorkRecord;
     return yield* record
