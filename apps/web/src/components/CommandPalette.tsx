@@ -67,6 +67,7 @@ import {
   BotIcon,
   BugIcon,
   ChartNoAxesColumnIcon,
+  ListChecksIcon,
   CheckIcon,
   ChevronRightIcon,
   CornerLeftUpIcon,
@@ -1984,6 +1985,18 @@ function OpenCommandPaletteDialog(props: {
     shortcutCommand: "usage.open",
     run: async () => {
       await navigate({ to: "/usage" });
+    },
+  });
+
+  // Fork: the work record's read-only page.
+  actionItems.push({
+    kind: "action",
+    value: "action:work",
+    searchTerms: ["work", "tasks", "backlog", "queue", "ready", "waiting", "decisions"],
+    title: gt`Open work`,
+    icon: <ListChecksIcon className={ITEM_ICON_CLASS} />,
+    run: async () => {
+      await navigate({ to: "/work" });
     },
   });
 

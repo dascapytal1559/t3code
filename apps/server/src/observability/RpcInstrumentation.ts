@@ -110,6 +110,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.phonePushSetKey]: "phonePush",
   [WS_METHODS.phonePushSendTest]: "phonePush",
   [WS_METHODS.phonePushSetThreadAlert]: "phonePush",
+  [WS_METHODS.workSubscribe]: "work",
   [WS_METHODS.serverGetTraceDiagnostics]: "server",
   [WS_METHODS.serverGetProcessDiagnostics]: "server",
   [WS_METHODS.serverGetHostResources]: "server",

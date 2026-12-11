@@ -124,6 +124,8 @@ import { MessageToolkit } from "./toolkits/message/tools.ts";
 import * as MessageHandlers from "./toolkits/message/handlers.ts";
 import { PhoneToolkit } from "./toolkits/phone/tools.ts";
 import * as PhoneHandlers from "./toolkits/phone/handlers.ts";
+import { WorkToolkit } from "./toolkits/work/tools.ts";
+import * as WorkHandlers from "./toolkits/work/handlers.ts";
 import { PanelToolkit } from "./toolkits/panel/tools.ts";
 import * as PanelHandlers from "./toolkits/panel/handlers.ts";
 import { HtmlPreviewTool, HtmlPreviewToolkit, HtmlRenderToolkit } from "./toolkits/html/tools.ts";
@@ -1585,6 +1587,8 @@ export const layerMessageToolkit = toolkitRegistration(MessageToolkit, MessageHa
 
 const layerPhoneToolkit = toolkitRegistration(PhoneToolkit, PhoneHandlers.layer);
 
+const layerWorkToolkit = toolkitRegistration(WorkToolkit, WorkHandlers.layer);
+
 const layerPanelToolkit = toolkitRegistration(PanelToolkit, PanelHandlers.layer);
 
 const layerWorktreeToolkitRegistration = toolkitRegistration(
@@ -1697,6 +1701,7 @@ export const layerTools = Layer.mergeAll(
   layerHtmlToolkit,
   layerMessageToolkit,
   layerPhoneToolkit,
+  layerWorkToolkit,
   layerPanelToolkit,
 );
 

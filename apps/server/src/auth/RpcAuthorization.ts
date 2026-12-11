@@ -270,6 +270,8 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.subscribeServerLifecycle]: AuthOrchestrationReadScope,
   [WS_METHODS.subscribeAuthAccess]: AuthAccessReadScope,
   [WS_METHODS.phonePushSubscribeStatus]: AuthOrchestrationReadScope,
+  // As Usage: the whole work list is for the owner, not for a guest of one thread.
+  [WS_METHODS.workSubscribe]: AuthDiagnosticsReadScope,
 } as const satisfies Readonly<Record<WsRpcMethod, AuthEnvironmentScope>>;
 
 export function requiredScopeForRpcMethod(method: string): AuthEnvironmentScope {

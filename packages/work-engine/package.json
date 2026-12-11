@@ -1,0 +1,49 @@
+{
+  "name": "@t3tools/work-engine",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./Engine": {
+      "types": "./src/Engine.ts",
+      "import": "./src/Engine.ts"
+    },
+    "./commands": {
+      "types": "./src/commands.ts",
+      "import": "./src/commands.ts"
+    },
+    "./queries": {
+      "types": "./src/queries.ts",
+      "import": "./src/queries.ts"
+    },
+    "./Migrations": {
+      "types": "./src/Migrations.ts",
+      "import": "./src/Migrations.ts"
+    },
+    "./model": {
+      "types": "./src/model.ts",
+      "import": "./src/model.ts"
+    },
+    "./exportBacklog": {
+      "types": "./src/backlog/exportBacklog.ts",
+      "import": "./src/backlog/exportBacklog.ts"
+    },
+    "./importBacklog": {
+      "types": "./src/backlog/importBacklog.ts",
+      "import": "./src/backlog/importBacklog.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit",
+    "test": "vp test run --config ../../vite.config.ts --dir ."
+  },
+  "dependencies": {
+    "@t3tools/contracts": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@t3tools/shared": "workspace:*",
+    "@types/node": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

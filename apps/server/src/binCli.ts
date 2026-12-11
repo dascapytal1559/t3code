@@ -29,6 +29,7 @@ import { workflowCommand } from "./cli/workflow.ts";
 import { runDefaultServerCommand, serveCommand, startCommand } from "./cli/server.ts";
 import { updateCommand } from "./cli/update.ts";
 import { usageCommand } from "./cli/usage.ts";
+import { workCommand } from "./cli/work.ts";
 import {
   confirmCliInstall,
   inTerminalForeground,
@@ -98,6 +99,8 @@ export const makeCli = ({ cloudEnabled = hasCloudPublicConfig } = {}) =>
       projectCommand,
       threadCommand,
       usageCommand,
+      // binMain.ts runs `t3 work` on a fast path; listing it here puts it in `t3 --help`.
+      workCommand,
       feedbackCommand,
       workflowCommand,
       upCommand,

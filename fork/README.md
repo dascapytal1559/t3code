@@ -4697,6 +4697,86 @@ voice" section, and both use the environment's one ElevenLabs key
 buttons: upstream's Read aloud plays that reply alone, and the fork's Read
 aloud from here reads on from it.
 
+## Work record
+
+One database inside T3's server holds the work: each task, every named reason
+it waits, and the questions put to you. It is built to replace FirstMate's
+Markdown backlog as the only record of work. Until FirstMate's side lands,
+nothing writes it by itself.
+
+<img src="media/work-page.png" width="700" alt="The Work page: two tiles, Ready not started 4 and Oldest question waiting on you 7 days; a row of started and landed counts for the last 7 nights; then the open work in groups, Waiting on you first, then Running">
+
+- **The record** is `work.sqlite` in the state folder, beside `statev2.sqlite`,
+  with its own migration list. It is never part of T3's own database, so an
+  upstream migration cannot touch it. Every change is one of a closed list of
+  commands, written to an append-only event log with the door it came through
+  and a request id; sending the same request id again returns the first result
+  and changes nothing. A command the rules forbid is refused with the rule's
+  name.
+- **`t3 work`** is the only door that writes in this phase. While a server
+  runs, a command goes to it (`POST /api/work/command`, signed in for that one
+  command); with no server, the command writes the file itself. Reads open the
+  file read-only and never need the server. `--json` prints data on stdout; a
+  refusal exits 2 and prints `{"refused":{"rule":…,"detail":…}}`; a failure
+  exits 1. `t3 work` loads only its own code (`binMain.ts` sends it to
+  `cli/workMain.ts` before the full command tree), because scripts call it
+  often.
+- **Import and export.** `t3 work import --backlog <file> [--archive <file>]`
+  fills an empty record from FirstMate's `backlog.md` and `done-archive.md`,
+  reading hold lines and recorded answers into typed fields. `t3 work export
+  --to <folder>` writes both files back; an untouched import comes back byte
+  for byte. That export is the way back to the Markdown backlog.
+- **The Work page** (sidebar and command palette, desktop and web; the phone
+  has none) is read-only and updates when the record changes. It shows three
+  numbers: ready work nothing has started, the age of the oldest question
+  waiting on you, and work started and landed on each of the last seven nights
+  (22:00 to 08:00). Under them is the open work: waiting on you, running,
+  ready, and waiting, each wait named. A started task with a named reason
+  counts as waiting, not running.
+- **Agents** read it with one MCP tool, `t3_work_read`. It costs every agent a
+  few hundred bytes of context (`agentContextBudget.json`).
+- **Each night** (04:00, and at start-up if the day's run is missing) the
+  server checks the record against its own rules, writes the result as an
+  event, and keeps a copy in `work-backups/` (the last 14). A record written
+  by a newer T3 Code is left alone: the server still starts, and every door
+  answers with the reason.
+
+Carry forward: the fork-only folders `packages/work-engine/`,
+`apps/server/src/work/`, `apps/server/src/mcp/toolkits/work/` and
+`apps/web/src/components/work/`, with `packages/contracts/src/work.ts`,
+`apps/server/src/cli/work.ts`, `workServer.ts` and `workMain.ts`, and
+`apps/web/src/routes/_chat.work.tsx`. The lines in upstream's files are the
+ones a merge can drop:
+
+- contracts: the `./work` export in `package.json`, the line in `index.ts`,
+  and `work.subscribe` (`WS_METHODS` and `WsWorkSubscribeRpc`) in `rpc.ts`;
+- client runtime: `workSubscribe` in `rpc/client.ts` and `workView` in
+  `state/server.ts`;
+- server: `WorkRecord.layer` and `WorkHttp.layer` in `server.ts`, the
+  `work.subscribe` handler in `ws.ts`, its scope in `RpcAuthorization.ts` and
+  its name in `RpcInstrumentation.ts`, the `work` branch in `binMain.ts` and
+  `workCommand` in `binCli.ts`, `layerWorkToolkit` in `McpHttpServer.ts`,
+  `t3_work_read` in `ClaudeAdapterV2.ts`'s read-only list and in
+  `packages/shared/src/t3McpToolPresentation.ts`, the tool's bytes in
+  `agentContextBudget.json`, and the `@t3tools/work-engine` dependency in
+  `apps/server/package.json`;
+- upstream's tests: the `WorkRecord` mock in three harnesses that build the
+  server's services (`ws.test.ts`, `wireTransferBenchmark.integration.test.ts`
+  and `AgentContextBudget.test.ts`), and `WorkToolkit` in the toolkit list of
+  `ClaudeAdapterV2.test.ts`, which holds the read-only list to the tools'
+  own annotations;
+- web: `/work` in `isAppModalPage` (`sidebar/mainAppLocation.ts`), the Work
+  item in `SidebarChrome.tsx`, `action:work` in `CommandPalette.tsx`, and the
+  route in `routeTree.gen.ts`.
+
+After each upstream merge, run `packages/work-engine`'s tests,
+`apps/server/src/work/WorkRecord.test.ts`,
+`apps/server/src/provider/AgentContextBudget.test.ts` and
+`apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts`, then open
+the Work page from the sidebar and from the command palette.
+
+Upstream: none.
+
 ## Version
 
 The fork keeps upstream's version number. The desktop app sets up an SSH or

@@ -169,6 +169,7 @@ import * as AntigravityInstallation from "../src/provider/AntigravityInstallatio
 import * as CodexInstallation from "../src/provider/CodexInstallation.ts";
 import * as DocumentText from "../src/provider/DocumentText.ts";
 import * as PhonePushService from "../src/phonePush/PhonePushService.ts";
+import * as WorkRecord from "../src/work/WorkRecord.ts";
 import * as ModelManifest from "../src/provider/ModelManifest.ts";
 import * as ProviderAuthService from "../src/provider/ProviderAuthService.ts";
 import * as ProviderInstallation from "../src/provider/providerInstallation.ts";
@@ -1311,6 +1312,7 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
         Layer.mock(BuiltInDrivers.SourceControlDrivers)({ kinds: [], loaded: () => [] }),
         Layer.mock(DocumentText.DocumentText)({}),
         Layer.mock(PhonePushService.PhonePushService)({}),
+        Layer.mock(WorkRecord.WorkRecord)({}),
         Layer.mock(ServerSecretStore.ServerSecretStore)({}),
         Layer.mock(SecretCheck.SecretCheck)({}),
         Layer.mock(WorkspacePaths.WorkspacePaths)({}),

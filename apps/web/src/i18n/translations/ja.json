@@ -6597,6 +6597,7 @@
   "c239ef746faef305": "他のアプリで T3 Code を使用 (MCP)",
   "c4a57796810f295b": "ワークフローを開く",
   "cb786d50180baabf": "使用量を開く",
+  "d4db6c141aceae00": "Open work",
   "85409ca587990be9": "Open board",
   "1abfb138e978e53f": "Open Bridge",
   "43bf8f748f083289": "次のワークスペース領域にフォーカス",
@@ -21183,6 +21184,7 @@
   "2fbd421139ce3c29": "戻る",
   "c4828c33d09ed09c": "進む",
   "18600b36873c0a35": "T3 Code ホーム",
+  "4c843a6d0d660ff8": "Work",
   "aba2fe3ecdb4e1ed": [
     [
       "count",
@@ -22049,6 +22051,118 @@
   "00933e00ea3ba26b": "保存できませんでした。もう一度お試しください。",
   "99a4c3e88fad5453": "上限",
   "e3269316584cf5ac": "クォータ",
+  "53f9c8e2d790a3a5": "Work",
+  "d2928b3d28b8d10c": "Nothing is waiting to start.",
+  "0be37516c40c0851": [
+    "The oldest was opened ",
+    [
+      "days",
+      "plural",
+      {
+        "one": [["days"], " day"],
+        "other": [["days"], " days"]
+      }
+    ],
+    " ago."
+  ],
+  "00cacd9d37aae860": "None",
+  "697d94cbf47768c3": [
+    [
+      "days",
+      "plural",
+      {
+        "one": [["days"], " day"],
+        "other": [["days"], " days"]
+      }
+    ]
+  ],
+  "c0a95978de44232f": [
+    [
+      "questions",
+      "plural",
+      {
+        "one": [["questions"], " question is waiting"],
+        "other": [["questions"], " questions are waiting"]
+      }
+    ],
+    ", not counting ones you put off."
+  ],
+  "2ef9eb9818d2d126": [
+    [
+      "undated",
+      "plural",
+      {
+        "one": [["undated"], " has no time recorded"],
+        "other": [["undated"], " have no time recorded"]
+      }
+    ],
+    "."
+  ],
+  "4778f829e6de0110": [
+    "opened ",
+    [
+      "days",
+      "plural",
+      {
+        "one": [["days"], " day"],
+        "other": [["days"], " days"]
+      }
+    ],
+    " ago"
+  ],
+  "fe2e76a1ea78f369": ["Waits for ", ["tasks"]],
+  "6dbe8930905acc4c": "Your decision",
+  "99d882b6d6bc0bbe": ["Put off until ", ["until"]],
+  "876c25bf418fd513": "Blocked",
+  "3585de2b21cc9d7e": "Idea",
+  "c5f9d2a791bc5e0f": "Set aside",
+  "31b597e9626157cd": ["Not before ", ["until"]],
+  "ab725ebd49952e11": "Waiting on someone else",
+  "81c27c6fe7a7e397": "No room to run",
+  "cf9b77323e8129c8": "Needs a brief",
+  "36760024fa42a9a8": "Due",
+  "2713e2918ae87fcc": "Work",
+  "1411055a422b9b9e": "Connect an environment to see its work.",
+  "bc6894ed73e4aa8c": "This session is not allowed to read the work record.",
+  "dbe5ef1573d2976c": "The work record did not load.",
+  "2c47142c6f84ee92": [
+    "The work record is empty. ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "t3 work import"
+    },
+    " fills it from a Markdown backlog."
+  ],
+  "b1ce6149856a7fd3": "Waiting on you",
+  "622a159ad0eabdcb": "Running",
+  "a697d09d9d25dd04": "Ready",
+  "35b962b743b1f966": "Waiting",
+  "3ce8f45476749699": "Ready, not started",
+  "537a251fe7cbbf10": "Oldest question waiting on you",
+  "28fc91b922b05a81": "Started and landed, last 7 nights",
+  "efc8209aaba3d999": "Night of",
+  "8f34226efbd18a89": "Started",
+  "0aa37f593bdd8953": "Landed",
+  "e7f731005e8047c4": "* Counted from the closing dates of the morning after, which cover that whole day. Starts are counted from the day the record began.",
+  "623b864c6d3073ee": "Nothing here.",
+  "8f958ab58287b1fd": "The record has not been checked against its rules yet. It is checked once a night.",
+  "4406f8f31dc726b5": [
+    "Checked against its rules ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ": nothing wrong."
+  ],
+  "2f8aeecd9a2666ad": [
+    "Checked ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ": the record breaks its own rules here"
+  ],
   "ce090394867122c2": "保存せずに移動しますか？このファイルへの変更は失われます。",
   "b2b0196ed100a298": "未保存の変更",
   "e2c568e32501dd8e": "保存済み、実行中",

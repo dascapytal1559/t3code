@@ -1990,6 +1990,12 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.phonePushSubscribeStatus,
       idleTtlMs: 0,
     }),
+    /** Fork: the work record's page, sent again whenever the record changes. */
+    workView: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:work-view",
+      tag: WS_METHODS.workSubscribe,
+      idleTtlMs: 0,
+    }),
     updateStateAtom,
     settingsValueAtom,
     hiddenThreadTagsAtom,
