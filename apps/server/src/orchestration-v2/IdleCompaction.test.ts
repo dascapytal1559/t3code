@@ -346,6 +346,15 @@ describe("SessionRotationService", () => {
       compacted: true,
       rotates: false,
     },
+    {
+      name: "a compacted session whose model pick is waiting",
+      coordinator: true,
+      clear: true,
+      used: 340_000,
+      compacted: true,
+      picked: true,
+      rotates: true,
+    },
   ] as const)("starts a pinned agent's new session at a turn's end: $name", (test) =>
     Effect.gen(function* () {
       yield* TestClock.setTime(NOW_MS);
@@ -356,6 +365,14 @@ describe("SessionRotationService", () => {
           ...base.thread,
           ...("coordinator" in test ? { coordinator: true } : {}),
           ...("pinned" in test ? { pinnedAt: at() } : {}),
+          ...("picked" in test
+            ? {
+                modelPick: {
+                  modelSelection: { ...base.thread.modelSelection, model: "another-model" },
+                  pickedAt: DateTime.formatIso(at(-60 * MINUTE_MS)),
+                },
+              }
+            : {}),
         },
         providerTurns: base.providerTurns.map((turn) => ({
           ...turn,
@@ -430,7 +447,10 @@ describe("SessionRotationService", () => {
           getThreadRecords: () => Effect.succeed(data),
           getShellSnapshot: () => Effect.die("no shell in this test"),
         }),
-        projectStore(undefined, false, { clearBeforeAutoCompact: test.clear }),
+        projectStore(undefined, false, {
+          clearBeforeAutoCompact: test.clear,
+          clearOnModelChange: "picked" in test,
+        }),
         Layer.mock(ServerSettings.ServerSettingsService)({
           getSettings: Effect.succeed({ ...DEFAULT_SERVER_SETTINGS, idleCompaction: "off" }),
         }),
