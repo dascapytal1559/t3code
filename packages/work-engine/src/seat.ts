@@ -18,6 +18,7 @@ import {
 } from "./attempts.ts";
 import type { RestartItem, WorkCommandOf, WorkRefused } from "./commands.ts";
 import type { AgentRow, RequestRow } from "./model.ts";
+import { type AttemptHold, attemptHolds } from "./reports.ts";
 import { type CommandContext, type CommandResult, refuse } from "./tasks.ts";
 
 type SeatCommand = WorkCommandOf<"seat.session" | "request.claim" | "request.fall-due">;
@@ -147,10 +148,11 @@ export interface SeatDigest {
   /** Every other open request. */
   readonly open: ReadonlyArray<RequestListing>;
   readonly attempts: ReadonlyArray<
-    AttemptListing & {
-      /** What the last server start found for it, if it did not leave it alone. */
-      readonly lastRestart: RestartItem | null;
-    }
+    AttemptListing &
+      Pick<AttemptHold, "hold" | "report"> & {
+        /** What the last server start found for it, if it did not leave it alone. */
+        readonly lastRestart: RestartItem | null;
+      }
   >;
   readonly lastRestart: RestartListing | null;
 }
@@ -173,15 +175,16 @@ export const seatDigest = Effect.fn("WorkEngine.seatDigest")(function* () {
   const [lastRestart] = yield* listRestarts({ limit: 1 });
   const found = (attempt: string) =>
     lastRestart?.items.findLast((item) => item.attempt === attempt) ?? null;
+  const holds = yield* attemptHolds();
   return {
     seat,
     unclaimed,
     due,
     open: requests.filter((request) => !unclaimed.includes(request) && !due.includes(request)),
-    attempts: (yield* listAttempts()).map((attempt) => ({
-      ...attempt,
-      lastRestart: found(attempt.id),
-    })),
+    attempts: (yield* listAttempts()).map((attempt) => {
+      const held = holds.find((row) => row.id === attempt.id)!;
+      return { ...attempt, hold: held.hold, report: held.report, lastRestart: found(attempt.id) };
+    }),
     lastRestart: lastRestart ?? null,
   } satisfies SeatDigest;
 });

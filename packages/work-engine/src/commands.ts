@@ -15,9 +15,12 @@ import {
   ATTEMPT_OUTCOMES,
   DECISION_MODES,
   LINK_KINDS,
+  REPORT_STATES,
+  REPORT_WAITS,
   REQUEST_KINDS,
   RESTART_ACTIONS,
   SEAT_WAKES,
+  T3_STATES,
   type WorkDoor,
 } from "./model.ts";
 
@@ -243,6 +246,37 @@ export const SeatSession = command("seat.session", {
   runId: ThreadRef,
 });
 
+/** What a worker says of its task, as the report tool takes it. */
+export const ReportFields = {
+  state: Schema.Literals(REPORT_STATES),
+  line: Line.check(Schema.isMaxLength(500)),
+  /** The handoff's key, when it waits on a named thing. */
+  key: Schema.optional(Line.check(Schema.isMaxLength(120))),
+  commit: Schema.optional(Schema.String.check(Schema.isPattern(/^[0-9a-f]{7,40}$/))),
+  switchOns: Schema.optional(Line.check(Schema.isMaxLength(500))),
+  /** Only while working: on something outside until a time, or on the captain. */
+  wait: Schema.optional(
+    Schema.Struct({ kind: Schema.Literals(REPORT_WAITS), until: Schema.optional(Instant) }),
+  ),
+};
+/** A worker's report. The host names the thread it came from; the record finds its attempt. */
+export const ReportAdd = command("report.add", { threadId: ThreadRef, ...ReportFields });
+/** A status line from before the report tool, for an attempt that has no report of its own. */
+export const ReportImport = command("report.import", {
+  attempt: AttemptId,
+  at: Instant,
+  ...ReportFields,
+});
+/** What T3 sees of an attempt's thread, from when, and until when it holds. */
+export const AttemptObserve = command("attempt.observe", {
+  id: AttemptId,
+  state: Schema.Literals(T3_STATES),
+  since: Instant,
+  until: Schema.optional(Instant),
+});
+/** The record's timer saw nobody hold an attempt for the lapse time since `since`. */
+export const AttemptLapse = command("attempt.lapse", { id: AttemptId, since: Instant });
+
 /** The closed list: nothing changes the record except one of these. */
 export const WorkCommand = Schema.Union([
   TaskAdd,
@@ -283,6 +317,10 @@ export const WorkCommand = Schema.Union([
   RequestClaim,
   RequestFallDue,
   SeatSession,
+  ReportAdd,
+  ReportImport,
+  AttemptObserve,
+  AttemptLapse,
 ]);
 export type WorkCommand = typeof WorkCommand.Type;
 export type WorkCommandType = WorkCommand["type"];
@@ -301,20 +339,23 @@ export interface CommandMeta {
 
 /**
  * Which door may send which command. FirstMate's scripts still hold the rules for the user's calls,
- * so until those rules live here only the command line writes; agents and the app read.
+ * so until those rules live here only the command line writes; the app reads, and an agent only
+ * reports on its own attempt.
  */
 const DOOR_COMMANDS: Record<WorkDoor, "all" | ReadonlySet<WorkCommandType>> = {
   cli: "all",
   app: new Set(),
-  agent: new Set(),
+  agent: new Set(["report.add"]),
   // T3's own passes and the record's timer: what a start found, the workers it cannot bring
-  // back, the seat's conversations, and due times as they pass.
+  // back, the seat's conversations, what each worker's thread is doing, and times as they pass.
   engine: new Set([
     "record.check",
     "attempt.lost",
     "restart.record",
     "seat.session",
     "request.fall-due",
+    "attempt.observe",
+    "attempt.lapse",
   ]),
 };
 
@@ -345,6 +386,7 @@ const STRICT_PREFIXES = [
   "attempt.",
   "restart.",
   "seat.",
+  "report.",
   "request.claim",
   "request.fall-due",
 ];

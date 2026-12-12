@@ -24,14 +24,17 @@ import {
   refuse,
 } from "./tasks.ts";
 
-type AttemptCommandType = Extract<WorkCommandType, `${"agent" | "attempt" | "restart"}.${string}`>;
+type AttemptCommandType = Exclude<
+  Extract<WorkCommandType, `${"agent" | "attempt" | "restart"}.${string}`>,
+  "attempt.observe" | "attempt.lapse"
+>;
 type AttemptCommand = WorkCommandOf<AttemptCommandType>;
 
 const RestartItems = Schema.fromJsonString(Schema.Array(RestartItem));
 const encodeItems = Schema.encodeEffect(RestartItems);
 const decodeItems = Schema.decodeEffect(RestartItems);
 
-const findAttempt = Effect.fnUntraced(function* (ctx: CommandContext, id: string) {
+export const findAttempt = Effect.fnUntraced(function* (ctx: CommandContext, id: string) {
   const rows = yield* ctx.sql<AttemptRow>`SELECT * FROM attempts WHERE id = ${id}`;
   const attempt = rows[0];
   if (attempt === undefined) {
@@ -58,7 +61,10 @@ const openAttemptOfTask = Effect.fnUntraced(function* (ctx: CommandContext, task
   return rows[0];
 });
 
-const openAttemptOfThread = Effect.fnUntraced(function* (ctx: CommandContext, threadId: string) {
+export const openAttemptOfThread = Effect.fnUntraced(function* (
+  ctx: CommandContext,
+  threadId: string,
+) {
   const rows = yield* ctx.sql<AttemptRow>`
     SELECT * FROM attempts WHERE thread_id = ${threadId} AND closed_at IS NULL
   `;

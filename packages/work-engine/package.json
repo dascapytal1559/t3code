@@ -19,6 +19,10 @@
       "types": "./src/day.ts",
       "import": "./src/day.ts"
     },
+    "./reports": {
+      "types": "./src/reports.ts",
+      "import": "./src/reports.ts"
+    },
     "./registry": {
       "types": "./src/registry.ts",
       "import": "./src/registry.ts"

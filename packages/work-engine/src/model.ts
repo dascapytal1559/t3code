@@ -18,9 +18,15 @@ export type DecisionMode = (typeof DECISION_MODES)[number];
 /**
  * `attempt-lost`: a worker's thread the record cannot bring back by itself. `promise`: something
  * firstmate said it would do, keyed by a short name. `follow-up`: a check firstmate set itself
- * for a time.
+ * for a time. `report`: a worker reported it is blocked, needs a decision, is done or failed.
  */
-export const REQUEST_KINDS = ["invariant", "attempt-lost", "promise", "follow-up"] as const;
+export const REQUEST_KINDS = [
+  "invariant",
+  "attempt-lost",
+  "promise",
+  "follow-up",
+  "report",
+] as const;
 export type RequestKind = (typeof REQUEST_KINDS)[number];
 
 /** The agents the record knows by name. A coordinator is firstmate's seat. */
@@ -66,6 +72,42 @@ export const RESTART_ACTIONS = [
   "unbound",
 ] as const;
 export type RestartAction = (typeof RESTART_ACTIONS)[number];
+
+/** Where a worker says its task stands. Every state but `working` asks the seat for something. */
+export const REPORT_STATES = ["working", "blocked", "needs-decision", "done", "failed"] as const;
+export type ReportState = (typeof REPORT_STATES)[number];
+
+/**
+ * A wait a working worker declares: on something outside until a time (a CI run, a review), or
+ * on the captain (a board or a question only he can answer).
+ */
+export const REPORT_WAITS = ["external", "captain"] as const;
+export type ReportWait = (typeof REPORT_WAITS)[number];
+
+/**
+ * What T3 last saw of an attempt's thread. `running`: a run, or work its agent waits on.
+ * `asking`: it waits on an answer only the captain can give. `continuing`: T3 will continue a
+ * cut turn. `usage-limit`: T3 continues it when the limit resets. `snoozed`: the captain
+ * snoozed it. `idle`, `archived` and `gone` hold nothing.
+ */
+export const T3_STATES = [
+  "running",
+  "asking",
+  "continuing",
+  "usage-limit",
+  "snoozed",
+  "idle",
+  "archived",
+  "gone",
+] as const;
+export type T3State = (typeof T3_STATES)[number];
+
+/** Who an open attempt is waiting on now. */
+export const HOLDERS = ["worker", "t3", "firstmate", "captain", "nobody"] as const;
+export type Holder = (typeof HOLDERS)[number];
+
+/** How long nobody may hold an attempt before it lapses. */
+export const LAPSE_AFTER_MS = 10 * 60 * 1000;
 
 /** Where a command came in. `engine` is the record's own checker. */
 export const WORK_DOORS = ["cli", "app", "agent", "engine"] as const;
@@ -206,6 +248,27 @@ export interface AttemptRow {
   readonly bound_at: string | null;
   readonly closed_at: string | null;
   readonly outcome: AttemptOutcome | null;
+  /** What T3 last saw of the thread, since when, and until when it holds (a reset, a snooze). */
+  readonly t3_state: T3State | null;
+  readonly t3_since: string | null;
+  readonly t3_until: string | null;
+  /** The stretch of nobody holding it that last lapsed, and the one its worker was nudged for. */
+  readonly lapsed_since: string | null;
+  readonly nudged_since: string | null;
+}
+
+export interface ReportRow {
+  readonly id: number;
+  readonly attempt_id: string;
+  readonly at: string;
+  readonly door: "agent" | "cli";
+  readonly state: ReportState;
+  readonly line: string;
+  readonly key: string | null;
+  readonly commit_sha: string | null;
+  readonly switch_ons: string | null;
+  readonly wait_kind: ReportWait | null;
+  readonly wait_until: string | null;
 }
 
 export interface ServerStartRow {

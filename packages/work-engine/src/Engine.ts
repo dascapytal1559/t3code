@@ -19,6 +19,7 @@ import { scheduleDay } from "./day.ts";
 import { applyExperimentCommand, checkOwnCommand } from "./experiments.ts";
 import { findViolations, isRuleKey } from "./invariants.ts";
 import { type EventRow, instantText, type TaskRow } from "./model.ts";
+import { applyReportCommand } from "./reports.ts";
 import { applySeatCommand } from "./seat.ts";
 import {
   activeWaits,
@@ -352,6 +353,12 @@ const apply = Effect.fnUntraced(function* (
       return { slug: task.slug, id: task.id, decision: decision.id };
     }
     case "request.open": {
+      if (command.kind === "report") {
+        return yield* refuse(
+          "report-from-worker",
+          "A report request opens when a worker reports; send report.import for a status line.",
+        );
+      }
       const timed = command.kind === "promise" || command.kind === "follow-up";
       if (command.due !== undefined && !timed) {
         return yield* refuse("due-not-for-kind", "Only a promise or a follow-up has a due time.");
@@ -443,6 +450,11 @@ const apply = Effect.fnUntraced(function* (
     case "request.claim":
     case "request.fall-due":
       return yield* applySeatCommand(ctx, command);
+    case "report.add":
+    case "report.import":
+    case "attempt.observe":
+    case "attempt.lapse":
+      return yield* applyReportCommand(ctx, command);
   }
 });
 

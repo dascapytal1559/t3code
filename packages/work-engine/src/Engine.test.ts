@@ -10,7 +10,7 @@ import { exportBacklog } from "./backlog/exportBacklog.ts";
 import { encodeReason, sha256 } from "./backlog/holdRecords.ts";
 import { planImport } from "./backlog/importBacklog.ts";
 import { listAttempts, listRestarts, seatAgent } from "./attempts.ts";
-import type { CommandMeta, RestartItem, WorkCommand } from "./commands.ts";
+import type { CommandMeta, RestartItem, WorkCommand, WorkCommandOf } from "./commands.ts";
 import { execute } from "./Engine.ts";
 import { migrate } from "./Migrations.ts";
 import Migration0001 from "./migrations/0001_Record.ts";
@@ -25,6 +25,7 @@ import {
   workView,
 } from "./queries.ts";
 import { listExperiments } from "./registry.ts";
+import { attemptHolds, nextLapse, nudgesOwed } from "./reports.ts";
 import { dueRequests, nextDue, seatDigest } from "./seat.ts";
 
 const emptyFile = Layer.effectDiscard(
@@ -1099,4 +1100,247 @@ it.effect(
       assert.strictEqual(kindless._tag, "Failure");
       assert.deepStrictEqual(yield* exportBacklog(), { backlog: BACKLOG, archive: ARCHIVE });
     }).pipe(Effect.provide(emptyFile)),
+);
+
+type ReportFields = Omit<WorkCommandOf<"report.add">, "type" | "threadId">;
+/** A worker's report, as the tool's host stamps it with the thread it came from. */
+const report = (threadId: string, fields: ReportFields) =>
+  cli({ type: "report.add", threadId, ...fields }, { door: "agent", actor: threadId });
+const seen = (
+  id: string,
+  state: WorkCommandOf<"attempt.observe">["state"],
+  since: string,
+  until?: string,
+) =>
+  engine({ type: "attempt.observe", id, state, since, ...(until === undefined ? {} : { until }) });
+const ms = (instant: string) => Date.parse(instant);
+
+it.effect(
+  "a worker's report asks the seat once, at once, and its next report takes its place",
+  () =>
+    Effect.gen(function* () {
+      yield* at("2026-12-21T09:00:00Z");
+      yield* cli(ship("fix-login"));
+      yield* cli({ type: "attempt.adopt", slug: "fix-login", threadId: "thread-a" });
+      yield* report("thread-a", { state: "working", line: "Reading the login code" });
+      const blocked = { state: "blocked", line: "The staging key is missing" } as const;
+      const first = yield* report("thread-a", blocked);
+      const again = yield* report("thread-a", blocked);
+      assert.deepStrictEqual([again.recorded, again.id], [false, first.id]);
+      assert.deepStrictEqual(
+        (yield* dueRequests()).map((request) => [request.kind, request.key, request.detail]),
+        [["report", "fix-login#1", "fix-login#1 blocked: The staging key is missing"]],
+      );
+      const done = { state: "done", line: "Ready at abc1234", commit: "abc1234" } as const;
+      const ready = yield* report("thread-a", done);
+      assert.deepStrictEqual(
+        (yield* listRequests({ open: true })).map((request) => request.detail),
+        ["fix-login#1 done: Ready at abc1234"],
+      );
+      // Said again after the seat dealt with it, the same report asks again.
+      yield* cli({
+        type: "request.resolve",
+        id: ready.request as number,
+        resolution: "Landing it",
+      });
+      assert.strictEqual((yield* report("thread-a", done)).recorded, true);
+      // A worker from before the tool brings its last status line across, once.
+      yield* cli(ship("old-scout"));
+      yield* cli({ type: "attempt.adopt", slug: "old-scout", threadId: "thread-b" });
+      const line = {
+        type: "report.import",
+        attempt: "old-scout#1",
+        at: "2026-12-20T22:00:00.000Z",
+        state: "working",
+        line: "Reading",
+        wait: { kind: "captain" },
+      } as const;
+      yield* cli(line);
+      assert.deepStrictEqual(
+        (yield* attemptHolds()).map((attempt) => [attempt.id, attempt.report?.door]),
+        [
+          ["fix-login#1", "agent"],
+          ["old-scout#1", "cli"],
+        ],
+      );
+      const until = "2026-12-21T10:00:00.000Z";
+      assert.deepStrictEqual(
+        [
+          yield* refusal(
+            { type: "report.add", threadId: "elsewhere", state: "working", line: "Hi" },
+            { door: "agent" },
+          ),
+          yield* refusal({ ...line, attempt: "fix-login#1" }),
+          yield* refusal({ ...line, state: "blocked" }),
+          yield* refusal({ ...line, wait: { kind: "external" } }),
+          yield* refusal({ ...line, wait: { kind: "captain", until } }),
+          yield* refusal({ type: "request.open", kind: "report", key: "k", detail: "d" }),
+          yield* refusal(line, { door: "agent" }),
+          yield* refusal(
+            { type: "attempt.observe", id: "fix-login#1", state: "idle", since: until },
+            { door: "agent" },
+          ),
+        ],
+        [
+          "no-open-attempt",
+          "reports-itself",
+          "wait-only-when-working",
+          "external-wait-needs-until",
+          "captain-wait-has-no-until",
+          "report-from-worker",
+          "door-closed",
+          "door-closed",
+        ],
+      );
+    }).pipe(Effect.provide(record)),
+);
+
+it.effect("who holds an attempt follows what T3 saw, the worker's wait and the record's rows", () =>
+  Effect.gen(function* () {
+    yield* at("2026-12-21T09:00:00Z");
+    yield* cli(ship("fix-login"));
+    yield* cli({ type: "attempt.adopt", slug: "fix-login", threadId: "thread-a" });
+    const holds: Array<unknown> = [];
+    const hold = Effect.map(attemptHolds(), ([attempt]) =>
+      holds.push(`${attempt!.hold.holder} ${attempt!.hold.reason} ${attempt!.hold.since}`),
+    );
+    const see = (state: WorkCommandOf<"attempt.observe">["state"], until?: string) =>
+      seen("fix-login#1", state, "2026-12-21T09:01:00.000Z", until).pipe(Effect.andThen(hold));
+    yield* hold;
+    yield* see("running");
+    yield* see("usage-limit", "2026-12-21T09:30:00.000Z");
+    yield* see("snoozed", "9999-12-31T23:59:59.000Z");
+    yield* see("asking");
+    yield* see("continuing");
+    yield* see("idle");
+    yield* report("thread-a", {
+      state: "working",
+      line: "Waiting on CI",
+      wait: { kind: "external", until: "2026-12-21T09:20:00.000Z" },
+    });
+    yield* hold;
+    assert.deepStrictEqual(yield* nextLapse(), {
+      id: "fix-login#1",
+      since: "2026-12-21T09:20:00Z",
+      atMs: ms("2026-12-21T09:30:00Z"),
+    });
+    yield* at("2026-12-21T09:25:00Z");
+    yield* hold;
+    yield* report("thread-a", { state: "working", line: "Board", wait: { kind: "captain" } });
+    yield* hold;
+    yield* report("thread-a", { state: "working", line: "Reading" });
+    yield* cli({ type: "decision.ask", slug: "fix-login", question: "Which login page?" });
+    yield* hold;
+    yield* cli({ type: "decision.close", slug: "fix-login" });
+    const promise = yield* cli({
+      type: "request.open",
+      kind: "promise",
+      key: "land-it",
+      detail: "Land it",
+      slug: "fix-login",
+    });
+    yield* hold;
+    yield* cli({ type: "request.resolve", id: promise.id as number, resolution: "Landed" });
+    yield* hold;
+    yield* see("archived");
+    assert.deepStrictEqual(holds, [
+      "t3 unseen 2026-12-21T09:00:00Z",
+      "worker running 2026-12-21T09:01:00.000Z",
+      "t3 usage-limit 2026-12-21T09:01:00.000Z",
+      "captain snoozed 2026-12-21T09:01:00.000Z",
+      "captain asking 2026-12-21T09:01:00.000Z",
+      "t3 continuing 2026-12-21T09:01:00.000Z",
+      "nobody idle 2026-12-21T09:01:00Z",
+      "worker waiting-outside 2026-12-21T09:00:00Z",
+      "nobody idle 2026-12-21T09:20:00Z",
+      "captain waiting-on-captain 2026-12-21T09:25:00Z",
+      "captain decision 2026-12-21T09:25:00Z",
+      "firstmate request 2026-12-21T09:25:00Z",
+      "nobody idle 2026-12-21T09:25:00Z",
+      "nobody archived 2026-12-21T09:25:00Z",
+    ]);
+  }).pipe(Effect.provide(record)),
+);
+
+it.effect(
+  "nobody holding an attempt for ten minutes nudges its worker once, then asks the seat",
+  () =>
+    Effect.gen(function* () {
+      yield* at("2026-12-21T09:00:00Z");
+      yield* cli(ship("fix-login"));
+      yield* cli({ type: "attempt.adopt", slug: "fix-login", threadId: "thread-a" });
+      yield* seen("fix-login#1", "running", "2026-12-21T09:00:00.000Z");
+      // The run stopped at 09:05, and T3 says so at 09:10, as after a restart: the time runs from
+      // when T3 said it.
+      yield* at("2026-12-21T09:10:00Z");
+      yield* seen("fix-login#1", "idle", "2026-12-21T09:05:00.000Z");
+      assert.deepStrictEqual(yield* nextLapse(), {
+        id: "fix-login#1",
+        since: "2026-12-21T09:10:00Z",
+        atMs: ms("2026-12-21T09:20:00Z"),
+      });
+      const lapse = (since: string, id = "fix-login#1") =>
+        engine({ type: "attempt.lapse", id, since });
+      yield* at("2026-12-21T09:15:00Z");
+      assert.strictEqual((yield* lapse("2026-12-21T09:10:00Z")).lapsed, false);
+      yield* at("2026-12-21T09:20:00Z");
+      assert.strictEqual((yield* lapse("2026-12-21T09:10:00Z")).nudge, true);
+      assert.deepStrictEqual(
+        [(yield* nudgesOwed()).map((attempt) => attempt.nudgeFor), yield* nextLapse()],
+        [["2026-12-21T09:10:00Z"], null],
+      );
+      // The nudge ran and ended with no report, so the next lapse asks the seat.
+      yield* seen("fix-login#1", "running", "2026-12-21T09:20:05.000Z");
+      yield* at("2026-12-21T09:21:00Z");
+      yield* seen("fix-login#1", "idle", "2026-12-21T09:21:00.000Z");
+      yield* at("2026-12-21T09:31:00Z");
+      const asked = yield* lapse("2026-12-21T09:21:00Z");
+      assert.deepStrictEqual(
+        [
+          (yield* dueRequests()).map((request) => [request.kind, request.key]),
+          (yield* attemptHolds())[0]?.hold.holder,
+          (yield* nudgesOwed()).length,
+        ],
+        [[["attempt-lost", "fix-login#1"]], "firstmate", 0],
+      );
+      // A wait outlasts the worker's turn: once it ends, the next lapse nudges again.
+      yield* cli({ type: "request.resolve", id: asked.request as number, resolution: "Asked it" });
+      yield* report("thread-a", {
+        state: "working",
+        line: "Waiting on CI",
+        wait: { kind: "external", until: "2026-12-21T09:35:00.000Z" },
+      });
+      yield* at("2026-12-21T09:45:00Z");
+      assert.strictEqual((yield* lapse("2026-12-21T09:35:00Z")).nudge, true);
+      // A bare `working` says nothing once its turn ends, so the nudge stands.
+      yield* report("thread-a", { state: "working", line: "Back on it" });
+      yield* at("2026-12-21T09:55:00Z");
+      assert.isNumber((yield* lapse("2026-12-21T09:45:00Z")).request);
+      // A worker that said it stopped has nothing to add: its lapse asks the seat, not the worker.
+      yield* cli(ship("deploy"));
+      yield* cli({ type: "attempt.adopt", slug: "deploy", threadId: "thread-c" });
+      yield* seen("deploy#1", "idle", "2026-12-21T09:55:00.000Z");
+      const blocked = yield* report("thread-c", { state: "blocked", line: "The key is missing" });
+      yield* cli({ type: "request.resolve", id: blocked.request as number, resolution: "Asked" });
+      yield* at("2026-12-21T10:05:00Z");
+      const stopped = yield* lapse("2026-12-21T09:55:00Z", "deploy#1");
+      assert.deepStrictEqual(
+        [stopped.nudge, (yield* dueRequests()).find((r) => r.key === "deploy#1")?.detail],
+        [
+          undefined,
+          "deploy#1 reported blocked at 2026-12-21T09:55:00Z (The key is missing), and nobody has held it since 2026-12-21T09:55:00Z",
+        ],
+      );
+      // An archived thread is never nudged, and seeing it again changes nothing.
+      yield* cli(ship("scout-b"));
+      yield* cli({ type: "attempt.adopt", slug: "scout-b", threadId: "thread-b" });
+      yield* seen("scout-b#1", "archived", "2026-12-21T10:05:00.000Z");
+      const again = yield* seen("scout-b#1", "archived", "2026-12-21T10:05:00.000Z");
+      yield* at("2026-12-21T10:15:00Z");
+      const archived = yield* lapse("2026-12-21T10:05:00Z", "scout-b#1");
+      assert.deepStrictEqual(
+        [again.changed, archived.nudge, typeof archived.request],
+        [false, undefined, "number"],
+      );
+    }).pipe(Effect.provide(record)),
 );

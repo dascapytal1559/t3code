@@ -7,12 +7,14 @@ import Migration0001 from "./migrations/0001_Record.ts";
 import Migration0002 from "./migrations/0002_Experiments.ts";
 import Migration0003 from "./migrations/0003_Attempts.ts";
 import Migration0004 from "./migrations/0004_Seat.ts";
+import Migration0005 from "./migrations/0005_Reports.ts";
 
 const MIGRATIONS = [
   [1, "Record", Migration0001],
   [2, "Experiments", Migration0002],
   [3, "Attempts", Migration0003],
   [4, "Seat", Migration0004],
+  [5, "Reports", Migration0005],
 ] as const;
 
 /** The newest schema this build reads and writes. */
