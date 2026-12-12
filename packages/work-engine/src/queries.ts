@@ -449,8 +449,17 @@ const nights = Effect.fnUntraced(function* () {
     ?.at;
   const endsWithoutTaskDone = sql`SELECT id FROM tasks WHERE kind IN ('experiment', 'review')`;
   // Work starts by hand, or with the worker that took it off the queue if its launch took.
-  const events = yield* sql<{ readonly kind: "started" | "landed"; readonly at: string }>`
-    SELECT CASE command WHEN 'task.done' THEN 'landed' ELSE 'started' END AS kind, at FROM events
+  const events = yield* sql<{
+    readonly kind: "started" | "landed";
+    readonly at: string;
+    readonly task: number;
+  }>`
+    SELECT
+      CASE command WHEN 'task.done' THEN 'landed' ELSE 'started' END AS kind, at,
+      CASE WHEN command IN ('task.start', 'task.done') THEN json_extract(events.result, '$.id')
+        ELSE (SELECT task_id FROM attempts WHERE id = json_extract(events.result, '$.id'))
+      END AS task
+    FROM events
     WHERE at >= ${windows[0]!.from} AND (
       (
         command IN ('task.start', 'task.done')
@@ -484,7 +493,9 @@ const nights = Effect.fnUntraced(function* () {
     const during = events.filter((event) => event.at >= window.from && event.at < window.to);
     return {
       night: window.night,
-      started: during.filter((event) => event.kind === "started").length,
+      started: new Set(
+        during.filter((event) => event.kind === "started").map((event) => event.task),
+      ).size,
       landed: during.filter((event) => event.kind === "landed").length,
       approximate: false,
     };

@@ -929,6 +929,10 @@ it.effect("a night counts work a worker took off the queue as started, once", ()
     assert.strictEqual(yield* started, 2);
     yield* cli({ type: "attempt.open", slug: "opened" });
     assert.strictEqual(yield* started, 3);
+    // Started by hand, then a launch that never took, then another: still one task started.
+    yield* cli({ type: "attempt.close", id: "by-hand#1", outcome: "abandoned" });
+    assert.strictEqual((yield* cli({ type: "attempt.open", slug: "by-hand" })).started, true);
+    assert.strictEqual(yield* started, 3);
   }).pipe(Effect.provide(record)),
 );
 
