@@ -408,6 +408,7 @@ function ProjectDetail({
   };
   const leanClaudeStartup = filePickerProject.leanClaudeStartup === true;
   const clearBeforeAutoCompact = filePickerProject.clearBeforeAutoCompact === true;
+  const clearOnModelChange = filePickerProject.clearOnModelChange === true;
   const leanT3Instructions = filePickerProject.leanT3Instructions === true;
 
   const [faviconPickerOpen, setFaviconPickerOpen] = useComposerMenuState(!canEditGroup);
@@ -820,6 +821,23 @@ function ProjectDetail({
                   )
                 }
                 aria-label={gt`New session before auto-compact`}
+              />
+            }
+          />
+          <SettingsRow
+            title={gt`New session when the model changes`}
+            description={gt`This project's pinned agents start a new session with the first message after you pick another model or account, instead of handing the conversation over.`}
+            control={
+              <Switch
+                checked={clearOnModelChange}
+                disabled={!canEditGroup}
+                onCheckedChange={(checked) =>
+                  void updateAllMembers(
+                    { clearOnModelChange: Boolean(checked) },
+                    gt`Failed to save new session when the model changes`,
+                  )
+                }
+                aria-label={gt`New session when the model changes`}
               />
             }
           />

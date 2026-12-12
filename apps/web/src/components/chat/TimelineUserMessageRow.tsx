@@ -335,6 +335,7 @@ export function UserMessageRow({ row }: { row: Extract<TimelineRow, { kind: "mes
           freshContextReason={item.freshContextReason}
           freshContextQuietMinutes={item.freshContextQuietMinutes}
           freshContextFull={item.freshContextFull}
+          freshContextModelChanged={item.freshContextModelChanged}
         />
       ) : null}
       {modelSwitch ? (

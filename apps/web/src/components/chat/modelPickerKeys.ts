@@ -41,12 +41,6 @@ export function modelPickerLegacySectionKey(instanceId: ProviderInstanceId): str
   return `${LEGACY_SECTION_KEY_PREFIX}${instanceId}`;
 }
 
-export function parseModelPickerLegacySectionKey(key: string): ProviderInstanceId | null {
-  return key.startsWith(LEGACY_SECTION_KEY_PREFIX)
-    ? (key.slice(LEGACY_SECTION_KEY_PREFIX.length) as ProviderInstanceId)
-    : null;
-}
-
 export function modelPickerSubProviderSectionKey(
   instanceId: ProviderInstanceId,
   subProvider: string,

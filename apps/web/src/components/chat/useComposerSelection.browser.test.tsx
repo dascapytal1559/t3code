@@ -39,6 +39,7 @@ vi.mock(import("../../state/threads"), async (original) => {
 import { render } from "../../../test/render";
 import { queuedRunEditDraftId, useComposerDraftStore } from "../../composerDraftStore";
 import { AppAtomRegistryProvider, appAtomRegistry } from "../../rpc/atomRegistry";
+import { environmentProjects } from "../../state/projects";
 import { useComposerSelection } from "./useComposerSelection";
 
 // Kept alive so a shell set before the hook mounts is still there when it saves a pick.
@@ -79,6 +80,7 @@ function Picker(props: {
   thread: EnvironmentThreadShell;
   runtime: Parameters<typeof useComposerSelection>[0]["activeRuntime"];
   model?: string;
+  instanceId?: ProviderInstanceId;
   settings?: UnifiedSettings;
   providers?: ReadonlyArray<ServerProvider>;
   draftTarget?: Parameters<typeof useComposerSelection>[0]["composerDraftTarget"];
@@ -107,7 +109,7 @@ function Picker(props: {
       type="button"
       onClick={() =>
         onProviderModelSelectStable(
-          props.thread.modelSelection.instanceId,
+          props.instanceId ?? props.thread.modelSelection.instanceId,
           props.model ?? stored.model,
         )
       }
@@ -141,6 +143,53 @@ it("saves a re-picked model again when its first save failed", async () => {
     },
   });
   await vi.waitFor(() => expect(setModelSelection.mock.calls).toEqual([[autoSave], [autoSave]]));
+});
+
+it("saves another account's pick at once only for an agent that starts fresh", async () => {
+  const { setModelSelection } = setup();
+  setModelSelection.mockResolvedValue(AsyncResult.success(undefined));
+  const codex = ProviderInstanceId.make("codex");
+  const codexProviders: ReadonlyArray<ServerProvider> = [
+    ...providers,
+    { ...providers[0]!, instanceId: codex, driver: ProviderDriverKind.make("codex") },
+  ];
+  const project = Atom.make<unknown>({ clearOnModelChange: false }).pipe(Atom.keepAlive);
+  using _projectAtom = vi
+    .spyOn(environmentProjects, "projectAtom")
+    .mockReturnValue(project as never);
+  const thread = {
+    ...cursorThread("thread-starts-fresh"),
+    coordinator: true,
+    lineage: {},
+  } as EnvironmentThreadShell;
+  appAtomRegistry.set(shellAtom(thread.id), thread);
+  await using _screen = await render(
+    <AppAtomRegistryProvider>
+      <Picker
+        thread={thread}
+        runtime={null}
+        model="auto-smart"
+        instanceId={codex}
+        providers={codexProviders}
+      />
+    </AppAtomRegistryProvider>,
+  );
+  const pick = page.getByRole("button", { name: "Pick the model" });
+  await pick.click();
+  expect(setModelSelection).not.toHaveBeenCalled();
+
+  appAtomRegistry.set(project, { clearOnModelChange: true });
+  await pick.click();
+  await vi.waitFor(() =>
+    expect(setModelSelection).toHaveBeenCalledWith(
+      expect.objectContaining({
+        input: {
+          threadId: thread.id,
+          modelSelection: expect.objectContaining({ instanceId: codex, model: "auto-smart" }),
+        },
+      }),
+    ),
+  );
 });
 
 it("keeps a queued edit's model pick in its own draft", async () => {

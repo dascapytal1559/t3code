@@ -4953,7 +4953,9 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
                   ? gt`New session · cache expired`
                   : info.item.message.projectedItem.item.freshContextFull === true
                     ? gt`New session · context full`
-                    : gt`New session`
+                    : info.item.message.projectedItem.item.freshContextModelChanged === true
+                      ? gt`New session · model changed`
+                      : gt`New session`
               }
               icon="arrow.clockwise"
               iconColor={iconSubtleColor}

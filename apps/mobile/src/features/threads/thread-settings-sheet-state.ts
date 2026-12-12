@@ -112,13 +112,38 @@ export function canCommitPendingModel(
   );
 }
 
-export function providerSectionIsCollapsed(input: {
-  readonly defaultExpanded: boolean;
-  readonly hasExpansionOverride: boolean;
-  readonly isNarrowed: boolean;
-}): boolean {
-  if (input.isNarrowed) {
-    return false;
+const BACKEND_SECTION_SEPARATOR = ":sub-provider:";
+
+/** One of the backends inside a provider's section, such as one of fx's. */
+export function backendSectionKey(providerKey: string, backend: string): string {
+  return `${providerKey}${BACKEND_SECTION_SEPARATOR}${backend}`;
+}
+
+/** An open backend keeps the provider around it open. */
+export function catalogSectionIsOpen(openKey: string | null, key: string): boolean {
+  return openKey === key || openKey?.startsWith(`${key}${BACKEND_SECTION_SEPARATOR}`) === true;
+}
+
+/** Sections open one at a time: opening one closes the other, and closing a backend its own only. */
+export function openCatalogSectionAfterPress(
+  openKey: string | null,
+  pressedKey: string,
+): string | null {
+  if (!catalogSectionIsOpen(openKey, pressedKey)) return pressedKey;
+  const separator = pressedKey.lastIndexOf(BACKEND_SECTION_SEPARATOR);
+  return separator === -1 ? null : pressedKey.slice(0, separator);
+}
+
+/** The section the sheet opens with: the one holding the thread's model, else the first. */
+export function initialCatalogSection(
+  groups: ReadonlyArray<ProviderGroup>,
+  isApplied: (model: ModelOption) => boolean,
+): string | null {
+  for (const group of groups) {
+    const applied = group.models.find(isApplied);
+    if (!applied) continue;
+    const backend = group.subProviders?.find(({ name }) => name === applied.subtitle);
+    return backend ? backendSectionKey(group.providerKey, backend.name) : group.providerKey;
   }
-  return input.defaultExpanded ? input.hasExpansionOverride : !input.hasExpansionOverride;
+  return groups[0]?.providerKey ?? null;
 }

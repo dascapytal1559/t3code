@@ -14,6 +14,7 @@ import {
   resolveAgentMessageFold,
   resolveUserMessagePresentation,
 } from "@t3tools/client-runtime/user-message";
+import { threadNextModelSelection } from "@t3tools/contracts";
 import type { ChatAttachment, EnvironmentId, RunId, ThreadId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { Image } from "expo-image";
@@ -197,6 +198,8 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
     if (action === "edit") {
       if (!editOffered || editBlockedReason !== null) return;
       const entry = queuedRuns[index]!;
+      const thread = appAtomRegistry.get(environmentThreadDetails.quietThreadAtom(target))
+        ?.projection.thread;
       void Haptics.selectionAsync();
       beginQueuedRunEdit(
         threadKey,
@@ -204,10 +207,10 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
           runId,
           messageId: entry.messageId,
           originalText: entry.text,
-          modelSelection: entry.message?.followsThreadSelection
-            ? (appAtomRegistry.get(environmentThreadDetails.quietThreadAtom(target))?.projection
-                .thread.modelSelection ?? entry.run.modelSelection)
-            : entry.run.modelSelection,
+          modelSelection:
+            entry.message?.followsThreadSelection && thread
+              ? threadNextModelSelection(thread)
+              : entry.run.modelSelection,
           followsThreadSelection: entry.message?.followsThreadSelection === true,
           existingAttachments: entry.attachments,
           ...(entry.context ? { context: entry.context } : {}),

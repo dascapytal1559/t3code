@@ -406,7 +406,9 @@ export function freshSessionDividerLabel(
     ? resolve(msg("New session · cache expired"))
     : item.freshContextFull === true
       ? resolve(msg("New session · context full"))
-      : resolve(msg("New session"));
+      : item.freshContextModelChanged === true
+        ? resolve(msg("New session · model changed"))
+        : resolve(msg("New session"));
 }
 
 export function isContextCompactionActivityGroup(entry: ThreadFeedActivityGroup): boolean {

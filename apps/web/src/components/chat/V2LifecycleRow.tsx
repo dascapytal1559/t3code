@@ -695,6 +695,7 @@ export function FreshSessionRow(props: {
   readonly freshContextReason?: "cache_expired" | undefined;
   readonly freshContextQuietMinutes?: number | undefined;
   readonly freshContextFull?: true | undefined;
+  readonly freshContextModelChanged?: true | undefined;
 }) {
   const gt = useGT();
   return (
@@ -707,7 +708,9 @@ export function FreshSessionRow(props: {
             ? gt`quiet ${{ minutes: props.freshContextQuietMinutes }} min`
             : props.freshContextFull === true
               ? gt`context full`
-              : null
+              : props.freshContextModelChanged === true
+                ? gt`model changed`
+                : null
       }
       icon={EraserIcon}
     />

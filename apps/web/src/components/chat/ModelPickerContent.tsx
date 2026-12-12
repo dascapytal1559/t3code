@@ -27,6 +27,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { flushSync } from "react-dom";
 import { ChevronRightIcon } from "lucide-react";
 import { ModelListRow } from "./ModelListRow";
 import { ModelPickerSidebar } from "./ModelPickerSidebar";
@@ -36,7 +37,6 @@ import {
   modelPickerLegacySectionKey,
   modelPickerModelKey,
   modelPickerSubProviderSectionKey,
-  parseModelPickerLegacySectionKey,
   parseModelPickerModelKey,
 } from "./modelPickerKeys";
 import { rankModelPickerSearch } from "@t3tools/client-runtime/model-search";
@@ -177,12 +177,44 @@ function adjacentModelPickerProvider(input: {
 const EMPTY_MODEL_JUMP_LABELS = new Map<string, string>();
 const MODEL_LIST_ESTIMATED_ITEM_SIZE = 32;
 // Rendered heights in `--spacing` units. Chrome is the search box and list padding, plus a 1px border.
-const ROW_UNITS = 8;
+const ROW_UNITS = 7;
 const ROW_SEPARATOR_UNITS = 0.5;
-const LIST_CHROME_UNITS = 15.5;
+const LIST_CHROME_UNITS = 14.5;
 
 function ModelListSeparator() {
   return <div className="h-0.5" />;
+}
+
+/**
+ * Keeps the pressed section row in place while `change` folds rows above it. The list holds the
+ * row by scrolling. With too little to scroll, the rows glide to their new places instead.
+ */
+function holdListRow(
+  list: LegendListRef | null,
+  glided: HTMLElement | null,
+  key: string,
+  change: () => void,
+) {
+  const rowTop = () => {
+    const state = list?.getState();
+    const index = state?.indexByKey(key);
+    return index === undefined
+      ? undefined
+      : state?.elementAtIndex(index)?.getBoundingClientRect().top;
+  };
+  const before = rowTop();
+  list?.anchorVisibleContent({ key });
+  flushSync(change);
+  const after = rowTop();
+  if (!glided || before === undefined || after === undefined || Math.abs(before - after) < 1) {
+    return;
+  }
+  glided.style.transition = "none";
+  glided.style.translate = `0 ${before - after}px`;
+  // Commits the old position, so clearing it starts the transition.
+  glided.getBoundingClientRect();
+  glided.style.transition = "";
+  glided.style.translate = "";
 }
 
 function modelJumpLabelsByKey(
@@ -278,11 +310,13 @@ function ModelPickerProviderNotices({
 
 function ModelPickerList({
   listRef,
+  glideRef,
   itemKeys,
   extraData,
   renderItem,
 }: {
   listRef: RefObject<LegendListRef | null>;
+  glideRef: RefObject<HTMLDivElement | null>;
   itemKeys: ReadonlyArray<string>;
   extraData: unknown;
   renderItem: (props: { item: string; index: number }) => ReactNode;
@@ -304,30 +338,35 @@ function ModelPickerList({
         itemKeys.length > 0 ? "flex-1" : "h-0",
       )}
     >
-      <ComboboxListVirtualized>
-        <LegendList<string>
-          ref={scrollRef}
-          data={itemKeys}
-          extraData={extraData}
-          keyExtractor={(modelKey) => modelKey}
-          renderItem={renderItem}
-          estimatedItemSize={MODEL_LIST_ESTIMATED_ITEM_SIZE}
-          drawDistance={480}
-          recycleItems
-          contentContainerClassName="pl-2 pr-px"
-          ItemSeparatorComponent={ModelListSeparator}
-          onLayout={updateScrollFades}
-          onScroll={updateScrollFades}
-          onReady={updateScrollFades}
-          className={cn(
-            "scrollbar-gutter-stable h-full overflow-x-hidden overscroll-y-contain py-1.5 [&::-webkit-scrollbar-track]:my-2",
-            getVirtualizedScrollFadeClassName({
-              top: showTopScrollFade,
-              bottom: showBottomScrollFade,
-            }),
-          )}
-        />
-      </ComboboxListVirtualized>
+      <div
+        ref={glideRef}
+        className="h-full transition-[translate] duration-150 motion-reduce:transition-none"
+      >
+        <ComboboxListVirtualized>
+          <LegendList<string>
+            ref={scrollRef}
+            data={itemKeys}
+            extraData={extraData}
+            keyExtractor={(modelKey) => modelKey}
+            renderItem={renderItem}
+            estimatedItemSize={MODEL_LIST_ESTIMATED_ITEM_SIZE}
+            drawDistance={480}
+            recycleItems
+            contentContainerClassName="pl-2 pr-px"
+            ItemSeparatorComponent={ModelListSeparator}
+            onLayout={updateScrollFades}
+            onScroll={updateScrollFades}
+            onReady={updateScrollFades}
+            className={cn(
+              "scrollbar-gutter-stable h-full overflow-x-hidden overscroll-y-contain py-1 [&::-webkit-scrollbar-track]:my-2",
+              getVirtualizedScrollFadeClassName({
+                top: showTopScrollFade,
+                bottom: showBottomScrollFade,
+              }),
+            )}
+          />
+        </ComboboxListVirtualized>
+      </div>
     </div>
   );
 }
@@ -391,6 +430,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   } = props;
   const [searchQuery, setSearchQuery] = useState("");
   const modelListRef = useRef<LegendListRef | null>(null);
+  const listGlideRef = useRef<HTMLDivElement>(null);
   const pickerContentRef = useRef<HTMLDivElement>(null);
   const view = useOwnerWindow();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes this picker's mount to global keydown handlers
@@ -474,23 +514,15 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     instanceId: selectedInstanceId === "favorites" ? undefined : selectedInstanceId,
   });
   const favoritesSet = new Set(favorites.map((fav) => providerModelKey(fav.provider, fav.model)));
-  const [expandedLegacyInstances, setExpandedLegacyInstances] = useState(
-    () =>
-      new Set<ProviderInstanceId>(
-        activeModel?.isLegacy &&
+  // One section is open at a time, a provider's older models included. The one holding the
+  // thread's model opens first, so that model shows without a click.
+  const [openSectionKey, setOpenSectionKey] = useState(() =>
+    activeModel?.subProvider
+      ? modelPickerSubProviderSectionKey(props.activeInstanceId, activeModel.subProvider)
+      : activeModel?.isLegacy &&
           !favoritesSet.has(providerModelKey(props.activeInstanceId, activeModelSlug))
-          ? [props.activeInstanceId]
-          : [],
-      ),
-  );
-  // The thread's backend opens expanded, so its models show without a click.
-  const [expandedSubProviderKeys, setExpandedSubProviderKeys] = useState(
-    () =>
-      new Set<string>(
-        activeModel?.subProvider
-          ? [modelPickerSubProviderSectionKey(props.activeInstanceId, activeModel.subProvider)]
-          : [],
-      ),
+        ? modelPickerLegacySectionKey(props.activeInstanceId)
+        : null,
   );
   const serverKeybindings = useAtomValue(primaryServerKeybindingsAtom);
   const keybindings = providedKeybindings ?? serverKeybindings;
@@ -507,26 +539,6 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     if (view.matchMedia("(pointer: coarse)").matches) return;
     view.requestAnimationFrame(() => {
       focusSearchInput();
-    });
-  };
-
-  const toggleLegacySection = (instanceId: ProviderInstanceId) => {
-    setExpandedLegacyInstances((expanded) => {
-      const next = new Set(expanded);
-      if (next.has(instanceId)) {
-        next.delete(instanceId);
-      } else {
-        next.add(instanceId);
-      }
-      return next;
-    });
-  };
-
-  const toggleSubProviderSection = (key: string) => {
-    setExpandedSubProviderKeys((expanded) => {
-      const next = new Set(expanded);
-      if (!next.delete(key)) next.add(key);
-      return next;
     });
   };
 
@@ -760,7 +772,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       key: modelPickerLegacySectionKey(selectedInstanceId),
       currentModels,
       legacyModels,
-      isExpanded: expandedLegacyInstances.has(selectedInstanceId),
+      isExpanded: openSectionKey === modelPickerLegacySectionKey(selectedInstanceId),
     };
   })();
 
@@ -786,7 +798,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
           name: subProvider.name,
           unavailableReason: subProvider.unavailableReason,
           models,
-          isExpanded: expandedSubProviderKeys.has(key),
+          isExpanded: openSectionKey === key,
         };
       }),
     };
@@ -794,6 +806,15 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   const subProviderSectionByKey = new Map(
     subProviderSections?.sections.map((section) => [section.key, section] as const),
   );
+
+  const isSectionKey = (key: string) =>
+    key === legacySection?.key || subProviderSectionByKey.has(key);
+  const toggleSection = (key: string) => {
+    const toggle = () => setOpenSectionKey((open) => (open === key ? null : key));
+    // "Show more" trails the list: older models open in its place, and nothing above it moves.
+    if (key === legacySection?.key && !legacySection.isExpanded) toggle();
+    else holdListRow(modelListRef.current, listGlideRef.current, key, toggle);
+  };
 
   const visibleModels = (() => {
     if (subProviderSections) {
@@ -903,6 +924,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     modelJumpLabelByKey,
     activeModelKey,
     selectedModelKeySet,
+    openSectionKey,
   };
 
   const onWindowKeyDown = (event: globalThis.KeyboardEvent) => {
@@ -1029,15 +1051,12 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
             if (typeof modelKey !== "string") {
               return;
             }
-            const legacyInstanceId = parseModelPickerLegacySectionKey(modelKey);
-            if (legacyInstanceId) {
-              toggleLegacySection(legacyInstanceId);
+            if (isSectionKey(modelKey)) {
+              toggleSection(modelKey);
               return;
             }
-            if (subProviderSectionByKey.has(modelKey)) {
-              toggleSubProviderSection(modelKey);
-              return;
-            }
+            // The second click of a double click on a heading can land on a model that moved there.
+            if ("detail" in details.event && Number(details.event.detail) > 1) return;
             const model = parseModelPickerModelKey(modelKey);
             if (model) {
               handleModelSelect(
@@ -1123,15 +1142,8 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                   (e as typeof e & { preventBaseUIHandler?: () => void }).preventBaseUIHandler?.();
                   e.preventDefault();
                   e.stopPropagation();
-                  const legacyInstanceId = parseModelPickerLegacySectionKey(
-                    highlightedModelKeyRef.current,
-                  );
-                  if (legacyInstanceId) {
-                    toggleLegacySection(legacyInstanceId);
-                    return;
-                  }
-                  if (subProviderSectionByKey.has(highlightedModelKeyRef.current)) {
-                    toggleSubProviderSection(highlightedModelKeyRef.current);
+                  if (isSectionKey(highlightedModelKeyRef.current)) {
+                    toggleSection(highlightedModelKeyRef.current);
                     return;
                   }
                   const model = parseModelPickerModelKey(highlightedModelKeyRef.current);
@@ -1148,6 +1160,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
 
             <ModelPickerList
               listRef={modelListRef}
+              glideRef={listGlideRef}
               itemKeys={filteredItemKeys}
               extraData={modelListExtraData}
               renderItem={({ item: modelKey, index }) => {
@@ -1191,24 +1204,30 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                             </Badge>
                           ) : null}
                         </div>
-                        <div className="mt-1 text-xs font-normal leading-snug text-muted-foreground">
-                          {subProviderSection.unavailableReason ??
-                            gt`${plural(
+                        {unavailable ? (
+                          <div className="text-xs font-normal leading-snug text-muted-foreground">
+                            {subProviderSection.unavailableReason}
+                          </div>
+                        ) : null}
+                      </div>
+                      {unavailable ? null : (
+                        <>
+                          <span className="shrink-0 text-xs text-muted-foreground">
+                            {gt`${plural(
                               { count: subProviderSection.models.length },
                               {
                                 one: part`${{ count: subProviderSection.models.length }} model`,
                                 other: part`${{ count: subProviderSection.models.length }} models`,
                               },
                             )}`}
-                        </div>
-                      </div>
-                      {unavailable ? null : (
-                        <ChevronRightIcon
-                          className={cn(
-                            "size-4 shrink-0 transition-transform",
-                            subProviderSection.isExpanded && "rotate-90",
-                          )}
-                        />
+                          </span>
+                          <ChevronRightIcon
+                            className={cn(
+                              "size-4 shrink-0 transition-transform",
+                              subProviderSection.isExpanded && "rotate-90",
+                            )}
+                          />
+                        </>
                       )}
                     </ComboboxItem>
                   );

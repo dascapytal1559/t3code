@@ -1,5 +1,6 @@
 import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { startsFreshOnModelChange } from "@t3tools/shared/agentContextPolicy";
 import {
   AuthOrchestrationOperateScope,
   type EnvironmentId,
@@ -12,6 +13,7 @@ import * as Dialog from "../components/ui/Dialog";
 import { msg } from "gt-react-native";
 import { m } from "../i18n/messages";
 import { appAtomRegistry } from "./atom-registry";
+import { environmentProjects } from "./projects";
 import { activeComposerDraftKey, getQueuedRunEdit, isQueuedRunEditSaving } from "./queued-run-edit";
 import { readEnvironmentScope } from "./session";
 import { environmentThreadShells, threadEnvironment } from "./threads";
@@ -41,10 +43,19 @@ export function selectThreadModel(
   updateComposerDraftSettings(draftKey, { modelSelection });
   if (draftKey !== threadKey) return;
   const thread = appAtomRegistry.get(environmentThreadShells.threadShellAtom(ref));
+  if (!thread) return;
+  const project = appAtomRegistry.get(
+    environmentProjects.projectAtom({
+      environmentId: ref.environmentId,
+      projectId: thread.projectId,
+    }),
+  );
   // Another instance replaces the live session, which may hold an open question; that pick
-  // still waits for a sent message.
+  // still waits for a sent message, unless the agent starts fresh: its server keeps the pick
+  // and the live session until the next run.
   if (
-    thread?.modelSelection.instanceId !== modelSelection.instanceId ||
+    (thread.modelSelection.instanceId !== modelSelection.instanceId &&
+      !startsFreshOnModelChange(thread, project ?? undefined)) ||
     !readEnvironmentScope(ref.environmentId, AuthOrchestrationOperateScope)
   ) {
     return;

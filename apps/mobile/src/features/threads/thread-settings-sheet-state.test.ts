@@ -12,8 +12,12 @@ import {
   withRememberedModelOptions,
 } from "../../state/use-model-option-memory";
 import {
+  backendSectionKey,
   canCommitPendingModel,
+  catalogSectionIsOpen,
+  initialCatalogSection,
   modelMatchesCatalogQuery,
+  openCatalogSectionAfterPress,
   pendingModelAfterPress,
 } from "./thread-settings-sheet-state";
 
@@ -105,6 +109,31 @@ describe("thread settings sheet state", () => {
       remembered,
     );
     expect(pending?.selection).toEqual(withRememberedModelOptions(pressed.selection));
+  });
+
+  it("opens one catalog section at a time, starting at the thread's model", () => {
+    const groups = [
+      { providerKey: "codex", providerLabel: "Codex", models: [modelOption("sol")] },
+      {
+        providerKey: "fx",
+        providerLabel: "fx",
+        models: [{ ...modelOption("opus"), subtitle: "Claude" }],
+        subProviders: [{ name: "Claude" }, { name: "Grok" }],
+      },
+    ];
+    const claude = backendSectionKey("fx", "Claude");
+    const grok = backendSectionKey("fx", "Grok");
+    const isOpen = (openKey: string | null) =>
+      ["codex", "fx", claude, grok].filter((key) => catalogSectionIsOpen(openKey, key));
+
+    const first = initialCatalogSection(groups, (model) => model.slug === "opus");
+    expect(isOpen(first)).toEqual(["fx", claude]);
+    const second = openCatalogSectionAfterPress(first, grok);
+    expect(isOpen(second)).toEqual(["fx", grok]);
+    expect(isOpen(openCatalogSectionAfterPress(second, grok))).toEqual(["fx"]);
+    const third = openCatalogSectionAfterPress(second, "codex");
+    expect(isOpen(third)).toEqual(["codex"]);
+    expect(isOpen(openCatalogSectionAfterPress(third, "codex"))).toEqual([]);
   });
 
   it("cannot save a staged model after sign-out removes it from the catalog", () => {
