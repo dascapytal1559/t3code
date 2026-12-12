@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - writes the run's output folder.
+// oxlint-disable effecttsgo/node-builtin-import -- writes the run's output folder.
 /**
  * The screen check's output contract: review.html, changes.tsv, audit.json and an empty
  * marks.tsv. Firstmate reads these by name and column, so a change here is a change to the

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - swaps files in the checkout and must restore them even when the run dies.
+// oxlint-disable effecttsgo/node-builtin-import -- swaps files in the checkout and must restore them even when the run dies.
 /**
  * Puts another commit's app files in this checkout for one screen-check run, then puts the
  * checkout back exactly as it was, uncommitted edits included. Only `apps/mobile` and

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- A stand-in for Apple's HTTP/2 endpoint and a stand-in signing key.
+// oxlint-disable effecttsgo/node-builtin-import -- A stand-in for Apple's HTTP/2 endpoint and a stand-in signing key.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeHttp2 from "node:http2";

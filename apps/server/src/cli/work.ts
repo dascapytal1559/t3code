@@ -42,7 +42,7 @@ import * as WorkStore from "../work/WorkStore.ts";
 
 export class WorkCommandFailed extends Schema.TaggedError<WorkCommandFailed>()(
   "WorkCommandFailed",
-  { detail: Schema.String },
+  { detail: Schema.String, cause: Schema.optional(Schema.Defect()) },
 ) {
   override readonly [Runtime.errorReported] = false;
   override get message(): string {
@@ -63,7 +63,9 @@ export class WorkCommandRefused extends Schema.TaggedError<WorkCommandRefused>()
 }
 
 /** Nothing answers at the running server's address: it has gone, or is restarting. */
-export class WorkServerGone extends Schema.TaggedError<WorkServerGone>()("WorkServerGone", {}) {}
+export class WorkServerGone extends Schema.TaggedError<WorkServerGone>()("WorkServerGone", {
+  cause: Schema.optional(Schema.Defect()),
+}) {}
 
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 const decodeJson = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown));
@@ -410,7 +412,7 @@ const healthCommand = Command.make("health", locationFlags).pipe(
 const readStdin = Stdio.Stdio.pipe(
   Effect.flatMap((stdio) => stdio.stdin.pipe(Stream.decodeText(), Stream.mkString)),
   Effect.mapError(
-    () => new WorkCommandFailed({ detail: "Could not read the command from stdin." }),
+    (cause) => new WorkCommandFailed({ detail: "Could not read the command from stdin.", cause }),
   ),
 );
 
@@ -462,7 +464,7 @@ const slugCommands = slugVerbs.map(([name, type, description]) =>
 const readFile = (path: string) =>
   FileSystem.FileSystem.pipe(
     Effect.flatMap((fs) => fs.readFileString(path)),
-    Effect.mapError(() => new WorkCommandFailed({ detail: `Could not read ${path}.` })),
+    Effect.mapError((cause) => new WorkCommandFailed({ detail: `Could not read ${path}.`, cause })),
   );
 
 const importCommand = Command.make("import", {

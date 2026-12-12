@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- APNs speaks HTTP/2 only, which Effect's fetch client does not reliably negotiate on Node.
+// oxlint-disable effecttsgo/node-builtin-import -- APNs speaks HTTP/2 only, which Effect's fetch client does not reliably negotiate on Node.
 import * as NodeCrypto from "node:crypto";
 import * as NodeHttp2 from "node:http2";
 

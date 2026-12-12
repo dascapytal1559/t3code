@@ -80,7 +80,7 @@ export function CiteComposer(props: {
   const [focused, setFocused] = useState(false);
   const compactEditor = useCompactComposerEditor(
     bodyText,
-    comment,
+    comment.length > 0,
     Platform.OS === "ios" && focused,
   );
   const voiceInput = useVoiceInputController({

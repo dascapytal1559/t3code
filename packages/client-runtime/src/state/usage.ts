@@ -148,7 +148,7 @@ export async function refreshUsageLimits<A>(
   if (pending !== undefined && (automatic || !pending.automatic)) {
     return automatic ? undefined : ((await pending.done) as A);
   }
-  // @effect-diagnostics-next-line globalDate:off
+  // oxlint-disable-next-line effecttsgo/global-date -- plain async function that throttles automatic refreshes against a wall-clock gap
   const now = Date.now();
   const startedAt = limitsRefreshStartedAt.get(environmentId);
   if (automatic && startedAt !== undefined && now - startedAt < LIMITS_AUTOMATIC_REFRESH_GAP_MS) {

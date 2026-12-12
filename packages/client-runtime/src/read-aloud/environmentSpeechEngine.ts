@@ -1,4 +1,4 @@
-// @effect-diagnostics globalTimers:off - Reading aloud runs in web and native clients, outside an Effect runtime.
+// oxlint-disable effecttsgo/global-timers -- Reading aloud runs in web and native clients, outside an Effect runtime.
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { keepSpeechCues } from "@t3tools/shared/speech";
 
@@ -237,7 +237,6 @@ export function createEnvironmentSpeechEngine(
       sounds.set(index, sound);
     };
     for (let index = 0; index < reading.pieces.length; index += 1) {
-      // oxlint-disable-next-line no-unmodified-loop-condition -- both change in the player's and stop's callbacks while this waits
       while (current === reading && reading.queued.size > CLIPS_AHEAD) {
         await new Promise<void>((resolve) => {
           reading.wake = resolve;

@@ -78,6 +78,7 @@ export function showThreadUndoNotice(options: UndoNotice) {
   hideNoticeToast = showToast({
     message: noticeMessage(options.action, options.count ?? 1),
     actionTitle: m(msg("Undo")),
+    inSidebar: true,
     onAction: () => {
       if (notice !== options || !options.claim.isCurrent()) return;
       dismiss();

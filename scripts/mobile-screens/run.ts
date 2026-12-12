@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalTimers:off globalDate:off globalDateInEffect:off globalConsole:off globalFetch:off globalFetchInEffect:off - host-side device automation: it drives Metro, the simulator and the checkout one blocking step at a time.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console, effecttsgo/global-fetch -- host-side device automation: it drives Metro, the simulator and the checkout one blocking step at a time.
 /**
  * One screen-check run: for each side (before, after) seed the made-up server, put that side's
  * app files in the checkout, install the dev client for its native code when the installed one

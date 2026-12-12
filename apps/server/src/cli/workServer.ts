@@ -41,7 +41,7 @@ export const sendToServer = (
         HttpClientRequest.bearerToken(token),
         HttpClientRequest.bodyJsonUnsafe({ command, requestId }),
         (yield* HttpClient.HttpClient).execute,
-        Effect.mapError(() => new WorkServerGone()),
+        Effect.mapError((cause) => new WorkServerGone({ cause })),
       );
       const unreadable = new WorkCommandFailed({
         detail: `The server answered HTTP ${response.status}, but its reply could not be read. Send the command again with --request-id ${requestId} to learn what happened.`,

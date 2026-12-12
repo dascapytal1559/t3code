@@ -69,6 +69,7 @@ import {
   isIndefiniteSnooze,
   isOrchestrationV2WorkActive,
   latestProviderTurnForAttempt,
+  orchestratorMcpThreadReadOnly,
   resolveProjectProviderInstanceEnabled,
   liveQuestionRequestIds,
   SECRET_REQUEST_UNSAVED_NOTE,
@@ -149,6 +150,7 @@ import {
   taskPrompt,
 } from "./delegatedTaskModes.ts";
 import {
+  assertSendableThread,
   assertTargetWithinLimits,
   isLiveCallerShell,
   readableDelegatedTaskId,
@@ -1147,6 +1149,7 @@ function listItemFromShell(
     ...threadBackgroundWork(shell),
     ...mcpLineage(shell),
     waitingForInput: shell.pendingRuntimeRequest !== null,
+    ...orchestratorMcpThreadReadOnly(shell),
     ...(shell.delegatedFrom == null ? {} : { delegatedFrom: shell.delegatedFrom }),
     coordinator: shell.coordinator === true,
     ...(shell.statusLabel == null ? {} : { statusLabel: shell.statusLabel }),
@@ -1229,6 +1232,7 @@ function threadDetail(
     branch: projection.thread.branch,
     worktreePath: projection.thread.worktreePath,
     ...mcpLineage(projection.thread),
+    ...orchestratorMcpThreadReadOnly(projection.thread),
     ...(projection.thread.delegatedFrom == null
       ? {}
       : { delegatedFrom: projection.thread.delegatedFrom }),
@@ -4085,6 +4089,7 @@ const make = Effect.gen(function* () {
         const { parent, limits, target } = yield* loadScopedThread(scope, input.threadId, ["runs"]);
         yield* assertLiveCallerForOtherThread(scope, parent, target);
         yield* assertTargetWithinLimits(limits, target.thread, scope.client);
+        yield* assertSendableThread(target.thread, parent?.thread.id);
         const causedBy =
           input.causedBy === undefined
             ? undefined
@@ -4126,7 +4131,8 @@ const make = Effect.gen(function* () {
             Effect.mapError((error) =>
               isThreadManagementError(error)
                 ? threadManagementFailure(error)
-                : error._tag === "OrchestratorSteerBlockedByQuestionError"
+                : error._tag === "OrchestratorSteerBlockedByQuestionError" ||
+                    error._tag === "OrchestratorSubagentThreadReadOnlyError"
                   ? failure("thread_not_sendable", error.message)
                   : failure(
                       "orchestration_error",
@@ -4144,6 +4150,7 @@ const make = Effect.gen(function* () {
             : { taskId: result.run.delegatedTaskId }),
           status: result.run.status,
           delivery: result.delivery,
+          ...(result.read === undefined ? {} : { read: result.read }),
         } satisfies OrchestratorMcpThreadSendResult;
       },
     ),

@@ -46,6 +46,7 @@ import {
 import {
   buildProjectFolderSections,
   filterVisibleThreadListThreads,
+  layoutThreadListV2RowMenuActions,
   projectFolderListItemsAreEqual,
   searchThreadList,
   spliceProjectFolderListItems,
@@ -68,7 +69,6 @@ import {
 } from "@t3tools/client-runtime/state/thread-sort";
 import { isIndefiniteSnooze, type EnvironmentId, type ProjectId } from "@t3tools/contracts";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
-import type { MenuAction } from "@react-native-menu/menu";
 
 import type { ThreadListProvider } from "../../state/thread-list-environments";
 import { relativeTime } from "../../lib/time";
@@ -175,44 +175,7 @@ export function resolveThreadListV2SwipeAction(input: {
   return input.snoozeSupported && input.snoozable ? "snooze" : null;
 }
 
-// Nested keeps iOS menus short: UIKit scrolls a taller menu, and that scroll
-// cancels press-drag-release selection.
-export function layoutThreadListV2RowMenuActions(
-  input: {
-    readonly nested: boolean;
-    readonly direct: readonly MenuAction[];
-    readonly reorder: readonly MenuAction[];
-    readonly pin: readonly MenuAction[];
-    readonly secondary: readonly MenuAction[];
-  },
-  resolve: MessageResolver = m,
-): MenuAction[] {
-  if (!input.nested) {
-    return [...input.direct, ...input.reorder, ...input.pin, ...input.secondary];
-  }
-  return [
-    ...input.direct,
-    ...input.pin,
-    {
-      id: "more",
-      title: resolve(msg({ context: "menu that holds more thread actions" })`More`),
-      image: "ellipsis.circle",
-      subactions: [
-        ...(input.reorder.length > 1
-          ? [
-              {
-                id: "arrange-menu",
-                title: resolve(msg({ context: "submenu for reordering threads" })`Arrange`),
-                image: "arrow.up.arrow.down",
-                subactions: [...input.reorder],
-              },
-            ]
-          : input.reorder),
-        ...input.secondary,
-      ],
-    },
-  ];
-}
+export { layoutThreadListV2RowMenuActions };
 
 export function resolveThreadListV2SnoozeGateExpiryMs(
   thread: Pick<
@@ -368,7 +331,12 @@ export function getThreadListV2OrderedSection(input: {
       ? reconcilePendingThreadOrder(input.pendingOrder, ordered)
       : null;
   // Moves plan against the visible order, which keeps group members together.
-  return [...adjacentGroupMembers(applyPendingThreadOrder(ordered, input.section, pending))];
+  return [
+    ...adjacentGroupMembers(
+      applyPendingThreadOrder(ordered, input.section, pending),
+      input.section !== "pinned",
+    ),
+  ];
 }
 
 /** Where a card's Move up and Move down land: past the card it shows above or below it. */
@@ -966,7 +934,7 @@ export function buildThreadListV2Items(input: {
     };
   }
 
-  // A pinned member keeps its whole group in Pinned; a group lists together at its first member's place.
+  // A pinned member keeps its whole group in Pinned; elsewhere groups list above ungrouped threads.
   placePinnedGroups(pinned, active);
   const orderedActive = adjacentGroupMembers(
     projectFolders !== null
@@ -978,13 +946,15 @@ export function buildThreadListV2Items(input: {
             "active",
             pending,
           ),
+    true,
   );
-  const orderedWorking = adjacentGroupMembers(sortWorkingThreadsBySend(working));
+  const orderedWorking = adjacentGroupMembers(sortWorkingThreadsBySend(working), true);
   const orderedScheduled = adjacentGroupMembers(
     [...scheduled].sort(
       (left, right) =>
         parseTimestampMs(left.snoozedUntil ?? "") - parseTimestampMs(right.snoozedUntil ?? ""),
     ),
+    true,
   );
   // Parked threads share one wake marker, so the latest parked comes first.
   const orderedParked = adjacentGroupMembers(
@@ -992,6 +962,7 @@ export function buildThreadListV2Items(input: {
       (left, right) =>
         parseTimestampMs(right.snoozedAt ?? "") - parseTimestampMs(left.snoozedAt ?? ""),
     ),
+    true,
   );
   const selectedThreadKey = input.selectedThreadKey ?? null;
   const shelfRows = (ordered: readonly EnvironmentThreadShell[], expanded: boolean | undefined) =>

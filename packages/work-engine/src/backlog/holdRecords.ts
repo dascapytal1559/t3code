@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- a synchronous SHA-256, which Web Crypto lacks.
+// oxlint-disable effecttsgo/node-builtin-import -- a synchronous SHA-256, which Web Crypto lacks.
 /**
  * The hold and answer lines FirstMate's scripts keep inside an item's notes: read into typed
  * fields by the import, written back by the export.

@@ -65,10 +65,12 @@ export function makeSubagentChildThread(input: {
 }): OrchestrationV2AppThread {
   // A launch binds environment, instructions and where it counted to that thread's own task,
   // not to work it delegates; the remote parent delegated the parent thread, not its subagents.
+  // Nor does a subagent take part in its parent's move.
   const {
     environment: _environment,
     instructions: _instructions,
     delegatedFrom: _delegatedFrom,
+    handoff: _handoff,
     coordinator: _coordinator,
     crewOf: _crewOf,
     statusLabel: _statusLabel,
@@ -195,13 +197,25 @@ export function makeSubagentConversationArtifacts(input: {
   return { message, turnItem };
 }
 
+const THINKING_LEVEL_SUFFIXES = new Set(["minimal", "low", "medium", "high", "xhigh", "max"]);
+
+/** Some agents (e.g. Antigravity) report the model ID with its thinking level appended. */
+function reportsRequestedModel(requestedModel: string, executedModel: string): boolean {
+  if (executedModel === requestedModel) return true;
+  const prefix = `${requestedModel}-`;
+  return (
+    executedModel.startsWith(prefix) &&
+    THINKING_LEVEL_SUFFIXES.has(executedModel.slice(prefix.length))
+  );
+}
+
 /** A delegated result, led by a note when the provider reported running another model than requested. */
 export function withExecutedModelNote(
   result: string,
   requestedModel: string,
   executedModel: string | null | undefined,
 ): string {
-  return executedModel == null || executedModel === requestedModel
+  return executedModel == null || reportsRequestedModel(requestedModel, executedModel)
     ? result
     : `Requested model ${requestedModel}; the provider reported running ${executedModel}.\n\n${result}`;
 }

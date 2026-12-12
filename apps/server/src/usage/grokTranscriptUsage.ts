@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - the usage scanner reads transcripts with node:fs.
+// oxlint-disable effecttsgo/node-builtin-import -- the usage scanner reads transcripts with node:fs.
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 

@@ -1,4 +1,4 @@
-// @effect-diagnostics globalTimers:off globalDate:off extendsNativeError:off - host-side device automation: steps with their own deadlines.
+// oxlint-disable effecttsgo/global-timers, effecttsgo/global-date, effecttsgo/extends-native-error -- host-side device automation: steps with their own deadlines.
 /**
  * The fixed list of screens and states the screen check pictures, in order. Each starts from the
  * base state, Firstmate's thread at rest at the bottom (the app opens there with no home set),

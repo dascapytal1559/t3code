@@ -1,4 +1,4 @@
-// @effect-diagnostics globalDate:off - plain data shared with the stand-in CLI, which has no Effect runtime.
+// oxlint-disable effecttsgo/global-date -- plain data shared with the stand-in CLI, which has no Effect runtime.
 /**
  * The made-up data every phone check shares, shaped like a real fleet: three Claude accounts,
  * Codex and Grok limits, four two-line workers, twelve in every status, a long thread, a held

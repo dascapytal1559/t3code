@@ -1,4 +1,4 @@
-// @effect-diagnostics globalTimers:off - Reading aloud runs in web and native clients, outside an Effect runtime.
+// oxlint-disable effecttsgo/global-timers -- Reading aloud runs in web and native clients, outside an Effect runtime.
 import { mFallback, type M } from "gt-i18n";
 
 import type { PreparedConnection } from "../connection/model.ts";

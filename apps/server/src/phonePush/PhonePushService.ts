@@ -350,6 +350,7 @@ export const make = Effect.fn("PhonePushService.make")(function* (options?: {
           Effect.provideContext(pathContext),
         );
         const pem = yield* fileSystem.readFileString(path).pipe(
+          Effect.tapError((cause) => Effect.logDebug("phone push: unreadable key file", cause)),
           Effect.mapError(
             () =>
               new PhonePushError({

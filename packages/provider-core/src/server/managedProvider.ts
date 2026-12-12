@@ -704,7 +704,7 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
         const refreshInterval =
           recheckPending && configuredMs > 0 ? FAILED_CHECK_RECHECK_DELAY : configuredInterval;
         const intervalMs = Duration.toMillis(Duration.fromInputUnsafe(refreshInterval));
-        // @effect-diagnostics-next-line raceFirstWithSleepToTimeout:off - races the interval against a settings-change signal, not a timeout
+        // oxlint-disable-next-line effecttsgo/race-first-with-sleep-to-timeout -- races the interval against a settings-change signal, not a timeout
         return Effect.raceFirst(
           Effect.sleep(intervalMs <= 0 ? "60 seconds" : refreshInterval).pipe(
             Effect.andThen(Clock.currentTimeMillis),

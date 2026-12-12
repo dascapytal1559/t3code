@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - reads the log files the test writes.
+// oxlint-disable effecttsgo/node-builtin-import -- reads the log files the test writes.
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import {

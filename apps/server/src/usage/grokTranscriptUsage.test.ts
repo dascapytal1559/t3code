@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - session folders are real directories on disk.
+// oxlint-disable effecttsgo/node-builtin-import -- session folders are real directories on disk.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";

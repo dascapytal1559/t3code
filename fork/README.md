@@ -18,6 +18,19 @@ Earlier fork work is archived on the local branch
 `archive/fork-legacy-2026-10-19` and is out of scope for syncs; take from it
 only on request.
 
+Fork tests follow upstream's test rules (since its nightly 20261211, #53201):
+a server flow is a Story test, and new tests use no `vi.mock`, `vi.doMock` or
+`Layer.mock`. The fork's stories are `story/**/fork-*.story.ts` under
+`apps/server/src/orchestration-v2/`; a fork test a story cannot express is a
+`*.fork.test.ts` beside the code. The fork's own tests that still mock are
+listed in `oxlint-plugin-t3code/fork-mock-soup-allowlist.json`, read beside
+upstream's legacy list in `vite.config.ts`; take a file off when it stops
+mocking. Upstream's Story DSL carries a few fork additions, each marked
+`Fork:`: `Story.act`, a send's `context` (the voice-mode `listening` mark), a
+response's `createdBy` and `creationSource`, and `Provider.turnInterrupted`'s
+`retainRequests`. Upstream's own `senderThreadId` on a send replaced the fork's. Lint suppressions use
+upstream's form, `// oxlint-disable[-next-line] effecttsgo/<rule> -- reason`.
+
 ## Its own app
 
 The fork's desktop app runs beside the official T3 Code on one Mac. Neither app
@@ -706,7 +719,7 @@ under a name of its own;
 `phonon-tts` in `scripts/lib/cli-external-packages.ts`, so the packaged server
 ships it beside the bundle; `withListeningNote` at the two places a message
 reaches a provider (`ProviderTurnStartService.ts`,
-`ProviderTurnControlService.ts`); the agents' saved voices,
+`ProviderTurnControlService.ts`, tested in `story/specs/fork-listening.story.ts`); the agents' saved voices,
 `readAloudAgentVoices` in the server settings (merged per thread in
 `applyServerSettingsPatch`), resolved by `agentVoiceId` in
 [voices.ts](../packages/client-runtime/src/read-aloud/voices.ts), which also
@@ -2683,6 +2696,16 @@ calls upstream's `placePinnedGroups` itself because it does not use
 and crew rows stay in the crew tree, never under a group heading. Upstream's
 change that keeps a pinned thread's Active position when a settle is undone
 (#50606, `threadUndo.ts`) stays out with the settle undo.
+Upstream's rule that groups list above ungrouped threads (#51400) is copied by
+hand into the same `partitionSidebarThreads` and into the phone's
+`threadListV2.ts` for Active, Working, Scheduled and Parked; Pinned keeps the
+order of its pins. Groups in Scheduled and Parked start collapsed (#51376).
+The sidebar's right-click menu is upstream's `buildSidebarThreadMenuItems`
+(`components/threadActionMenu.logic.ts`) without Settle, Un-settle and
+Archive, and with the fork's Alert my phone and Read replies aloud after Pin.
+Upstream keeps snooze-and-advance (#52810: snoozing from the title menu or the
+command palette moves to the next thread) in `settleAndAdvance.ts` beside its
+settle half; here only the snooze half exists, in `apps/web/src/snoozeAndAdvance.ts`.
 
 ### Snoozing a worker tells FirstMate
 
@@ -3810,7 +3833,13 @@ the same command the Approve and Decline buttons do. Only a full-access caller
 other than the asking thread may answer one. The resolved request and its
 timeline row record `respondedBy: "agent"`, which web and mobile show as
 "answered by agent". `orchestrator_capabilities` reports `approvalResponses`.
-Code: `apps/server/src/mcp/toolkits/thread/handlers.ts`.
+Code: `apps/server/src/mcp/toolkits/thread/handlers.ts`. Since upstream's
+nightly 20261211.6081 (#53737) the server stamps who answered on the respond
+command itself (`createdBy`, `creationSource`), and upstream records an agent's
+answer to a question as the agent's. The fork's own `respondedBy` on that
+command is gone: `Orchestrator.ts` fills the record's and the row's
+`respondedBy` from `createdBy`, and a deny's feedback from an agent is the
+agent's message, not the person's.
 
 This includes upstream's request to run a repository's push hooks, which T3's
 `pull_request_create` raises for a thread below full access (an
@@ -3847,7 +3876,11 @@ OpenCode subagent's) stays pending either way; upstream's own question-only
 `dismissNativeUserInputs` is folded into this function on syncs. Code:
 `expireTurnRequests` in
 `apps/server/src/orchestration-v2/ProviderEventIngestor.ts` and
-`guardRequestClosures` in `EventSink.ts`.
+`guardRequestClosures` in `EventSink.ts`. Upstream's root-turn `turn.terminal`
+path (since its nightly 20261211) calls the same `expireTurnRequests`, and
+upstream's `guardPendingUserInputCancellations` write option is
+`guardPendingRequestClosures` here. Tests: `story/specs/fork-turn-end-requests.story.ts`
+and `ProviderEventIngestor.fork.test.ts`.
 
 Upstream: partly ([#30695](https://github.com/pingdotgg/t3code/pull/30695)): its
 Stop on a stalled run already closes them.

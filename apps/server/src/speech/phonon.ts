@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off - the engine runs in a worker thread, behind a Promise boundary outside the Effect runtime.
 import * as NodeModule from "node:module";
 import * as NodeWorkerThreads from "node:worker_threads";
 

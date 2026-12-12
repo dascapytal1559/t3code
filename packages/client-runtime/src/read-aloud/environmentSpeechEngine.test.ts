@@ -1,4 +1,4 @@
-// @effect-diagnostics globalTimers:off - Reading aloud runs in web and native clients, outside an Effect runtime.
+// oxlint-disable effecttsgo/global-timers -- Reading aloud runs in web and native clients, outside an Effect runtime.
 import { EnvironmentId, ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 

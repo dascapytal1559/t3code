@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - owns a dev server subprocess, a stand-in hub and a scratch home.
+// oxlint-disable effecttsgo/node-builtin-import -- owns a dev server subprocess, a stand-in hub and a scratch home.
 /**
  * The shared made-up phone setup (B): a throwaway dev server on its own home whose state is built
  * through the server's own API, so every row is a real event. Claude is a stand-in CLI with three

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- reads archived usage copies from folders on disk.
 /**
  * Fork feature: usage from machines and accounts that no longer run T3, read
  * from copies kept under an archive root. Each folder directly under a root is

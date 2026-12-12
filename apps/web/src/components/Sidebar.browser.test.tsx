@@ -909,16 +909,20 @@ describe("sidebar thread cards", () => {
     const rootLine = document.querySelector<HTMLElement>(
       '[data-testid="sidebar-crew-tree-root-line"]',
     )!;
-    const crewLine = document.querySelector<HTMLElement>(
-      '[data-testid="sidebar-crew-tree-line"] [data-crew-tree-part="elbow"]',
-    )!;
+    // Read the elbow fresh: the crew row can re-render after the probe's title shows.
+    const crewLine = () =>
+      document.querySelector<HTMLElement>(
+        '[data-testid="sidebar-crew-tree-line"] [data-crew-tree-part="elbow"]',
+      )!;
     const opacity = (element: Element | null): number =>
       element === null
         ? 1
         : Number(getComputedStyle(element).opacity) * opacity(element.parentElement);
     expect(getComputedStyle(card).opacity).toBe("0.7");
-    expect(opacity(rootLine)).toBe(opacity(crewLine));
-    expect(rootLine.getBoundingClientRect().left).toBe(crewLine.getBoundingClientRect().left);
+    await expect
+      .poll(() => crewLine().getBoundingClientRect().left)
+      .toBe(rootLine.getBoundingClientRect().left);
+    expect(opacity(rootLine)).toBe(opacity(crewLine()));
     expect(rootLine.getBoundingClientRect().bottom).toBe(card.getBoundingClientRect().bottom);
   });
 });
@@ -1622,7 +1626,7 @@ describe("sidebar thread card layout", () => {
 describe("sidebar thread group collapse", () => {
   // regression: #51884 toggling a group in Snoozed collapsed the same group in Active above it
   // Fork: Snoozed is Scheduled here; its shelf keeps upstream's snoozed-expanded key.
-  it("collapses a group in Scheduled without collapsing it in Active", async () => {
+  it("expands a group in Scheduled without collapsing it in Active", async () => {
     using stack = new DisposableStack();
     for (const key of ["t3code:sidebar:collapsed-groups", "t3code:sidebar:snoozed-expanded"]) {
       const previous = window.localStorage.getItem(key);
@@ -1684,8 +1688,9 @@ describe("sidebar thread group collapse", () => {
       screen.container.querySelector<HTMLButtonElement>(
         `button[data-sidebar-row="group:${section}:shared-group"]`,
       )!;
-    await userEvent.click(heading("scheduled"));
     await expect.element(heading("scheduled")).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(heading("scheduled"));
+    await expect.element(heading("scheduled")).toHaveAttribute("aria-expanded", "true");
     expect(heading("active").getAttribute("aria-expanded")).toBe("true");
   });
 });

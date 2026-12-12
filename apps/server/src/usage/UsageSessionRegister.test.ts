@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - runs the real session-start hook script.
+// oxlint-disable effecttsgo/node-builtin-import -- runs the real session-start hook script.
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";

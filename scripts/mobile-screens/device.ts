@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off extendsNativeError:off - host-side device automation: agent-device calls that throw plain errors.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/extends-native-error -- host-side device automation: agent-device calls that throw plain errors.
 /**
  * The simulator, driven only through agent-device: the command T3's `device_open` returns, so
  * the run shows in the Device panel and shares its session. Aborting `signal` stops the call

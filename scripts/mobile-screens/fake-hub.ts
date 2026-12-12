@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalDate:off - a local HTTP stand-in for a limits hub, served from the seed's process.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-date -- a local HTTP stand-in for a limits hub, served from the seed's process.
 /**
  * A stand-in CLIProxyAPI hub that answers the two management calls T3's hub reader makes, so the
  * Codex and Grok pools on the phone show made-up limits without a provider account. The real

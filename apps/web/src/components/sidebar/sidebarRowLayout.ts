@@ -2,7 +2,7 @@ import type { SidebarRowToken } from "@t3tools/client-runtime/thread-row-layout"
 
 export * from "@t3tools/client-runtime/thread-row-layout";
 
-const SHARED_TEXT_CLASS_NAME = "min-w-0 max-w-max basis-0 grow-[100]";
+const SHARED_TEXT_CLASS_NAME = "min-w-0 max-w-max basis-0 grow-[10000]";
 
 /**
  * Text items split a crowded line evenly and give back what they don't need, so a short branch
@@ -15,8 +15,8 @@ export function sidebarRowItemFlexClassName(token: SidebarRowToken, titleStretch
     case "title":
       // A crowded line still leaves the title a few characters.
       return titleStretches
-        ? "min-w-12 basis-0 grow-[100]"
-        : "min-w-12 max-w-max basis-0 grow-[100]";
+        ? "min-w-12 basis-0 grow-[10000]"
+        : "min-w-12 max-w-max basis-0 grow-[10000]";
     case "projectName":
       return SHARED_TEXT_CLASS_NAME;
     case "branch":

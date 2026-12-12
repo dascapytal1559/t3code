@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - builds real folders, git links and session files.
+// oxlint-disable effecttsgo/node-builtin-import -- builds real folders, git links and session files.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";

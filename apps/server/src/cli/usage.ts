@@ -255,6 +255,7 @@ const usageCloseCommand = Command.make("close", {
           });
         }
         const result = yield* HttpClientResponse.schemaBodyJson(UsageCloseResult)(response).pipe(
+          Effect.tapError((cause) => Effect.logDebug("usage close: unreadable reply", cause)),
           Effect.mapError(
             () =>
               new ThreadToolFailedError({

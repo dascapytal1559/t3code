@@ -323,14 +323,16 @@ it.effect("answers a worker's approval only for a full-access caller other than 
         threadId,
         requestId: "pending",
         decision: "accept",
-        respondedBy: "agent",
+        createdBy: "agent",
+        creationSource: "mcp",
       },
       {
         type: "runtime-request.respond",
         requestId: "pending",
         decision: "decline",
         feedback: "Write the script to a file first.",
-        respondedBy: "agent",
+        createdBy: "agent",
+        creationSource: "mcp",
       },
     ]);
     expect(dispatched[0]).not.toHaveProperty("feedback");

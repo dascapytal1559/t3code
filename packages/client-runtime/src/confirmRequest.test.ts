@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - A software key stands in for the Secure Enclave's.
+// oxlint-disable effecttsgo/node-builtin-import -- A software key stands in for the Secure Enclave's.
 import * as NodeCrypto from "node:crypto";
 import type { ConfirmRequestAsk, ConfirmRequestReply } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";

@@ -1,4 +1,4 @@
-// @effect-diagnostics globalTimers:off - A card polls from React, outside an Effect runtime.
+// oxlint-disable effecttsgo/global-timers -- A card polls from React, outside an Effect runtime.
 // Fork: a confirm card's side of the archive's contract ("life-archive/confirm/1"): what the owner
 // is shown, what his device signs, and enrolling that device.
 import type {

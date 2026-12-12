@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off globalDate:off globalTimers:off globalConsole:off - a stand-in CLI the server spawns, speaking the Agent SDK's stream-json over stdio.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-date, effecttsgo/global-timers, effecttsgo/global-console -- a stand-in CLI the server spawns, speaking the Agent SDK's stream-json over stdio.
 /**
  * A stand-in `claude` that T3's real Claude provider runs, so the phone shows accounts, limits,
  * badges and context with no account. T3_SCREENS_CLAUDE_INSTANCE picks the account. A new

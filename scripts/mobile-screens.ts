@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off - the seed and run print progress from blocking host-side steps.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console -- the seed and run print progress from blocking host-side steps.
 /**
  * The phone screen check: `run` compares two commits' app JavaScript screen by screen on the
  * iPhone 17 simulator, `seed` starts only the made-up server, `list` prints the screens.

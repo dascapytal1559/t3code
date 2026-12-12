@@ -105,7 +105,11 @@ export function CrewReplyComposer(props: {
   const chrome = useComposerChrome();
   const dock = useComposerDock();
   const [focused, setFocused] = useState(false);
-  const compactEditor = useCompactComposerEditor(bodyText, draft, Platform.OS === "ios" && focused);
+  const compactEditor = useCompactComposerEditor(
+    bodyText,
+    draft.length > 0,
+    Platform.OS === "ios" && focused,
+  );
   const voiceInput = useVoiceInputController({
     ownerKey: draftKey,
     label: thread.title,

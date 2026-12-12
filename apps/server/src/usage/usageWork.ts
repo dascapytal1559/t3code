@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- reads git worktree metadata and hashes project paths synchronously while placing usage.
 // Kind of work: which user-named group the project a usage record ran in belongs to.
 import {
   NO_PROJECT_WORK_MEMBER,
