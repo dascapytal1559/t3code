@@ -947,10 +947,11 @@ it.effect("no nightly number counts an experiment or a review, however it began 
     yield* cli({ type: "review.run", slug: "nightly", found: "clean" });
     yield* cli({ type: "review.run", slug: "once", found: "clean" });
     yield* cli({ type: "review.end", slug: "stopped", words: "Stop that one" });
-    // Its first launch never took, so the next worker takes the experiment off the queue.
+    // An experiment is on with or without a worker, so a launch that never took leaves it on.
     yield* cli(browserRoute);
     yield* cli({ type: "attempt.open", slug: "browser-route" });
     yield* cli({ type: "attempt.close", id: "browser-route#1", outcome: "abandoned" });
+    assert.strictEqual((yield* showTask("browser-route"))?.state, "in_flight");
     yield* cli({ type: "attempt.open", slug: "browser-route" });
     yield* cli({
       type: "experiment.end",

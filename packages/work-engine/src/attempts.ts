@@ -249,7 +249,7 @@ export const applyAttemptCommand = Effect.fnUntraced(function* (
       if (command.outcome === "abandoned") {
         yield* sql`
           UPDATE tasks SET state = 'queued', rank = ${yield* nextRank(ctx)}
-          WHERE id = ${attempt.task_id} AND state = 'in_flight'
+          WHERE id = ${attempt.task_id} AND state = 'in_flight' AND kind IS NOT 'experiment'
         `;
       }
       return { id: attempt.id, outcome: command.outcome };
