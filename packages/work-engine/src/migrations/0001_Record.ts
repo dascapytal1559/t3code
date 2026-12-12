@@ -2,7 +2,7 @@ import { WORK_TASK_KINDS, WORK_TASK_STATES, WORK_WAIT_KINDS } from "@t3tools/con
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
-import { DECISION_MODES, LINK_KINDS, REQUEST_KINDS, WORK_DOORS } from "../model.ts";
+import { DECISION_MODES, LINK_KINDS, WORK_DOORS } from "../model.ts";
 import { DATE, list } from "./checks.ts";
 
 const STATEMENTS = [
@@ -78,9 +78,10 @@ const STATEMENTS = [
   ) STRICT`,
   `CREATE UNIQUE INDEX decisions_one_open_per_task ON decisions(task_id) WHERE state = 'open'`,
   `CREATE INDEX decisions_by_task ON decisions(task_id, id)`,
+  // The kinds as they were then: each later kind came with its own migration.
   `CREATE TABLE requests (
     id INTEGER PRIMARY KEY,
-    kind TEXT NOT NULL CHECK (kind IN (${list(REQUEST_KINDS)})),
+    kind TEXT NOT NULL CHECK (kind IN ('invariant')),
     key TEXT NOT NULL CHECK (length(key) > 0),
     task_id INTEGER REFERENCES tasks(id) ON DELETE SET NULL,
     detail TEXT NOT NULL,

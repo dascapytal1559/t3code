@@ -1,14 +1,15 @@
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
-import { AGENT_KINDS, ATTEMPT_ORIGINS, ATTEMPT_OUTCOMES, REQUEST_KINDS } from "../model.ts";
+import { AGENT_KINDS, ATTEMPT_ORIGINS, ATTEMPT_OUTCOMES } from "../model.ts";
 import { list } from "./checks.ts";
 
 const STATEMENTS = [
   // The request kinds grow by rebuilding the table: an added column could not keep `kind` NOT NULL.
+  // They are spelled out, so this migration builds the same table whatever kinds come later.
   `CREATE TABLE requests_3 (
     id INTEGER PRIMARY KEY,
-    kind TEXT NOT NULL CHECK (kind IN (${list(REQUEST_KINDS)})),
+    kind TEXT NOT NULL CHECK (kind IN ('invariant', 'attempt-lost')),
     key TEXT NOT NULL CHECK (length(key) > 0),
     task_id INTEGER REFERENCES tasks(id) ON DELETE SET NULL,
     detail TEXT NOT NULL,
