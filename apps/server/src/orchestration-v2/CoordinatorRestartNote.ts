@@ -217,7 +217,7 @@ export const notifyCoordinators = Effect.fn("CoordinatorRestartNote.notifyCoordi
         coordinator.id === seat?.threadId
           ? asleep(roster, coordinator)
             ? undefined
-            : seat.text
+            : (seat.text ?? undefined)
           : owedNote(roster, coordinator);
       if (text === undefined) continue;
       const resuming = yield* resumePending(coordinator.id).pipe(Effect.orElseSucceed(() => false));

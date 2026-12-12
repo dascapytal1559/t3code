@@ -5,23 +5,29 @@ import {
   CommandId,
   type OrchestrationV2ThreadProjection,
   ProviderInstanceId,
-  type ThreadId,
+  ThreadId,
 } from "@t3tools/contracts";
-import { listRestarts } from "@t3tools/work-engine/attempts";
+import { listRestarts, seatAgent } from "@t3tools/work-engine/attempts";
 import type { WorkCommand } from "@t3tools/work-engine/commands";
+import type { SeatWakes } from "@t3tools/work-engine/model";
 import { listRequests } from "@t3tools/work-engine/queries";
+import { seatDigest } from "@t3tools/work-engine/seat";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../../../config.ts";
 import * as WorkRecord from "../../../work/WorkRecord.ts";
+import { hostRecord } from "../../../work/WorkRecord.testkit.ts";
 import * as WorkRestart from "../../../work/WorkRestart.ts";
 import * as WorkRestartLive from "../../../work/WorkRestartLive.ts";
+import * as WorkSeatLive from "../../../work/WorkSeatLive.ts";
 import * as WorkStore from "../../../work/WorkStore.ts";
 import { notifyCoordinators } from "../../CoordinatorRestartNote.ts";
 import * as Orchestrator from "../../Orchestrator.ts";
@@ -56,7 +62,7 @@ const newerRecord = Effect.gen(function* () {
  */
 const host = Effect.fn("WorkRestartStory.host")(function* (options: { unreadable?: boolean } = {}) {
   if (options.unreadable === true) yield* newerRecord;
-  const record = Context.get(yield* Layer.build(WorkRecord.layer), WorkRecord.WorkRecord);
+  const record = yield* hostRecord;
   const scope = yield* Effect.scope;
   let pass: WorkRestart.WorkRestart["Service"] | undefined;
   let seq = 0;
@@ -68,8 +74,64 @@ const host = Effect.fn("WorkRestartStory.host")(function* (options: { unreadable
     cli({ type: "task.add", slug, title: slug, kind: "ship" }).pipe(
       Effect.andThen(cli({ type: "attempt.adopt", slug, threadId })),
     );
-  const seat = (threadId: ThreadId) =>
-    cli({ type: "agent.register", id: "firstmate", kind: "coordinator", threadId });
+  const seat = (threadId: ThreadId, wakes?: SeatWakes) =>
+    cli({
+      type: "agent.register",
+      id: "firstmate",
+      kind: "coordinator",
+      threadId,
+      ...(wakes === undefined ? {} : { wakes }),
+    });
+  /** The seat watcher, which the server starts once start-up is done. */
+  const watchSeat = Story.act(
+    "the seat watcher starts",
+    WorkSeatLive.watch.pipe(
+      Effect.provideService(WorkRecord.WorkRecord, record),
+      Effect.forkIn(scope),
+    ),
+  );
+  /** Waits for the record to name the seat's conversation as T3's runs have it, then counts it. */
+  const conversation = (generation: number) =>
+    Story.act(
+      `the record counts the seat's conversation as number ${generation}`,
+      Effect.gen(function* () {
+        const threads = yield* ThreadManagementService.ThreadManagementService;
+        const caughtUp = record
+          .read(seatAgent())
+          .pipe(
+            Effect.flatMap((current) =>
+              current === undefined
+                ? Effect.succeed(Option.none<number>())
+                : threads
+                    .getThreadRecords(ThreadId.make(current.threadId), ["runs"])
+                    .pipe(
+                      Effect.map(({ runs }) =>
+                        WorkSeatLive.sessionRun(runs)?.id === current.sessionRun
+                          ? Option.some(current.generation)
+                          : Option.none(),
+                      ),
+                    ),
+            ),
+          );
+        const counted = yield* record.changes.pipe(
+          Stream.mapEffect(() => caughtUp),
+          Stream.filter(Option.isSome),
+          Stream.map((counted) => counted.value),
+          Stream.runHead,
+          Effect.orDie,
+        );
+        assert.deepStrictEqual(counted, Option.some(generation));
+      }),
+    );
+  /** Does what the record's own timer does as a due time passes. */
+  const fallDue = (id: number, dueAt: string) =>
+    record
+      .execute(
+        { type: "request.fall-due", id, dueAt },
+        { door: "engine", actor: "due timer", requestId: `due:${id}:${dueAt}` },
+      )
+      .pipe(Effect.orDie);
+  const digest = record.read(seatDigest()).pipe(Effect.orDie);
 
   /** Startup as server.ts orders it, up to the effect worker: recovery, then the pass and the notes. */
   const boot = Effect.fn("WorkRestartStory.boot")(function* (at?: string) {
@@ -133,7 +195,20 @@ const host = Effect.fn("WorkRestartStory.host")(function* (options: { unreadable
   const openRequests = record
     .read(listRequests({ open: true }))
     .pipe(Effect.map((requests) => requests.map((request) => request.key)));
-  return { cli, worker, seat, boot, start, passDone, recorded, openRequests };
+  return {
+    cli,
+    worker,
+    seat,
+    watchSeat,
+    conversation,
+    fallDue,
+    digest,
+    boot,
+    start,
+    passDone,
+    recorded,
+    openRequests,
+  };
 });
 
 /** A seat in no thread of the story, for stories about workers alone. */
@@ -165,6 +240,31 @@ const messages = (projection: OrchestrationV2ThreadProjection) =>
   projection.messages.map((message) => message.id);
 const textOf = (projection: OrchestrationV2ThreadProjection, prefix: string) =>
   projection.messages.find((message) => message.id.startsWith(prefix))?.text ?? "";
+
+/** Runs `trigger`, then waits for T3 to give `threadId` a message whose id starts with `prefix`. */
+const heard = (
+  label: string,
+  threadId: ThreadId,
+  prefix: string,
+  trigger: Effect.Effect<unknown, never, ActServices>,
+) =>
+  Story.act(
+    label,
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const after = yield* orchestrator.getThreadEventSequence(threadId);
+      yield* trigger;
+      yield* orchestrator.streamDomainEventsFrom(after).pipe(
+        Stream.filter(
+          (event) =>
+            event.threadId === threadId &&
+            event.type === "message.updated" &&
+            event.payload.id.startsWith(prefix),
+        ),
+        Stream.runHead,
+      );
+    }),
+  );
 
 /** The provider lets go of a thread that was archived or deleted. */
 const unloads = (threadId: ThreadId) => [
@@ -484,6 +584,174 @@ describe("Fork: the work record at a server start", () => {
         pin(c),
         start(),
         Story.turnStarts(c, /Run your session-start steps again/),
+      );
+    }).pipe(Effect.scoped, Effect.provide(config)),
+  );
+});
+
+describe("Fork: the work record's seat", () => {
+  const story = Story.make({
+    name: "fork-work-seat",
+    continueThreadsAfterServerUpdate: true,
+    defaultModel: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+    providers: { codex: { driver: "codex" }, codex_alt: { driver: "codex" } },
+  });
+  const { codex, codex_alt } = story.providers;
+  const freshStart = (threadId: ThreadId) => [
+    Story.when(Thread.send(threadId, "start over", { freshContext: true })),
+    ...Story.turnStarts(threadId, "start over"),
+    Story.emit(Provider.turnCompleted(threadId)),
+  ];
+
+  it.effect("a new conversation in the seat makes what the last one took on nobody's", () =>
+    Effect.gen(function* () {
+      const s = Thread.ref("seat-rotating");
+      const { cli, seat, watchSeat, conversation, digest } = yield* host();
+      yield* seat(s);
+      yield* cli({
+        type: "request.open",
+        kind: "promise",
+        key: "tell-captain",
+        detail: "Tell the captain the build is out",
+      });
+      yield* cli({ type: "request.open", kind: "promise", key: "later", detail: "Not taken on" });
+      yield* story(
+        watchSeat,
+        ...idleTurn(s),
+        conversation(1),
+        Story.act(
+          "the seat takes the first promise on",
+          cli({ type: "request.claim", id: 1 }).pipe(Effect.orDie),
+        ),
+        ...freshStart(s),
+        conversation(2),
+        // Another provider is another conversation too.
+        Story.when(
+          Thread.switchProvider(s, {
+            instanceId: ProviderInstanceId.make("codex_alt"),
+            model: "gpt-5.4",
+          }),
+        ),
+        Story.when(Thread.send(s, "go on elsewhere")),
+        // Both of the thread's conversations on the old provider let go.
+        ...[1, 2].flatMap(() => [
+          Story.call(codex.unloadThread, { threadId: s }),
+          Story.succeed(codex.unloadThread),
+        ]),
+        Story.turnStarts(s, /go on elsewhere/, { provider: codex_alt }),
+        Story.emit(Provider.turnCompleted(s)),
+        conversation(3),
+      );
+      const { unclaimed, open } = yield* digest;
+      assert.deepStrictEqual(
+        unclaimed.map((request) => request.key),
+        ["tell-captain"],
+      );
+      assert.deepStrictEqual(
+        open.map((request) => request.key),
+        ["later"],
+      );
+    }).pipe(Effect.scoped, Effect.provide(config)),
+  );
+
+  it.effect("a restart that continues the seat's turn keeps its conversation", () =>
+    Effect.gen(function* () {
+      const s = Thread.ref("seat-continued");
+      const { seat, watchSeat, conversation, start, passDone } = yield* host();
+      yield* seat(s);
+      yield* story(
+        watchSeat,
+        Story.runningTurn(s, "run the fleet"),
+        conversation(1),
+        start(),
+        Story.turnStarts(s),
+        passDone,
+        Story.emit(Provider.turnCompleted(s)),
+        conversation(1),
+        ...freshStart(s),
+        conversation(2),
+      );
+    }).pipe(Effect.scoped, Effect.provide(config)),
+  );
+
+  it.effect("a due promise wakes the seat once, however often its time is told", () =>
+    Effect.gen(function* () {
+      const s = Thread.ref("seat-due");
+      const { cli, seat, watchSeat, fallDue } = yield* host();
+      yield* seat(s);
+      yield* cli({
+        type: "request.open",
+        kind: "promise",
+        key: "ship-note",
+        detail: "Post the ship note",
+        due: "1970-01-01T00:01:00.000Z",
+      });
+      yield* cli({
+        type: "request.open",
+        kind: "follow-up",
+        key: "nightly",
+        detail: "Check the nightly run",
+        due: "1970-01-01T00:02:00.000Z",
+      });
+      yield* story(
+        ...idleTurn(s),
+        watchSeat,
+        Story.advance("1 minute"),
+        heard(
+          "the promise falls due",
+          s,
+          "message:work-due:1:",
+          fallDue(1, "1970-01-01T00:01:00.000Z"),
+        ),
+        Story.turnStarts(
+          s,
+          /^Due now: Post the ship note\. It is a promise in the work record \(request 1, `ship-note`/,
+        ),
+        Story.emit(Provider.turnCompleted(s)),
+        // Told again, as by a timer that restarted before it saw its write land.
+        Story.act("the timer tells the promise again", fallDue(1, "1970-01-01T00:01:00.000Z")),
+        Story.advance("1 minute"),
+        heard(
+          "the follow-up falls due",
+          s,
+          "message:work-due:2:",
+          fallDue(2, "1970-01-01T00:02:00.000Z"),
+        ),
+        Story.turnStarts(s, /^Due now: Check the nightly run\. It is a follow-up/),
+        Story.emit(Provider.turnCompleted(s)),
+        Story.projection(s, (p) =>
+          assert.deepStrictEqual(
+            messages(p)
+              .filter((id) => id.startsWith("message:work-due:"))
+              .map((id) => id.split(":")[2]),
+            ["1", "2"],
+          ),
+        ),
+      );
+    }).pipe(Effect.scoped, Effect.provide(config)),
+  );
+
+  it.effect("a seat that wakes only when needed hears nothing from a quiet restart", () =>
+    Effect.gen(function* () {
+      const s = Thread.ref("seat-quiet");
+      const t = Thread.ref("worker-of-quiet-seat");
+      const { worker, seat, start, passDone } = yield* host();
+      yield* seat(s, "when-needed");
+      yield* worker("w-quiet", t);
+      yield* story(
+        ...idleTurn(s),
+        Story.runningTurn(t, "refactor parser"),
+        start(),
+        Story.turnStarts(t),
+        passDone,
+        Story.emit(Provider.turnCompleted(t)),
+        Story.runs(s, ["completed"]),
+        // A start that finds the worker lost needs the seat.
+        Story.when(Thread.delete(t)),
+        ...unloads(t),
+        Story.advance("1 minute"),
+        start("1970-01-01T01:00:00.000Z"),
+        Story.turnStarts(s, /Needs you:\n- w-quiet#1 is lost: its thread is gone\./),
       );
     }).pipe(Effect.scoped, Effect.provide(config)),
   );

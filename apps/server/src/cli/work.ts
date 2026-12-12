@@ -5,12 +5,7 @@ import {
   type WorkReviewDetail,
   type WorkReviewSchedule,
 } from "@t3tools/contracts/work";
-import {
-  type AttemptListing,
-  listAttempts,
-  listRestarts,
-  seatAgent,
-} from "@t3tools/work-engine/attempts";
+import { type AttemptListing, listAttempts, listRestarts } from "@t3tools/work-engine/attempts";
 import { exportBacklog } from "@t3tools/work-engine/exportBacklog";
 import {
   type CommandMeta,
@@ -21,6 +16,7 @@ import {
 import { execute } from "@t3tools/work-engine/Engine";
 import { type ImportReport, planImport } from "@t3tools/work-engine/importBacklog";
 import { instantText } from "@t3tools/work-engine/model";
+import { type RequestListing, seatDigest } from "@t3tools/work-engine/seat";
 import {
   health,
   listDecisions,
@@ -531,23 +527,36 @@ const restartsCommand = Command.make("restarts", { ...locationFlags, limit: limi
   ),
 );
 
+const requestLine = (request: RequestListing) =>
+  `${request.id}  ${request.kind}  ${request.key}  ${request.detail}${request.dueAt === null ? "" : ` (due ${request.dueAt})`}${request.claimedAt === null ? "" : ` (taken on ${request.claimedAt})`}`;
+
+const section = (title: string, lines: ReadonlyArray<string>) =>
+  lines.length === 0 ? [] : [title, ...lines.map((line) => `  ${line}`)];
+
 const seatCommand = Command.make("seat", locationFlags).pipe(
-  Command.withDescription("Show the coordinator's seat and the workers it supervises."),
+  Command.withDescription(
+    "Show what a new session of the coordinator starts from: its seat, the requests it owes, its workers and the last restart.",
+  ),
   Command.withHandler((flags) =>
-    read(
-      flags,
-      Effect.all({
-        seat: seatAgent().pipe(Effect.map((seat) => seat ?? null)),
-        attempts: listAttempts(),
+    read(flags, seatDigest(), (digest) => [
+      digest.seat === null
+        ? "No seat is registered."
+        : `Seat: ${digest.seat.id}, thread ${digest.seat.threadId}, conversation ${digest.seat.generation}, wakes ${digest.seat.wakes === "every-start" ? "at every start" : "only when needed"}`,
+      ...section(
+        "Taken on by an older conversation, so nobody holds them:",
+        digest.unclaimed.map(requestLine),
+      ),
+      ...section("Due:", digest.due.map(requestLine)),
+      ...section("Open:", digest.open.map(requestLine)),
+      `Open attempts: ${digest.attempts.length}`,
+      ...attemptLines(digest.attempts).map((line, index) => {
+        const found = digest.attempts[index]?.lastRestart;
+        return `  ${line}${found == null ? "" : `  (last start: ${found.action})`}`;
       }),
-      ({ seat, attempts }) => [
-        seat === null
-          ? "No seat is registered."
-          : `Seat: ${seat.id}, thread ${seat.threadId}, since ${seat.registeredAt}`,
-        `Open attempts: ${attempts.length}`,
-        ...attemptLines(attempts).map((line) => `  ${line}`),
-      ],
-    ),
+      digest.lastRestart === null
+        ? "No server start recorded."
+        : `Last start ${digest.lastRestart.startedAt}: ${digest.lastRestart.items.length === 0 ? "every worker left alone" : `${digest.lastRestart.items.length} noted`}`,
+    ]),
   ),
 );
 

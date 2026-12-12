@@ -5,7 +5,8 @@ import type * as Effect from "effect/Effect";
 /** What the seat hears at a server start: the pass's result, in place of the generic note. */
 export interface SeatWake {
   readonly threadId: ThreadId;
-  readonly text: string;
+  /** Null for a seat that wakes only when needed, when nothing needs it: it hears nothing. */
+  readonly text: string | null;
 }
 
 /**

@@ -40,6 +40,8 @@ export class WorkRecord extends Context.Service<
     ) => Effect.Effect<A, WorkReadError>;
     /** The Work page's data now, then again after the record changes. */
     readonly viewChanges: Stream.Stream<WorkView, WorkReadError>;
+    /** Emits now and after each change. */
+    readonly changes: Stream.Stream<number>;
     /** Runs the checker and backs the record up, once a day however often it is called. */
     readonly nightly: Effect.Effect<void, WorkReadError>;
   }
@@ -117,6 +119,7 @@ const make = Effect.gen(function* () {
       Stream.debounce(VIEW_SETTLE),
       Stream.mapEffect(() => read(workView())),
     ),
+    changes: SubscriptionRef.changes(version),
     nightly,
   });
 });

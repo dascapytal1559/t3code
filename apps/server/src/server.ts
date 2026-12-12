@@ -145,6 +145,7 @@ import * as ServerOwnership from "./serverOwnership.ts";
 import * as PhonePushService from "./phonePush/PhonePushService.ts";
 import * as WorkRecord from "./work/WorkRecord.ts";
 import * as WorkRestartLive from "./work/WorkRestartLive.ts";
+import * as WorkSeatLive from "./work/WorkSeatLive.ts";
 import * as WorkHttp from "./work/workHttp.ts";
 import * as AgentAwarenessRelay from "./relay/AgentAwarenessRelay.ts";
 import { hasCloudPublicConfig } from "./cloud/publicConfig.ts";
@@ -1444,6 +1445,8 @@ const layerMakeServer = Layer.unwrap(
       layerRoutes,
       layerHttpListening,
       layerDesktopReadySignal,
+      // Fork: the work record's seat watcher, from the end of start-up.
+      WorkSeatLive.layer,
       layerRuntimeState.pipe(Layer.provide(layerLauncher)),
       layerTailscaleServe,
       layerCloudDesiredLinkReconcile,

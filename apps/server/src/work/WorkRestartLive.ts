@@ -38,6 +38,7 @@ import * as ThreadManagementService from "../orchestration-v2/ThreadManagementSe
 import * as ServerSettingsService from "../serverSettings.ts";
 import * as WorkRecord from "./WorkRecord.ts";
 import { type SeatWake, WorkRestart } from "./WorkRestart.ts";
+import { makeSeatSender } from "./seatMessage.ts";
 
 const NUDGE_PREFIX = "message:work-nudge:";
 const nudgesOf = (sourceRunId: RunId) => `${NUDGE_PREFIX}${sourceRunId}:`;
@@ -135,6 +136,7 @@ const make = Effect.gen(function* () {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const serverSettings = yield* ServerSettingsService.ServerSettingsService;
   const watches = yield* FiberSet.make<void, never>();
+  const sendToSeat = yield* makeSeatSender;
 
   const startedAt = threads.serverStartedAt.pipe(Effect.map(DateTime.formatIso));
   const requested = threads.restartedFor.pipe(Effect.map((request) => request !== null));
@@ -315,34 +317,12 @@ const make = Effect.gen(function* () {
   const tellSeat = Effect.fn("WorkRestart.tellSeat")(function* (item: RestartItem) {
     const { seat } = yield* record.read(restartRoster());
     if (seat === null) return;
-    const seatId = ThreadId.make(seat.threadId);
-    const seatRun = lastStartedRun((yield* threads.getThreadRecords(seatId, ["runs"])).runs);
-    // A message that started first would make T3 drop the seat's own pending continuation.
-    if (seatRun !== undefined && (yield* threads.restartContinuationPending(seatRun)))
-      yield* orchestrator.awaitRestartContinuation(seatRun);
     const at = yield* startedAt;
-    const messageId = MessageId.make(`message:work-lost:${item.attempt}:${at}`);
-    const { messages } = yield* threads.getThreadRecords(seatId, ["messages"], {
-      messageIds: [messageId],
-    });
-    if (messages.length > 0) return;
-    const text = `After the restart at ${at}, ${item.attempt} is lost: ${item.detail ?? "no reason recorded"}. A request is open in \`t3 work requests\`.`;
-    yield* threads.dispatch({
-      type: "message.dispatch",
-      commandId: CommandId.make(`command:work-lost:${item.attempt}:${at}`),
-      threadId: seatId,
-      messageId,
-      text,
-      notification: {
-        source: { kind: "system" },
-        outcome: "updated",
-        summary: `A worker is lost after the restart: ${item.attempt}`,
-        detail: text,
-      },
-      attachments: [],
-      dispatchMode: { type: "queue_after_active" },
-      createdBy: "agent",
-      creationSource: "server",
+    yield* sendToSeat({
+      seatId: ThreadId.make(seat.threadId),
+      key: `work-lost:${item.attempt}:${at}`,
+      text: `After the restart at ${at}, ${item.attempt} is lost: ${item.detail ?? "no reason recorded"}. A request is open in \`t3 work requests\`.`,
+      summary: `A worker is lost after the restart: ${item.attempt}`,
     });
   });
 
@@ -410,6 +390,10 @@ const make = Effect.gen(function* () {
     }
     const at = yield* startedAt;
     yield* note(items, `restart:${at}`);
+    const needed = items.some((item) => item.action === "lost" || item.action === "unbound");
+    if (roster.seat.wakes === "when-needed" && !needed) {
+      return { threadId: ThreadId.make(roster.seat.threadId), text: null } satisfies SeatWake;
+    }
     return {
       threadId: ThreadId.make(roster.seat.threadId),
       text: seatText({

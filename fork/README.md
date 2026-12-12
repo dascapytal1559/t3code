@@ -4799,7 +4799,27 @@ nothing writes it by itself.
   background work needs nothing: T3 already puts its own note into the
   thread's next turn. The result goes into the seat's restart note and into
   `t3 work restarts`. The seat is the switch: with no seat registered the pass
-  does nothing, so retiring it turns the pass off.
+  does nothing, so retiring it turns the pass off. A seat registered with
+  `"wakes":"when-needed"` hears nothing from a start that found no worker lost
+  or unbound.
+- **The seat's conversations.** T3 tells the record which run started the
+  conversation now in the seat's thread (`work/WorkSeatLive.ts`): the newest
+  run that started fresh (`/clear`, a fresh send, a cold clear, a rotation, a
+  full context) or that runs on another provider than the run before it. Each
+  new one counts one more conversation, and so does moving the seat to another
+  thread; a restart that continues the seat's turn is the same one. T3 works
+  this out from its own run records each time, so a missed or repeated event
+  cannot miscount. A request the seat takes on (`request.claim`) belongs to
+  that conversation; once a newer one starts, `t3 work seat` lists it as
+  nobody's, above what is due and what is open.
+- **Due times.** A promise may have a due time and a follow-up must. A due time
+  never moves: opening the same key again with another one is refused. The
+  record's own timer, beside the 06:00 check in the program below, marks each
+  request due as its time passes (`request.fall-due`, through the engine's
+  door). T3 hears the change and sends the seat one message for it, queued
+  after the seat's turn and after any continuation T3 has pending, and named
+  by the request and the seat's thread, so telling it again sends nothing.
+  Until the program is installed nothing marks a request due.
 - **Late is computed, never stored.** A review is late once its day has ended
   with nothing recorded, whether or not anything ran. A schedule's day runs
   from 06:00 to the next 06:00 (`day.ts`), because checks run in the night,
@@ -4867,8 +4887,8 @@ ones a merge can drop:
   and `work.subscribe` (`WS_METHODS` and `WsWorkSubscribeRpc`) in `rpc.ts`;
 - client runtime: `workSubscribe` in `rpc/client.ts` and `workView` in
   `state/server.ts`;
-- server: `WorkRestartLive.layer` with `WorkRecord.layer`, and `WorkHttp.layer`,
-  in `server.ts`, the
+- server: `WorkRestartLive.layer` with `WorkRecord.layer`, `WorkHttp.layer`
+  and `WorkSeatLive.layer` in `server.ts`, the
   `work.subscribe` handler in `ws.ts`, its scope in `RpcAuthorization.ts` and
   its name in `RpcInstrumentation.ts`, the `work` branch in `binMain.ts` and
   `workCommand` in `binCli.ts`, `layerWorkToolkit` in `McpHttpServer.ts`,

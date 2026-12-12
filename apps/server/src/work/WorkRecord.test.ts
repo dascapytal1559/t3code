@@ -18,16 +18,11 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { resolveCliAuthConfig } from "../cli/config.ts";
 import { workPaths } from "../cli/work.ts";
 import * as ServerConfig from "../config.ts";
-import * as WorkRecord from "./WorkRecord.ts";
+import { hostRecord } from "./WorkRecord.testkit.ts";
 import * as WorkStore from "./WorkStore.ts";
 
 const layer = ServerConfig.layerTest(process.cwd(), { prefix: "t3-work-record-" }).pipe(
   Layer.provideMerge(NodeServices.layer),
-);
-
-/** The record as the server hosts it, opened when the test asks, so a test can set the file up first. */
-const host = Layer.build(WorkRecord.layer).pipe(
-  Effect.map((context) => Context.get(context, WorkRecord.WorkRecord)),
 );
 
 const meta = (requestId: string): CommandMeta => ({ door: "cli", actor: "test", requestId });
@@ -42,7 +37,7 @@ it.layer(layer)("WorkRecord", (it) => {
   it.effect("the server and a command writing on its own share one record", () =>
     Effect.gen(function* () {
       const { stateDir } = yield* ServerConfig.ServerConfig;
-      const record = yield* host;
+      const record = yield* hostRecord;
       yield* record.execute(
         { type: "task.add", slug: "through-server", title: "Sent to the server", kind: "task" },
         meta("one"),
@@ -94,7 +89,7 @@ it.layer(layer)("WorkRecord", (it) => {
         }),
       );
 
-      const record = yield* host;
+      const record = yield* hostRecord;
       const read = yield* record.read(slugs).pipe(Effect.flip);
       assert.include(read.detail, "schema 99");
       const write = yield* record
