@@ -4876,9 +4876,9 @@ nothing adds work to it by itself.
   has none) is read-only and updates when the record changes. It shows three
   numbers: ready work nothing has started, the age of the oldest question
   waiting on you, and work started and landed on each of the last seven nights
-  (22:00 to 08:00). Under them is the open work: waiting on you, running,
-  ready, and waiting, each wait named. A started task with a named reason
-  counts as waiting, not running.
+  (22:00 to 08:00), leaving out experiments and reviews. Under them is the open
+  work: waiting on you, running, ready, and waiting, each wait named. A started
+  task with a named reason counts as waiting, not running.
 - **Agents** read it with the MCP tool `t3_work_read`, which costs every agent
   a few hundred bytes of context; `t3_work_report` costs a worker about 1.3 KB
   more (`agentContextBudget.json` counts both).

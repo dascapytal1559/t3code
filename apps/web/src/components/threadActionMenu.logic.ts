@@ -398,7 +398,7 @@ export function buildSidebarThreadMenuItems(
             ? {
                 id: "unsnooze" as const,
                 label: state.isParked
-                  ? resolve(msg({ context: "verb, unpark a parked thread" })`Unpark`)
+                  ? resolve(msg({ context: "verb, unpark the thread" })`Unpark`)
                   : resolve(msg({ context: "verb, wake a snoozed thread" })`Wake`),
               }
             : {

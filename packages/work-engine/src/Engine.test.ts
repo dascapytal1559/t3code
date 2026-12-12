@@ -932,6 +932,46 @@ it.effect("a night counts work a worker took off the queue as started, once", ()
   }).pipe(Effect.provide(record)),
 );
 
+it.effect("no nightly number counts an experiment or a review, however it began or ended", () =>
+  Effect.gen(function* () {
+    // The night before is known only from closing dates: one imported task closed that morning.
+    yield* at("2026-01-02T22:30:00Z");
+    yield* imported;
+    const review = { type: "review.add", title: "Check", on: "2026-01-02" } as const;
+    yield* cli({ ...review, slug: "nightly", every: { count: 1, unit: "day" } });
+    yield* cli({ ...review, slug: "once" });
+    yield* cli({ ...review, slug: "stopped" });
+    yield* cli({ type: "attempt.open", slug: "nightly" });
+    yield* cli({ type: "attempt.adopt", slug: "once", threadId: "thread-a" });
+    yield* cli({ type: "task.start", slug: "stopped" });
+    yield* cli({ type: "review.run", slug: "nightly", found: "clean" });
+    yield* cli({ type: "review.run", slug: "once", found: "clean" });
+    yield* cli({ type: "review.end", slug: "stopped", words: "Stop that one" });
+    // Its first launch never took, so the next worker takes the experiment off the queue.
+    yield* cli(browserRoute);
+    yield* cli({ type: "attempt.open", slug: "browser-route" });
+    yield* cli({ type: "attempt.close", id: "browser-route#1", outcome: "abandoned" });
+    yield* cli({ type: "attempt.open", slug: "browser-route" });
+    yield* cli({
+      type: "experiment.end",
+      slug: "browser-route",
+      outcome: "dropped",
+      words: "Enough of that",
+    });
+    yield* cli({ type: "attempt.open", slug: "ready-one" });
+    yield* cli({ type: "task.done", slug: "ready-one" });
+    assert.deepStrictEqual(
+      (yield* workView()).health.nights
+        .slice(-2)
+        .map((night) => [night.night, night.started, night.landed]),
+      [
+        ["2026-01-01", null, 1],
+        ["2026-01-02", 1, 1],
+      ],
+    );
+  }).pipe(Effect.provide(record)),
+);
+
 it.effect("the seat is one coordinator, and never a worker's thread", () =>
   Effect.gen(function* () {
     yield* cli(ship("scout-a"));
@@ -1138,20 +1178,63 @@ it.effect(
       yield* sql`INSERT INTO work_migrations VALUES (1, 'Record', '2026-12-11T00:00:00Z')`;
       yield* sql`INSERT INTO work_migrations VALUES (2, 'Experiments', '2026-12-12T00:00:00Z')`;
       yield* imported;
-      yield* check;
-      const held = sql`
-      SELECT id, kind, key, task_id, detail, opened_at, resolved_at, resolution
-      FROM requests ORDER BY id
+      yield* sql`
+      INSERT INTO requests (id, kind, key, task_id, detail, opened_at, resolved_at, resolution)
+      VALUES
+        (3, 'invariant', 'stuck run-one', (SELECT id FROM tasks WHERE slug = 'run-one'),
+          'It was stuck', '2026-12-10T01:00:00Z', '2026-12-10T02:00:00Z', 'cleared'),
+        (8, 'invariant', 'stuck run-one', (SELECT id FROM tasks WHERE slug = 'run-one'),
+          'It is stuck again', '2026-12-11T01:00:00Z', NULL, NULL),
+        (9, 'invariant', 'no task', NULL, 'About the record', '2026-12-11T03:00:00Z', NULL, NULL)
     `;
-      const before = yield* held;
       yield* migrate();
-      assert.deepStrictEqual(yield* held, before);
+      assert.deepStrictEqual(
+        yield* sql`
+        SELECT requests.id, requests.kind, key, slug, detail, opened_at, resolved_at, resolution
+        FROM requests LEFT JOIN tasks ON tasks.id = task_id ORDER BY requests.id
+      `,
+        [
+          {
+            id: 3,
+            kind: "invariant",
+            key: "stuck run-one",
+            slug: "run-one",
+            detail: "It was stuck",
+            opened_at: "2026-12-10T01:00:00Z",
+            resolved_at: "2026-12-10T02:00:00Z",
+            resolution: "cleared",
+          },
+          {
+            id: 8,
+            kind: "invariant",
+            key: "stuck run-one",
+            slug: "run-one",
+            detail: "It is stuck again",
+            opened_at: "2026-12-11T01:00:00Z",
+            resolved_at: null,
+            resolution: null,
+          },
+          {
+            id: 9,
+            kind: "invariant",
+            key: "no task",
+            slug: null,
+            detail: "About the record",
+            opened_at: "2026-12-11T03:00:00Z",
+            resolved_at: null,
+            resolution: null,
+          },
+        ],
+      );
       assert.deepStrictEqual(yield* sql`PRAGMA foreign_key_check`, []);
-      const reopen = yield* Effect.exit(sql`
-      INSERT INTO requests (kind, key, detail, opened_at)
-      SELECT kind, key, detail, opened_at FROM requests WHERE resolved_at IS NULL LIMIT 1
-    `);
-      assert.strictEqual(before.length > 0 ? reopen._tag : "Failure", "Failure");
+      const open = (key: string) =>
+        Effect.exit(sql`
+        INSERT INTO requests (kind, key, detail, opened_at)
+        VALUES ('invariant', ${key}, 'd', '2026-12-12T00:00:00Z')
+      `);
+      const reopen = yield* open("stuck run-one");
+      assert.strictEqual(reopen._tag, "Failure");
+      assert.strictEqual((yield* open("another"))._tag, "Success");
       const kindless = yield* Effect.exit(sql`
       INSERT INTO requests (key, detail, opened_at) VALUES ('k', 'd', '2026-12-12T00:00:00Z')
     `);

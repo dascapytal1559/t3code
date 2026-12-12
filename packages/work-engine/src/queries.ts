@@ -447,15 +447,19 @@ const nights = Effect.fnUntraced(function* () {
   });
   const first = (yield* sql<{ readonly at: string | null }>`SELECT MIN(at) AS at FROM events`)[0]
     ?.at;
+  const endsWithoutTaskDone = sql`SELECT id FROM tasks WHERE kind IN ('experiment', 'review')`;
   // Work starts by hand, or with the worker that took it off the queue if its launch took.
   const events = yield* sql<{ readonly kind: "started" | "landed"; readonly at: string }>`
     SELECT CASE command WHEN 'task.done' THEN 'landed' ELSE 'started' END AS kind, at FROM events
     WHERE at >= ${windows[0]!.from} AND (
-      command IN ('task.start', 'task.done')
+      (
+        command IN ('task.start', 'task.done')
+        AND json_extract(result, '$.id') NOT IN (${endsWithoutTaskDone})
+      )
       OR (
         command IN ('attempt.open', 'attempt.adopt') AND json_extract(result, '$.started') = 1
         AND json_extract(result, '$.id') NOT IN (
-          SELECT id FROM attempts WHERE outcome = 'abandoned'
+          SELECT id FROM attempts WHERE outcome = 'abandoned' OR task_id IN (${endsWithoutTaskDone})
         )
       )
     )
@@ -463,7 +467,7 @@ const nights = Effect.fnUntraced(function* () {
   // Tasks that came in already closed. One the record closed itself is counted by its event.
   const closed = yield* sql<{ readonly closed_on: string; readonly count: number }>`
     SELECT closed_on, COUNT(*) AS count FROM tasks
-    WHERE state = 'done' AND closed_on >= ${windows[0]!.morning}
+    WHERE state = 'done' AND closed_on >= ${windows[0]!.morning} AND id NOT IN (${endsWithoutTaskDone})
       AND id NOT IN (SELECT json_extract(result, '$.id') FROM events WHERE command = 'task.done')
     GROUP BY closed_on
   `;
