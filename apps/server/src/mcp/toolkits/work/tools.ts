@@ -16,7 +16,7 @@ import * as McpInvocationContext from "../../McpInvocationContext.ts";
 /**
  * Fork: the agent door to the work record. FirstMate's hold rules still live in its scripts, so
  * an agent reads the record, and a worker reports on its own task; every other change goes
- * through `t3 work`.
+ * through `t3-work`.
  */
 const WorkReadTool = Tool.make("t3_work_read", {
   description:

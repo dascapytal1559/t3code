@@ -2,6 +2,12 @@
   "name": "@t3tools/work",
   "private": true,
   "type": "module",
+  "exports": {
+    "./serve": {
+      "types": "./src/serve.ts",
+      "import": "./src/serve.ts"
+    }
+  },
   "scripts": {
     "build": "vp pack",
     "test": "vp test run --config ../../vite.config.ts --dir ."

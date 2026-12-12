@@ -1,126 +1,228 @@
-import { WorkReadError, type WorkView } from "@t3tools/contracts";
+import {
+  type WorkPageData,
+  WorkReadError,
+  type WorkTaskDetail,
+  type WorkView,
+} from "@t3tools/contracts";
+import {
+  WORK_COMMAND_FILE,
+  WORK_DB_FILE,
+  WORK_SOCKET_FILE,
+  type WorkAttempt,
+  type WorkDueRequest,
+  type WorkNudge,
+  type WorkRestartRoster,
+  type WorkSeat,
+} from "@t3tools/work-client/protocol";
+import * as WorkClient from "@t3tools/work-client/WorkClient";
 import type { CommandMeta, WorkRefused } from "@t3tools/work-engine/commands";
-import { DAY_STARTS_AT, scheduleDay } from "@t3tools/work-engine/day";
-import { execute } from "@t3tools/work-engine/Engine";
-import { workView } from "@t3tools/work-engine/queries";
 import type { CommandResult } from "@t3tools/work-engine/tasks";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
-import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-import * as Result from "effect/Result";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Schedule from "effect/Schedule";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import type * as SqlClient from "effect/sql/SqlClient";
-import type * as SqlError from "effect/sql/SqlError";
 
 import * as ServerConfig from "../config.ts";
-import * as WorkStore from "./WorkStore.ts";
 
 // A script that sends many commands at once should repaint the page once, not once per command.
 const VIEW_SETTLE = Duration.millis(400);
+// An update of the program takes a fifth of a second. Only a longer absence is worth a word.
+const PATIENCE = Duration.seconds(2);
+const SOON = Duration.millis(100);
 
 /**
- * Fork: the work record, the one record of work, hosted here in its own database file
- * (`work.sqlite`). Its rules live in `@t3tools/work-engine`; this is only where it runs and how
- * the server's doors reach it. See fork/README.md, "Work record".
+ * Fork: T3's way to the work record, the one record of work. The record is held by a program of
+ * its own (`apps/work`), which restarts when it likes: a call waits a moment for it, and an open
+ * page finds it again. See fork/README.md, "Work record".
  */
 export class WorkRecord extends Context.Service<
   WorkRecord,
   {
-    /** Runs one command, stamped with who the host saw sending it. */
+    /** Runs one command. Repeating it under the same request id is safe, and is what this does. */
     readonly execute: (
       command: unknown,
       meta: CommandMeta,
     ) => Effect.Effect<CommandResult, WorkRefused | WorkReadError>;
-    /** Runs a read from the engine's closed list. */
-    readonly read: <A>(
-      query: Effect.Effect<A, SqlError.SqlError, SqlClient.SqlClient | DateTime.CurrentTimeZone>,
-    ) => Effect.Effect<A, WorkReadError>;
-    /** The Work page's data now, then again after the record changes. */
-    readonly viewChanges: Stream.Stream<WorkView, WorkReadError>;
-    /** Emits now and after each change. */
+    readonly view: Effect.Effect<WorkView, WorkReadError>;
+    /** Null when no task has that name. */
+    readonly task: (slug: string) => Effect.Effect<WorkTaskDetail | null, WorkReadError>;
+    readonly restartRoster: Effect.Effect<WorkRestartRoster, WorkReadError>;
+    /** Null while no coordinator is registered. */
+    readonly seatAgent: Effect.Effect<WorkSeat | null, WorkReadError>;
+    /** The open requests whose time has come. */
+    readonly dueRequests: Effect.Effect<ReadonlyArray<WorkDueRequest>, WorkReadError>;
+    /** Every open attempt, oldest first. */
+    readonly listAttempts: Effect.Effect<ReadonlyArray<WorkAttempt>, WorkReadError>;
+    readonly nudgesOwed: Effect.Effect<ReadonlyArray<WorkNudge>, WorkReadError>;
+    /**
+     * Emits once the program answers, then after each change and each time the program comes
+     * back; it never ends. Changes that come faster than they are taken become one.
+     */
     readonly changes: Stream.Stream<number>;
-    /** Runs the checker and backs the record up, once a day however often it is called. */
-    readonly nightly: Effect.Effect<void, WorkReadError>;
+    /** Whether a program is installed to keep this T3's record, whether or not it answers. */
+    readonly installed: Effect.Effect<boolean>;
+    /**
+     * Whether the program answers, if only to say what is wrong. `late`: it is installed and does
+     * not answer yet, as when the Mac has just started. `absent`: this T3 has no record, or no
+     * program installed to keep it.
+     */
+    readonly presence: Effect.Effect<"here" | "late" | "absent">;
+    /** Waits until the program answers; false when it did not within `atMost`. */
+    readonly awaitProgram: (atMost: Duration.Input) => Effect.Effect<boolean>;
+    /** The Work page now, then again after the record changes or its program goes or returns. */
+    readonly pageChanges: Stream.Stream<WorkPageData>;
   }
 >()("t3/work/WorkRecord") {}
 
 const readError = (cause: { readonly message: string }) =>
   new WorkReadError({ detail: cause.message });
 
-/** Waits until the local clock next reaches `hour`. */
-const untilHour = Effect.fnUntraced(function* (hour: number) {
-  const now = DateTime.setZone(yield* DateTime.now, DateTime.zoneMakeLocal());
-  const today = DateTime.setParts(DateTime.startOf(now, "day"), { hour });
-  const next = DateTime.isGreaterThan(today, now) ? today : DateTime.add(today, { days: 1 });
-  yield* Effect.sleep(DateTime.distance(now, next));
-});
+const isAway = Schema.is(WorkClient.WorkProgramAway);
+const isUnreachable = Schema.is(
+  Schema.Union([WorkClient.WorkProgramAway, WorkClient.WorkProtocolMismatch]),
+);
 
 const make = Effect.gen(function* () {
-  const { stateDir } = yield* ServerConfig.ServerConfig;
-  const opened = yield* WorkStore.open({ stateDir, mode: "serve" }).pipe(Effect.result);
-  if (Result.isFailure(opened)) {
-    yield* Effect.logError("The work record could not be opened", opened.failure);
-  }
-  // T3 Code does not depend on the record: it runs without it, and every door says why.
-  const store: Effect.Effect<WorkStore.WorkStore, WorkReadError> = Result.isSuccess(opened)
-    ? Effect.succeed(opened.success)
-    : Effect.fail(readError(opened.failure));
-  const version = yield* SubscriptionRef.make(0);
-  const changed = SubscriptionRef.update(version, (current) => current + 1);
+  const path = yield* Path.Path;
+  const fs = yield* FileSystem.FileSystem;
+  const { baseDir, stateDir } = yield* ServerConfig.ServerConfig;
+  const socketPath = path.join(stateDir, WORK_SOCKET_FILE);
 
-  const read: WorkRecord["Service"]["read"] = (query) =>
-    store.pipe(Effect.flatMap((record) => record.run(query).pipe(Effect.mapError(readError))));
-
-  const run: WorkRecord["Service"]["execute"] = Effect.fn("WorkRecord.execute")(
-    function* (command, meta) {
-      const record = yield* store;
-      const result = yield* record
-        .run(execute(command, meta))
-        .pipe(Effect.catchTags({ SqlError: (error) => Effect.fail(readError(error)) }));
-      yield* changed;
-      return result;
-    },
-  );
-
-  const nightly: WorkRecord["Service"]["nightly"] = Effect.gen(function* () {
-    const day = scheduleDay(DateTime.setZone(yield* DateTime.now, DateTime.zoneMakeLocal()));
-    // Once a day: the request id makes a second run that day a replay, which skips the backup too.
-    const checked = yield* run(
-      { type: "record.check" },
-      { door: "engine", actor: "nightly check", requestId: `nightly-check-${day}` },
-    ).pipe(Effect.catchTags({ WorkRefused: (refused) => Effect.fail(readError(refused)) }));
-    if (checked.replayed !== true) {
-      const record = yield* store;
-      yield* record.backup("nightly").pipe(Effect.mapError(readError));
-    }
-  }).pipe(Effect.withSpan("WorkRecord.nightly"));
-  const nightlyLogged = nightly.pipe(
-    Effect.catchCause((cause) => Effect.logWarning("The nightly work record check failed", cause)),
-  );
-
-  if (Result.isSuccess(opened)) {
-    // As a day ends, so a review it left undone is found at once. At start-up too: a server that
-    // was not running at the hour still gets its day's run.
-    yield* nightlyLogged.pipe(
-      Effect.andThen(untilHour(DAY_STARTS_AT).pipe(Effect.andThen(nightlyLogged), Effect.forever)),
-      Effect.forkScoped,
+  const patiently = {
+    while: isAway,
+    schedule: Schedule.spaced(SOON).pipe(Schedule.upTo({ duration: PATIENCE })),
+  };
+  const ask = <A, E>(use: Parameters<typeof WorkClient.call<A, E>>[1]) =>
+    WorkClient.call(socketPath, use).pipe(
+      Effect.retry(patiently),
+      Effect.catchIf(isUnreachable, (error) => Effect.fail(readError(error))),
     );
-    // A wait that ends on a date turns its work ready with no command: repaint an open page.
-    yield* untilHour(0).pipe(Effect.andThen(changed), Effect.forever, Effect.forkScoped);
-  }
+
+  const answers = WorkClient.call(socketPath, () => Effect.void).pipe(
+    Effect.catchTags({ WorkProtocolMismatch: () => Effect.void }),
+  );
+  // An uninstall leaves the record, and a development T3 shares a home but not the record.
+  const installed = Effect.forEach(
+    [path.join(stateDir, WORK_DB_FILE), path.join(baseDir, WORK_COMMAND_FILE)],
+    (file) => fs.exists(file),
+  ).pipe(
+    Effect.map((found) => found.every(Boolean)),
+    Effect.orElseSucceed(() => false),
+  );
+  const presence = Effect.gen(function* () {
+    const expected = yield* installed;
+    return yield* (expected ? answers.pipe(Effect.retry(patiently)) : answers).pipe(
+      Effect.match({
+        onSuccess: () => "here" as const,
+        onFailure: () => (expected ? ("late" as const) : ("absent" as const)),
+      }),
+    );
+  }).pipe(Effect.withSpan("WorkRecord.presence"));
+
+  // One connection hears of every change, for the watchers and any open page, and is made again
+  // each time the program goes. `heard` grows at each change and each time it is back.
+  const link = yield* SubscriptionRef.make<{
+    readonly heard: number;
+    readonly problem: WorkPageData["problem"];
+  }>({ heard: 0, problem: null });
+  yield* Effect.gen(function* () {
+    let lostAt: number | undefined = yield* Clock.currentTimeMillis;
+    for (;;) {
+      const error = yield* WorkClient.call(socketPath, (client) =>
+        client.changes().pipe(
+          Stream.runForEach(() => {
+            lostAt = undefined;
+            return SubscriptionRef.update(link, ({ heard }) => ({
+              heard: heard + 1,
+              problem: null,
+            }));
+          }),
+        ),
+      ).pipe(
+        Effect.andThen(Effect.fail(new WorkClient.WorkProgramAway({ silent: false }))),
+        Effect.flip,
+      );
+      const now = yield* Clock.currentTimeMillis;
+      lostAt ??= now;
+      const waited = now - lostAt >= Duration.toMillis(PATIENCE);
+      const problem = { away: isAway(error), detail: error.message };
+      const { heard, problem: said } = yield* SubscriptionRef.get(link);
+      if ((waited || !problem.away) && said?.detail !== problem.detail) {
+        yield* SubscriptionRef.set(link, { heard, problem });
+      }
+      yield* Effect.sleep(waited ? "1 second" : SOON);
+    }
+  }).pipe(
+    // It tries for ever where no program is installed, and no trace should grow by that.
+    Effect.withTracerEnabled(false),
+    Effect.forkScoped,
+  );
+
+  const changes = SubscriptionRef.changes(link).pipe(
+    Stream.map(({ heard }) => heard),
+    Stream.filter((heard) => heard > 0),
+    Stream.changes,
+    Stream.buffer({ capacity: 1, strategy: "sliding" }),
+  );
+
+  const view = WorkClient.call(socketPath, (client) => client.view()).pipe(Effect.retry(patiently));
+  const pageChanges = Stream.suspend(() => {
+    let last: WorkView | null = null;
+    return SubscriptionRef.changes(link).pipe(
+      Stream.filter(({ heard, problem }) => heard > 0 || problem !== null),
+      Stream.debounce(VIEW_SETTLE),
+      Stream.mapEffect(({ problem }) =>
+        problem !== null
+          ? Effect.succeed({ view: last, problem })
+          : view.pipe(
+              Effect.map((fresh) => ({ view: (last = fresh), problem: null })),
+              Effect.catch((error) =>
+                Effect.succeed({
+                  view: last,
+                  problem: { away: isAway(error), detail: error.message },
+                }),
+              ),
+            ),
+      ),
+    );
+  });
 
   return WorkRecord.of({
-    execute: run,
-    read,
-    viewChanges: SubscriptionRef.changes(version).pipe(
-      Stream.debounce(VIEW_SETTLE),
-      Stream.mapEffect(() => read(workView())),
+    execute: Effect.fn("WorkRecord.execute")((command, meta) =>
+      ask((client) => client.execute({ command, ...meta })),
     ),
-    changes: SubscriptionRef.changes(version),
-    nightly,
+    view: ask((client) => client.view()).pipe(Effect.withSpan("WorkRecord.view")),
+    task: Effect.fn("WorkRecord.task")((slug) => ask((client) => client.task({ slug }))),
+    restartRoster: ask((client) => client.restartRoster()).pipe(
+      Effect.withSpan("WorkRecord.restartRoster"),
+    ),
+    seatAgent: ask((client) => client.seatAgent()).pipe(Effect.withSpan("WorkRecord.seatAgent")),
+    dueRequests: ask((client) => client.dueRequests()).pipe(
+      Effect.withSpan("WorkRecord.dueRequests"),
+    ),
+    listAttempts: ask((client) => client.listAttempts()).pipe(
+      Effect.withSpan("WorkRecord.listAttempts"),
+    ),
+    nudgesOwed: ask((client) => client.nudgesOwed()).pipe(Effect.withSpan("WorkRecord.nudgesOwed")),
+    changes,
+    installed,
+    presence,
+    awaitProgram: Effect.fn("WorkRecord.awaitProgram")((atMost) =>
+      answers.pipe(
+        Effect.retry(Schedule.spaced("1 second")),
+        Effect.timeoutOption(atMost),
+        Effect.match({ onSuccess: Option.isSome, onFailure: () => false }),
+      ),
+    ),
+    pageChanges,
   });
 });
 

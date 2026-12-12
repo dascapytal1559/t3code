@@ -1,132 +1,81 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { assert, it } from "@effect/vitest";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as NetService from "@t3tools/shared/Net";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
-import type { CommandMeta } from "@t3tools/work-engine/commands";
-import { execute } from "@t3tools/work-engine/Engine";
-import { listTasks } from "@t3tools/work-engine/queries";
-import * as ConfigProvider from "effect/ConfigProvider";
+import { assert, describe, it } from "@effect/vitest";
+import type { WorkPageData } from "@t3tools/contracts";
+import { serve } from "@t3tools/work/serve";
+import { WORK_COMMAND_FILE } from "@t3tools/work-client/protocol";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as Path from "effect/Path";
-import * as SqlClient from "effect/sql/SqlClient";
+import * as Queue from "effect/Queue";
+import * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
 
-import { resolveCliAuthConfig } from "../cli/config.ts";
-import { workPaths } from "../cli/work.ts";
 import * as ServerConfig from "../config.ts";
-import { hostRecord } from "./WorkRecord.testkit.ts";
-import * as WorkStore from "./WorkStore.ts";
+import * as WorkRecord from "./WorkRecord.ts";
 
 const layer = ServerConfig.layerTest(process.cwd(), { prefix: "t3-work-record-" }).pipe(
   Layer.provideMerge(NodeServices.layer),
 );
 
-const meta = (requestId: string): CommandMeta => ({ door: "cli", actor: "test", requestId });
-const slugs = Effect.map(listTasks(), (tasks) => tasks.map((task) => task.slug));
+const add = (slug: string) =>
+  [
+    { type: "task.add", slug, title: `Made up ${slug}`, kind: "task" },
+    { door: "cli", actor: "test", requestId: `add-${slug}` },
+  ] as const;
 
-const sqlite = (filename: string, readonly = false) =>
-  Layer.build(NodeSqliteClient.layer({ filename, readonly })).pipe(
-    Effect.map((context) => Context.get(context, SqlClient.SqlClient)),
-  );
+const shown = ({ view, problem }: WorkPageData) => ({
+  items: view?.items.map((item) => item.slug) ?? null,
+  away: problem?.away ?? false,
+});
 
-it.layer(layer)("WorkRecord", (it) => {
-  it.effect("the server and a command writing on its own share one record", () =>
+describe("WorkRecord", () => {
+  it.live("calls and an open page find the program again after it was away", () =>
     Effect.gen(function* () {
-      const { stateDir } = yield* ServerConfig.ServerConfig;
-      const record = yield* hostRecord;
-      yield* record.execute(
-        { type: "task.add", slug: "through-server", title: "Sent to the server", kind: "task" },
-        meta("one"),
-      );
-      // What `t3 work` does when the server it found stops answering. Its process is stood in
-      // for by a second connection off this thread: one on it would block the server's own.
-      const command = yield* WorkStore.open({ stateDir, mode: "serve" });
-      yield* command.run(
-        execute(
-          { type: "task.add", slug: "by-itself", title: "Written by the command", kind: "task" },
-          meta("two"),
-        ),
-      );
-      assert.deepEqual(yield* record.read(slugs), ["through-server", "by-itself"]);
-
-      const reader = yield* WorkStore.open({ stateDir, mode: "read" });
-      assert.deepEqual(yield* reader.run(slugs), ["through-server", "by-itself"]);
-
-      const copy = yield* reader.backup("manual");
-      const copied = yield* sqlite(copy, true);
-      assert.deepEqual(yield* copied`SELECT slug FROM tasks ORDER BY id`, [
-        { slug: "through-server" },
-        { slug: "by-itself" },
-      ]);
+      const { baseDir, stateDir } = yield* ServerConfig.ServerConfig;
       const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      assert.isTrue(yield* fs.exists(path.join(path.dirname(copy), "README.md")));
-    }),
-  );
+      const command = (yield* Path.Path).join(baseDir, WORK_COMMAND_FILE);
+      yield* fs.makeDirectory(stateDir, { recursive: true });
+      const start = Effect.gen(function* () {
+        const program = yield* Scope.make();
+        yield* serve({ stateDir, build: "test" }).pipe(Scope.provide(program));
+        return program;
+      });
+      const record = Context.get(yield* Layer.build(WorkRecord.layer), WorkRecord.WorkRecord);
 
-  it.effect("a record from a newer T3 Code leaves the server running and is not touched", () =>
-    Effect.gen(function* () {
-      const { stateDir } = yield* ServerConfig.ServerConfig;
-      const path = yield* Path.Path;
-      const filename = path.join(stateDir, WorkStore.WORK_DB_FILE);
-      const fs = yield* FileSystem.FileSystem;
-      yield* fs.remove(filename, { force: true });
-      yield* Effect.scoped(
-        Effect.gen(function* () {
-          const sql = yield* sqlite(filename);
-          yield* sql`
-            CREATE TABLE work_migrations (
-              id INTEGER PRIMARY KEY,
-              name TEXT NOT NULL,
-              applied_at TEXT NOT NULL
-            ) STRICT
-          `;
-          yield* sql`INSERT INTO work_migrations VALUES (99, 'Future', '2030-01-01T00:00:00Z')`;
-        }),
+      // T3 is up before the program is: the call waits for it.
+      const early = yield* Effect.forkScoped(record.execute(...add("one")));
+      const first = yield* start;
+      const answer = yield* Fiber.join(early);
+      assert.equal(yield* record.presence, "here");
+
+      const pages = yield* Queue.unbounded<WorkPageData>();
+      yield* record.pageChanges.pipe(
+        Stream.runForEach((page) => Queue.offer(pages, page)),
+        Effect.forkScoped,
       );
+      assert.deepEqual(shown(yield* Queue.take(pages)), { items: ["one"], away: false });
 
-      const record = yield* hostRecord;
-      const read = yield* record.read(slugs).pipe(Effect.flip);
-      assert.include(read.detail, "schema 99");
-      const write = yield* record
-        .execute({ type: "record.check" }, meta("three"))
-        .pipe(Effect.flip);
-      assert.include(write.message, "schema 99");
+      yield* Scope.close(first, Exit.void);
+      assert.deepEqual(shown(yield* Queue.take(pages)), { items: ["one"], away: true });
+      assert.include((yield* Effect.flip(record.view)).detail, "is not running");
+      // A T3 start waits for a program only where one is installed.
+      assert.equal(yield* record.presence, "absent");
+      yield* fs.makeDirectory((yield* Path.Path).dirname(command), { recursive: true });
+      yield* fs.writeFileString(command, "");
+      assert.equal(yield* record.presence, "late");
+      const back = yield* Effect.forkScoped(record.awaitProgram("1 minute"));
 
-      const sql = yield* sqlite(filename, true);
-      assert.deepEqual(yield* sql`SELECT name FROM sqlite_schema WHERE type = 'table'`, [
-        { name: "work_migrations" },
-      ]);
-    }),
-  );
-
-  it.effect("`t3 work` looks for the record where the server keeps it", () =>
-    Effect.gen(function* () {
-      const cases = [
-        { flag: Option.some("/tmp/explicit-home"), env: { VITE_DEV_SERVER_URL: "http://x:1" } },
-        { flag: Option.none<string>(), env: { T3CODE_HOME: "/tmp/env-home" } },
-        { flag: Option.none<string>(), env: { VITE_DEV_SERVER_URL: "http://127.0.0.1:5173" } },
-        { flag: Option.none<string>(), env: {} },
-      ];
-      for (const { flag, env } of cases) {
-        const inEnvironment = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-          effect.pipe(
-            Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env }))),
-            Effect.provideService(HostProcess.HomeDirectory, "/tmp/a-home"),
-          );
-        const server = yield* resolveCliAuthConfig({ baseDir: flag }, Option.none(), {
-          prepareDirectories: false,
-          quietLogs: true,
-        }).pipe(Effect.provide(NetService.layer), inEnvironment);
-        assert.deepEqual(yield* inEnvironment(workPaths(flag)), {
-          stateDir: server.stateDir,
-          serverRuntimeStatePath: server.serverRuntimeStatePath,
-        });
-      }
-    }),
+      yield* start;
+      assert.isTrue(yield* Fiber.join(back));
+      assert.deepEqual(shown(yield* Queue.take(pages)), { items: ["one"], away: false });
+      // The request T3 repeats when the program went before it could answer.
+      assert.deepEqual(yield* record.execute(...add("one")), { ...answer, replayed: true });
+      yield* record.execute(...add("two"));
+      assert.deepEqual(shown(yield* Queue.take(pages)), { items: ["one", "two"], away: false });
+    }).pipe(Effect.provide(layer)),
   );
 });

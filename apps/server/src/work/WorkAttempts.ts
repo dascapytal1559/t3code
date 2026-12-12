@@ -1,17 +1,17 @@
 import type { WorkReadError, WorkReportResult } from "@t3tools/contracts";
-import { type AttemptListing, listAttempts } from "@t3tools/work-engine/attempts";
+import type { WorkAttempt } from "@t3tools/work-client/protocol";
 import type { ReportFields, WorkRefused } from "@t3tools/work-engine/commands";
 import { LAPSE_AFTER_MS } from "@t3tools/work-engine/model";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Random from "effect/Random";
 import * as Ref from "effect/Ref";
 import type * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import * as WorkRecord from "./WorkRecord.ts";
+import { newRequestId } from "./recordWatchers.ts";
 
 export type WorkReport = Schema.Struct.Type<typeof ReportFields>;
 
@@ -38,10 +38,14 @@ export class WorkAttempts extends Context.Service<
 
 const make = Effect.gen(function* () {
   const record = yield* WorkRecord.WorkRecord;
-  const open = yield* Ref.make<ReadonlyArray<AttemptListing>>([]);
+  // Null until an installed program answers. An agent lists its tools once, so a worker T3 resumes
+  // before then is offered the report tool as every thread is, rather than left without it.
+  const open = yield* Ref.make<ReadonlyArray<WorkAttempt> | null>(
+    (yield* record.installed) ? null : [],
+  );
   // A record it cannot read keeps the workers it last knew.
   yield* record.changes.pipe(
-    Stream.mapEffect(() => record.read(listAttempts()).pipe(Effect.option)),
+    Stream.mapEffect(() => record.listAttempts.pipe(Effect.option)),
     Stream.runForEach((attempts) =>
       attempts._tag === "Some" ? Ref.set(open, attempts.value) : Effect.void,
     ),
@@ -50,8 +54,10 @@ const make = Effect.gen(function* () {
 
   // Untraced: every request to `/mcp` from a thread asks it.
   const mayReport: WorkAttempts["Service"]["mayReport"] = Effect.fnUntraced(function* (threadId) {
+    const attempts = yield* Ref.get(open);
+    if (attempts === null) return true;
     const now = yield* Clock.currentTimeMillis;
-    return (yield* Ref.get(open)).some(
+    return attempts.some(
       (attempt) =>
         attempt.threadId === threadId ||
         // An unbound attempt older than this has lapsed, so it opens no new thread's tools.
@@ -61,7 +67,7 @@ const make = Effect.gen(function* () {
 
   const report: WorkAttempts["Service"]["report"] = Effect.fn("WorkAttempts.report")(
     function* (threadId, fields) {
-      const requestId = `report-${threadId}-${yield* Clock.currentTimeMillis}-${yield* Random.nextIntBetween(0, 0x7fffffff)}`;
+      const requestId = yield* newRequestId(`report:${threadId}`);
       const result = yield* record.execute(
         { type: "report.add", threadId, ...fields },
         { door: "agent", actor: threadId, requestId },

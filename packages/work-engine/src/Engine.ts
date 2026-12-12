@@ -496,7 +496,7 @@ export const execute = Effect.fn("WorkEngine.execute")(function* (
   if (!doorAllows(meta.door, command.type)) {
     return yield* refuse(
       "door-closed",
-      `"${command.type}" is not open to the ${meta.door} door. Run it with \`t3 work\`.`,
+      `"${command.type}" is not open to the ${meta.door} door. Run it with \`t3-work\`.`,
     );
   }
   const sql = yield* SqlClient.SqlClient;

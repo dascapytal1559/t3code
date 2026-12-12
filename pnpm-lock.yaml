@@ -1288,6 +1288,12 @@ importers:
       '@t3tools/web':
         specifier: workspace:*
         version: link:../web
+      '@t3tools/work':
+        specifier: workspace:*
+        version: link:../work
+      '@t3tools/work-client':
+        specifier: workspace:*
+        version: link:../../packages/work-client
       '@t3tools/work-engine':
         specifier: workspace:*
         version: link:../../packages/work-engine

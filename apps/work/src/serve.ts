@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as References from "effect/References";
 import * as Schema from "effect/Schema";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as RpcServer from "effect/rpc/RpcServer";
@@ -39,11 +40,9 @@ const answers = Effect.fn("work.answers")(function* (socketPath: string) {
     Effect.scoped,
     Effect.as(true),
     Effect.catchTags({
-      WorkProgramAway: () => Effect.succeed(false),
+      WorkProgramAway: ({ silent }) => Effect.succeed(silent),
       WorkProtocolMismatch: () => Effect.succeed(true),
     }),
-    // It accepted the connection and is too busy to greet.
-    Effect.timeoutOrElse({ duration: "5 seconds", orElse: () => Effect.succeed(true) }),
   );
 });
 
@@ -76,13 +75,25 @@ export const serve = Effect.fn("work.serve")(function* (options: {
         greet: () => Effect.succeed(greeting),
         execute: ({ command, ...meta }) => host.execute(command, meta),
         view: () => host.view,
+        task: ({ slug }) => host.task(slug),
+        restartRoster: () => host.restartRoster,
+        seatAgent: () => host.seatAgent,
+        dueRequests: () => host.dueRequests,
+        listAttempts: () => host.listAttempts,
+        nudgesOwed: () => host.nudgesOwed,
         changes: () => host.changes,
       };
     }),
   );
   yield* Layer.build(
     RpcServer.layer(WorkProgramRpcs).pipe(
-      Layer.provide([handlers, RpcServer.layerProtocolSocketServer]),
+      Layer.provide([
+        handlers,
+        // A caller that stops ends its connection without a goodbye, which Effect calls an error.
+        RpcServer.layerProtocolSocketServer.pipe(
+          Layer.provide(Layer.succeed(References.UnhandledLogLevel, "Debug")),
+        ),
+      ]),
       Layer.provide([
         WorkHost.layer({ stateDir: options.stateDir }),
         NodeSocketServer.layer({ path: socketPath }),

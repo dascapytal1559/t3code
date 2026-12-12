@@ -144,11 +144,9 @@ import * as ServerRuntimeStartup from "./serverRuntimeStartup.ts";
 import * as ServerOwnership from "./serverOwnership.ts";
 import * as PhonePushService from "./phonePush/PhonePushService.ts";
 import * as WorkAttempts from "./work/WorkAttempts.ts";
-import * as WorkAttemptsLive from "./work/WorkAttemptsLive.ts";
 import * as WorkRecord from "./work/WorkRecord.ts";
 import * as WorkRestartLive from "./work/WorkRestartLive.ts";
 import * as WorkSeatLive from "./work/WorkSeatLive.ts";
-import * as WorkHttp from "./work/workHttp.ts";
 import * as AgentAwarenessRelay from "./relay/AgentAwarenessRelay.ts";
 import { hasCloudPublicConfig } from "./cloud/publicConfig.ts";
 import * as ServerSettings from "./serverSettings.ts";
@@ -801,10 +799,26 @@ const layerServerRestart = Layer.effect(
   }),
 );
 
+// Fork: offers `t3_work_report` to no thread. wm-phase3-fm-reports connects it, by using
+// `WorkAttempts.layer` as it is: until then FirstMate does not read reports.
+const layerWorkAttemptsUnoffered = Layer.effect(
+  WorkAttempts.WorkAttempts,
+  Effect.map(WorkAttempts.WorkAttempts, (attempts) =>
+    WorkAttempts.WorkAttempts.of({
+      ...attempts,
+      mayReport: Effect.fnUntraced(function* () {
+        return yield* Effect.succeed(false);
+      }),
+    }),
+  ),
+).pipe(Layer.provide(WorkAttempts.layer));
+
 const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   AgentAwarenessRelay.layer,
   PhonePushService.layer,
-  Layer.merge(WorkRestartLive.layer, WorkAttempts.layer).pipe(Layer.provideMerge(WorkRecord.layer)),
+  Layer.merge(WorkRestartLive.layer, layerWorkAttemptsUnoffered).pipe(
+    Layer.provideMerge(WorkRecord.layer),
+  ),
   ProviderHostPathWatcher.layer.pipe(Layer.provide(layerDesktopTelemetryReceiver)),
   HeldHooksWaker.layer,
   layerThreadSettlementWorker,
@@ -1004,7 +1018,6 @@ const layerMakeRoutes = Layer.mergeAll(
     ServerHttp.layerAttachmentUploadRoute,
     UsageExportHttp.layer,
     UsageCloseHttp.layer,
-    WorkHttp.layer,
     GuestHttp.layer,
     LinkThreadHttp.layer,
     DeviceHubProxy.layer,
@@ -1447,9 +1460,10 @@ const layerMakeServer = Layer.unwrap(
       layerRoutes,
       layerHttpListening,
       layerDesktopReadySignal,
-      // Fork: the work record's seat and worker watchers, from the end of start-up.
+      // Fork: the work record's seat watcher, from the end of start-up. The worker watcher,
+      // `WorkAttemptsLive.layer`, joins it here with wm-phase3-fm-reports: until then FirstMate
+      // would not know what to do with a nudged worker.
       WorkSeatLive.layer,
-      WorkAttemptsLive.layer,
       layerRuntimeState.pipe(Layer.provide(layerLauncher)),
       layerTailscaleServe,
       layerCloudDesiredLinkReconcile,

@@ -15,6 +15,7 @@ import { usePrimaryEnvironmentId } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
 import { AppRouteModal, AppRouteModalClose } from "../AppRouteModal";
+import { Alert, AlertDescription } from "../ui/alert";
 import { Badge } from "../ui/badge";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { ScrollArea } from "../ui/scroll-area";
@@ -45,7 +46,7 @@ const formatDay = (locale: string, day: string) =>
 
 /**
  * Fork: the read-only page of the work record. It has no buttons that change work: in this
- * phase every change goes through `t3 work`.
+ * phase every change goes through `t3-work`.
  */
 export function WorkPage() {
   const gt = useGT();
@@ -81,7 +82,7 @@ function Notice({ children }: { readonly children: ReactNode }) {
 
 function WorkRecord({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const canRead = useEnvironmentScope(environmentId, AuthDiagnosticsReadScope);
-  const result = useAtomValue(serverEnvironment.workView({ environmentId, input: {} }));
+  const result = useAtomValue(serverEnvironment.workPage({ environmentId, input: {} }));
   if (!canRead) {
     return (
       <Notice>
@@ -89,7 +90,33 @@ function WorkRecord({ environmentId }: { readonly environmentId: EnvironmentId }
       </Notice>
     );
   }
-  if (AsyncResult.isSuccess(result)) return <WorkRecordView view={result.value} />;
+  if (AsyncResult.isSuccess(result)) {
+    const { view, problem } = result.value;
+    const words =
+      problem === null ? null : problem.away ? (
+        view === null ? (
+          <T>The work record's program is not running.</T>
+        ) : (
+          <T>
+            The work record's program is not running. This is the record as it last answered, so it
+            may be out of date.
+          </T>
+        )
+      ) : (
+        problem.detail
+      );
+    if (view === null) return <Notice>{words}</Notice>;
+    return (
+      <>
+        {words === null ? null : (
+          <Alert variant="warning" size="compact" role="status">
+            <AlertDescription>{words}</AlertDescription>
+          </Alert>
+        )}
+        <WorkRecordView view={view} />
+      </>
+    );
+  }
   if (AsyncResult.isFailure(result)) {
     const error = Cause.squash(result.cause);
     return (
@@ -116,7 +143,7 @@ function WorkRecordView({ view }: { readonly view: WorkView }) {
     return (
       <Notice>
         <T>
-          The work record is empty. <code>t3 work import</code> fills it from a Markdown backlog.
+          The work record is empty. <code>t3-work import</code> fills it from a Markdown backlog.
         </T>
       </Notice>
     );

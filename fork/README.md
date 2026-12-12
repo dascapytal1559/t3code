@@ -2390,7 +2390,8 @@ seat's note is the record's restart pass instead, pinned or not. It says what T3
 is continuing, what the pass nudged or found held, and what needs the seat, and
 ends with "Nothing needs you" when nothing does. It waits for the seat's resumed
 turn exactly as the pinned note does. Every other coordinator's note is
-unchanged.
+unchanged. While the record's program is not up yet, all of these notes wait
+for it, for ten minutes at most.
 
 `t3_restart_status`, and the restart request and cancel tools that return the
 same status, report `serverStartedAt`: the ISO time the note quotes, set once
@@ -4744,10 +4745,10 @@ aloud from here reads on from it.
 
 ## Work record
 
-One database inside T3's server holds the work: each task, every named reason
-it waits, and the questions put to you. It is built to replace FirstMate's
-Markdown backlog as the only record of work. Until FirstMate's side lands,
-nothing adds work to it by itself.
+One database holds the work: each task, every named reason it waits, and the
+questions put to you. A small program of its own keeps it, beside T3 and not
+inside it, so either can restart without the other. It is built to replace
+FirstMate's Markdown backlog as the only record of work.
 
 <img src="media/work-page.png" width="700" alt="The Work page: two tiles, Ready not started 4 and Oldest question waiting on you 7 days; a row of started and landed counts for the last 7 nights; then the open work in groups, Waiting on you first, then Running">
 
@@ -4759,16 +4760,15 @@ nothing adds work to it by itself.
   returns the first result and changes nothing, and a different command under
   a used id is refused. A command the rules forbid is refused with the rule's
   name.
-- **`t3 work`** is the only door that plans and closes work in this phase. The
+- **`t3-work`** is the only door that plans and closes work in this phase. The
   others write only what they see: a worker reports on its own attempt, and T3
-  and the record's timer note threads, restarts and times as they pass. While a
-  server runs, a command goes to it (`POST /api/work/command`, signed in for that one
-  command); with no server, the command writes the file itself. Reads open the
-  file read-only and never need the server. `--json` prints data on stdout; a
-  refusal exits 2 and prints `{"refused":{"rule":…,"detail":…}}`; a failure
-  exits 1. `t3 work` loads only its own code (`binMain.ts` sends it to
-  `cli/workMain.ts` before the full command tree), because scripts call it
-  often.
+  and the program's timer note threads, restarts and times as they pass. A
+  command goes to the program over its socket; with the program away, the
+  command writes the file itself, and the request id makes one that went both
+  ways land once. Reads open the file read-only and never need the program.
+  `--json` prints data on stdout; a refusal exits 2 and prints
+  `{"refused":{"rule":…,"detail":…}}`; a failure exits 1. It stays a small
+  bundle, because scripts call it often.
 - **Experiments and reviews** are two kinds of task, because two facts must
   never share a date. An `experiment` is open while its rule is in force: it
   holds one line saying what is true now, your words for it, and each file it
@@ -4777,7 +4777,7 @@ nothing adds work to it by itself.
   its reviews owed. A start with no review planned is refused, and so is a
   start, change or end without your words; a change keeps the old line in the
   history. The engine stores the switches and never reads the files: FirstMate
-  compares them. `t3 work experiments` lists what is on, what is owed and what
+  compares them. `t3-work experiments` lists what is on, what is owed and what
   is late.
 - **Workers.** An attempt is one try at a task by one worker in one T3
   thread. It opens before the launch, so its id can be the launch's
@@ -4785,7 +4785,7 @@ nothing adds work to it by itself.
   it ended. A task has at most one open attempt, and so does a thread. A task
   that ever had a worker is never removed, so a launch key is never used
   twice. The coordinator's seat is one registered thread that is never a
-  worker's. `t3 work attempts`, `t3 work seat` and `t3 work restarts` show
+  worker's. `t3-work attempts`, `t3-work seat` and `t3-work restarts` show
   them.
 - **At each server start** the record's pass (`work/WorkRestartLive.ts`)
   checks the thread of each open attempt. T3 continues a cut turn itself, and
@@ -4800,29 +4800,43 @@ nothing adds work to it by itself.
   after the seat's note went out reaches the seat as one more line. Killed
   background work needs nothing: T3 already puts its own note into the
   thread's next turn. The result goes into the seat's restart note and into
-  `t3 work restarts`. The seat is the switch: with no seat registered the pass
+  `t3-work restarts`. The seat is the switch: with no seat registered the pass
   does nothing, so retiring it turns the pass off. A seat registered with
   `"wakes":"when-needed"` hears nothing from a start that found no worker lost
   or unbound.
+- **When T3 is up before the program**, as after the Mac itself restarts, T3
+  waits 2 seconds and then goes on starting. Only the record knows which thread
+  is the seat, so every coordinator's restart note waits with the pass, which
+  runs when the program answers. A turn T3 resumes meanwhile opens without its
+  note, and the note follows as a message of its own. After ten minutes without
+  the program the ordinary notes go out instead. None of this happens where no
+  program is installed: T3 looks for both the record and the installed command.
 - **The seat's conversations.** T3 tells the record which run started the
   conversation now in the seat's thread (`work/WorkSeatLive.ts`): the newest
   run that started fresh (`/clear`, a fresh send, a cold clear, a rotation, a
   full context) or that runs on another provider than the run before it. Each
   new one counts one more conversation, and so does registering the seat again,
   in another thread or as another agent; a restart that continues the seat's
-  turn is the same one. T3 works
-  this out from its own run records each time, so a missed or repeated event
-  cannot miscount. A request the seat takes on (`request.claim`) belongs to
-  that conversation; once a newer one starts, `t3 work seat` lists it as
-  nobody's, above what is due and what is open.
+  turn is the same one. T3 works this out from its own run records each time,
+  and again at each change to the record, so a missed or repeated event cannot
+  miscount and a conversation begun while the program was away is named once it
+  is back. A request the seat takes on (`request.claim`) belongs to that
+  conversation; once a newer one starts, `t3-work seat` lists it as nobody's,
+  above what is due and what is open.
 - **Due times.** A promise may have a due time and a follow-up must. A due time
   never moves: opening the same key again with another one is refused. The
-  record's own timer, beside the 06:00 check in the program below, marks each
-  request due as its time passes (`request.fall-due`, through the engine's
-  door). T3 hears the change and sends the seat one message for it, queued
-  after the seat's turn and after any continuation T3 has pending, and named
-  by the request and the seat's thread, so telling it again sends nothing.
-  Until the program is installed nothing marks a request due.
+  program's timer marks each request due as its time passes
+  (`request.fall-due`, through the engine's door). T3 hears the change and
+  sends the seat one message for it, queued after the seat's turn and after any
+  continuation T3 has pending, and named by the request and the seat's thread,
+  so telling it again sends nothing.
+- **The next two are built but not connected.** FirstMate does not read
+  workers' reports or answer a nudged worker yet, so `server.ts` leaves
+  `WorkAttemptsLive.layer` out and offers `t3_work_report` to no thread, until
+  the task `wm-phase3-fm-reports` connects both. Until then T3 describes no
+  worker's thread, and the record takes a worker nobody described as held by T3
+  (`unseen`), which never lapses. Only an attempt whose launch never named a
+  thread does.
 - **Workers report.** A worker tells the record where its task stands with the
   MCP tool `t3_work_report`: working (with a wait on something outside, until a
   time, or on you), blocked, needs a decision, done or failed, in one line. The
@@ -4835,7 +4849,8 @@ nothing adds work to it by itself.
   tools before it is bound; the record refuses a report from a thread that is
   no worker's. Subagents and outside clients never see it. T3 keeps the list
   of workers in memory from the record's changes, so listing an agent's tools
-  never waits on the record.
+  never waits on the record. An agent lists its tools once, so while an
+  installed program has not answered yet every thread is offered it.
 - **Who holds each attempt** is worked out when it is read, never stored, from
   what T3 last saw of the thread, the worker's latest report and the record's
   open requests and decisions: the worker (a turn running, or a wait on
@@ -4854,8 +4869,10 @@ nothing adds work to it by itself.
   last reported blocked, a decision, done or failed, since a nudge would only
   get the same report again. A report of a wait clears the nudge, so the quiet
   after the wait ends nudges again; a bare `working` does not, so a worker
-  cannot answer every nudge and never reach the seat. `t3 work attempts` and
-  `t3 work seat` show who holds each attempt and its last report.
+  cannot answer every nudge and never reach the seat. A program that was away
+  waits a minute before it finds a lapse, so T3 can first say what its workers
+  did meanwhile. `t3-work attempts` and `t3-work seat` show who holds each
+  attempt and its last report.
 - **Late is computed, never stored.** A review is late once its day has ended
   with nothing recorded, whether or not anything ran. A schedule's day runs
   from 06:00 to the next 06:00 (`day.ts`), because checks run in the night,
@@ -4865,15 +4882,16 @@ nothing adds work to it by itself.
 - **`schedules` says nothing of reviews.** It says when a task is next due and
   how often, and hangs off the task, so other repeating work can use it without
   a second table for the same fact.
-- **Import and export.** `t3 work import --backlog <file> [--archive <file>]`
+- **Import and export.** `t3-work import --backlog <file> [--archive <file>]`
   fills an empty record from FirstMate's `backlog.md` and `done-archive.md`,
-  reading hold lines and recorded answers into typed fields. `t3 work export
+  reading hold lines and recorded answers into typed fields. `t3-work export
   --to <folder>` writes both files back; an untouched import comes back byte
   for byte. That export is the way back to the Markdown backlog. It has no word
   for an experiment or a review, so they come out as work in flight and as a
   scout held until its day, with their facts in the notes.
 - **The Work page** (sidebar and command palette, desktop and web; the phone
-  has none) is read-only and updates when the record changes. It shows three
+  has none) is read-only and updates when the record changes. With the program
+  away it keeps what it last showed and says so. It shows three
   numbers: ready work nothing has started, the age of the oldest question
   waiting on you, and work started and landed on each of the last seven nights
   (22:00 to 08:00), leaving out experiments and reviews. Under them is the open
@@ -4883,66 +4901,81 @@ nothing adds work to it by itself.
   a few hundred bytes of context; `t3_work_report` costs a worker about 1.3 KB
   more (`agentContextBudget.json` counts both).
 - **Each morning** (06:00, as the schedules' day ends, and at start-up if the
-  day's run is missing) the server checks the record against its own rules,
+  day's run is missing) the program checks the record against its own rules,
   writes the result as an event, and keeps a copy in `work-backups/` (the last
-  14). A record written by a newer T3 Code is left alone: the server still
-  starts, and every door answers with the reason.
+  14). A record written by a newer build is left alone: the program stays up,
+  and every door answers with the reason.
 
-**A program of its own** (`apps/work`) is built here and not yet installed, and
-nothing in T3 uses it yet. It will hold the record in the server's place, so
-the record can restart without T3 and T3 without the record.
+**The program** (`apps/work`):
 
 - The Mac's launcher keeps it running, as the job `local.t3-work-record`; the
   process list shows it as `T3 Work Record`. It answers on `work.sock` beside
   the record, a file only your user can open, and on no network port.
 - `vp run --filter @t3tools/work build`, then `node apps/work/dist/t3-work.mjs
   install --base-dir <T3 home>`, installs it or updates it, and puts the
-  command `t3-work` in the home's `bin`. An update stops the old build before
-  it starts the new one, so two builds never hold the record at once; callers
-  find it away for under 0.2 seconds. A build that does not come up is taken
-  out and the one before it put back, and so is one whose install is stopped
-  before it answers.
+  command `t3-work` in the home's `bin`. Each build is complete in
+  `<T3 home>/work/`, with its own copy of Node, so a T3 install cannot pull it
+  away. T3 does not install it.
+- An update stops the old build before it starts the new one, so two builds
+  never hold the record at once; callers find it away for under 0.2 seconds. A
+  build that does not come up is taken out and the one before it put back, and
+  so is one whose install is stopped before it answers. A build that already
+  moved the record to a newer format cannot be taken back that way: the copy
+  made just before is in `work-backups/`.
 - `t3-work status` says what is wrong and exits 1 when something is. `t3-work
   uninstall` takes out the job, the command and the builds, and leaves the
-  record. It is not called `remove`, because `t3 work remove` removes a task.
-- Its timer also marks lapses: it wakes at the earlier of the next due time
-  and the next lapse, and a lapse it already marked puts it back to sleep.
-- **An answered write survives a sudden stop of the Mac.** The program has
-  SQLite wait for the disk itself, which costs about 4 ms a write.
-- **Callers greet first** (`packages/work-client`). The program and T3 compare
-  one version number, and a difference is refused with the name of the side to
-  update. There is no support for an older caller.
-- It borrows `WorkStore.ts` from `apps/server/src/work/`. The file moves to
-  `apps/work` when T3 becomes a caller like any other.
+  record. It is not called `remove`, because `t3-work remove` removes a task.
+- Its timer marks what falls due and what lapses: it wakes at the earlier of
+  the two, at each change, and every 15 minutes for a command that wrote the
+  file itself.
+- **An answered write survives a sudden stop of the Mac.** SQLite waits for the
+  disk itself, which costs about 4 ms a write.
+
+**T3 is a caller like any other**, through `packages/work-client`.
+
+- Both sides compare one version number as a connection opens, and a difference
+  is refused with the name of the side to update. There is no support for an
+  older caller. Raise the number when T3 starts to need a read, a command or a
+  field the program did not have before.
+- T3 asks by named reads, never by SQL, each on a connection of its own, and
+  waits up to 2 seconds for a program that is restarting.
+- One more connection stays open and hears that the record changed
+  (`WorkRecord.changes`). It comes back with the program and counts its return
+  as a change, so whatever hangs on it, the watchers and an open Work page,
+  catches up without knowing the program was away.
+- **The record answers a request id it has seen without acting again.** News
+  that can be the same twice, such as a worker running again after it asked,
+  needs a new id each time (`newRequestId`).
+- A program that stops cleanly ends a caller's open calls by interrupting them,
+  which looks like the caller's own interruption. Go through `WorkClient.call`,
+  which turns that and a dropped connection into the same error.
 
 Carry forward: the fork-only folders `apps/work/`, `packages/work-client/`,
-`packages/work-engine/`,
-`apps/server/src/work/`, `apps/server/src/mcp/toolkits/work/` and
-`apps/web/src/components/work/`, with `packages/contracts/src/work.ts`,
-`apps/server/src/cli/work.ts`, `workServer.ts` and `workMain.ts`, and
-`apps/web/src/routes/_chat.work.tsx`. The lines in upstream's files are the
-ones a merge can drop:
+`packages/work-engine/`, `apps/server/src/work/`,
+`apps/server/src/mcp/toolkits/work/` and `apps/web/src/components/work/`, with
+`packages/contracts/src/work.ts` and `apps/web/src/routes/_chat.work.tsx`. The
+lines in upstream's files are the ones a merge can drop:
 
 - contracts: the `./work` export in `package.json`, the line in `index.ts`,
   and `work.subscribe` (`WS_METHODS` and `WsWorkSubscribeRpc`) in `rpc.ts`;
-- client runtime: `workSubscribe` in `rpc/client.ts` and `workView` in
+- client runtime: `workSubscribe` in `rpc/client.ts` and `workPage` in
   `state/server.ts`;
-- server: `WorkRestartLive.layer` and `WorkAttempts.layer` with
-  `WorkRecord.layer`, `WorkHttp.layer`, `WorkSeatLive.layer` and
-  `WorkAttemptsLive.layer` in `server.ts`, `waitingOnAnswer` in
-  `RestartContinuation.ts`, which the pass shares with T3's own continuation, the
-  `work.subscribe` handler in `ws.ts`, its scope in `RpcAuthorization.ts` and
-  its name in `RpcInstrumentation.ts`, the `work` branch in `binMain.ts` and
-  `workCommand` in `binCli.ts`, `layerWorkToolkit` and the `workReport` scope
-  in `McpHttpServer.ts`, `workersOnly` in `McpInvocationContext.ts` and in
-  `McpToolAccess.ts`'s thread-only list, `t3_work_read` in
-  `ClaudeAdapterV2.ts`'s read-only list, both tools in
-  `packages/shared/src/t3McpToolPresentation.ts`, the tools' bytes in
-  `agentContextBudget.json`, and the `@t3tools/work-engine` dependency in
+- server: `WorkRestartLive.layer` and `layerWorkAttemptsUnoffered` with
+  `WorkRecord.layer`, and `WorkSeatLive.layer`, in `server.ts`,
+  `waitingOnAnswer` in `RestartContinuation.ts`, which the pass shares with
+  T3's own continuation, the `work.subscribe` handler in `ws.ts`, its scope in
+  `RpcAuthorization.ts` and its name in `RpcInstrumentation.ts`,
+  `layerWorkToolkit` and the `workReport` scope in `McpHttpServer.ts`,
+  `workersOnly` in `McpInvocationContext.ts` and in `McpToolAccess.ts`'s
+  thread-only list, `t3_work_read` in `ClaudeAdapterV2.ts`'s read-only list,
+  both tools in `packages/shared/src/t3McpToolPresentation.ts`, the tools'
+  bytes in `agentContextBudget.json`, and the three `@t3tools/work*`
+  dependencies in
   `apps/server/package.json`;
-- upstream's tests: the `WorkRecord` and `WorkAttempts` mocks in three harnesses that build the
-  server's services (`ws.test.ts`, `wireTransferBenchmark.integration.test.ts`
-  and `AgentContextBudget.test.ts`), `WorkToolkit` in the toolkit list of
+- upstream's tests: the `WorkRecord` and `WorkAttempts` mocks in three
+  harnesses that build the server's services (`ws.test.ts`,
+  `wireTransferBenchmark.integration.test.ts` and
+  `AgentContextBudget.test.ts`), `WorkToolkit` in the toolkit list of
   `ClaudeAdapterV2.test.ts`, which holds the read-only list to the tools'
   own annotations, and the work report test in `McpHttpServer.test.ts`, which
   holds who is offered `t3_work_report`;

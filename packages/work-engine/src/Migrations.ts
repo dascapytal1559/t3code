@@ -25,7 +25,7 @@ export class WorkSchemaNewerError extends Schema.TaggedError<WorkSchemaNewerErro
   { recorded: Schema.Number, supported: Schema.Number },
 ) {
   override get message(): string {
-    return `The work record is at schema ${this.recorded}, and this T3 Code only knows schema ${this.supported}. Use the \`t3\` that matches the running server. Nothing was changed.`;
+    return `The work record is at schema ${this.recorded}, and this build only knows schema ${this.supported}. Install the newer build of the work record's program. Nothing was changed.`;
   }
 }
 
@@ -49,7 +49,7 @@ export class WorkSchemaBehindError extends Schema.TaggedError<WorkSchemaBehindEr
   { recorded: Schema.Number, supported: Schema.Number },
 ) {
   override get message(): string {
-    return `The work record is at schema ${this.recorded}, and this T3 Code reads schema ${this.supported}. Start or restart T3 Code to bring the record up to date. Nothing was changed.`;
+    return `The work record is at schema ${this.recorded}, and this build reads schema ${this.supported}. Start the work record's program to bring the record up to date. Nothing was changed.`;
   }
 }
 
@@ -71,7 +71,7 @@ export const migrate = Effect.fn("WorkMigrations.migrate")(function* <E = never,
     const appliedAt = DateTime.formatIso(yield* DateTime.now);
     yield* sql.withTransaction(
       Effect.gen(function* () {
-        // The server and a command can both open a fresh file: whoever comes second finds it done.
+        // The program and a command can both open a fresh file: whoever comes second finds it done.
         if (id <= (yield* recordedSchemaVersion())) return;
         yield* sql`
           CREATE TABLE IF NOT EXISTS work_migrations (

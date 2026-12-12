@@ -121,6 +121,21 @@ export const WorkView = Schema.Struct({
 });
 export type WorkView = typeof WorkView.Type;
 
+/** What an open Work page shows: the newest view it has been sent, and why that may be old. */
+export const WorkPageData = Schema.Struct({
+  /** Null until this page has been sent one. */
+  view: Schema.NullOr(WorkView),
+  /** Null while the record answers. */
+  problem: Schema.NullOr(
+    Schema.Struct({
+      /** Nothing answers: the record's program is stopped, or not installed on this computer. */
+      away: Schema.Boolean,
+      detail: Schema.String,
+    }),
+  ),
+});
+export type WorkPageData = typeof WorkPageData.Type;
+
 export class WorkReadError extends Schema.TaggedError<WorkReadError>()("WorkReadError", {
   detail: Schema.String,
 }) {
@@ -290,6 +305,3 @@ export const WorkReportResult = Schema.Struct({
   message: Schema.String,
 });
 export type WorkReportResult = typeof WorkReportResult.Type;
-
-/** Where `t3 work` sends a command when a server is running. */
-export const WORK_COMMAND_PATH = "/api/work/command";

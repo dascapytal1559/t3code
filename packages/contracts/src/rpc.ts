@@ -72,7 +72,7 @@ import {
   PhonePushSetThreadAlertInput,
   PhonePushStatus,
 } from "./phonePush.ts";
-import { WorkReadError, WorkView } from "./work.ts";
+import { WorkPageData } from "./work.ts";
 import {
   ProviderAuthCancelInput,
   ProviderAuthCompleteInput,
@@ -681,7 +681,7 @@ export const WS_METHODS = {
   phonePushSetKey: "phonePush.setKey",
   phonePushSendTest: "phonePush.sendTest",
   phonePushSetThreadAlert: "phonePush.setThreadAlert",
-  // Fork: the work record's read-only page. Changes go through `t3 work`.
+  // Fork: the work record's read-only page. Changes go through `t3-work`.
   workSubscribe: "work.subscribe",
   serverSearchAcpRegistry: "server.searchAcpRegistry",
   serverPrepareAcpRegistryAgent: "server.prepareAcpRegistryAgent",
@@ -1233,9 +1233,9 @@ const WsPhonePushSubscribeStatusRpc = Rpc.make(WS_METHODS.phonePushSubscribeStat
 
 const WsWorkSubscribeRpc = Rpc.make(WS_METHODS.workSubscribe, {
   payload: Schema.Struct({}),
-  success: WorkView,
+  success: WorkPageData,
   stream: true,
-  error: Schema.Union([WorkReadError, EnvironmentAuthorizationError]),
+  error: EnvironmentAuthorizationError,
 });
 
 const WsPhonePushSetKeyRpc = Rpc.make(WS_METHODS.phonePushSetKey, {

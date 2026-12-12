@@ -13,6 +13,8 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
+import { installedCommandOf, stateDirOf } from "./cli.ts";
+
 /** What Activity Monitor and the launcher's list show. */
 const PROCESS_NAME = "T3 Work Record";
 const BUNDLE_FILE = "t3-work.mjs";
@@ -52,6 +54,7 @@ const writeBuildInfo = Schema.encodeEffect(BuildInfoJson);
 const layoutOf = Effect.fn("work.layoutOf")(function* (home: string, job: WorkJob) {
   const path = yield* Path.Path;
   const root = path.join(home, "work");
+  const stateDir = yield* stateDirOf(home);
   const current = path.join(root, "current");
   return {
     root,
@@ -60,10 +63,10 @@ const layoutOf = Effect.fn("work.layoutOf")(function* (home: string, job: WorkJo
     program: path.join(current, PROCESS_NAME),
     bundle: path.join(current, BUNDLE_FILE),
     log: path.join(root, "program.log"),
-    command: path.join(home, "bin", "t3-work"),
+    command: yield* installedCommandOf(home),
     plist: path.join(job.agentsDir, `${job.label}.plist`),
-    stateDir: path.join(home, "userdata"),
-    socket: path.join(home, "userdata", WORK_SOCKET_FILE),
+    stateDir,
+    socket: path.join(stateDir, WORK_SOCKET_FILE),
   };
 });
 type Layout = Effect.Success<ReturnType<typeof layoutOf>>;
@@ -109,20 +112,11 @@ const load = Effect.fn("work.load")(function* (job: WorkJob, layout: Layout) {
   yield* must("/bin/launchctl", ["bootstrap", gui, layout.plist]);
 });
 
-const greeting = Effect.fn("work.greeting")(function* (layout: Layout) {
-  return yield* WorkClient.connect(layout.socket).pipe(
-    Effect.map((connection) => connection.greeting),
-    Effect.scoped,
-    Effect.timeoutOrElse({
-      duration: "5 seconds",
-      orElse: () => Effect.fail(new WorkClient.WorkProgramAway({})),
-    }),
-  );
-});
-
 /** The program of this build, up and with its record open. */
 const awaitBuild = Effect.fn("work.awaitBuild")(function* (layout: Layout, commit: string) {
-  const answer = yield* greeting(layout).pipe(
+  const answer = yield* WorkClient.connect(layout.socket).pipe(
+    Effect.map((connection) => connection.greeting),
+    Effect.scoped,
     Effect.retry({
       while: (error) => error._tag === "WorkProgramAway",
       schedule: Schedule.spaced(Duration.millis(100)).pipe(
@@ -398,10 +392,6 @@ export const status = Effect.fn("work.status")(function* (input: {
       Effect.map(Effect.option(client.view()), (view) => ({ greeting, view })),
     ),
     Effect.scoped,
-    Effect.timeoutOrElse({
-      duration: "5 seconds",
-      orElse: () => Effect.fail(new WorkClient.WorkProgramAway({})),
-    }),
     Effect.result,
   );
   const program = asked._tag === "Success" ? asked.success.greeting : null;
@@ -418,7 +408,7 @@ export const status = Effect.fn("work.status")(function* (input: {
     loaded ? null : `The Mac's launcher has no job ${input.job.label} loaded.`,
     asked._tag === "Failure"
       ? asked.failure._tag === "WorkProgramAway"
-        ? `Nothing answers at ${layout.socket}. Its log is ${layout.log}.`
+        ? `${asked.failure.silent ? "It does not answer" : "Nothing answers"} at ${layout.socket}. Its log is ${layout.log}.`
         : asked.failure.message
       : null,
     program?.problem ?? null,

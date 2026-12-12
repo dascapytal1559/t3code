@@ -211,7 +211,7 @@ const openOfKind = Effect.fnUntraced(function* (
     ? task
     : yield* refuse(
         `not-${kind === "experiment" ? "an-experiment" : "a-review"}`,
-        `"${slug}" is not ${kind === "experiment" ? "an" : "a"} ${kind}. List them with \`t3 work experiments\`.`,
+        `"${slug}" is not ${kind === "experiment" ? "an" : "a"} ${kind}. List them with \`t3-work experiments\`.`,
       );
 });
 

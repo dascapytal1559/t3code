@@ -23469,13 +23469,15 @@
   "2713e2918ae87fcc": "Work",
   "1411055a422b9b9e": "Connect an environment to see its work.",
   "bc6894ed73e4aa8c": "This session is not allowed to read the work record.",
+  "899aa09ba98eacc5": "Le programme du registre de travail n'est pas en cours d'exécution.",
+  "8577916f6276d198": "Le programme du registre de travail n'est pas en cours d'exécution. Voici le dernier état reçu du registre ; il n'est peut-être plus à jour.",
   "dbe5ef1573d2976c": "The work record did not load.",
-  "2c47142c6f84ee92": [
+  "c34c9969f2ed033e": [
     "The work record is empty. ",
     {
       "t": "code",
       "i": 1,
-      "c": "t3 work import"
+      "c": "t3-work import"
     },
     " fills it from a Markdown backlog."
   ],

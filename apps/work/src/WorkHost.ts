@@ -1,10 +1,18 @@
-import { WorkReadError, type WorkView } from "@t3tools/contracts/work";
+import { WorkReadError, type WorkTaskDetail, type WorkView } from "@t3tools/contracts/work";
+import type {
+  WorkAttempt,
+  WorkDueRequest,
+  WorkNudge,
+  WorkRestartRoster,
+  WorkSeat,
+} from "@t3tools/work-client/protocol";
+import { listAttempts, restartRoster, seatAgent } from "@t3tools/work-engine/attempts";
 import type { CommandMeta, WorkRefused } from "@t3tools/work-engine/commands";
 import { DAY_STARTS_AT, scheduleDay } from "@t3tools/work-engine/day";
 import { execute } from "@t3tools/work-engine/Engine";
-import { workView } from "@t3tools/work-engine/queries";
-import { nextLapse } from "@t3tools/work-engine/reports";
-import { nextDue } from "@t3tools/work-engine/seat";
+import { showTask, type TaskDetail, workView } from "@t3tools/work-engine/queries";
+import { nextLapse, nudgesOwed } from "@t3tools/work-engine/reports";
+import { dueRequests, nextDue } from "@t3tools/work-engine/seat";
 import type { CommandResult } from "@t3tools/work-engine/tasks";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -14,10 +22,10 @@ import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import * as SqlClient from "effect/sql/SqlClient";
+import type * as SqlClient from "effect/sql/SqlClient";
+import type * as SqlError from "effect/sql/SqlError";
 
-// Borrowed until T3's server stops hosting the record; then the file moves here.
-import * as WorkStore from "../../server/src/work/WorkStore.ts";
+import * as WorkStore from "./WorkStore.ts";
 
 /**
  * The work record, open for as long as this program runs. Its rules live in
@@ -34,6 +42,12 @@ export class WorkHost extends Context.Service<
       meta: CommandMeta,
     ) => Effect.Effect<CommandResult, WorkRefused | WorkReadError>;
     readonly view: Effect.Effect<WorkView, WorkReadError>;
+    readonly task: (slug: string) => Effect.Effect<WorkTaskDetail | null, WorkReadError>;
+    readonly restartRoster: Effect.Effect<WorkRestartRoster, WorkReadError>;
+    readonly seatAgent: Effect.Effect<WorkSeat | null, WorkReadError>;
+    readonly dueRequests: Effect.Effect<ReadonlyArray<WorkDueRequest>, WorkReadError>;
+    readonly listAttempts: Effect.Effect<ReadonlyArray<WorkAttempt>, WorkReadError>;
+    readonly nudgesOwed: Effect.Effect<ReadonlyArray<WorkNudge>, WorkReadError>;
     /** Emits now and after each change. */
     readonly changes: Stream.Stream<number>;
   }
@@ -42,8 +56,10 @@ export class WorkHost extends Context.Service<
 const readError = (cause: { readonly message: string }) =>
   new WorkReadError({ detail: cause.message });
 
-/** The longest the timer sleeps, for a write it was not told of, such as an older T3's. */
+/** The longest the timer sleeps, for a write it was not told of: a command wrote the file itself. */
 const BACKSTOP = Duration.minutes(15);
+/** How long after its start the program leaves T3 to say what its workers did meanwhile. */
+const CATCH_UP = Duration.minutes(1);
 
 /** Waits until the local clock next reaches `hour`. */
 const untilHour = Effect.fnUntraced(function* (hour: number) {
@@ -53,21 +69,34 @@ const untilHour = Effect.fnUntraced(function* (hour: number) {
   yield* Effect.sleep(DateTime.distance(now, next));
 });
 
-const open = Effect.fn("WorkHost.open")(function* (stateDir: string) {
-  const store = yield* WorkStore.open({ stateDir, mode: "write" });
-  yield* store.run(
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      // Without these an answered write outlives this program but not a sudden stop of the Mac.
-      yield* sql`PRAGMA synchronous = FULL`;
-      yield* sql`PRAGMA fullfsync = ON`;
-    }),
-  );
-  return store;
+const detailOf = (task: TaskDetail): WorkTaskDetail => ({
+  slug: task.slug,
+  title: task.title,
+  kind: task.kind,
+  project: task.project,
+  status: task.status,
+  state: task.state,
+  priority: task.priority,
+  openedOn: task.openedOn,
+  closedOn: task.closedOn,
+  reasons: task.reasons,
+  notes: task.notes,
+  links: task.links,
+  questions: task.decisions.map(({ state, question, askedAt, answer, answeredAt }) => ({
+    state,
+    question,
+    askedAt,
+    answer,
+    answeredAt,
+  })),
+  ...(task.experiment === undefined ? {} : { experiment: task.experiment }),
+  ...(task.review === undefined ? {} : { review: task.review }),
 });
 
 const make = Effect.fnUntraced(function* (options: { readonly stateDir: string }) {
-  const opened = yield* open(options.stateDir).pipe(Effect.result);
+  const opened = yield* WorkStore.open({ stateDir: options.stateDir, mode: "write" }).pipe(
+    Effect.result,
+  );
   if (Result.isFailure(opened)) {
     yield* Effect.logError("The work record could not be opened", opened.failure);
   }
@@ -75,8 +104,13 @@ const make = Effect.fnUntraced(function* (options: { readonly stateDir: string }
   const store: Effect.Effect<WorkStore.WorkStore, WorkReadError> = Result.isSuccess(opened)
     ? Effect.succeed(opened.success)
     : Effect.fail(readError(opened.failure));
+  const startedMs = DateTime.toEpochMillis(yield* DateTime.now);
   const version = yield* SubscriptionRef.make(0);
   const changed = SubscriptionRef.update(version, (current) => current + 1);
+
+  const read = <A>(
+    query: Effect.Effect<A, SqlError.SqlError, SqlClient.SqlClient | DateTime.CurrentTimeZone>,
+  ) => store.pipe(Effect.flatMap((record) => record.run(query).pipe(Effect.mapError(readError))));
 
   const run: WorkHost["Service"]["execute"] = Effect.fn("WorkHost.execute")(
     function* (command, meta) {
@@ -113,7 +147,10 @@ const make = Effect.fnUntraced(function* (options: { readonly stateDir: string }
         .run(Effect.all([nextDue(), nextLapse()]))
         .pipe(Effect.mapError(readError));
       const dueMs = due === null ? Number.POSITIVE_INFINITY : Date.parse(due.dueAt);
-      const lapseMs = lapse === null ? Number.POSITIVE_INFINITY : lapse.atMs;
+      const lapseMs =
+        lapse === null
+          ? Number.POSITIVE_INFINITY
+          : Math.max(lapse.atMs, startedMs + Duration.toMillis(CATCH_UP));
       const waitMs = Math.min(dueMs, lapseMs) - DateTime.toEpochMillis(yield* DateTime.now);
       if (waitMs > 0) {
         yield* Effect.sleep(
@@ -167,9 +204,16 @@ const make = Effect.fnUntraced(function* (options: { readonly stateDir: string }
   return WorkHost.of({
     problem: Result.isFailure(opened) ? opened.failure.message : null,
     execute: run,
-    view: store.pipe(
-      Effect.flatMap((record) => record.run(workView()).pipe(Effect.mapError(readError))),
-    ),
+    view: read(workView()),
+    task: Effect.fn("WorkHost.task")(function* (slug) {
+      const task = yield* read(showTask(slug));
+      return task === undefined ? null : detailOf(task);
+    }),
+    restartRoster: read(restartRoster()),
+    seatAgent: read(seatAgent()).pipe(Effect.map((seat) => seat ?? null)),
+    dueRequests: read(dueRequests()),
+    listAttempts: read(listAttempts()),
+    nudgesOwed: read(nudgesOwed()),
     changes: SubscriptionRef.changes(version),
   });
 });

@@ -1,4 +1,5 @@
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import { WORK_DB_FILE } from "@t3tools/work-client/protocol";
 import {
   migrate,
   recordedSchemaVersion,
@@ -20,18 +21,16 @@ import type * as Scope from "effect/Scope";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
 
-/** The work record's own file, beside T3's database and never inside it. */
-export const WORK_DB_FILE = "work.sqlite";
 const BACKUP_DIR = "work-backups";
 const BACKUPS_KEPT = 14;
 const BACKUP_NOTE = `# What these files are
 
-Copies of the work record (\`../${WORK_DB_FILE}\`). T3 Code writes one before each change to the
-record's schema and one a night, and \`t3 work backup\` writes one when asked. The newest
+Copies of the work record (\`../${WORK_DB_FILE}\`). Its program writes one before each change to the
+record's schema and one a night, and \`t3-work backup\` writes one when asked. The newest
 ${BACKUPS_KEPT} are kept; older ones are removed as new ones arrive.
 
-To go back to one: stop T3 Code, copy it over \`../${WORK_DB_FILE}\`, and remove the \`-wal\` and
-\`-shm\` files beside that. Any of these copies is safe to delete.
+To go back to one: run \`t3-work uninstall\`, copy it over \`../${WORK_DB_FILE}\`, remove the \`-wal\`
+and \`-shm\` files beside that, and install the program again. Any of these copies is safe to delete.
 `;
 
 export class WorkBackupError extends Schema.TaggedError<WorkBackupError>()("WorkBackupError", {
@@ -43,12 +42,11 @@ export class WorkBackupError extends Schema.TaggedError<WorkBackupError>()("Work
 }
 
 /**
- * - `serve`: the server's long-lived connection, with the disk off the main thread.
- * - `write`: one command writing while no server runs.
+ * - `write`: the program, or one command writing while the program is away.
  * - `read`: one command reading. It never changes the disk: a home with no record yet answers
  *   from an empty one in memory, and a record on another schema is refused, not migrated.
  */
-export type WorkStoreMode = "serve" | "write" | "read";
+export type WorkStoreMode = "write" | "read";
 
 export interface WorkStore {
   readonly path: string;
@@ -88,14 +86,11 @@ export const open = Effect.fn("WorkStore.open")(function* (options: {
   const onDisk = reading ? yield* fs.exists(filename) : true;
   if (!reading) yield* fs.makeDirectory(options.stateDir, { recursive: true });
   const readonly = reading && onDisk;
-  const workers = options.mode === "serve";
   const context = yield* Layer.build(
     NodeSqliteClient.layer({
       filename: onDisk ? filename : ":memory:",
       readonly,
-      readerWorker: workers,
-      writerWorker: workers,
-      spanAttributes: { "db.name": WORK_DB_FILE, "service.name": "t3code-server" },
+      spanAttributes: { "db.name": WORK_DB_FILE, "service.name": "t3-work" },
     }),
   );
   const sql = Context.get(context, SqlClient.SqlClient);
@@ -105,7 +100,7 @@ export const open = Effect.fn("WorkStore.open")(function* (options: {
       Effect.provideService(SqlClient.SqlClient, sql),
       Effect.provideService(DateTime.CurrentTimeZone, zone),
     );
-  // The command line and the server write from separate processes: wait, do not fail busy.
+  // A command can write beside the program, from its own process: wait, do not fail busy.
   yield* sql`PRAGMA busy_timeout = 5000`;
   yield* sql`PRAGMA foreign_keys = ON`;
 
@@ -140,7 +135,9 @@ export const open = Effect.fn("WorkStore.open")(function* (options: {
     }
   } else {
     yield* sql`PRAGMA journal_mode = WAL`;
-    yield* sql`PRAGMA synchronous = NORMAL`;
+    // Without these an answered write outlives its process but not a sudden stop of the Mac.
+    yield* sql`PRAGMA synchronous = FULL`;
+    yield* sql`PRAGMA fullfsync = ON`;
     yield* run(migrate((fromVersion) => backup(`before-schema-${fromVersion + 1}`)));
   }
   return { path: filename, onDisk, run, backup };

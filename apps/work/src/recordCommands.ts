@@ -7,12 +7,7 @@ import {
 } from "@t3tools/contracts/work";
 import { type AttemptListing, listAttempts, listRestarts } from "@t3tools/work-engine/attempts";
 import { exportBacklog } from "@t3tools/work-engine/exportBacklog";
-import {
-  type CommandMeta,
-  decodeCommand,
-  type WorkCommand,
-  WorkRefused,
-} from "@t3tools/work-engine/commands";
+import { type CommandMeta, decodeCommand, type WorkCommand } from "@t3tools/work-engine/commands";
 import { execute } from "@t3tools/work-engine/Engine";
 import { type ImportReport, planImport } from "@t3tools/work-engine/importBacklog";
 import { instantText } from "@t3tools/work-engine/model";
@@ -29,73 +24,41 @@ import {
   type TaskDetail,
   type TaskSummary,
 } from "@t3tools/work-engine/queries";
+import { WORK_SOCKET_FILE } from "@t3tools/work-client/protocol";
+import * as WorkClient from "@t3tools/work-client/WorkClient";
+import { WorkSchemaBehindError, WorkSchemaNewerError } from "@t3tools/work-engine/Migrations";
 import { type ExperimentListing, listExperiments } from "@t3tools/work-engine/registry";
 import type { CommandResult } from "@t3tools/work-engine/tasks";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
-import * as Console from "effect/Console";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Random from "effect/Random";
-import * as Runtime from "effect/Runtime";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stdio from "effect/Stdio";
 import * as Stream from "effect/Stream";
 import type * as SqlClient from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
 import { Argument, Command, Flag } from "effect/cli";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
-import { resolveBaseDir } from "../os-jank.ts";
-import { readLiveServerRuntimeState } from "../serverRuntimeState.ts";
-import * as WorkStore from "../work/WorkStore.ts";
+import {
+  homeOf,
+  installedCommandOf,
+  type LocationFlags,
+  locationFlags,
+  print,
+  report,
+  stateDirOf,
+  WorkCommandFailed,
+} from "./cli.ts";
+import * as WorkStore from "./WorkStore.ts";
 
-// This file is `t3 work`'s whole start-up cost: FirstMate's scripts call it many times a
-// minute. It imports nothing that loads the server's module graph; the one path that needs the
-// server (a write while one runs) loads ./workServer.ts when it gets there.
-
-export class WorkCommandFailed extends Schema.TaggedError<WorkCommandFailed>()(
-  "WorkCommandFailed",
-  { detail: Schema.String, cause: Schema.optional(Schema.Defect()) },
-) {
-  override readonly [Runtime.errorReported] = false;
-  override get message(): string {
-    return this.detail;
-  }
-}
-
-/** Exit code 2 lets a script tell "the record said no" apart from a failed run. */
-export class WorkCommandRefused extends Schema.TaggedError<WorkCommandRefused>()(
-  "WorkCommandRefused",
-  { rule: Schema.String, detail: Schema.String },
-) {
-  override readonly [Runtime.errorReported] = false;
-  override readonly [Runtime.errorExitCode] = 2;
-  override get message(): string {
-    return `Refused (${this.rule}): ${this.detail}`;
-  }
-}
-
-/** Nothing answers at the running server's address: it has gone, or is restarting. */
-export class WorkServerGone extends Schema.TaggedError<WorkServerGone>()("WorkServerGone", {
-  cause: Schema.optional(Schema.Defect()),
-}) {}
-
-const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 const decodeJson = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown));
-
-const locationFlags = {
-  baseDir: Flag.String("base-dir").pipe(
-    Flag.withDescription("T3 Code data directory (equivalent to T3CODE_HOME)."),
-    Flag.optional,
-  ),
-  json: Flag.Boolean("json").pipe(
-    Flag.withDescription("Print JSON instead of text."),
-    Flag.withDefault(false),
-  ),
-} as const;
 
 const writeFlags = {
   ...locationFlags,
@@ -107,105 +70,93 @@ const writeFlags = {
   ),
 } as const;
 
-interface LocationFlags {
-  readonly baseDir: Option.Option<string>;
-  readonly json: boolean;
-}
 interface WriteFlags extends LocationFlags {
   readonly requestId: Option.Option<string>;
 }
 
-const nonEmpty = Option.filter((value: string) => value.trim().length > 0);
-
-/**
- * Where the record lives: the folder the server resolves for the same flags and environment.
- * Restated here, not imported, because the server's resolver loads its whole configuration;
- * `work/WorkRecord.test.ts` holds the two together.
- */
-export const workPaths = Effect.fn("cli.work.paths")(function* (
-  baseDirFlag: Option.Option<string>,
-) {
-  const path = yield* Path.Path;
-  const home = yield* Config.String("T3CODE_HOME").pipe(Config.option);
-  const devUrl = yield* Config.String("VITE_DEV_SERVER_URL").pipe(Config.option);
-  const explicit = nonEmpty(Option.orElse(baseDirFlag, () => home));
-  const baseDir = yield* resolveBaseDir(Option.getOrUndefined(explicit));
-  const stateDir = path.join(
-    baseDir,
-    Option.isSome(nonEmpty(devUrl)) && Option.isNone(explicit) ? "dev" : "userdata",
-  );
-  return { stateDir, serverRuntimeStatePath: path.join(stateDir, "server-runtime.json") };
-});
-
-const withStore = Effect.fn("cli.work.withStore")(function* <A, E>(
+const withStore = Effect.fn("work.withStore")(function* <A, E>(
   flags: LocationFlags,
-  mode: WorkStore.WorkStoreMode,
   use: (store: WorkStore.WorkStore) => Effect.Effect<A, E>,
 ) {
-  const { stateDir } = yield* workPaths(flags.baseDir);
-  return yield* WorkStore.open({ stateDir, mode }).pipe(Effect.flatMap(use), Effect.scoped);
+  const stateDir = yield* stateDirOf(yield* homeOf(flags.baseDir));
+  return yield* WorkStore.open({ stateDir, mode: "read" }).pipe(Effect.flatMap(use), Effect.scoped);
 });
 
-const isCliError = Schema.is(Schema.Union([WorkCommandFailed, WorkCommandRefused]));
-const isRefused = Schema.is(WorkRefused);
+const OtherSchema = Schema.Union([WorkSchemaNewerError, WorkSchemaBehindError]);
+const isOtherSchema = Schema.is(OtherSchema);
+const ASKED_AGAIN = "T3_WORK_ASKED_AGAIN";
 
-/** Reports a failure once, on stderr, and under --json also says a refusal on stdout. */
-const report =
+/**
+ * An update moved the record under this command: it is of the build before, or it ran just ahead
+ * of the new one. So the command now installed answers instead, a moment later and only once.
+ */
+const askAgain = Effect.fn("work.askAgain")(function* (
+  flags: LocationFlags,
+  error: typeof OtherSchema.Type,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const installed = yield* installedCommandOf(yield* homeOf(flags.baseDir));
+  const asked = yield* Config.String(ASKED_AGAIN).pipe(Config.option);
+  if (Option.isSome(asked) || !(yield* fs.exists(installed))) return yield* error;
+  yield* Effect.sleep("1 second");
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const code = yield* spawner.exitCode(
+    ChildProcess.make(installed, yield* (yield* Stdio.Stdio).args, {
+      env: { [ASKED_AGAIN]: "1" },
+      extendEnv: true,
+      stdin: "inherit",
+      stdout: "inherit",
+      stderr: "inherit",
+    }),
+  );
+  if (code !== 0) return yield* error;
+});
+
+/** For a command that only reads: it goes to the file, and never needs the program. */
+const reading =
   (flags: LocationFlags) =>
-  <A, E extends { readonly message: string }, R>(effect: Effect.Effect<A, E, R>) =>
+  <E extends { readonly message: string }, R>(effect: Effect.Effect<void, E, R>) =>
     effect.pipe(
-      Effect.mapError((error): WorkCommandFailed | WorkCommandRefused =>
-        isCliError(error)
-          ? error
-          : isRefused(error)
-            ? new WorkCommandRefused({ rule: error.rule, detail: error.detail })
-            : new WorkCommandFailed({ detail: error.message }),
-      ),
-      Effect.tapError((error) =>
-        Effect.gen(function* () {
-          if (flags.json && error._tag === "WorkCommandRefused") {
-            yield* Console.log(encodeJson({ refused: { rule: error.rule, detail: error.detail } }));
-          }
-          yield* Console.error(error.message);
-        }),
-      ),
+      Effect.catchIf(isOtherSchema, (error) => askAgain(flags, error)),
+      report(flags),
     );
 
-const print = <A>(flags: LocationFlags, value: A, text: (value: A) => ReadonlyArray<string>) =>
-  Console.log(flags.json ? encodeJson(value) : text(value).join("\n"));
-
-/** Runs one of the engine's reads against the file. A read never needs the server. */
+/** Runs one of the engine's reads against the file. */
 const read = <A>(
   flags: LocationFlags,
   query: Effect.Effect<A, SqlError.SqlError, SqlClient.SqlClient | DateTime.CurrentTimeZone>,
   text: (value: A) => ReadonlyArray<string>,
 ) =>
-  withStore(flags, "read", (store) => store.run(query)).pipe(
+  withStore(flags, (store) => store.run(query)).pipe(
     Effect.flatMap((value) => print(flags, value, text)),
-    report(flags),
+    reading(flags),
   );
 
 /**
- * Sends one command to the record. While a server runs it goes there, so one process writes and
- * the app hears of the change at once; otherwise this process writes the file for the moment
- * it runs. The request id makes either path safe to repeat.
+ * Sends one command to the program, so one process writes and an open page hears of it. With no
+ * program there, or in the moment an update takes, this process writes the file itself. The
+ * request id makes a command that went both ways land once.
  */
-const send = Effect.fn("cli.work.send")(function* (flags: WriteFlags, command: WorkCommand) {
-  const { stateDir, serverRuntimeStatePath } = yield* workPaths(flags.baseDir);
+const send = Effect.fn("work.send")(function* (flags: WriteFlags, command: WorkCommand) {
+  const path = yield* Path.Path;
+  const stateDir = yield* stateDirOf(yield* homeOf(flags.baseDir));
   const requestId = Option.isSome(flags.requestId)
     ? flags.requestId.value
     : `cli-${yield* Clock.currentTimeMillis}-${yield* Random.nextIntBetween(0, 0x7fffffff)}`;
-  const meta: CommandMeta = { door: "cli", actor: "t3 work", requestId };
+  const meta: CommandMeta = { door: "cli", actor: "t3-work", requestId };
   const direct = WorkStore.open({ stateDir, mode: "write" }).pipe(
     Effect.flatMap((store) => store.run(execute(command, meta))),
     Effect.scoped,
   );
-  const live = yield* readLiveServerRuntimeState(serverRuntimeStatePath);
-  if (Option.isNone(live)) return yield* direct;
-  const { sendToServer } = yield* Effect.promise(() => import("./workServer.ts"));
-  return yield* sendToServer(flags, command, requestId).pipe(
-    // If the command did land before the server went, the request id makes this a replay.
-    Effect.catchTags({ WorkServerGone: () => direct }),
+  return yield* WorkClient.call(path.join(stateDir, WORK_SOCKET_FILE), (client) =>
+    client.execute({ command, ...meta }),
+  ).pipe(
+    Effect.catchTags({ WorkProgramAway: () => direct }),
+    // The new build has the record and is about to answer.
+    Effect.retry({
+      while: (error) => error._tag === "WorkSchemaNewerError",
+      schedule: Schedule.spaced("1 second").pipe(Schedule.upTo({ times: 1 })),
+    }),
   );
 });
 
@@ -637,13 +588,14 @@ const doCommand = Command.make("do", {
       const text = flags.command === "-" ? yield* readStdin : flags.command;
       const command = yield* decodeJson(text).pipe(
         Effect.flatMap(decodeCommand),
-        Effect.mapError((error) =>
-          isRefused(error)
-            ? error
-            : new WorkCommandFailed({
+        Effect.catchTags({
+          SchemaError: (error) =>
+            Effect.fail(
+              new WorkCommandFailed({
                 detail: `That is not a command the record knows: ${error.message}`,
               }),
-        ),
+            ),
+        }),
       );
       return yield* write(flags, command, (result) =>
         typeof result.nextOn === "string" ? [`Next due ${result.nextOn}.`] : [],
@@ -743,7 +695,7 @@ const exportCommand = Command.make("export", {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const files = yield* withStore(flags, "read", (store) => store.run(exportBacklog()));
+      const files = yield* withStore(flags, (store) => store.run(exportBacklog()));
       const targets = [
         { name: "backlog.md", text: files.backlog },
         { name: "done-archive.md", text: files.archive },
@@ -768,7 +720,7 @@ const exportCommand = Command.make("export", {
 
 const checkCommand = Command.make("check", writeFlags).pipe(
   Command.withDescription(
-    "Check the record against its rules now, as happens once a night. What it finds is listed by `t3 work requests`.",
+    "Check the record against its rules now, as happens once a night. What it finds is listed by `t3-work requests`.",
   ),
   Command.withHandler((flags) =>
     write(flags, { type: "record.check" }, (result) => [
@@ -782,7 +734,6 @@ const backupCommand = Command.make("backup", locationFlags).pipe(
   Command.withHandler((flags) =>
     withStore(
       flags,
-      "read",
       Effect.fnUntraced(function* (store) {
         if (!store.onDisk) {
           return yield* new WorkCommandFailed({ detail: "There is no record to back up yet." });
@@ -796,27 +747,23 @@ const backupCommand = Command.make("backup", locationFlags).pipe(
   ),
 );
 
-export const workCommand = Command.make("work").pipe(
-  Command.withDescription(
-    "Read and change the work record: the tasks, what each waits on, and the questions put to the user.",
-  ),
-  Command.withSubcommands([
-    listCommand,
-    readyCommand,
-    showCommand,
-    decisionsCommand,
-    experimentsCommand,
-    requestsCommand,
-    attemptsCommand,
-    restartsCommand,
-    seatCommand,
-    eventsCommand,
-    healthCommand,
-    doCommand,
-    ...slugCommands,
-    importCommand,
-    exportCommand,
-    checkCommand,
-    backupCommand,
-  ]),
-);
+/** Everything `t3-work` can do with the record itself. */
+export const recordCommands = [
+  listCommand,
+  readyCommand,
+  showCommand,
+  decisionsCommand,
+  experimentsCommand,
+  requestsCommand,
+  attemptsCommand,
+  restartsCommand,
+  seatCommand,
+  eventsCommand,
+  healthCommand,
+  doCommand,
+  ...slugCommands,
+  importCommand,
+  exportCommand,
+  checkCommand,
+  backupCommand,
+] as const;

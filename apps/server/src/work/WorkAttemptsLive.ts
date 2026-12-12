@@ -7,13 +7,11 @@ import {
   backgroundWorkHoldsCompletion,
   backgroundWorkNeedsUserAction,
 } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
-import { type AttemptListing, listAttempts } from "@t3tools/work-engine/attempts";
+import type { WorkAttempt } from "@t3tools/work-client/protocol";
 import type { WorkCommandOf } from "@t3tools/work-engine/commands";
-import { nudgesOwed } from "@t3tools/work-engine/reports";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Random from "effect/Random";
 import * as Ref from "effect/Ref";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
@@ -23,7 +21,7 @@ import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ServerRuntimeStartup from "../serverRuntimeStartup.ts";
 import * as WorkRecord from "./WorkRecord.ts";
-import { kept, logged, makeRecordSender } from "./recordWatchers.ts";
+import { kept, logged, makeRecordSender, newRequestId } from "./recordWatchers.ts";
 
 const ACTOR = "worker watcher";
 
@@ -104,7 +102,7 @@ export const watch = Effect.gen(function* () {
   const threads = yield* ThreadManagementService.ThreadManagementService;
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const send = yield* makeRecordSender;
-  const workers = yield* Ref.make<ReadonlyArray<AttemptListing>>([]);
+  const workers = yield* Ref.make<ReadonlyArray<WorkAttempt>>([]);
   // Observations run one at a time, so an older one cannot land after a newer one.
   const oneAtATime = yield* Semaphore.make(1);
   const told = new Map<
@@ -119,47 +117,43 @@ export const watch = Effect.gen(function* () {
     return run !== undefined && (yield* threads.restartContinuationPending(run));
   });
 
-  const observe = Effect.fn("WorkAttempts.observe")(function* (attempt: AttemptListing) {
-    if (attempt.threadId === null || attempt.boundAt === null) return;
-    const threadId = ThreadId.make(attempt.threadId);
+  const look = Effect.fn("WorkAttempts.look")(function* (threadId: ThreadId, boundAt: string) {
     const shell = yield* orchestrator.getThreadShell(threadId);
     const cut = shell !== null && shell.activeRunId === null && shell.status !== "idle";
-    const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
-    const seen = observation(
+    return observation(
       shell,
       cut && (yield* continuationPending(threadId)),
-      attempt.boundAt,
-      nowMs,
+      boundAt,
+      DateTime.toEpochMillis(yield* DateTime.now),
     );
+  });
+
+  /** Fails only when the record cannot be told: a worker of its own trouble is logged. */
+  const observe = Effect.fn("WorkAttempts.observe")(function* (attempt: WorkAttempt) {
+    if (attempt.threadId === null || attempt.boundAt === null) return;
+    const logFailure = logged("The work record could not hear what a worker is doing", {
+      attempt: attempt.id,
+    });
+    const seen = yield* look(ThreadId.make(attempt.threadId), attempt.boundAt).pipe(logFailure);
+    if (seen === undefined) return;
     const key = `${seen.state}|${seen.since}|${seen.until ?? ""}`;
     const last = told.get(attempt.id);
     if (last?.key === key && last.heard) return;
+    // Asked again because the answer was lost, it is the same news under the same id.
     const requestId =
-      last?.key === key
-        ? last.requestId
-        : `observe:${attempt.id}:${nowMs}-${yield* Random.nextIntBetween(0, 0x7fffffff)}`;
+      last?.key === key ? last.requestId : yield* newRequestId(`observe:${attempt.id}`);
     told.set(attempt.id, { key, requestId, heard: false });
-    yield* record.execute(
-      { type: "attempt.observe", id: attempt.id, ...seen },
-      { door: "engine", actor: ACTOR, requestId },
-    );
-    told.set(attempt.id, { key, requestId, heard: true });
+    const heard = yield* record
+      .execute(
+        { type: "attempt.observe", id: attempt.id, ...seen },
+        { door: "engine", actor: ACTOR, requestId },
+      )
+      .pipe(Effect.catchTags({ WorkRefused: (refused) => Effect.fail(refused).pipe(logFailure) }));
+    if (heard !== undefined) told.set(attempt.id, { key, requestId, heard: true });
   }, oneAtATime.withPermits(1));
 
-  const observeEach = (attempts: ReadonlyArray<AttemptListing>) =>
-    Effect.forEach(
-      attempts,
-      (attempt) =>
-        observe(attempt).pipe(
-          logged("The work record could not hear what a worker is doing", {
-            attempt: attempt.id,
-          }),
-        ),
-      { discard: true },
-    );
-
   const nudge = Effect.fn("WorkAttempts.nudge")(function* () {
-    for (const attempt of yield* record.read(nudgesOwed())) {
+    for (const attempt of yield* record.nudgesOwed) {
       yield* send({
         threadId: ThreadId.make(attempt.threadId),
         key: `work-lapse:${attempt.id}:${attempt.nudgeFor}`,
@@ -173,9 +167,9 @@ export const watch = Effect.gen(function* () {
   const changes = record.changes.pipe(
     Stream.mapEffect(() =>
       Effect.gen(function* () {
-        const attempts = yield* record.read(listAttempts());
+        const attempts = yield* record.listAttempts;
         yield* Ref.set(workers, attempts);
-        yield* observeEach(attempts);
+        yield* Effect.forEach(attempts, observe, { discard: true });
         yield* nudge();
       }).pipe(logged("The work record could not read its workers")),
     ),
@@ -186,8 +180,15 @@ export const watch = Effect.gen(function* () {
     Stream.mapEffect((event) =>
       Ref.get(workers).pipe(
         Effect.flatMap((attempts) =>
-          observeEach(attempts.filter((attempt) => attempt.threadId === event.threadId)),
+          Effect.forEach(
+            attempts.filter((attempt) => attempt.threadId === event.threadId),
+            observe,
+            { discard: true },
+          ),
         ),
+        // Its return is a change, which tells it of every worker, so no event waits for it here.
+        Effect.tapError(() => Ref.set(workers, [])),
+        logged("The work record could not hear what its workers are doing"),
       ),
     ),
     Stream.runDrain,
@@ -196,7 +197,12 @@ export const watch = Effect.gen(function* () {
   yield* Effect.all([changes, events], { concurrency: "unbounded", discard: true });
 });
 
-/** Starts watching once the server has started, so T3's own restart pass has decided first. */
+/**
+ * Starts watching once the server has started, so T3's own restart pass has decided first.
+ * Nothing starts it yet: `server.ts` says what connects it.
+ *
+ * @public
+ */
 export const layer = Layer.effectDiscard(
   Effect.gen(function* () {
     const startup = yield* ServerRuntimeStartup.ServerRuntimeStartup;

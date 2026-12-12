@@ -102,6 +102,8 @@
     "@t3tools/ssh": "workspace:*",
     "@t3tools/tailscale": "workspace:*",
     "@t3tools/web": "workspace:*",
+    "@t3tools/work": "workspace:*",
+    "@t3tools/work-client": "workspace:*",
     "@t3tools/work-engine": "workspace:*",
     "@types/node": "catalog:",
     "@types/proper-lockfile": "^4.1.4",

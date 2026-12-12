@@ -131,10 +131,13 @@ function owedNote(roster: Roster, coordinator: OrchestrationV2ThreadShell): stri
 
 const logNoteFailure = <A, E, R>(effect: Effect.Effect<A, E, R>, threadId: ThreadId) =>
   effect.pipe(
-    Effect.catchCauseIf(
-      (cause) => !Cause.hasInterruptsOnly(cause),
-      (cause) =>
-        Effect.logWarning("Failed to tell a coordinator the server restarted", { threadId, cause }),
+    Effect.catchCause((cause) =>
+      Cause.hasInterruptsOnly(cause)
+        ? Effect.interrupt
+        : Effect.logWarning("Failed to tell a coordinator the server restarted", {
+            threadId,
+            cause,
+          }),
     ),
   );
 
@@ -191,39 +194,59 @@ let heldNotes:
     }
   | undefined;
 
-/** The work record's pass, when the server runs it; undefined when no seat is registered. */
-const workSeatWake = Effect.gen(function* () {
-  const work = yield* Effect.serviceOption(WorkRestart.WorkRestart);
-  if (Option.isNone(work)) return undefined;
-  return yield* work.value.reconcile;
+/** Each coordinator owed a note for this start, with its text as its crew read at that start. */
+const owedNotes = (roster: Roster, seat: WorkRestart.SeatWake | undefined) =>
+  roster.live.flatMap((coordinator) => {
+    const text =
+      coordinator.id === seat?.threadId
+        ? asleep(roster, coordinator)
+          ? undefined
+          : (seat.text ?? undefined)
+        : owedNote(roster, coordinator);
+    return text === undefined ? [] : [{ id: coordinator.id, text }];
+  });
+
+const tellCoordinators = Effect.fn("CoordinatorRestartNote.tellCoordinators")(function* (
+  roster: Roster,
+  seat: WorkRestart.SeatWake | undefined,
+) {
+  const notes = new Map<ThreadId, string>();
+  heldNotes = { startedAt: roster.startedAt, notes, seatId: seat?.threadId };
+  for (const { id, text } of owedNotes(roster, seat)) {
+    const resuming = yield* resumePending(id).pipe(Effect.orElseSucceed(() => false));
+    if (resuming) notes.set(id, text);
+    else yield* sendNote(roster.startedAt, id, text);
+  }
 });
 
 /**
  * A restart ends a coordinator's session, so server start sends each one it owes a note. A note
  * that started first would make the orchestrator drop a pending restart continuation, so one T3
- * resumes holds its note, written here while its crew still read cancelled, for that turn.
+ * resumes holds its note, written here while its crew still read cancelled, for that turn. While
+ * the work record's program is not up, nobody knows which thread is its seat, so every note waits.
  */
 export const notifyCoordinators = Effect.fn("CoordinatorRestartNote.notifyCoordinators")(
   function* () {
     const roster = yield* loadRoster;
     if (!roster) return;
-    const seat = yield* workSeatWake;
-    heldNotes = { startedAt: roster.startedAt, notes: new Map(), seatId: seat?.threadId };
-    if (seat !== undefined && !roster.live.some((thread) => thread.id === seat.threadId)) {
-      yield* Effect.logWarning("The work record's seat is not a live thread", seat);
-    }
-    for (const coordinator of roster.live) {
-      const text =
-        coordinator.id === seat?.threadId
-          ? asleep(roster, coordinator)
-            ? undefined
-            : (seat.text ?? undefined)
-          : owedNote(roster, coordinator);
-      if (text === undefined) continue;
-      const resuming = yield* resumePending(coordinator.id).pipe(Effect.orElseSucceed(() => false));
-      if (resuming) heldNotes.notes.set(coordinator.id, text);
-      else yield* sendNote(roster.startedAt, coordinator.id, text);
-    }
+    const work = yield* Effect.serviceOption(WorkRestart.WorkRestart);
+    if (Option.isNone(work)) return yield* tellCoordinators(roster, undefined);
+    const services = yield* Effect.context<ThreadManagementService.ThreadManagementService>();
+    yield* work.value.reconcile(({ seat, late }) =>
+      Effect.gen(function* () {
+        if (seat !== undefined && !roster.live.some((thread) => thread.id === seat.threadId)) {
+          yield* Effect.logWarning("The work record's seat is not a live thread", seat);
+        }
+        if (!late) return yield* tellCoordinators(roster, seat);
+        // Resumed turns have opened without their note by now, or are about to.
+        yield* Effect.forEach(
+          owedNotes(roster, seat),
+          ({ id, text }) =>
+            work.value.resumeSettled(id).pipe(Effect.andThen(sendNote(roster.startedAt, id, text))),
+          { concurrency: "unbounded", discard: true },
+        );
+      }).pipe(Effect.provide(services)),
+    );
   },
   // A missed note must not hold up startup.
   Effect.catchCauseIf(

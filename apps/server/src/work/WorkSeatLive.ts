@@ -1,6 +1,5 @@
 import { type OrchestrationV2Run, ThreadId } from "@t3tools/contracts";
-import { seatAgent } from "@t3tools/work-engine/attempts";
-import { dueRequests, type RequestListing } from "@t3tools/work-engine/seat";
+import type { WorkDueRequest } from "@t3tools/work-client/protocol";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
@@ -28,8 +27,8 @@ export function sessionRun(runs: ReadonlyArray<OrchestrationV2Run>) {
   );
 }
 
-const dueText = (request: RequestListing) => {
-  const owed = `then resolve request ${request.id}; \`t3 work seat\` lists the rest of what you owe.`;
+const dueText = (request: WorkDueRequest) => {
+  const owed = `then resolve request ${request.id}; \`t3-work seat\` lists the rest of what you owe.`;
   switch (request.kind) {
     case "report":
       return `A worker reports: ${request.detail}. It is request ${request.id} in the work record (\`${request.key}\`). Act on it, ${owed}`;
@@ -40,7 +39,7 @@ const dueText = (request: RequestListing) => {
   }
 };
 
-const dueSummary = (request: RequestListing) =>
+const dueSummary = (request: WorkDueRequest) =>
   `${request.kind === "report" ? "Report" : request.kind === "attempt-lost" ? "Gone quiet" : "Due"}: ${request.detail}`;
 
 /**
@@ -53,10 +52,9 @@ export const watch = Effect.gen(function* () {
   const threads = yield* ThreadManagementService.ThreadManagementService;
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const sendToSeat = yield* makeRecordSender;
-  const seat = record.read(seatAgent());
 
   const noteSession = Effect.fn("WorkSeat.noteSession")(function* (threadId: string) {
-    const current = yield* seat;
+    const current = yield* record.seatAgent;
     if (current?.threadId !== threadId) return;
     // A seat registered ahead of its thread is named once the thread's first run starts.
     if ((yield* orchestrator.getThreadShell(ThreadId.make(threadId))) === null) return;
@@ -74,9 +72,9 @@ export const watch = Effect.gen(function* () {
   });
 
   const wakeForDue = Effect.fn("WorkSeat.wakeForDue")(function* () {
-    const current = yield* seat;
-    if (current === undefined) return;
-    for (const request of yield* record.read(dueRequests())) {
+    const current = yield* record.seatAgent;
+    if (current === null) return;
+    for (const request of yield* record.dueRequests) {
       // A seat that moved threads hears it again; a send that failed is tried at the next change.
       yield* sendToSeat({
         threadId: ThreadId.make(current.threadId),
@@ -104,22 +102,21 @@ export const watch = Effect.gen(function* () {
       Stream.changes,
     );
   // A record it cannot read is logged once and tried again at its next change.
-  const registeredSeat = seat.pipe(
-    Effect.map((current) => current ?? null),
+  const seatThread = record.seatAgent.pipe(
+    Effect.map((current) => current?.threadId ?? null),
     logged("The work record could not read its seat"),
   );
   const sessions = record.changes.pipe(
-    Stream.mapEffect(() => registeredSeat),
-    Stream.filter((current) => current !== undefined),
-    Stream.changesWith(
-      (a, b) => a?.threadId === b?.threadId && a?.registeredAt === b?.registeredAt,
-    ),
-    Stream.switchMap((current) =>
-      current === null
+    Stream.mapEffect(() => seatThread),
+    Stream.filter((threadId) => threadId !== undefined),
+    Stream.changes,
+    Stream.switchMap((threadId) =>
+      threadId === null
         ? Stream.empty
-        : Stream.merge(Stream.succeed(undefined), startedRuns(current.threadId)).pipe(
+        : // At each change too, so a conversation begun while the program was away is named.
+          Stream.merge(record.changes, startedRuns(threadId)).pipe(
             Stream.mapEffect(() =>
-              noteSession(current.threadId).pipe(
+              noteSession(threadId).pipe(
                 logged("The work record could not name the seat's conversation"),
               ),
             ),

@@ -9,9 +9,8 @@ import {
 } from "@t3tools/contracts";
 import { runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
-import { type AttemptListing, restartRoster } from "@t3tools/work-engine/attempts";
+import type { WorkRestartRoster } from "@t3tools/work-client/protocol";
 import type { RestartItem } from "@t3tools/work-engine/commands";
-import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FiberSet from "effect/FiberSet";
@@ -38,14 +37,17 @@ import {
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ServerSettingsService from "../serverSettings.ts";
 import * as WorkRecord from "./WorkRecord.ts";
-import { type SeatWake, WorkRestart } from "./WorkRestart.ts";
-import { makeRecordSender } from "./recordWatchers.ts";
+import { type PassResult, type SeatWake, WorkRestart } from "./WorkRestart.ts";
+import { logged, makeRecordSender, makeResumeWait } from "./recordWatchers.ts";
 
 const NUDGE_PREFIX = "message:work-nudge:";
 const nudgesOf = (sourceRunId: RunId) => `${NUDGE_PREFIX}${sourceRunId}:`;
 const MAX_LISTED = 10;
 const ACTOR = "restart pass";
+/** How long a start waits for the record's program before its notes go out without the pass. */
+const LATEST = "10 minutes";
 
+type OpenAttempt = WorkRestartRoster["attempts"][number];
 type Decision = Pick<RestartItem, "action" | "detail">;
 const decided = (action: RestartItem["action"], detail?: string): Decision =>
   detail === undefined ? { action } : { action, detail };
@@ -96,7 +98,7 @@ function seatText(input: {
     ),
     ...of("lost").map(
       (item) =>
-        `- ${item.attempt} is lost: ${item.detail ?? "no reason recorded"}. A request is open in \`t3 work requests\`.`,
+        `- ${item.attempt} is lost: ${item.detail ?? "no reason recorded"}. A request is open in \`t3-work requests\`.`,
     ),
   ];
   return [
@@ -120,17 +122,6 @@ function seatText(input: {
   ].join("\n");
 }
 
-const logged =
-  (what: string, context: Record<string, unknown>) =>
-  <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A | undefined, never, R> =>
-    effect.pipe(
-      Effect.catchCause((cause) =>
-        Cause.hasInterruptsOnly(cause)
-          ? Effect.interrupt
-          : Effect.logWarning(what, { ...context, cause }).pipe(Effect.as(undefined)),
-      ),
-    );
-
 const make = Effect.gen(function* () {
   const record = yield* WorkRecord.WorkRecord;
   const threads = yield* ThreadManagementService.ThreadManagementService;
@@ -138,12 +129,13 @@ const make = Effect.gen(function* () {
   const serverSettings = yield* ServerSettingsService.ServerSettingsService;
   const watches = yield* FiberSet.make<void, never>();
   const sendToSeat = yield* makeRecordSender;
+  const awaitResume = yield* makeResumeWait;
 
   const startedAt = threads.serverStartedAt.pipe(Effect.map(DateTime.formatIso));
   const requested = threads.restartedFor.pipe(Effect.map((request) => request !== null));
   const engine = (requestId: string) => ({ door: "engine" as const, actor: ACTOR, requestId });
 
-  const lose = Effect.fn("WorkRestart.lose")(function* (attempt: AttemptListing, detail: string) {
+  const lose = Effect.fn("WorkRestart.lose")(function* (attempt: OpenAttempt, detail: string) {
     const result = yield* record.execute(
       { type: "attempt.lost", id: attempt.id, detail },
       engine(`attempt-lost:${attempt.id}:${yield* startedAt}`),
@@ -296,7 +288,7 @@ const make = Effect.gen(function* () {
 
   /** Records one decision about an attempt, opening its request first when it is lost. */
   const settle = Effect.fn("WorkRestart.settle")(function* (
-    attempt: AttemptListing,
+    attempt: OpenAttempt,
     decision: Decision,
   ) {
     const opened =
@@ -309,22 +301,28 @@ const make = Effect.gen(function* () {
     };
   });
 
+  const resumeSettled = (threadId: ThreadId) =>
+    awaitResume(threadId).pipe(
+      logged("The work record could not wait for a continued run", { threadId }),
+      Effect.asVoid,
+    );
+
   /** Tells the seat about a worker found lost after its wake went out. */
   const tellSeat = Effect.fn("WorkRestart.tellSeat")(function* (item: RestartItem) {
-    const { seat } = yield* record.read(restartRoster());
+    const { seat } = yield* record.restartRoster;
     if (seat === null) return;
     const at = yield* startedAt;
     yield* sendToSeat({
       threadId: ThreadId.make(seat.threadId),
       key: `work-lost:${item.attempt}:${at}`,
-      text: `After the restart at ${at}, ${item.attempt} is lost: ${item.detail ?? "no reason recorded"}. A request is open in \`t3 work requests\`.`,
+      text: `After the restart at ${at}, ${item.attempt} is lost: ${item.detail ?? "no reason recorded"}. A request is open in \`t3-work requests\`.`,
       summary: `A worker is lost after the restart: ${item.attempt}`,
     });
   });
 
   /** Decides a cut run T3 is about to continue once its continuation settles, sent or not. */
   const watch = Effect.fn("WorkRestart.watch")(
-    function* (attempt: AttemptListing, threadId: ThreadId, source: OrchestrationV2Run) {
+    function* (attempt: OpenAttempt, threadId: ThreadId, source: OrchestrationV2Run) {
       yield* orchestrator.awaitRestartContinuation(source);
       const decision = yield* decide(threadId, source.id);
       if (decision === undefined) return;
@@ -341,7 +339,7 @@ const make = Effect.gen(function* () {
 
   /** What the pass does for one open attempt at start-up; undefined leaves it alone. */
   const atStart = Effect.fn("WorkRestart.atStart")(function* (
-    attempt: AttemptListing,
+    attempt: OpenAttempt,
     shell: OrchestrationV2ThreadShell | undefined,
   ) {
     if (attempt.threadId === null) return decided("unbound");
@@ -358,8 +356,8 @@ const make = Effect.gen(function* () {
     return yield* decide(shell.id, source.id);
   });
 
-  const reconcile = Effect.gen(function* () {
-    const roster = yield* record.read(restartRoster());
+  const pass = Effect.gen(function* () {
+    const roster = yield* record.restartRoster;
     // The seat is the pass's switch: retiring it turns the pass off.
     if (roster.seat === null) return undefined;
     const threadIds = roster.attempts.flatMap((attempt) =>
@@ -400,12 +398,31 @@ const make = Effect.gen(function* () {
       }),
     } satisfies SeatWake;
   }).pipe(
-    Effect.withSpan("WorkRestart.reconcile"),
+    Effect.withSpan("WorkRestart.pass"),
     // The restart note must still go to every other coordinator.
     logged("The work record's restart pass failed", {}),
   );
 
-  return WorkRestart.of({ reconcile, settled: FiberSet.awaitEmpty(watches) });
+  const reconcile = Effect.fn("WorkRestart.reconcile")(function* (
+    tell: (result: PassResult) => Effect.Effect<void>,
+  ) {
+    const presence = yield* record.presence;
+    if (presence === "late") {
+      yield* Effect.logInfo("The work record's program is not up yet; its check waits for it");
+      yield* FiberSet.run(
+        watches,
+        Effect.gen(function* () {
+          const up = yield* record.awaitProgram(LATEST);
+          if (!up) yield* Effect.logWarning("The work record's program did not come up in time");
+          yield* tell({ seat: up ? yield* pass : undefined, late: true });
+        }),
+      );
+      return;
+    }
+    yield* tell({ seat: presence === "here" ? yield* pass : undefined, late: false });
+  });
+
+  return WorkRestart.of({ reconcile, resumeSettled, settled: FiberSet.awaitEmpty(watches) });
 });
 
 export const layer = Layer.effect(WorkRestart, make);

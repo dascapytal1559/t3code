@@ -1,17 +1,16 @@
 #!/usr/bin/env node
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import * as Config from "effect/Config";
+import * as Cause from "effect/Cause";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
-import * as Option from "effect/Option";
-import * as Path from "effect/Path";
+import * as References from "effect/References";
 import * as Runtime from "effect/Runtime";
-import * as Schema from "effect/Schema";
-import { Command, Flag } from "effect/cli";
+import { Command } from "effect/cli";
 
+import { homeOf, locationFlags, print, report, stateDirOf, WorkCommandFailed } from "./cli.ts";
 import * as Launcher from "./launcher.ts";
+import { recordCommands } from "./recordCommands.ts";
 import { serve } from "./serve.ts";
 
 declare const __T3_WORK_COMMIT__: string | undefined;
@@ -19,65 +18,20 @@ declare const __T3_WORK_COMMIT__: string | undefined;
 /** The commit this was built from; "source" when it runs unbuilt. */
 const COMMIT = typeof __T3_WORK_COMMIT__ === "string" ? __T3_WORK_COMMIT__ : "source";
 
-class WorkProgramNotReady extends Schema.TaggedError<WorkProgramNotReady>()("WorkProgramNotReady", {
-  detail: Schema.String,
-}) {
-  override get message(): string {
-    return this.detail;
-  }
-}
-
-/** Exit 1, with the reason already said. */
-class WorkProgramUnwell extends Schema.TaggedError<WorkProgramUnwell>()("WorkProgramUnwell", {
-  cause: Schema.optional(Schema.Defect()),
-}) {
-  override readonly [Runtime.errorReported] = false;
-}
-
-const homeFlag = Flag.String("base-dir").pipe(
-  Flag.withDescription("The T3 home whose record this is (equivalent to T3CODE_HOME)."),
-  Flag.optional,
-);
-
-const homeOf = Effect.fn("work.homeOf")(function* (flag: Option.Option<string>) {
-  const path = yield* Path.Path;
-  const fs = yield* FileSystem.FileSystem;
-  const fromEnvironment = yield* Config.String("T3CODE_HOME").pipe(Config.option);
-  const home = Option.getOrUndefined(Option.orElse(flag, () => fromEnvironment));
-  if (home === undefined || home.trim() === "") {
-    return yield* new WorkProgramNotReady({
-      detail: "Name the T3 home this is for with --base-dir.",
-    });
-  }
-  const resolved = path.resolve(home);
-  if (!(yield* fs.exists(resolved))) {
-    return yield* new WorkProgramNotReady({ detail: `There is no folder ${resolved}.` });
-  }
-  return resolved;
-});
-
-/** Says what went wrong in one sentence. The program's own log keeps the whole cause. */
-const plainly = <A, E extends { readonly message: string }, R>(effect: Effect.Effect<A, E, R>) =>
-  effect.pipe(
-    Effect.tapError((error) => Console.error(error.message)),
-    Effect.mapError((cause) => new WorkProgramUnwell({ cause })),
-  );
-
-const serveCommand = Command.make("serve", { baseDir: homeFlag }).pipe(
+const serveCommand = Command.make("serve", { baseDir: locationFlags.baseDir }).pipe(
   Command.withDescription(
     "Open the record and answer for it until stopped. The launcher runs this.",
   ),
   Command.withHandler(({ baseDir }) =>
     Effect.gen(function* () {
-      const path = yield* Path.Path;
       const home = yield* homeOf(baseDir);
-      yield* serve({ stateDir: path.join(home, "userdata"), build: COMMIT });
+      yield* serve({ stateDir: yield* stateDirOf(home), build: COMMIT });
       return yield* Effect.never;
     }),
   ),
 );
 
-const installCommand = Command.make("install", { baseDir: homeFlag }).pipe(
+const installCommand = Command.make("install", { baseDir: locationFlags.baseDir }).pipe(
   Command.withDescription(
     "Install this build and have the Mac's launcher keep it running. Run it again with a newer build to update: the program is away for about half a second.",
   ),
@@ -85,7 +39,7 @@ const installCommand = Command.make("install", { baseDir: homeFlag }).pipe(
     Effect.gen(function* () {
       const home = yield* homeOf(baseDir);
       if (COMMIT === "source") {
-        return yield* new WorkProgramNotReady({
+        return yield* new WorkCommandFailed({
           detail:
             "Build it first: `vp run --filter @t3tools/work build`, then run dist/t3-work.mjs.",
         });
@@ -104,11 +58,11 @@ const installCommand = Command.make("install", { baseDir: homeFlag }).pipe(
           `Launcher job: ${job.label} (${done.plist})`,
         ].join("\n"),
       );
-    }).pipe(plainly),
+    }).pipe(report({ baseDir, json: false })),
   ),
 );
 
-const uninstallCommand = Command.make("uninstall", { baseDir: homeFlag }).pipe(
+const uninstallCommand = Command.make("uninstall", { baseDir: locationFlags.baseDir }).pipe(
   Command.withDescription(
     "Stop the program and take out its launcher job, its command and its builds. The record stays.",
   ),
@@ -117,23 +71,15 @@ const uninstallCommand = Command.make("uninstall", { baseDir: homeFlag }).pipe(
       const home = yield* homeOf(baseDir);
       yield* Launcher.uninstall({ home, job: yield* Launcher.liveJob });
       yield* Console.log("The program is gone. The record and its backups are where they were.");
-    }).pipe(plainly),
+    }).pipe(report({ baseDir, json: false })),
   ),
 );
 
-const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
-
-const statusCommand = Command.make("status", {
-  baseDir: homeFlag,
-  json: Flag.Boolean("json").pipe(
-    Flag.withDescription("Print JSON instead of text."),
-    Flag.withDefault(false),
-  ),
-}).pipe(
+const statusCommand = Command.make("status", locationFlags).pipe(
   Command.withDescription("Say whether the program is up and well. Exits 1 when it is not."),
-  Command.withHandler(({ baseDir, json }) =>
+  Command.withHandler((flags) =>
     Effect.gen(function* () {
-      const home = yield* homeOf(baseDir);
+      const home = yield* homeOf(flags.baseDir);
       const found = yield* Launcher.status({ home, job: yield* Launcher.liveJob });
       const up =
         found.program === null
@@ -145,15 +91,14 @@ const statusCommand = Command.make("status", {
           : [
               `Last check ${found.check.lastCheckedAt ?? "never"}, ${found.check.findings} findings open.`,
             ];
-      yield* Console.log(
-        json ? yield* encodeJson(found) : [up, ...check, ...found.problems].join("\n"),
-      );
+      yield* print(flags, found, () => [up, ...check, ...found.problems]);
       return found.ok;
     }).pipe(
-      plainly,
+      report(flags),
+      // Exit 1, with the reasons already said.
       Effect.filterOrFail(
         (ok) => ok,
-        () => new WorkProgramUnwell(),
+        () => new WorkCommandFailed({ detail: "The program is not well." }),
       ),
     ),
   ),
@@ -161,8 +106,27 @@ const statusCommand = Command.make("status", {
 
 Command.run(
   Command.make("t3-work").pipe(
-    Command.withDescription("The work record's own program."),
-    Command.withSubcommands([serveCommand, installCommand, uninstallCommand, statusCommand]),
+    Command.withDescription(
+      "Read and change the work record: the tasks, what each waits on, and the questions put to the user. Its own program keeps it; `install` sets that up and `status` says how it is.",
+    ),
+    Command.withSubcommands([
+      ...recordCommands,
+      statusCommand,
+      installCommand,
+      uninstallCommand,
+      serveCommand,
+    ]),
   ),
   { version: COMMIT },
-).pipe(Effect.scoped, Effect.provide(NodeServices.layer), NodeRuntime.runMain);
+).pipe(
+  Effect.scoped,
+  Effect.provide(NodeServices.layer),
+  // runMain reports with console.log, which would corrupt --json on stdout.
+  Effect.tapCause((cause) =>
+    Cause.hasInterruptsOnly(cause) || !Runtime.getErrorReported(Cause.squash(cause))
+      ? Effect.void
+      : Effect.logError(cause),
+  ),
+  Effect.provideService(References.LogToStderr, true),
+  NodeRuntime.runMain({ disableErrorReporting: true }),
+);

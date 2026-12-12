@@ -9,6 +9,13 @@ export interface SeatWake {
   readonly text: string | null;
 }
 
+export interface PassResult {
+  /** Undefined with no seat, or when the pass could not run. */
+  readonly seat: SeatWake | undefined;
+  /** Startup went on without the pass, so T3 may have continued cut turns by now. */
+  readonly late: boolean;
+}
+
 /**
  * Fork: the work record's pass at each server start. It finds the workers a restart cut that T3
  * cannot continue, nudges each once, and tells the seat what it found. Built in
@@ -18,9 +25,15 @@ export interface SeatWake {
 export class WorkRestart extends Context.Service<
   WorkRestart,
   {
-    /** Runs the pass for this server start: the seat's wake, or undefined with no seat. */
-    readonly reconcile: Effect.Effect<SeatWake | undefined>;
-    /** Waits until each continuation the pass is watching has settled and been decided. */
+    /**
+     * Runs the pass for this server start, then `tell`. While the record's program is not up yet
+     * it returns, so startup goes on, and does both once the program answers; after ten minutes
+     * without it, `tell` runs alone.
+     */
+    readonly reconcile: (tell: (result: PassResult) => Effect.Effect<void>) => Effect.Effect<void>;
+    /** Waits until T3 has continued this thread's cut turn, or has decided not to. */
+    readonly resumeSettled: (threadId: ThreadId) => Effect.Effect<void>;
+    /** Waits until every worker the pass is watching is decided, and a late pass has ended. */
     readonly settled: Effect.Effect<void>;
   }
 >()("t3/work/WorkRestart") {}

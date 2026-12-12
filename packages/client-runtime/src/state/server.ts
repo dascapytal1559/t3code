@@ -2014,9 +2014,9 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.phonePushSubscribeStatus,
       idleTtlMs: 0,
     }),
-    /** Fork: the work record's page, sent again whenever the record changes. */
-    workView: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
-      label: "environment-data:server:work-view",
+    /** Fork: the work record's page, sent again when the record changes, goes away or returns. */
+    workPage: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:work-page",
       tag: WS_METHODS.workSubscribe,
       idleTtlMs: 0,
     }),
