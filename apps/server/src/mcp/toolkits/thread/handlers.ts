@@ -8,6 +8,7 @@ import {
   type RunId,
   OrchestratorMcpFailure,
   type OrchestrationV2Command,
+  threadNextModelSelection,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -332,12 +333,13 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
         const {
           projection: { thread },
         } = yield* readThread(input.threadId);
+        const modelSelection = threadNextModelSelection(thread);
         const provider = (yield* ProviderRegistry.ProviderRegistry.pipe(
           Effect.flatMap((registry) => registry.getProviders),
-        )).find((candidate) => candidate.instanceId === thread.modelSelection.instanceId);
+        )).find((candidate) => candidate.instanceId === modelSelection.instanceId);
         return {
           threadId: thread.id,
-          modelSelection: thread.modelSelection,
+          modelSelection,
           runtimeMode: thread.runtimeMode,
           effectiveRuntimeMode: providerRuntimeMode(
             thread.runtimeMode,
@@ -359,6 +361,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
         let sequence = 0;
         if (input.modelSelection !== undefined) {
           const modelSelection = input.modelSelection;
+          const held = threadNextModelSelection(thread);
           const providers = yield* (yield* ProviderRegistry.ProviderRegistry).getProviders;
           yield* refuseAgentModePick({
             callerRuntimeMode: (yield* readCaller()).limits.runtimeMode,
@@ -366,10 +369,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
             descriptors: providerOptionDescriptors(
               providers.find((provider) => provider.instanceId === modelSelection.instanceId),
             ),
-            held:
-              thread.modelSelection.instanceId === modelSelection.instanceId
-                ? thread.modelSelection.options
-                : undefined,
+            held: held.instanceId === modelSelection.instanceId ? held.options : undefined,
           });
           const type = modelSelectionCommandType(thread.providerInstanceId, modelSelection);
           sequence = (yield* threads
