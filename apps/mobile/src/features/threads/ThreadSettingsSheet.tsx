@@ -1360,7 +1360,8 @@ function ThreadSettingsMainContent(props: {
       contentInsetAdjustmentBehavior="automatic"
       data={listItems}
       estimatedItemSize={ROW_MIN_HEIGHT.item}
-      extraData={animationsReady}
+      // Rows re-render only for this. A stale press handler would work from an old bar height.
+      extraData={renderCatalogItem}
       getItemType={(item) =>
         item.kind === "model" && item.showProvider ? "favoriteModel" : item.kind
       }
