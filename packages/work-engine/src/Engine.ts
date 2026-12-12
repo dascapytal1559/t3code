@@ -5,6 +5,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
 
+import { applyAttemptCommand, closeAttemptOfTask, hasAttempts } from "./attempts.ts";
 import { sha256 } from "./backlog/holdRecords.ts";
 import { importBacklog } from "./backlog/importBacklog.ts";
 import {
@@ -120,6 +121,7 @@ const apply = Effect.fnUntraced(function* (
       const task = yield* openTask(ctx, command.slug);
       yield* checkOwnCommand(task.slug, task.kind, command.type);
       yield* closeTask(ctx, task.id, command.closedOn);
+      yield* closeAttemptOfTask(ctx, task.id);
       return { slug: task.slug, id: task.id };
     }
     case "task.reopen": {
@@ -150,6 +152,12 @@ const apply = Effect.fnUntraced(function* (
     case "task.remove": {
       const task = yield* openTask(ctx, command.slug);
       yield* checkOwnCommand(task.slug, task.kind, command.type);
+      if (yield* hasAttempts(ctx, task.id)) {
+        return yield* refuse(
+          "had-a-worker",
+          `"${task.slug}" has had a worker, so it is not a mistake to take back. Close it with task.done.`,
+        );
+      }
       const blocked = yield* sql<{ readonly slug: string }>`
         SELECT tasks.slug FROM links JOIN tasks ON tasks.id = links.task_id
         WHERE links.target_id = ${task.id} AND tasks.state != 'done'
@@ -402,6 +410,15 @@ const apply = Effect.fnUntraced(function* (
     case "review.move":
     case "review.end":
       return yield* applyExperimentCommand(ctx, command);
+    case "agent.register":
+    case "agent.retire":
+    case "attempt.open":
+    case "attempt.bind":
+    case "attempt.close":
+    case "attempt.adopt":
+    case "attempt.lost":
+    case "restart.record":
+      return yield* applyAttemptCommand(ctx, command);
   }
 });
 

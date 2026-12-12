@@ -9,11 +9,21 @@ import * as TestClock from "effect/testing/TestClock";
 import { exportBacklog } from "./backlog/exportBacklog.ts";
 import { encodeReason, sha256 } from "./backlog/holdRecords.ts";
 import { planImport } from "./backlog/importBacklog.ts";
-import type { CommandMeta, WorkCommand } from "./commands.ts";
+import { listAttempts, listRestarts, seatAgent } from "./attempts.ts";
+import type { CommandMeta, RestartItem, WorkCommand } from "./commands.ts";
 import { execute } from "./Engine.ts";
 import { migrate } from "./Migrations.ts";
 import Migration0001 from "./migrations/0001_Record.ts";
-import { listDecisions, listEvents, listTasks, readyTasks, showTask, workView } from "./queries.ts";
+import Migration0002 from "./migrations/0002_Experiments.ts";
+import {
+  listDecisions,
+  listEvents,
+  listRequests,
+  listTasks,
+  readyTasks,
+  showTask,
+  workView,
+} from "./queries.ts";
 import { listExperiments } from "./registry.ts";
 
 const emptyFile = Layer.effectDiscard(
@@ -820,4 +830,163 @@ it.effect("a record from before experiments keeps every task, link, wait and que
     assert.deepStrictEqual(yield* sql`PRAGMA foreign_key_check`, []);
     assert.deepStrictEqual(yield* exportBacklog(), { backlog: BACKLOG, archive: ARCHIVE });
   }).pipe(Effect.provide(emptyFile)),
+);
+
+const ship = (slug: string): WorkCommand => ({
+  type: "task.add",
+  slug,
+  title: "Ship it",
+  kind: "ship",
+});
+const engine = (command: WorkCommand) => cli(command, { door: "engine" });
+
+it.effect("an attempt opens before its launch, binds one thread, and ends with its task", () =>
+  Effect.gen(function* () {
+    yield* cli(ship("fix-login"));
+    const opened = yield* cli({ type: "attempt.open", slug: "fix-login" });
+    assert.deepStrictEqual(opened, { id: "fix-login#1", slug: "fix-login", n: 1 });
+    assert.strictEqual((yield* showTask("fix-login"))?.state, "in_flight");
+    // A launch retried after a crash binds the thread it returned again, and nothing changes.
+    yield* cli({ type: "attempt.bind", id: "fix-login#1", threadId: "thread-a" });
+    yield* cli({ type: "attempt.bind", id: "fix-login#1", threadId: "thread-a" });
+    assert.deepStrictEqual(
+      [
+        yield* refusal({ type: "attempt.bind", id: "fix-login#1", threadId: "thread-b" }),
+        yield* refusal({ type: "attempt.open", slug: "fix-login" }),
+        yield* refusal({ type: "attempt.adopt", slug: "fix-login", threadId: "thread-b" }),
+        yield* refusal({ type: "task.remove", slug: "fix-login" }),
+        yield* refusal({ type: "attempt.close", id: "fix-login#9", outcome: "done" }),
+      ],
+      [
+        "attempt-bound",
+        "already-has-attempt",
+        "already-has-attempt",
+        "had-a-worker",
+        "no-such-attempt",
+      ],
+    );
+    // A relaunch or a park ends the attempt; the next agent is a new one, on any thread.
+    yield* cli({ type: "attempt.close", id: "fix-login#1", outcome: "replaced" });
+    yield* cli({ type: "attempt.open", slug: "fix-login" });
+    yield* cli({ type: "attempt.bind", id: "fix-login#2", threadId: "thread-a" });
+    assert.strictEqual(
+      yield* refusal({ type: "attempt.close", id: "fix-login#1", outcome: "done" }),
+      "attempt-closed",
+    );
+    yield* cli({ type: "task.update", slug: "fix-login", kind: "scout" });
+    yield* cli({ type: "task.done", slug: "fix-login" });
+    const attempts = yield* listAttempts({ all: true });
+    assert.deepStrictEqual(
+      attempts.map((attempt) => [attempt.id, attempt.threadId, attempt.outcome]),
+      [
+        ["fix-login#2", "thread-a", "done"],
+        ["fix-login#1", "thread-a", "replaced"],
+      ],
+    );
+    // A later task of the same name never reuses a launch key, which would hand back a thread.
+    yield* cli(ship("fix-login"));
+    assert.strictEqual((yield* cli({ type: "attempt.open", slug: "fix-login" })).id, "fix-login#3");
+    // A launch that never took puts its work back in the queue.
+    yield* cli({ type: "attempt.close", id: "fix-login#3", outcome: "abandoned" });
+    assert.strictEqual((yield* showTask("fix-login"))?.state, "queued");
+  }).pipe(Effect.provide(record)),
+);
+
+it.effect("the seat is one coordinator, and never a worker's thread", () =>
+  Effect.gen(function* () {
+    yield* cli(ship("scout-a"));
+    yield* cli({ type: "attempt.adopt", slug: "scout-a", threadId: "worker-thread" });
+    yield* cli({ type: "attempt.adopt", slug: "scout-a", threadId: "worker-thread" });
+    assert.strictEqual((yield* showTask("scout-a"))?.state, "in_flight");
+    const seat = { type: "agent.register", id: "firstmate", kind: "coordinator" } as const;
+    yield* cli({ ...seat, threadId: "seat-thread" });
+    yield* cli({ ...seat, threadId: "seat-thread" });
+    yield* cli(ship("scout-b"));
+    assert.deepStrictEqual(
+      [
+        yield* refusal({ ...seat, id: "other", threadId: "elsewhere" }),
+        yield* refusal({ ...seat, threadId: "worker-thread" }),
+        yield* refusal({ type: "attempt.adopt", slug: "scout-b", threadId: "seat-thread" }),
+        yield* refusal({ type: "attempt.adopt", slug: "scout-b", threadId: "worker-thread" }),
+      ],
+      ["seat-taken", "thread-has-attempt", "thread-is-seat", "thread-has-attempt"],
+    );
+    // The seat moves by registering again, and goes quiet when retired.
+    yield* cli({ ...seat, threadId: "new-seat-thread" });
+    assert.strictEqual((yield* seatAgent())?.threadId, "new-seat-thread");
+    yield* cli({ type: "agent.retire", id: "firstmate" });
+    assert.strictEqual(yield* seatAgent(), undefined);
+    assert.strictEqual(yield* refusal({ type: "agent.retire", id: "firstmate" }), "no-such-agent");
+  }).pipe(Effect.provide(record)),
+);
+
+it.effect("the start-up pass records what it did, and asks about a lost worker once", () =>
+  Effect.gen(function* () {
+    yield* cli(ship("cut-one"));
+    yield* cli({ type: "attempt.adopt", slug: "cut-one", threadId: "thread-c" });
+    const startedAt = "2026-12-21T03:08:04.788Z";
+    const pass = (items: ReadonlyArray<RestartItem>): WorkCommand => ({
+      type: "restart.record",
+      startedAt,
+      requested: true,
+      items,
+    });
+    yield* engine(pass([{ attempt: "cut-one#1", threadId: "thread-c", action: "resuming" }]));
+    const lost: WorkCommand = { type: "attempt.lost", id: "cut-one#1", detail: "Cut twice" };
+    const first = yield* engine(lost);
+    const again = yield* engine(lost);
+    assert.deepStrictEqual([first.opened, again.opened, again.id], [true, false, first.id]);
+    yield* engine(pass([{ attempt: "cut-one#1", threadId: "thread-c", action: "lost" }]));
+    const [restart] = yield* listRestarts();
+    assert.deepStrictEqual(
+      restart?.items.map((item) => item.action),
+      ["resuming", "lost"],
+    );
+    assert.deepStrictEqual(
+      (yield* listRequests({ open: true })).map((request) => [request.kind, request.key]),
+      [["attempt-lost", "cut-one#1"]],
+    );
+    assert.deepStrictEqual(
+      [
+        yield* refusal(lost, { door: "agent" }),
+        yield* refusal({ type: "attempt.open", slug: "cut-one" }, { door: "engine" }),
+        // A misspelt field is refused rather than dropped.
+        yield* refusal({ ...lost, detial: "x" } as WorkCommand),
+      ],
+      ["door-closed", "door-closed", "unknown-field"],
+    );
+  }).pipe(Effect.provide(record)),
+);
+
+it.effect(
+  "a record from before attempts keeps every request, each with a kind, one open per key",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* Migration0001;
+      yield* Migration0002;
+      yield* sql`CREATE TABLE work_migrations (id INTEGER PRIMARY KEY, name TEXT, applied_at TEXT)`;
+      yield* sql`INSERT INTO work_migrations VALUES (1, 'Record', '2026-12-11T00:00:00Z')`;
+      yield* sql`INSERT INTO work_migrations VALUES (2, 'Experiments', '2026-12-12T00:00:00Z')`;
+      yield* imported;
+      yield* check;
+      const held = sql`
+      SELECT id, kind, key, task_id, detail, opened_at, resolved_at, resolution
+      FROM requests ORDER BY id
+    `;
+      const before = yield* held;
+      yield* migrate();
+      assert.deepStrictEqual(yield* held, before);
+      assert.deepStrictEqual(yield* sql`PRAGMA foreign_key_check`, []);
+      const reopen = yield* Effect.exit(sql`
+      INSERT INTO requests (kind, key, detail, opened_at)
+      SELECT kind, key, detail, opened_at FROM requests WHERE resolved_at IS NULL LIMIT 1
+    `);
+      assert.strictEqual(before.length > 0 ? reopen._tag : "Failure", "Failure");
+      const kindless = yield* Effect.exit(sql`
+      INSERT INTO requests (key, detail, opened_at) VALUES ('k', 'd', '2026-12-12T00:00:00Z')
+    `);
+      assert.strictEqual(kindless._tag, "Failure");
+      assert.deepStrictEqual(yield* exportBacklog(), { backlog: BACKLOG, archive: ARCHIVE });
+    }).pipe(Effect.provide(emptyFile)),
 );

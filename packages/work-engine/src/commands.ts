@@ -10,7 +10,15 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { DATE_PATTERN, SLUG_PATTERN } from "./backlog/grammar.ts";
-import { DECISION_MODES, LINK_KINDS, REQUEST_KINDS, type WorkDoor } from "./model.ts";
+import {
+  AGENT_KINDS,
+  ATTEMPT_OUTCOMES,
+  DECISION_MODES,
+  LINK_KINDS,
+  REQUEST_KINDS,
+  RESTART_ACTIONS,
+  type WorkDoor,
+} from "./model.ts";
 
 const Slug = Schema.String.check(Schema.isPattern(SLUG_PATTERN), Schema.isMaxLength(120));
 const Day = Schema.String.check(Schema.isPattern(DATE_PATTERN));
@@ -179,6 +187,45 @@ export const ReviewMove = command("review.move", {
 });
 export const ReviewEnd = command("review.end", { slug: Slug, words: Words });
 
+/** A T3 thread id, as T3 wrote it. */
+const ThreadRef = Schema.String.check(Schema.isPattern(/^\S+$/), Schema.isMaxLength(256));
+/** `<slug>#<n>`, as attempt.open names it. */
+const AttemptId = Schema.String.check(
+  Schema.isPattern(new RegExp(`${SLUG_PATTERN.source.slice(0, -1)}#[1-9][0-9]*$`)),
+  Schema.isMaxLength(130),
+);
+/** An instant as T3 writes one, to the millisecond. */
+const Instant = Schema.String.check(
+  Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/),
+);
+
+export const AgentRegister = command("agent.register", {
+  id: Slug,
+  kind: Schema.Literals(AGENT_KINDS),
+  threadId: ThreadRef,
+});
+export const AgentRetire = command("agent.retire", { id: Slug });
+export const AttemptOpen = command("attempt.open", { slug: Slug });
+export const AttemptBind = command("attempt.bind", { id: AttemptId, threadId: ThreadRef });
+export const AttemptClose = command("attempt.close", {
+  id: AttemptId,
+  outcome: Schema.Literals(ATTEMPT_OUTCOMES),
+});
+export const AttemptAdopt = command("attempt.adopt", { slug: Slug, threadId: ThreadRef });
+export const AttemptLost = command("attempt.lost", { id: AttemptId, detail: Line });
+export const RestartItem = Schema.Struct({
+  attempt: AttemptId,
+  threadId: Schema.NullOr(ThreadRef),
+  action: Schema.Literals(RESTART_ACTIONS),
+  detail: Schema.optional(Line),
+});
+export type RestartItem = typeof RestartItem.Type;
+export const RestartRecord = command("restart.record", {
+  startedAt: Instant,
+  requested: Schema.Boolean,
+  items: Schema.Array(RestartItem),
+});
+
 /** The closed list: nothing changes the record except one of these. */
 export const WorkCommand = Schema.Union([
   TaskAdd,
@@ -208,6 +255,14 @@ export const WorkCommand = Schema.Union([
   ReviewRun,
   ReviewMove,
   ReviewEnd,
+  AgentRegister,
+  AgentRetire,
+  AttemptOpen,
+  AttemptBind,
+  AttemptClose,
+  AttemptAdopt,
+  AttemptLost,
+  RestartRecord,
 ]);
 export type WorkCommand = typeof WorkCommand.Type;
 export type WorkCommandType = WorkCommand["type"];
@@ -232,7 +287,8 @@ const DOOR_COMMANDS: Record<WorkDoor, "all" | ReadonlySet<WorkCommandType>> = {
   cli: "all",
   app: new Set(),
   agent: new Set(),
-  engine: new Set(["record.check"]),
+  // The server's own pass at start-up: what it found, and the workers it cannot bring back.
+  engine: new Set(["record.check", "attempt.lost", "restart.record"]),
 };
 
 export const doorAllows = (door: WorkDoor, type: WorkCommandType): boolean => {
@@ -255,8 +311,9 @@ const decode = Schema.decodeUnknownEffect(WorkCommand);
 const decodeStrictly = Schema.decodeUnknownEffect(WorkCommand, { onExcessProperty: "error" });
 
 // The older commands drop a field they do not know, and scripts may lean on that.
+const STRICT_PREFIXES = ["experiment.", "review.", "agent.", "attempt.", "restart."];
 const isStrict = (type: WorkCommandType) =>
-  type.startsWith("experiment.") || type.startsWith("review.");
+  STRICT_PREFIXES.some((prefix) => type.startsWith(prefix));
 
 /** Every door's way from raw input to a command, so a misspelt field is refused at each. */
 export const decodeCommand = Effect.fnUntraced(function* (input: unknown) {

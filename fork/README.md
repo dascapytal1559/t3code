@@ -4769,6 +4769,14 @@ nothing writes it by itself.
   history. The engine stores the switches and never reads the files: FirstMate
   compares them. `t3 work experiments` lists what is on, what is owed and what
   is late.
+- **Workers.** An attempt is one try at a task by one worker in one T3
+  thread. It opens before the launch, so its id can be the launch's
+  idempotency key; it binds the thread the launch returns, and closes with how
+  it ended. A task has at most one open attempt, and so does a thread. A task
+  that ever had a worker is never removed, so a launch key is never used
+  twice. The coordinator's seat is one registered thread that is never a
+  worker's. `t3 work attempts`, `t3 work seat` and `t3 work restarts` show
+  them. Nothing in T3 acts on them yet.
 - **Late is computed, never stored.** A review is late once its day has ended
   with nothing recorded, whether or not anything ran. A schedule's day runs
   from 06:00 to the next 06:00 (`day.ts`), because checks run in the night,

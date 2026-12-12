@@ -5,6 +5,12 @@ import {
   type WorkReviewDetail,
   type WorkReviewSchedule,
 } from "@t3tools/contracts/work";
+import {
+  type AttemptListing,
+  listAttempts,
+  listRestarts,
+  seatAgent,
+} from "@t3tools/work-engine/attempts";
 import { exportBacklog } from "@t3tools/work-engine/exportBacklog";
 import {
   type CommandMeta,
@@ -480,6 +486,71 @@ const requestsCommand = Command.make("requests", {
   ),
 );
 
+const attemptLines = (attempts: ReadonlyArray<AttemptListing>) => {
+  const width = Math.max(0, ...attempts.map((attempt) => attempt.id.length));
+  return attempts.map(
+    (attempt) =>
+      `${attempt.id.padEnd(width)}  ${(attempt.outcome ?? "open").padEnd(9)}  ${attempt.threadId ?? "not launched"}  opened ${attempt.openedAt}${attempt.closedAt === null ? "" : `, closed ${attempt.closedAt}`}`,
+  );
+};
+
+const attemptsCommand = Command.make("attempts", {
+  ...locationFlags,
+  all: Flag.Boolean("all").pipe(
+    Flag.withDescription("Include the attempts that ended, newest first after the open ones."),
+    Flag.withDefault(false),
+  ),
+  limit: limitFlag(200),
+}).pipe(
+  Command.withDescription(
+    "List workers' attempts: one try at a task by one agent in one T3 thread.",
+  ),
+  Command.withHandler((flags) =>
+    read(flags, listAttempts({ all: flags.all, limit: flags.limit }), (attempts) =>
+      attempts.length === 0 ? ["Nothing."] : attemptLines(attempts),
+    ),
+  ),
+);
+
+const restartsCommand = Command.make("restarts", { ...locationFlags, limit: limitFlag(10) }).pipe(
+  Command.withDescription(
+    "List the T3 server starts the record checked its workers at, newest first, with what it did for each worker it did not leave alone.",
+  ),
+  Command.withHandler((flags) =>
+    read(flags, listRestarts({ limit: flags.limit }), (restarts) =>
+      restarts.length === 0
+        ? ["Nothing."]
+        : restarts.flatMap((restart) => [
+            `${restart.startedAt}${restart.requested ? " (requested)" : ""}: ${restart.items.length === 0 ? "every worker left alone" : `${restart.items.length} noted`}`,
+            ...restart.items.map(
+              (item) =>
+                `  ${item.attempt}  ${item.action}${item.detail === undefined ? "" : `: ${item.detail}`}`,
+            ),
+          ]),
+    ),
+  ),
+);
+
+const seatCommand = Command.make("seat", locationFlags).pipe(
+  Command.withDescription("Show the coordinator's seat and the workers it supervises."),
+  Command.withHandler((flags) =>
+    read(
+      flags,
+      Effect.all({
+        seat: seatAgent().pipe(Effect.map((seat) => seat ?? null)),
+        attempts: listAttempts(),
+      }),
+      ({ seat, attempts }) => [
+        seat === null
+          ? "No seat is registered."
+          : `Seat: ${seat.id}, thread ${seat.threadId}, since ${seat.registeredAt}`,
+        `Open attempts: ${attempts.length}`,
+        ...attemptLines(attempts).map((line) => `  ${line}`),
+      ],
+    ),
+  ),
+);
+
 const eventsCommand = Command.make("events", {
   ...locationFlags,
   command: Flag.String("command").pipe(
@@ -707,6 +778,9 @@ export const workCommand = Command.make("work").pipe(
     decisionsCommand,
     experimentsCommand,
     requestsCommand,
+    attemptsCommand,
+    restartsCommand,
+    seatCommand,
     eventsCommand,
     healthCommand,
     doCommand,

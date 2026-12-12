@@ -7,6 +7,10 @@
       "types": "./src/Engine.ts",
       "import": "./src/Engine.ts"
     },
+    "./attempts": {
+      "types": "./src/attempts.ts",
+      "import": "./src/attempts.ts"
+    },
     "./commands": {
       "types": "./src/commands.ts",
       "import": "./src/commands.ts"

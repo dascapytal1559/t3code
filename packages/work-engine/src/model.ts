@@ -15,8 +15,46 @@ export type LinkKind = (typeof LINK_KINDS)[number];
 export const DECISION_MODES = ["answered", "released", "key-released", "key-closed"] as const;
 export type DecisionMode = (typeof DECISION_MODES)[number];
 
-export const REQUEST_KINDS = ["invariant"] as const;
+/** `attempt-lost`: a worker's thread the record cannot bring back by itself. */
+export const REQUEST_KINDS = ["invariant", "attempt-lost"] as const;
 export type RequestKind = (typeof REQUEST_KINDS)[number];
+
+/** The agents the record knows by name. A coordinator is firstmate's seat. */
+export const AGENT_KINDS = ["coordinator"] as const;
+export type AgentKind = (typeof AGENT_KINDS)[number];
+
+/** `adopted`: a worker that was already running when the record first heard of it. */
+export const ATTEMPT_ORIGINS = ["spawn", "adopted"] as const;
+export type AttemptOrigin = (typeof ATTEMPT_ORIGINS)[number];
+
+/**
+ * How an attempt ended. `abandoned`: its launch never took, so its task goes back to the queue.
+ * `replaced`: a new agent took over. `parked`: the lane waits for review with no agent.
+ */
+export const ATTEMPT_OUTCOMES = [
+  "done",
+  "stopped",
+  "abandoned",
+  "replaced",
+  "parked",
+  "lost",
+] as const;
+export type AttemptOutcome = (typeof ATTEMPT_OUTCOMES)[number];
+
+/**
+ * What a server start's pass found or did for one open attempt; attempts it left alone are not
+ * listed. `resuming` is followed by a later item once T3's own continuation settles.
+ */
+export const RESTART_ACTIONS = [
+  "resuming",
+  "resumed",
+  "held",
+  "nudged",
+  "lost",
+  "archived",
+  "unbound",
+] as const;
+export type RestartAction = (typeof RESTART_ACTIONS)[number];
 
 /** Where a command came in. `engine` is the record's own checker. */
 export const WORK_DOORS = ["cli", "app", "agent", "engine"] as const;
@@ -125,6 +163,35 @@ export interface RequestRow {
   readonly opened_at: string;
   readonly resolved_at: string | null;
   readonly resolution: string | null;
+}
+
+export interface AgentRow {
+  readonly id: string;
+  readonly kind: AgentKind;
+  readonly thread_id: string;
+  readonly registered_at: string;
+  readonly retired_at: string | null;
+}
+
+export interface AttemptRow {
+  /** `<slug>#<n>`, and the launch's `clientRequestId`, so a repeated launch returns its thread. */
+  readonly id: string;
+  readonly task_id: number;
+  readonly n: number;
+  readonly origin: AttemptOrigin;
+  readonly thread_id: string | null;
+  readonly opened_at: string;
+  readonly bound_at: string | null;
+  readonly closed_at: string | null;
+  readonly outcome: AttemptOutcome | null;
+}
+
+export interface ServerStartRow {
+  readonly started_at: string;
+  readonly reconciled_at: string;
+  readonly requested: number;
+  /** JSON: the pass's items, in the order they were recorded. */
+  readonly outcome: string;
 }
 
 export interface EventRow {
