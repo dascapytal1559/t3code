@@ -846,7 +846,12 @@ it.effect("an attempt opens before its launch, binds one thread, and ends with i
   Effect.gen(function* () {
     yield* cli(ship("fix-login"));
     const opened = yield* cli({ type: "attempt.open", slug: "fix-login" });
-    assert.deepStrictEqual(opened, { id: "fix-login#1", slug: "fix-login", n: 1 });
+    assert.deepStrictEqual(opened, {
+      id: "fix-login#1",
+      slug: "fix-login",
+      n: 1,
+      started: true,
+    });
     assert.strictEqual((yield* showTask("fix-login"))?.state, "in_flight");
     // A launch retried after a crash binds the thread it returned again, and nothing changes.
     yield* cli({ type: "attempt.bind", id: "fix-login#1", threadId: "thread-a" });
@@ -901,6 +906,29 @@ it.effect("an attempt opens before its launch, binds one thread, and ends with i
     // A launch that never took puts its work back in the queue.
     yield* cli({ type: "attempt.close", id: "fix-login#3", outcome: "abandoned" });
     assert.strictEqual((yield* showTask("fix-login"))?.state, "queued");
+  }).pipe(Effect.provide(record)),
+);
+
+it.effect("a night counts work a worker took off the queue as started, once", () =>
+  Effect.gen(function* () {
+    const started = Effect.map(workView(), (view) => view.health.nights.at(-1)?.started);
+    yield* at("2026-12-12T22:00:00Z");
+    for (const slug of ["by-hand", "opened", "adopted"]) yield* cli(ship(slug));
+    yield* cli({ type: "task.start", slug: "by-hand" });
+    yield* cli({ type: "attempt.open", slug: "opened" });
+    yield* cli({ type: "attempt.adopt", slug: "adopted", threadId: "thread-a" });
+    assert.strictEqual(yield* started, 3);
+    // A worker on work already running starts nothing new, whoever started it.
+    yield* cli({ type: "attempt.open", slug: "by-hand" });
+    yield* cli({ type: "attempt.adopt", slug: "adopted", threadId: "thread-a" });
+    yield* cli({ type: "attempt.close", id: "adopted#1", outcome: "replaced" });
+    yield* cli({ type: "attempt.open", slug: "adopted" });
+    assert.strictEqual(yield* started, 3);
+    // A launch that never took started nothing, and the one that replaces it did.
+    yield* cli({ type: "attempt.close", id: "opened#1", outcome: "abandoned" });
+    assert.strictEqual(yield* started, 2);
+    yield* cli({ type: "attempt.open", slug: "opened" });
+    assert.strictEqual(yield* started, 3);
   }).pipe(Effect.provide(record)),
 );
 

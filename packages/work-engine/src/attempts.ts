@@ -98,11 +98,13 @@ const nextAttempt = Effect.fnUntraced(function* (ctx: CommandContext, slug: stri
   return { n, id: `${slug}#${n}` };
 });
 
+/** Whether this moved the task out of the queue: a later worker on running work starts nothing. */
 const markInFlight = Effect.fnUntraced(function* (ctx: CommandContext, task: TaskRow) {
-  if (task.state === "in_flight") return;
+  if (task.state === "in_flight") return false;
   yield* ctx.sql`
     UPDATE tasks SET state = 'in_flight', rank = ${yield* nextRank(ctx)} WHERE id = ${task.id}
   `;
+  return true;
 });
 
 const threadTaken = Effect.fnUntraced(function* (
@@ -202,8 +204,7 @@ export const applyAttemptCommand = Effect.fnUntraced(function* (
         INSERT INTO attempts (id, task_id, n, origin, opened_at)
         VALUES (${id}, ${task.id}, ${n}, 'spawn', ${ctx.at})
       `;
-      yield* markInFlight(ctx, task);
-      return { id, slug: task.slug, n };
+      return { id, slug: task.slug, n, started: yield* markInFlight(ctx, task) };
     }
     case "attempt.adopt": {
       const { task, current } = yield* startableTask(ctx, command.slug);
@@ -220,8 +221,7 @@ export const applyAttemptCommand = Effect.fnUntraced(function* (
         INSERT INTO attempts (id, task_id, n, origin, thread_id, opened_at, bound_at)
         VALUES (${id}, ${task.id}, ${n}, 'adopted', ${command.threadId}, ${ctx.at}, ${ctx.at})
       `;
-      yield* markInFlight(ctx, task);
-      return { id, slug: task.slug, n };
+      return { id, slug: task.slug, n, started: yield* markInFlight(ctx, task) };
     }
     case "attempt.bind": {
       const attempt = yield* openAttempt(ctx, command.id);

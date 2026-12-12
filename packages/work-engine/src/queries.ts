@@ -447,9 +447,18 @@ const nights = Effect.fnUntraced(function* () {
   });
   const first = (yield* sql<{ readonly at: string | null }>`SELECT MIN(at) AS at FROM events`)[0]
     ?.at;
-  const events = yield* sql<{ readonly command: string; readonly at: string }>`
-    SELECT command, at FROM events
-    WHERE command IN ('task.start', 'task.done') AND at >= ${windows[0]!.from}
+  // Work starts by hand, or with the worker that took it off the queue if its launch took.
+  const events = yield* sql<{ readonly kind: "started" | "landed"; readonly at: string }>`
+    SELECT CASE command WHEN 'task.done' THEN 'landed' ELSE 'started' END AS kind, at FROM events
+    WHERE at >= ${windows[0]!.from} AND (
+      command IN ('task.start', 'task.done')
+      OR (
+        command IN ('attempt.open', 'attempt.adopt') AND json_extract(result, '$.started') = 1
+        AND json_extract(result, '$.id') NOT IN (
+          SELECT id FROM attempts WHERE outcome = 'abandoned'
+        )
+      )
+    )
   `;
   // Tasks that came in already closed. One the record closed itself is counted by its event.
   const closed = yield* sql<{ readonly closed_on: string; readonly count: number }>`
@@ -471,8 +480,8 @@ const nights = Effect.fnUntraced(function* () {
     const during = events.filter((event) => event.at >= window.from && event.at < window.to);
     return {
       night: window.night,
-      started: during.filter((event) => event.command === "task.start").length,
-      landed: during.filter((event) => event.command === "task.done").length,
+      started: during.filter((event) => event.kind === "started").length,
+      landed: during.filter((event) => event.kind === "landed").length,
       approximate: false,
     };
   });
