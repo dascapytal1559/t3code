@@ -423,6 +423,8 @@ export function layerWithRegistry<Error>(
         UsageOrigins.layerTest,
       ),
     ),
+    // Fork: the same settings instance, so a story's server action reads what its continuations read.
+    Layer.provideMerge(layerServerSettings),
     Layer.provide(options.databaseLayer ?? SqlitePersistence.layerMemory),
     Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
   );

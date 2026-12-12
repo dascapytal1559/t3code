@@ -10,8 +10,10 @@ import type * as Duration from "effect/Duration";
 import type * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 
+import type * as ServerSettingsService from "../../serverSettings.ts";
 import type * as Orchestrator from "../Orchestrator.ts";
 import type * as ProviderRuntimeRecoveryService from "../ProviderRuntimeRecoveryService.ts";
+import type * as ThreadManagementService from "../ThreadManagementService.ts";
 import type { CallMatcher, CallOutcome, Calls } from "./Calls.ts";
 import { summarize } from "./Match.ts";
 import { type ProviderEventBuilder, ProviderEvents } from "./ProviderEvents.ts";
@@ -33,7 +35,9 @@ export type RejectionTag = Orchestrator.OrchestratorV2Error["_tag"];
 /** Fork: the server services a `Story.act` step may use, and how they fail. */
 export type ActServices =
   | Orchestrator.OrchestratorV2
-  | ProviderRuntimeRecoveryService.ProviderRuntimeRecoveryService;
+  | ProviderRuntimeRecoveryService.ProviderRuntimeRecoveryService
+  | ThreadManagementService.ThreadManagementService
+  | ServerSettingsService.ServerSettingsService;
 export type ActError =
   | Orchestrator.OrchestratorV2Error
   | ProviderRuntimeRecoveryService.ProviderRuntimeRecoveryError;

@@ -26,7 +26,8 @@ a server flow is a Story test, and new tests use no `vi.mock`, `vi.doMock` or
 listed in `oxlint-plugin-t3code/fork-mock-soup-allowlist.json`, read beside
 upstream's legacy list in `vite.config.ts`; take a file off when it stops
 mocking. Upstream's Story DSL carries a few fork additions, each marked
-`Fork:`: `Story.act`, a send's `context` (the voice-mode `listening` mark), a
+`Fork:`: `Story.act` (its server action may use the thread service and the
+settings, which the replay harness exposes for it), a send's `context` (the voice-mode `listening` mark), a
 response's `createdBy` and `creationSource`, and `Provider.turnInterrupted`'s
 `retainRequests`. Upstream's own `senderThreadId` on a send replaced the fork's. Lint suppressions use
 upstream's form, `// oxlint-disable[-next-line] effecttsgo/<rule> -- reason`.
@@ -2383,6 +2384,13 @@ for example a run that was only waiting on background work nobody marked, the
 note goes out on its own as usual. So a pinned coordinator gets exactly one
 message per start that opens with the restart line, whether it was mid-turn or
 idle; an unpinned one T3 resumes gets upstream's resume message alone.
+
+When the work record has a seat registered ([Work record](#work-record)), the
+seat's note is the record's restart pass instead, pinned or not. It says what T3
+is continuing, what the pass nudged or found held, and what needs the seat, and
+ends with "Nothing needs you" when nothing does. It waits for the seat's resumed
+turn exactly as the pinned note does. Every other coordinator's note is
+unchanged.
 
 `t3_restart_status`, and the restart request and cancel tools that return the
 same status, report `serverStartedAt`: the ISO time the note quotes, set once
@@ -4776,7 +4784,19 @@ nothing writes it by itself.
   that ever had a worker is never removed, so a launch key is never used
   twice. The coordinator's seat is one registered thread that is never a
   worker's. `t3 work attempts`, `t3 work seat` and `t3 work restarts` show
-  them. Nothing in T3 acts on them yet.
+  them.
+- **At each server start** the record's pass (`work/WorkRestartLive.ts`)
+  checks the thread of each open attempt. T3 continues a cut turn itself, and
+  holds one that is snoozed, settled, stopped or waiting on an answer; the pass
+  leaves both alone. For a turn T3 has queued to continue, it waits until that
+  continuation settles, then decides. A cut turn T3 cannot continue gets one
+  nudge, keyed by the cut run, so another start sends nothing new. A turn the
+  restarts cut three times in five minutes, one whose nudge was cut too, and a
+  thread that is gone open an `attempt-lost` request instead; one found lost
+  after the seat's note went out reaches the seat as one more line. Killed
+  background work needs nothing: T3 already puts its own note into the
+  thread's next turn. The result goes into the seat's restart note and into
+  `t3 work restarts`. With no seat and no open attempt, the pass does nothing.
 - **Late is computed, never stored.** A review is late once its day has ended
   with nothing recorded, whether or not anything ran. A schedule's day runs
   from 06:00 to the next 06:00 (`day.ts`), because checks run in the night,
@@ -4844,7 +4864,8 @@ ones a merge can drop:
   and `work.subscribe` (`WS_METHODS` and `WsWorkSubscribeRpc`) in `rpc.ts`;
 - client runtime: `workSubscribe` in `rpc/client.ts` and `workView` in
   `state/server.ts`;
-- server: `WorkRecord.layer` and `WorkHttp.layer` in `server.ts`, the
+- server: `WorkRestartLive.layer` with `WorkRecord.layer`, and `WorkHttp.layer`,
+  in `server.ts`, the
   `work.subscribe` handler in `ws.ts`, its scope in `RpcAuthorization.ts` and
   its name in `RpcInstrumentation.ts`, the `work` branch in `binMain.ts` and
   `workCommand` in `binCli.ts`, `layerWorkToolkit` in `McpHttpServer.ts`,
@@ -4863,6 +4884,7 @@ ones a merge can drop:
 
 After each upstream merge, run `packages/work-engine`'s and `apps/work`'s tests,
 `apps/server/src/work/WorkRecord.test.ts`,
+`apps/server/src/orchestration-v2/story/specs/fork-work-restart.story.ts`,
 `apps/server/src/provider/AgentContextBudget.test.ts` and
 `apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts`, then open
 the Work page from the sidebar and from the command palette.

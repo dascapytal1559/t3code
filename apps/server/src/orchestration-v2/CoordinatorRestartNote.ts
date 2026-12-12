@@ -13,15 +13,17 @@ import {
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 
 import * as ServerSettingsService from "../serverSettings.ts";
+import * as WorkRestart from "../work/WorkRestart.ts";
 import { neverStarted } from "./RestartBackgroundNote.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 
 const MAX_NOTE_CREW = 10;
 
 /** Started and ended cancelled without a Stop: the restart cut it, as continueRestartedRun assumes. */
-function cutByRestart(thread: OrchestrationV2ThreadShell): boolean {
+export function cutByRestart(thread: OrchestrationV2ThreadShell): boolean {
   return (
     thread.status === "cancelled" &&
     thread.latestRunStartedAt != null &&
@@ -64,6 +66,37 @@ const loadRoster = Effect.gen(function* () {
   } satisfies Roster;
 });
 
+/** The last run that started, the one restartContinuationRun picks. */
+export function lastStartedRun(
+  runs: ReadonlyArray<OrchestrationV2Run>,
+): OrchestrationV2Run | undefined {
+  return runs.reduce<OrchestrationV2Run | undefined>(
+    (latest, run) =>
+      run.status !== "queued" && !neverStarted(run) && (!latest || runRanAfter(run, latest))
+        ? run
+        : latest,
+    undefined,
+  );
+}
+
+/** How every note to a coordinator opens; FirstMate matches it against t3_restart_status. */
+export function restartOpening(startedAt: string, requested: boolean): ReadonlyArray<string> {
+  return [
+    `The T3 server restarted at ${startedAt}.`,
+    ...(requested
+      ? []
+      : [
+          "No restart request was found. It may have crashed, been restarted by hand, or followed a machine restart or an app upgrade.",
+        ]),
+  ];
+}
+
+const asleep = (roster: Roster, coordinator: OrchestrationV2ThreadShell) =>
+  (coordinator.snoozedUntil != null &&
+    DateTime.toEpochMillis(coordinator.snoozedUntil) > roster.nowMs) ||
+  !resolveProjectSettings(roster.settings, coordinator.projectId).settings
+    .continueThreadsAfterServerUpdate;
+
 /**
  * The note a coordinator is owed for this server start, or undefined. A pinned one is owed one
  * even when busy or crewless. Beside a pin, an unpinned one needs a cut crew run, so stale
@@ -77,20 +110,12 @@ function owedNote(roster: Roster, coordinator: OrchestrationV2ThreadShell): stri
       ((roster.pinnedProjects.has(coordinator.projectId) ? cutCrew : crew).length === 0 ||
         coordinator.activeRunId !== null ||
         coordinator.status === "queued")) ||
-    (coordinator.snoozedUntil != null &&
-      DateTime.toEpochMillis(coordinator.snoozedUntil) > roster.nowMs) ||
-    !resolveProjectSettings(roster.settings, coordinator.projectId).settings
-      .continueThreadsAfterServerUpdate
+    asleep(roster, coordinator)
   )
     return undefined;
   const omitted = cutCrew.length - MAX_NOTE_CREW;
   return [
-    `The T3 server restarted at ${roster.startedAt}.`,
-    ...(roster.restartedFor === null
-      ? [
-          "No restart request was found. It may have crashed, been restarted by hand, or followed a machine restart or an app upgrade.",
-        ]
-      : []),
+    ...restartOpening(roster.startedAt, roster.restartedFor !== null),
     ...(cutCrew.length === 0
       ? ["None of your crew threads had a run interrupted."]
       : [
@@ -153,18 +178,25 @@ const resumePending = Effect.fn("CoordinatorRestartNote.resumePending")(function
   threadId: ThreadId,
 ) {
   const threads = yield* ThreadManagementService.ThreadManagementService;
-  const { runs } = yield* threads.getThreadRecords(threadId, ["runs"]);
-  const source = runs.reduce<OrchestrationV2Run | undefined>(
-    (latest, run) =>
-      run.status !== "queued" && !neverStarted(run) && (!latest || runRanAfter(run, latest))
-        ? run
-        : latest,
-    undefined,
-  );
+  const source = lastStartedRun((yield* threads.getThreadRecords(threadId, ["runs"])).runs);
   return source !== undefined && (yield* threads.restartContinuationPending(source));
 });
 
-let heldNotes: { readonly startedAt: string; readonly notes: Map<ThreadId, string> } | undefined;
+let heldNotes:
+  | {
+      readonly startedAt: string;
+      readonly notes: Map<ThreadId, string>;
+      /** The work record's seat, which hears the record's pass whether or not it is pinned. */
+      readonly seatId: ThreadId | undefined;
+    }
+  | undefined;
+
+/** The work record's pass, when the server runs it; undefined when no seat is registered. */
+const workSeatWake = Effect.gen(function* () {
+  const work = yield* Effect.serviceOption(WorkRestart.WorkRestart);
+  if (Option.isNone(work)) return undefined;
+  return yield* work.value.reconcile;
+});
 
 /**
  * A restart ends a coordinator's session, so server start sends each one it owes a note. A note
@@ -175,9 +207,18 @@ export const notifyCoordinators = Effect.fn("CoordinatorRestartNote.notifyCoordi
   function* () {
     const roster = yield* loadRoster;
     if (!roster) return;
-    heldNotes = { startedAt: roster.startedAt, notes: new Map() };
+    const seat = yield* workSeatWake;
+    heldNotes = { startedAt: roster.startedAt, notes: new Map(), seatId: seat?.threadId };
+    if (seat !== undefined && !roster.live.some((thread) => thread.id === seat.threadId)) {
+      yield* Effect.logWarning("The work record's seat is not a live thread", seat);
+    }
     for (const coordinator of roster.live) {
-      const text = owedNote(roster, coordinator);
+      const text =
+        coordinator.id === seat?.threadId
+          ? asleep(roster, coordinator)
+            ? undefined
+            : seat.text
+          : owedNote(roster, coordinator);
       if (text === undefined) continue;
       const resuming = yield* resumePending(coordinator.id).pipe(Effect.orElseSucceed(() => false));
       if (resuming) heldNotes.notes.set(coordinator.id, text);
@@ -199,15 +240,18 @@ const heldNote = Effect.fn("CoordinatorRestartNote.heldNote")(function* (threadI
   return { startedAt, text };
 });
 
-/** The note that opens a pinned coordinator's resumed turn, or undefined for any other thread. */
+const hearsNote = (thread: { readonly id: ThreadId; readonly coordinator?: boolean | undefined }) =>
+  thread.coordinator === true || thread.id === heldNotes?.seatId;
+
+/** The note that opens a pinned coordinator's or the seat's resumed turn; undefined otherwise. */
 export const resumedCoordinatorNote = Effect.fn("CoordinatorRestartNote.resumedCoordinatorNote")(
   function* (thread: { readonly id: ThreadId; readonly coordinator?: boolean | undefined }) {
-    if (thread.coordinator !== true) return undefined;
+    if (!hearsNote(thread)) return undefined;
     return (yield* heldNote(thread.id)).text;
   },
 );
 
-/** A pinned coordinator whose restart continuation declined still gets its note. */
+/** A pinned coordinator or the seat whose restart continuation declined still gets its note. */
 export const notifyCoordinatorUnlessResumed = Effect.fn(
   "CoordinatorRestartNote.notifyCoordinatorUnlessResumed",
 )(
@@ -216,8 +260,7 @@ export const notifyCoordinatorUnlessResumed = Effect.fn(
     const { thread, messages } = yield* threads.getThreadRecords(threadId, ["messages"], {
       messageIds: [resumeMessageId],
     });
-    if (thread.coordinator !== true || messages.some((message) => message.id === resumeMessageId))
-      return;
+    if (!hearsNote(thread) || messages.some((message) => message.id === resumeMessageId)) return;
     const note = yield* heldNote(threadId);
     if (note.text !== undefined) yield* sendNote(note.startedAt, threadId, note.text);
   },

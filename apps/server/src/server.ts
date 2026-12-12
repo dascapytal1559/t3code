@@ -144,6 +144,7 @@ import * as ServerRuntimeStartup from "./serverRuntimeStartup.ts";
 import * as ServerOwnership from "./serverOwnership.ts";
 import * as PhonePushService from "./phonePush/PhonePushService.ts";
 import * as WorkRecord from "./work/WorkRecord.ts";
+import * as WorkRestartLive from "./work/WorkRestartLive.ts";
 import * as WorkHttp from "./work/workHttp.ts";
 import * as AgentAwarenessRelay from "./relay/AgentAwarenessRelay.ts";
 import { hasCloudPublicConfig } from "./cloud/publicConfig.ts";
@@ -800,7 +801,7 @@ const layerServerRestart = Layer.effect(
 const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   AgentAwarenessRelay.layer,
   PhonePushService.layer,
-  WorkRecord.layer,
+  WorkRestartLive.layer.pipe(Layer.provideMerge(WorkRecord.layer)),
   ProviderHostPathWatcher.layer.pipe(Layer.provide(layerDesktopTelemetryReceiver)),
   HeldHooksWaker.layer,
   layerThreadSettlementWorker,

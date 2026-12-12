@@ -1,0 +1,364 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { assert, describe, it } from "@effect/vitest";
+import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import { CommandId, type OrchestrationV2ThreadProjection, type ThreadId } from "@t3tools/contracts";
+import { listRestarts } from "@t3tools/work-engine/attempts";
+import type { WorkCommand } from "@t3tools/work-engine/commands";
+import { listRequests } from "@t3tools/work-engine/queries";
+import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
+import * as SqlClient from "effect/sql/SqlClient";
+
+import * as ServerConfig from "../../../config.ts";
+import * as WorkRecord from "../../../work/WorkRecord.ts";
+import * as WorkRestart from "../../../work/WorkRestart.ts";
+import * as WorkRestartLive from "../../../work/WorkRestartLive.ts";
+import * as WorkStore from "../../../work/WorkStore.ts";
+import { notifyCoordinators } from "../../CoordinatorRestartNote.ts";
+import * as Orchestrator from "../../Orchestrator.ts";
+import * as ProviderRuntimeRecoveryService from "../../ProviderRuntimeRecoveryService.ts";
+import * as ThreadManagementService from "../../ThreadManagementService.ts";
+import type { ActError, ActServices } from "../Step.ts";
+import { Provider, Story, Thread } from "../Story.ts";
+
+const config = ServerConfig.layerTest(process.cwd(), { prefix: "t3-work-restart-" }).pipe(
+  Layer.provideMerge(NodeServices.layer),
+);
+
+/** A record a newer T3 Code wrote, which this one refuses to read. */
+const newerRecord = Effect.gen(function* () {
+  const { stateDir } = yield* ServerConfig.ServerConfig;
+  const path = yield* Path.Path;
+  yield* (yield* FileSystem.FileSystem).makeDirectory(stateDir, { recursive: true });
+  const sql = Context.get(
+    yield* Layer.build(
+      NodeSqliteClient.layer({ filename: path.join(stateDir, WorkStore.WORK_DB_FILE) }),
+    ),
+    SqlClient.SqlClient,
+  );
+  yield* sql`CREATE TABLE work_migrations (id INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL) STRICT`;
+  yield* sql`INSERT INTO work_migrations VALUES (99, 'Future', '2030-01-01T00:00:00Z')`;
+}).pipe(Effect.scoped);
+
+/**
+ * The record as the server hosts it, on a temporary file, and the server starts that run its
+ * restart pass. A story is one server process, so a later start is the same threads and record
+ * under a later start time.
+ */
+const host = Effect.fn("WorkRestartStory.host")(function* (options: { unreadable?: boolean } = {}) {
+  if (options.unreadable === true) yield* newerRecord;
+  const record = Context.get(yield* Layer.build(WorkRecord.layer), WorkRecord.WorkRecord);
+  const scope = yield* Effect.scope;
+  let pass: WorkRestart.WorkRestart["Service"] | undefined;
+  let seq = 0;
+
+  const cli = (command: WorkCommand) =>
+    record.execute(command, { door: "cli", actor: "test", requestId: `test-${++seq}` });
+  /** A ship whose worker is in `threadId`, adopted as FirstMate does at switch-on. */
+  const worker = (slug: string, threadId: ThreadId) =>
+    cli({ type: "task.add", slug, title: slug, kind: "ship" }).pipe(
+      Effect.andThen(cli({ type: "attempt.adopt", slug, threadId })),
+    );
+  const seat = (threadId: ThreadId) =>
+    cli({ type: "agent.register", id: "firstmate", kind: "coordinator", threadId });
+
+  /**
+   * Startup as server.ts orders it: recovery, then the pass and the notes, then the effect worker.
+   * `before` runs after the notes, ahead of the continuations the effect worker then runs.
+   */
+  const start = (
+    at?: string,
+    before: Effect.Effect<unknown, ActError, ActServices> = Effect.void,
+  ) =>
+    Story.act(
+      at === undefined ? "the server starts" : `the server starts again at ${at}`,
+      Effect.gen(function* () {
+        yield* (yield* ProviderRuntimeRecoveryService.ProviderRuntimeRecoveryService).reconcile(
+          "startup",
+        );
+        yield* (yield* Orchestrator.OrchestratorV2).recoverDelegatedTasks;
+        const live = yield* ThreadManagementService.ThreadManagementService;
+        const threads =
+          at === undefined
+            ? live
+            : ThreadManagementService.ThreadManagementService.of({
+                ...live,
+                serverStartedAt: Effect.succeed(DateTime.makeUnsafe(at)),
+              });
+        const restart = yield* Layer.buildWithScope(
+          WorkRestartLive.layer.pipe(
+            Layer.provide(Layer.succeed(WorkRecord.WorkRecord, record)),
+            Layer.provide(Layer.succeed(ThreadManagementService.ThreadManagementService, threads)),
+          ),
+          scope,
+        );
+        pass = Context.get(restart, WorkRestart.WorkRestart);
+        yield* notifyCoordinators().pipe(
+          Effect.provideService(WorkRestart.WorkRestart, pass),
+          Effect.provideService(ThreadManagementService.ThreadManagementService, threads),
+          Effect.orDie,
+        );
+        yield* before;
+      }),
+    );
+  /** Waits for what the pass decides once T3's continuations settle. */
+  const passDone = Story.act(
+    "the pass decides the continued turns",
+    Effect.suspend(() => pass?.settled ?? Effect.void),
+  );
+  /** What the newest start recorded, one line per attempt. */
+  const recorded = (check: (items: ReadonlyArray<string>) => void) =>
+    Story.act(
+      "read what the record says of the start",
+      record.read(listRestarts()).pipe(
+        Effect.map((starts) =>
+          check(
+            (starts[0]?.items ?? []).map((item) =>
+              item.detail === undefined
+                ? `${item.attempt} ${item.action}`
+                : `${item.attempt} ${item.action}: ${item.detail}`,
+            ),
+          ),
+        ),
+        Effect.orDie,
+      ),
+    );
+  const openRequests = record
+    .read(listRequests({ open: true }))
+    .pipe(Effect.map((requests) => requests.map((request) => request.key)));
+  return { cli, worker, seat, start, passDone, recorded, openRequests };
+});
+
+const pin = (threadId: ThreadId) =>
+  Story.act(
+    "pin the coordinator",
+    Effect.gen(function* () {
+      yield* (yield* Orchestrator.OrchestratorV2).dispatch({
+        type: "thread.metadata.update",
+        commandId: CommandId.make(`command:pin:${threadId}`),
+        threadId,
+        coordinator: true,
+      });
+    }),
+  );
+
+const shutDownUnprepared = Story.act(
+  "the server shuts down without queueing resumes",
+  Effect.gen(function* () {
+    yield* (yield* ProviderRuntimeRecoveryService.ProviderRuntimeRecoveryService).reconcile(
+      "shutdown",
+    );
+  }),
+);
+
+const messages = (projection: OrchestrationV2ThreadProjection) =>
+  projection.messages.map((message) => message.id);
+const textOf = (projection: OrchestrationV2ThreadProjection, prefix: string) =>
+  projection.messages.find((message) => message.id.startsWith(prefix))?.text ?? "";
+
+/** The provider lets go of a thread that was archived or deleted. */
+const unloads = (threadId: ThreadId) => [
+  Story.call(Provider.unloadThread, { threadId }),
+  Story.succeed(Provider.unloadThread),
+];
+
+const idleTurn = (threadId: ThreadId) => [
+  ...Story.runningTurn(threadId, "start the session"),
+  Story.emit(Provider.turnCompleted(threadId)),
+];
+
+describe("Fork: the work record at a server start", () => {
+  const story = Story.make({ name: "fork-work-restart", continueThreadsAfterServerUpdate: true });
+  const offStory = Story.make({
+    name: "fork-work-restart-off",
+    continueThreadsAfterServerUpdate: false,
+  });
+
+  it.effect("a worker's cut turn T3 continues is recorded as resumed, with no nudge", () =>
+    Effect.gen(function* () {
+      const t = Thread.ref("worker-resumed");
+      const { worker, start, passDone, recorded } = yield* host();
+      yield* worker("w-resumed", t);
+      yield* story(
+        Story.runningTurn(t, "refactor parser"),
+        start(),
+        Story.turnStarts(t),
+        passDone,
+        recorded((items) =>
+          assert.deepStrictEqual(items, ["w-resumed#1 resuming", "w-resumed#1 resumed"]),
+        ),
+        Story.emit(Provider.turnCompleted(t)),
+        Story.projection(t, (p) =>
+          assert.isFalse(messages(p).some((id) => id.startsWith("message:work-nudge:"))),
+        ),
+      );
+    }).pipe(Effect.scoped, Effect.provide(config)),
+  );
+
+  it.effect("a cut turn nothing continues gets one nudge, and only one", () =>
+    Effect.gen(function* () {
+      const t = Thread.ref("worker-nudged");
+      const { worker, start, passDone, recorded, openRequests } = yield* host();
+      yield* worker("w-nudged", t);
+      yield* story(
+        Story.runningTurn(t, "refactor parser"),
+        shutDownUnprepared,
+        // A start that stopped before its pass ran leaves the cut turn for the next one.
+        Story.reconcile("startup"),
+        start("1970-01-01T01:00:00.000Z"),
+        recorded((items) => assert.deepStrictEqual(items, ["w-nudged#1 nudged"])),
+        Story.turnStarts(
+          t,
+          /T3 Code restarted at 1970-01-01T01:00:00\.000Z and cut your last turn/,
+        ),
+        // A crash cuts the nudge's turn, and T3 continues that like any other.
+        start("1970-01-01T02:00:00.000Z"),
+        Story.turnStarts(t),
+        passDone,
+        recorded((items) =>
+          assert.deepStrictEqual(items, ["w-nudged#1 resuming", "w-nudged#1 resumed"]),
+        ),
+        Story.emit(Provider.turnCompleted(t)),
+        Story.runs(t, ["cancelled", "cancelled", "completed"]),
+        Story.projection(t, (p) =>
+          assert.lengthOf(
+            messages(p).filter((id) => id.startsWith("message:work-nudge:")),
+            1,
+          ),
+        ),
+      );
+      assert.deepStrictEqual(yield* openRequests, []);
+    }).pipe(Effect.scoped, Effect.provide(config)),
+  );
+
+  it.effect("a cut turn T3 holds is left alone", () =>
+    Effect.gen(function* () {
+      const t = Thread.ref("worker-held");
+      const { worker, start, recorded } = yield* host();
+      yield* worker("w-held", t);
+      yield* offStory(
+        Story.runningTurn(t, "refactor parser"),
+        start(),
+        recorded((items) =>
+          assert.deepStrictEqual(items, [
+            "w-held#1 held: this project's threads are not continued after a restart",
+          ]),
+        ),
+        Story.runs(t, ["cancelled"]),
+      );
+    }).pipe(Effect.scoped, Effect.provide(config)),
+  );
+
+  it.effect("an archived, deleted, missing or unlaunched worker is reported, not nudged", () =>
+    Effect.gen(function* () {
+      const archived = Thread.ref("worker-archived");
+      const deleted = Thread.ref("worker-deleted");
+      const { cli, worker, start, recorded, openRequests } = yield* host();
+      yield* worker("w-archived", archived);
+      yield* worker("w-deleted", deleted);
+      yield* worker("w-gone", Thread.ref("worker-gone"));
+      yield* cli({ type: "task.add", slug: "w-unbound", title: "w-unbound", kind: "ship" });
+      yield* cli({ type: "attempt.open", slug: "w-unbound" });
+      yield* story(
+        idleTurn(archived),
+        idleTurn(deleted),
+        Story.when(Thread.archive(archived), Thread.delete(deleted)),
+        unloads(archived),
+        unloads(deleted),
+        start(),
+        recorded((items) =>
+          assert.deepStrictEqual(items, [
+            "w-archived#1 archived",
+            "w-deleted#1 lost: its thread is gone",
+            "w-gone#1 lost: its thread is gone",
+            "w-unbound#1 unbound",
+          ]),
+        ),
+      );
+      assert.sameMembers(yield* openRequests, ["w-deleted#1", "w-gone#1"]);
+    }).pipe(Effect.scoped, Effect.provide(config)),
+  );
+
+  it.effect("the seat's resumed turn opens with what the pass found", () =>
+    Effect.gen(function* () {
+      const s = Thread.ref("seat-resumed");
+      const t = Thread.ref("worker-of-seat");
+      const lost = Thread.ref("worker-lost");
+      const { worker, seat, start, passDone } = yield* host();
+      yield* seat(s);
+      yield* worker("w-continued", t);
+      yield* worker("w-lost", lost);
+      yield* story(
+        idleTurn(lost),
+        Story.when(Thread.delete(lost)),
+        unloads(lost),
+        Story.runningTurn(s, "run the fleet"),
+        Story.runningTurn(t, "refactor parser"),
+        start(),
+        Story.turnStarts(s),
+        Story.turnStarts(t),
+        passDone,
+        Story.projection(s, (p) => {
+          const text = textOf(p, "message:restart-continuation:");
+          assert.isTrue(text.startsWith("The T3 server restarted at 1970-01-01T00:00:00.000Z.\n"));
+          assert.include(text, "The work record checked its 2 open attempts.");
+          assert.include(text, "- T3 is continuing the cut turns of: w-continued#1.");
+          assert.include(text, "Needs you:\n- w-lost#1 is lost: its thread is gone.");
+          assert.notInclude(text, "session-start steps");
+          assert.isFalse(messages(p).some((id) => id.startsWith("message:restart-note:")));
+        }),
+      );
+    }).pipe(Effect.scoped, Effect.provide(config)),
+  );
+
+  it.effect("a worker found lost after the seat's wake reaches the seat as one line", () =>
+    Effect.gen(function* () {
+      const s = Thread.ref("seat-told");
+      const t = Thread.ref("worker-deleted-late");
+      const { worker, seat, start, passDone, openRequests } = yield* host();
+      yield* seat(s);
+      yield* worker("w-late", t);
+      yield* story(
+        idleTurn(s),
+        Story.runningTurn(t, "refactor parser"),
+        // Deleted after the seat's wake went out, while T3 was about to continue it.
+        start(
+          undefined,
+          Effect.gen(function* () {
+            yield* (yield* Orchestrator.OrchestratorV2).dispatch({
+              type: "thread.delete",
+              commandId: CommandId.make("command:delete-late"),
+              threadId: t,
+            });
+          }),
+        ),
+        Story.turnStarts(s, /T3 is continuing the cut turns of: w-late#1\./),
+        passDone,
+        Story.projection(s, (p) =>
+          assert.include(
+            textOf(p, "message:work-lost:"),
+            "w-late#1 is lost: its thread was deleted.",
+          ),
+        ),
+      );
+      assert.deepStrictEqual(yield* openRequests, ["w-late#1"]);
+    }).pipe(Effect.scoped, Effect.provide(config)),
+  );
+
+  it.effect("a record that cannot be read leaves the pinned coordinator today's note", () =>
+    Effect.gen(function* () {
+      const c = Thread.ref("pinned-coordinator");
+      const { start } = yield* host({ unreadable: true });
+      yield* story(
+        idleTurn(c),
+        pin(c),
+        start(),
+        Story.turnStarts(c, /Run your session-start steps again/),
+      );
+    }).pipe(Effect.scoped, Effect.provide(config)),
+  );
+});

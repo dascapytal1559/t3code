@@ -341,6 +341,18 @@ export const seatAgent = Effect.fn("WorkEngine.seatAgent")(function* () {
       } satisfies SeatListing);
 });
 
+export interface RestartRoster {
+  readonly seat: SeatListing | null;
+  /** Open attempts only. */
+  readonly attempts: ReadonlyArray<AttemptListing>;
+}
+
+/** What a server start's pass needs from the record, in one read. */
+export const restartRoster = Effect.fn("WorkEngine.restartRoster")(function* () {
+  const seat = yield* seatAgent();
+  return { seat: seat ?? null, attempts: yield* listAttempts() } satisfies RestartRoster;
+});
+
 export interface RestartListing {
   readonly startedAt: string;
   readonly reconciledAt: string;
