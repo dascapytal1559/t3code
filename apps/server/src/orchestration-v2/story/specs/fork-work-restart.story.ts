@@ -381,6 +381,25 @@ describe("Fork: the work record at a server start", () => {
     }).pipe(Effect.scoped, Effect.provide(config)),
   );
 
+  it.effect("a worker cut while it waits on an approval is held as waiting on an answer", () =>
+    Effect.gen(function* () {
+      const t = Thread.ref("worker-approval");
+      const { worker, seat, start, recorded } = yield* host();
+      yield* seat(seatElsewhere);
+      yield* worker("w-approval", t);
+      yield* story(
+        Story.runningTurn(t, "run the migration"),
+        Story.emit(Provider.approvalRequest(t, { id: "approval-cut" })),
+        // The stop closes the approval before the pass looks.
+        start(),
+        recorded((items) =>
+          assert.deepStrictEqual(items, ["w-approval#1 held: waiting on an answer"]),
+        ),
+        Story.runs(t, ["cancelled"]),
+      );
+    }).pipe(Effect.scoped, Effect.provide(config)),
+  );
+
   it.effect("an archived, deleted, missing or unlaunched worker is reported, not nudged", () =>
     Effect.gen(function* () {
       const archived = Thread.ref("worker-archived");

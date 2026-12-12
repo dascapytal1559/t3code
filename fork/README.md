@@ -4888,7 +4888,8 @@ ones a merge can drop:
 - client runtime: `workSubscribe` in `rpc/client.ts` and `workView` in
   `state/server.ts`;
 - server: `WorkRestartLive.layer` with `WorkRecord.layer`, `WorkHttp.layer`
-  and `WorkSeatLive.layer` in `server.ts`, the
+  and `WorkSeatLive.layer` in `server.ts`, `waitingOnAnswer` in
+  `RestartContinuation.ts`, which the pass shares with T3's own continuation, the
   `work.subscribe` handler in `ws.ts`, its scope in `RpcAuthorization.ts` and
   its name in `RpcInstrumentation.ts`, the `work` branch in `binMain.ts` and
   `workCommand` in `binCli.ts`, `layerWorkToolkit` in `McpHttpServer.ts`,

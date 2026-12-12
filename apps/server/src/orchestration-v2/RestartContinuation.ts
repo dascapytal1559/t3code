@@ -75,6 +75,18 @@ export function restartContinuationBlocked(
     (turn.status === "completed" || turn.status === "failed" || turn.status === "interrupted")
   )
     return true;
+  return waitingOnAnswer(projection, source);
+}
+
+/** The cut run was waiting on an answer: a request still open, or one the restart closed. */
+export function waitingOnAnswer(
+  projection: Pick<
+    ProjectionRuntimeRecoveryState,
+    "runtimeRequests" | "providerTurns" | "turnItems"
+  >,
+  source: OrchestrationV2Run,
+): boolean {
+  const turn = latestProviderTurnForAttempt(projection.providerTurns, source.activeAttemptId);
   const waitingRequest = projection.runtimeRequests.some(
     (request) =>
       request.kind !== "dynamic_tool_call" &&

@@ -33,6 +33,7 @@ import {
 import {
   restartContinuationBlocked,
   restartStopRequested,
+  waitingOnAnswer,
 } from "../orchestration-v2/RestartContinuation.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ServerSettingsService from "../serverSettings.ts";
@@ -190,12 +191,7 @@ const make = Effect.gen(function* () {
       if (thread.snoozedUntil != null && DateTime.isGreaterThan(thread.snoozedUntil, now))
         return "snoozed";
       if (thread.settledOverride === "settled") return "settled";
-      const waiting =
-        projection.runtimeRequests.some((request) => request.status === "pending") ||
-        projection.turnItems.some(
-          (item) => item.type === "secret_request" && item.secretStatus === "pending",
-        );
-      return waiting ? "waiting on an answer" : "its turn had finished";
+      return waitingOnAnswer(projection, source) ? "waiting on an answer" : "its turn had finished";
     }
     if (yield* restartStopRequested(threads.getThreadRecords, thread, source))
       return "a Stop was asked for";
