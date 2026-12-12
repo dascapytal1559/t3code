@@ -125,17 +125,6 @@ const threadTaken = Effect.fnUntraced(function* (
   }
 });
 
-/** A finished task has no worker on it, so its open attempt ends with it. */
-export const closeAttemptOfTask = Effect.fnUntraced(function* (
-  ctx: CommandContext,
-  taskId: number,
-) {
-  yield* ctx.sql`
-    UPDATE attempts SET closed_at = ${ctx.at}, outcome = 'done'
-    WHERE task_id = ${taskId} AND closed_at IS NULL
-  `;
-});
-
 /** Whether a task ever had a worker: such a task is closed, never removed. */
 export const hasAttempts = Effect.fnUntraced(function* (ctx: CommandContext, taskId: number) {
   const rows = yield* ctx.sql`SELECT 1 FROM attempts WHERE task_id = ${taskId} LIMIT 1`;
@@ -171,18 +160,19 @@ export const applyAttemptCommand = Effect.fnUntraced(function* (
           `Thread ${command.threadId} is attempt "${worker.id}", a worker, so it cannot be the seat.`,
         );
       }
-      // Registering again names the thread the seat moved to, a new conversation; the event log
-      // keeps the old one.
+      // Every registration is a new conversation, counted above every agent's: a request keeps
+      // only the number of the one that took it on. The event log keeps the old thread.
       const [registered] = yield* sql<{ readonly generation: number }>`
-        INSERT INTO agents (id, kind, thread_id, registered_at, wakes)
+        INSERT INTO agents (id, kind, thread_id, registered_at, generation, wakes)
         VALUES (
           ${command.id}, ${command.kind}, ${command.threadId}, ${ctx.at},
+          (SELECT COALESCE(MAX(generation), 0) + 1 FROM agents),
           ${command.wakes ?? "every-start"}
         )
         ON CONFLICT (id) DO UPDATE SET
           kind = excluded.kind, thread_id = excluded.thread_id,
           registered_at = excluded.registered_at, retired_at = NULL,
-          generation = agents.generation + 1, session_run = NULL,
+          generation = excluded.generation, session_run = NULL,
           wakes = ${command.wakes === undefined ? sql`agents.wakes` : sql`excluded.wakes`}
         RETURNING generation
       `;

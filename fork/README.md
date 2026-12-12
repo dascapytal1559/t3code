@@ -4806,8 +4806,9 @@ nothing writes it by itself.
   conversation now in the seat's thread (`work/WorkSeatLive.ts`): the newest
   run that started fresh (`/clear`, a fresh send, a cold clear, a rotation, a
   full context) or that runs on another provider than the run before it. Each
-  new one counts one more conversation, and so does moving the seat to another
-  thread; a restart that continues the seat's turn is the same one. T3 works
+  new one counts one more conversation, and so does registering the seat again,
+  in another thread or as another agent; a restart that continues the seat's
+  turn is the same one. T3 works
   this out from its own run records each time, so a missed or repeated event
   cannot miscount. A request the seat takes on (`request.claim`) belongs to
   that conversation; once a newer one starts, `t3 work seat` lists it as
@@ -4897,7 +4898,8 @@ the record can restart without T3 and T3 without the record.
   command `t3-work` in the home's `bin`. An update stops the old build before
   it starts the new one, so two builds never hold the record at once; callers
   find it away for under 0.2 seconds. A build that does not come up is taken
-  out and the one before it put back.
+  out and the one before it put back, and so is one whose install is stopped
+  before it answers.
 - `t3-work status` says what is wrong and exits 1 when something is. `t3-work
   uninstall` takes out the job, the command and the builds, and leaves the
   record. It is not called `remove`, because `t3 work remove` removes a task.

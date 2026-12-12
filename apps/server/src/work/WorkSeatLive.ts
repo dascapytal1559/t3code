@@ -65,7 +65,11 @@ export const watch = Effect.gen(function* () {
     if (run === undefined || run.id === current.sessionRun) return;
     yield* record.execute(
       { type: "seat.session", threadId, runId: run.id },
-      { door: "engine", actor: ACTOR, requestId: `seat-session:${threadId}:${run.id}` },
+      {
+        door: "engine",
+        actor: ACTOR,
+        requestId: `seat-session:${threadId}:${current.generation}:${run.id}`,
+      },
     );
   });
 
@@ -100,20 +104,22 @@ export const watch = Effect.gen(function* () {
       Stream.changes,
     );
   // A record it cannot read is logged once and tried again at its next change.
-  const seatThread = seat.pipe(
-    Effect.map((current) => current?.threadId ?? null),
+  const registeredSeat = seat.pipe(
+    Effect.map((current) => current ?? null),
     logged("The work record could not read its seat"),
   );
   const sessions = record.changes.pipe(
-    Stream.mapEffect(() => seatThread),
-    Stream.filter((threadId) => threadId !== undefined),
-    Stream.changes,
-    Stream.switchMap((threadId) =>
-      threadId === null
+    Stream.mapEffect(() => registeredSeat),
+    Stream.filter((current) => current !== undefined),
+    Stream.changesWith(
+      (a, b) => a?.threadId === b?.threadId && a?.registeredAt === b?.registeredAt,
+    ),
+    Stream.switchMap((current) =>
+      current === null
         ? Stream.empty
-        : Stream.merge(Stream.succeed(undefined), startedRuns(threadId)).pipe(
+        : Stream.merge(Stream.succeed(undefined), startedRuns(current.threadId)).pipe(
             Stream.mapEffect(() =>
-              noteSession(threadId).pipe(
+              noteSession(current.threadId).pipe(
                 logged("The work record could not name the seat's conversation"),
               ),
             ),

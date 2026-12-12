@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
 
-import { applyAttemptCommand, closeAttemptOfTask, hasAttempts } from "./attempts.ts";
+import { applyAttemptCommand, hasAttempts } from "./attempts.ts";
 import { sha256 } from "./backlog/holdRecords.ts";
 import { importBacklog } from "./backlog/importBacklog.ts";
 import {
@@ -123,7 +123,6 @@ const apply = Effect.fnUntraced(function* (
       const task = yield* openTask(ctx, command.slug);
       yield* checkOwnCommand(task.slug, task.kind, command.type);
       yield* closeTask(ctx, task.id, command.closedOn);
-      yield* closeAttemptOfTask(ctx, task.id);
       return { slug: task.slug, id: task.id };
     }
     case "task.reopen": {

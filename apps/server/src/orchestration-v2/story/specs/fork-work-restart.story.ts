@@ -737,7 +737,7 @@ describe("Fork: the work record's seat", () => {
   it.effect("a restart that continues the seat's turn keeps its conversation", () =>
     Effect.gen(function* () {
       const s = Thread.ref("seat-continued");
-      const { seat, watchSeat, conversation, start, passDone } = yield* host();
+      const { cli, seat, watchSeat, conversation, start, passDone } = yield* host();
       yield* seat(s);
       yield* story(
         watchSeat,
@@ -750,6 +750,18 @@ describe("Fork: the work record's seat", () => {
         conversation(1),
         ...freshStart(s),
         conversation(2),
+        // Registered again on the same thread, it is named from the same run.
+        Story.advance("1 minute"),
+        Story.act(
+          "the seat is retired and registered again",
+          cli({ type: "agent.retire", id: "firstmate" }).pipe(
+            Effect.andThen(seat(s)),
+            Effect.orDie,
+          ),
+        ),
+        conversation(3),
+        ...freshStart(s),
+        conversation(4),
       );
     }).pipe(Effect.scoped, Effect.provide(config)),
   );
@@ -840,20 +852,28 @@ describe("Fork: the work record's seat", () => {
 describe("Fork: the work record's workers", () => {
   const story = Story.make({ name: "fork-work-workers", continueThreadsAfterServerUpdate: true });
 
-  it.effect("a worker holds its attempt while its turn runs, and nobody does once it ends", () =>
-    Effect.gen(function* () {
-      const t = Thread.ref("worker-running");
-      const { worker, seat, watchWorkers, held } = yield* host();
-      yield* seat(seatElsewhere);
-      yield* worker("w-running", t);
-      yield* story(
-        Story.runningTurn(t, "refactor parser"),
-        watchWorkers,
-        held("w-running#1", "worker running"),
-        Story.emit(Provider.turnCompleted(t)),
-        held("w-running#1", "nobody idle"),
-      );
-    }).pipe(Effect.scoped, Effect.provide(config)),
+  it.effect(
+    "a worker holds its attempt while its turn runs, the user while it asks, and then nobody",
+    () =>
+      Effect.gen(function* () {
+        const t = Thread.ref("worker-running");
+        const { worker, seat, watchWorkers, held } = yield* host();
+        yield* seat(seatElsewhere);
+        yield* worker("w-running", t);
+        yield* story(
+          Story.runningTurn(t, "refactor parser"),
+          watchWorkers,
+          held("w-running#1", "worker running"),
+          Story.emit(Provider.approvalRequest(t, { id: "approval" })),
+          held("w-running#1", "captain asking"),
+          Story.when(Thread.respond(t, "approval", { decision: "accept" })),
+          Story.call(Provider.respondToRuntimeRequest, { threadId: t, decision: "accept" }),
+          Story.succeed(Provider.respondToRuntimeRequest),
+          held("w-running#1", "worker running"),
+          Story.emit(Provider.turnCompleted(t)),
+          held("w-running#1", "nobody idle"),
+        );
+      }).pipe(Effect.scoped, Effect.provide(config)),
   );
 
   it.effect("a usage limit holds a worker for T3 until it resets", () =>

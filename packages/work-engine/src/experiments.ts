@@ -9,6 +9,7 @@ import {
   activeWaits,
   addLink,
   checkTitle,
+  closeAttemptOfTask,
   closeTask,
   type CommandContext,
   type CommandResult,
@@ -350,6 +351,7 @@ export const applyExperimentCommand = Effect.fnUntraced(function* (
       }
       yield* sql`UPDATE schedules SET next_on = ${next} WHERE task_id = ${task.id}`;
       yield* sql`UPDATE tasks SET state = 'queued' WHERE id = ${task.id}`;
+      yield* closeAttemptOfTask(ctx, task.id);
       return { slug: task.slug, id: task.id, nextOn: next };
     }
     case "review.move": {

@@ -234,7 +234,10 @@ const layDown = Effect.fn("work.layDown")(function* (input: {
   const info: BuildInfo = { commit: input.commit, node: process.version, installedAt };
   const previous = yield* currentBuild(layout);
   yield* Effect.acquireRelease(fs.makeDirectory(build, { recursive: true }), (_, exit) =>
-    Exit.isSuccess(exit) ? Effect.void : Effect.ignore(fs.remove(build, { recursive: true })),
+    Effect.gen(function* () {
+      if (Exit.isSuccess(exit) || (yield* currentBuild(layout))?.path === build) return;
+      yield* Effect.ignore(fs.remove(build, { recursive: true }));
+    }),
   );
   yield* fs.copyFile(input.bundle, path.join(build, BUNDLE_FILE));
   if (previous?.info.node === process.version) {
@@ -304,44 +307,52 @@ export const install = Effect.fn("work.install")(
     });
     yield* fs.makeDirectory(input.job.agentsDir, { recursive: true });
     yield* fs.makeDirectory(path.dirname(layout.command), { recursive: true });
-    // Half a swap would leave the record with no program until the next login.
-    const swap = (target: string) =>
-      Effect.uninterruptible(
-        Effect.gen(function* () {
-          yield* unload(input.job);
-          yield* point(layout, target);
-          yield* fs.writeFileString(layout.plist, plistOf(input.job, layout, input.home));
-          yield* load(input.job, layout);
-        }),
-      );
-    const swapTo = (target: string, commit: string) =>
-      Effect.andThen(swap(target), awaitBuild(layout, commit));
-    const answer = yield* swapTo(build, input.commit).pipe(
-      Effect.catch((failure) =>
-        Effect.gen(function* () {
-          const why = `The new build (${input.commit}) did not come up: ${failure.message}`;
-          if (previous === undefined) {
-            yield* unload(input.job);
-            yield* fs.remove(layout.plist, { force: true });
-            yield* fs.remove(layout.current, { force: true });
-            return yield* new WorkLauncherError({ detail: `${why} It was taken out again.` });
-          }
-          const back = yield* swapTo(previous.path, previous.info.commit).pipe(
-            // Only this installer cannot talk to it: it is up, and its own callers can.
-            Effect.catchTags({ WorkProtocolMismatch: () => Effect.void }),
-            Effect.result,
-          );
-          return yield* new WorkLauncherError({
-            detail:
-              back._tag === "Success"
-                ? `${why} The build before it (${previous.info.commit}) is running again.`
-                : `${why} The build before it did not come back either: ${back.failure.message}`,
-          });
-        }),
+    const swap = Effect.fnUntraced(function* (target: string) {
+      yield* unload(input.job);
+      yield* point(layout, target);
+      yield* fs.writeFileString(layout.plist, plistOf(input.job, layout, input.home));
+      yield* load(input.job, layout);
+    });
+    const takeOut = Effect.gen(function* () {
+      yield* unload(input.job);
+      yield* fs.remove(layout.plist, { force: true });
+      yield* fs.remove(layout.current, { force: true });
+    });
+    // Half a swap would leave the record with no program until the next login, so only the wait
+    // for the new build can be interrupted, and that takes it out again like any failure.
+    const answer = yield* Effect.uninterruptibleMask((restore) =>
+      swap(build).pipe(
+        Effect.andThen(restore(awaitBuild(layout, input.commit))),
+        Effect.onInterrupt(() => (previous === undefined ? takeOut : swap(previous.path))),
+        Effect.catch((failure) =>
+          Effect.gen(function* () {
+            const why = `The new build (${input.commit}) did not come up: ${failure.message}`;
+            if (previous === undefined) {
+              yield* takeOut;
+              return yield* new WorkLauncherError({ detail: `${why} It was taken out again.` });
+            }
+            const back = yield* swap(previous.path).pipe(
+              Effect.andThen(awaitBuild(layout, previous.info.commit)),
+              // Only this installer cannot talk to it: it is up, and its own callers can.
+              Effect.catchTags({ WorkProtocolMismatch: () => Effect.void }),
+              Effect.result,
+            );
+            return yield* new WorkLauncherError({
+              detail:
+                back._tag === "Success"
+                  ? `${why} The build before it (${previous.info.commit}) is running again.`
+                  : `${why} The build before it did not come back either: ${back.failure.message}`,
+            });
+          }),
+        ),
       ),
     );
-    yield* fs.writeFileString(layout.command, commandOf(layout, input.home), { mode: 0o755 });
-    yield* prune(layout);
+    yield* fs
+      .writeFileString(layout.command, commandOf(layout, input.home), { mode: 0o755 })
+      .pipe(
+        Effect.andThen(prune(layout)),
+        asLauncherError("The new build is running, but the install did not finish"),
+      );
     return { build, greeting: answer, command: layout.command, plist: layout.plist };
   },
   Effect.scoped,

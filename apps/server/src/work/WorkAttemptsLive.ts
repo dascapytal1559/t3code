@@ -13,6 +13,7 @@ import { nudgesOwed } from "@t3tools/work-engine/reports";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Random from "effect/Random";
 import * as Ref from "effect/Ref";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
@@ -106,7 +107,10 @@ export const watch = Effect.gen(function* () {
   const workers = yield* Ref.make<ReadonlyArray<AttemptListing>>([]);
   // Observations run one at a time, so an older one cannot land after a newer one.
   const oneAtATime = yield* Semaphore.make(1);
-  const told = new Map<string, string>();
+  const told = new Map<
+    string,
+    { readonly key: string; readonly requestId: string; readonly heard: boolean }
+  >();
 
   const continuationPending = Effect.fn("WorkAttempts.continuationPending")(function* (
     threadId: ThreadId,
@@ -120,19 +124,26 @@ export const watch = Effect.gen(function* () {
     const threadId = ThreadId.make(attempt.threadId);
     const shell = yield* orchestrator.getThreadShell(threadId);
     const cut = shell !== null && shell.activeRunId === null && shell.status !== "idle";
+    const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
     const seen = observation(
       shell,
       cut && (yield* continuationPending(threadId)),
       attempt.boundAt,
-      DateTime.toEpochMillis(yield* DateTime.now),
+      nowMs,
     );
     const key = `${seen.state}|${seen.since}|${seen.until ?? ""}`;
-    if (told.get(attempt.id) === key) return;
+    const last = told.get(attempt.id);
+    if (last?.key === key && last.heard) return;
+    const requestId =
+      last?.key === key
+        ? last.requestId
+        : `observe:${attempt.id}:${nowMs}-${yield* Random.nextIntBetween(0, 0x7fffffff)}`;
+    told.set(attempt.id, { key, requestId, heard: false });
     yield* record.execute(
       { type: "attempt.observe", id: attempt.id, ...seen },
-      { door: "engine", actor: ACTOR, requestId: `observe:${attempt.id}:${key}` },
+      { door: "engine", actor: ACTOR, requestId },
     );
-    told.set(attempt.id, key);
+    told.set(attempt.id, { key, requestId, heard: true });
   }, oneAtATime.withPermits(1));
 
   const observeEach = (attempts: ReadonlyArray<AttemptListing>) =>

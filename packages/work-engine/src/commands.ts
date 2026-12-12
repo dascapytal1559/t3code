@@ -261,7 +261,10 @@ export const ReportFields = {
 };
 /** A worker's report. The host names the thread it came from; the record finds its attempt. */
 export const ReportAdd = command("report.add", { threadId: ThreadRef, ...ReportFields });
-/** A status line from before the report tool, for an attempt that has no report of its own. */
+/**
+ * A status line from before the report tool, for an attempt that has no report of its own. The
+ * cutover's converter sends it; it goes on 2027-01-04, with its `reports-itself` refusal.
+ */
 export const ReportImport = command("report.import", {
   attempt: AttemptId,
   at: Instant,

@@ -885,6 +885,16 @@ it.effect("an attempt opens before its launch, binds one thread, and ends with i
         ["fix-login#1", "thread-a", "replaced"],
       ],
     );
+    // A review that ran has no worker on it either, done for good or back in the queue.
+    const review = { type: "review.add", title: "Check", on: "2099-01-01" } as const;
+    yield* cli({ ...review, slug: "once" });
+    yield* cli({ ...review, slug: "nightly", every: { count: 1, unit: "day" } });
+    for (const slug of ["once", "nightly"]) {
+      yield* cli({ type: "attempt.adopt", slug, threadId: "thread-r" });
+      yield* cli({ type: "review.run", slug, found: "clean" });
+    }
+    assert.deepStrictEqual(yield* listAttempts(), []);
+    assert.strictEqual((yield* showTask("nightly"))?.state, "queued");
     // A later task of the same name never reuses a launch key, which would hand back a thread.
     yield* cli(ship("fix-login"));
     assert.strictEqual((yield* cli({ type: "attempt.open", slug: "fix-login" })).id, "fix-login#3");
@@ -993,6 +1003,16 @@ it.effect("the seat counts its conversations, and a request an older one took on
       [yield* generations, (yield* seatAgent())?.wakes, yield* unclaimed],
       [3, "when-needed", ["send-the-recap"]],
     );
+    // So is another agent in the seat, and the first one back in it.
+    for (const [from, to] of [
+      ["firstmate", "relief"],
+      ["relief", "firstmate"],
+    ] as const) {
+      yield* cli({ type: "request.claim", id: id as number });
+      yield* cli({ type: "agent.retire", id: from });
+      yield* cli({ ...seat, id: to, threadId: `${to}-thread` });
+      assert.deepStrictEqual(yield* unclaimed, ["send-the-recap"]);
+    }
     yield* cli({ type: "request.resolve", id: id as number, resolution: "Sent" });
     assert.deepStrictEqual(
       [

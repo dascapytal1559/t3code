@@ -184,6 +184,17 @@ export const insertTask = Effect.fnUntraced(function* (
   return inserted[0]!;
 });
 
+/** Work that is finished, or back in the queue, has no worker on it. */
+export const closeAttemptOfTask = Effect.fnUntraced(function* (
+  ctx: CommandContext,
+  taskId: number,
+) {
+  yield* ctx.sql`
+    UPDATE attempts SET closed_at = ${ctx.at}, outcome = 'done'
+    WHERE task_id = ${taskId} AND closed_at IS NULL
+  `;
+});
+
 export const closeTask = Effect.fnUntraced(function* (
   ctx: CommandContext,
   taskId: number,
@@ -202,5 +213,6 @@ export const closeTask = Effect.fnUntraced(function* (
     UPDATE decisions SET state = 'closed', closed_at = ${ctx.at}
     WHERE task_id = ${taskId} AND state = 'open'
   `;
+  yield* closeAttemptOfTask(ctx, taskId);
   yield* dropLayoutHints(ctx, taskId);
 });
