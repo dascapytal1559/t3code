@@ -380,6 +380,34 @@ export function latestStartedRun(
   );
 }
 
+const MAX_CONTINUATION_CHAIN = 3;
+const CONTINUATION_LOOP_WINDOW_MS = 5 * 60 * 1_000;
+
+/**
+ * Whether restarts cut `source`'s turn too often in a row to continue it again, so a turn that
+ * keeps crashing the server does not restart it forever. Startup recovery counts the crashes; a
+ * continuation queued without a count falls back to its chain within the loop window.
+ */
+export function restartLoopExhausted(
+  runs: ReadonlyArray<OrchestrationV2Run>,
+  source: OrchestrationV2Run,
+  processLossCount: number | undefined,
+): boolean {
+  if (processLossCount !== undefined) return processLossCount > MAX_CONTINUATION_CHAIN;
+  let chainLength = 0;
+  const loopWindowStart =
+    DateTime.toEpochMillis(source.completedAt ?? source.requestedAt) - CONTINUATION_LOOP_WINDOW_MS;
+  for (
+    let run: OrchestrationV2Run | undefined = source;
+    run?.restartContinuationOfRunId !== undefined && chainLength < MAX_CONTINUATION_CHAIN;
+    run = runs.find((candidate) => candidate.id === run?.restartContinuationOfRunId)
+  ) {
+    if (DateTime.toEpochMillis(run.requestedAt) < loopWindowStart) break;
+    chainLength += 1;
+  }
+  return chainLength >= MAX_CONTINUATION_CHAIN;
+}
+
 /** Unstarted runs have no lost work to continue, except prepared continuations carrying a source run. */
 export function neverStarted(
   run: Pick<OrchestrationV2Run, "startedAt" | "restartContinuationOfRunId">,

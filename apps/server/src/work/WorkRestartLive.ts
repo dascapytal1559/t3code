@@ -40,10 +40,7 @@ import * as WorkRecord from "./WorkRecord.ts";
 import { type SeatWake, WorkRestart } from "./WorkRestart.ts";
 
 const NUDGE_PREFIX = "message:work-nudge:";
-const nudgeMessageId = (sourceRunId: RunId) => MessageId.make(`${NUDGE_PREFIX}${sourceRunId}`);
-// continueRestartedRun's own limit, so a run T3 gave up on is reported instead of nudged.
-const MAX_CONTINUATION_CHAIN = 3;
-const CONTINUATION_LOOP_WINDOW_MS = 5 * 60 * 1_000;
+const nudgesOf = (sourceRunId: RunId) => `${NUDGE_PREFIX}${sourceRunId}:`;
 const MAX_LISTED = 10;
 const ACTOR = "restart pass";
 
@@ -53,22 +50,6 @@ const decided = (action: RestartItem["action"], detail?: string): Decision =>
 
 const nudgeText = (startedAt: string) =>
   `T3 Code restarted at ${startedAt} and cut your last turn short. T3 could not continue it, so this message does. Continue where you left off. A command or other action that turn started may have finished or may still be running: before you repeat one that changes state, confirm it did not take effect and is not still running. If you cannot tell, say so instead of repeating it.`;
-
-/** Whether continueRestartedRun would stop at its chain limit for this run. */
-function atChainLimit(runs: ReadonlyArray<OrchestrationV2Run>, source: OrchestrationV2Run) {
-  const windowStart =
-    DateTime.toEpochMillis(source.completedAt ?? source.requestedAt) - CONTINUATION_LOOP_WINDOW_MS;
-  let length = 0;
-  for (
-    let run: OrchestrationV2Run | undefined = source;
-    run?.restartContinuationOfRunId !== undefined && length < MAX_CONTINUATION_CHAIN;
-    run = runs.find((candidate) => candidate.id === run?.restartContinuationOfRunId)
-  ) {
-    if (DateTime.toEpochMillis(run.requestedAt) < windowStart) break;
-    length += 1;
-  }
-  return length >= MAX_CONTINUATION_CHAIN;
-}
 
 /** The run a chain of restart continuations started from. */
 function chainRoot(runs: ReadonlyArray<OrchestrationV2Run>, source: OrchestrationV2Run) {
@@ -226,7 +207,8 @@ const make = Effect.gen(function* () {
     source: OrchestrationV2Run,
     sourceMessage: OrchestrationV2ConversationMessage | undefined,
   ) {
-    const text = nudgeText(yield* startedAt);
+    const at = yield* startedAt;
+    const text = nudgeText(at);
     // The nudge counts where the cut turn counted, as T3's own continuation does.
     const causedBy =
       sourceMessage?.causedBy ??
@@ -236,9 +218,10 @@ const make = Effect.gen(function* () {
     return yield* threads
       .dispatch({
         type: "message.dispatch",
-        commandId: CommandId.make(`command:work-nudge:${source.id}`),
+        commandId: CommandId.make(`command:work-nudge:${source.id}:${at}`),
         threadId,
-        messageId: nudgeMessageId(source.id),
+        // One per start: a nudge the server stopped before it started is sent again.
+        messageId: MessageId.make(`${nudgesOf(source.id)}${at}`),
         text,
         notification: {
           source: { kind: "system" },
@@ -274,18 +257,22 @@ const make = Effect.gen(function* () {
     const source = runs.find((run) => run.id === sourceRunId);
     if (source === undefined) return undefined;
     const continuationId = restartContinuationMessageId(source.id);
-    const nudgeId = nudgeMessageId(source.id);
     const projection = yield* threads.getThreadRecords(
       threadId,
       ["messages", "providerTurns", "runtimeRequests", "turnItems"],
       {
-        messageIds: [continuationId, nudgeId, source.userMessageId],
+        messageIds: [continuationId, source.userMessageId],
         turnItemTypes: ["secret_request"],
       },
     );
     const message = (id: MessageId) => projection.messages.find((candidate) => candidate.id === id);
     if (message(continuationId) !== undefined) return decided("resumed");
-    if (message(nudgeId) !== undefined) return decided("nudged");
+    if (
+      runs.some(
+        (run) => run.userMessageId.startsWith(nudgesOf(source.id)) && !cancelledBeforeStart(run),
+      )
+    )
+      return decided("nudged");
     // Anything else that started since owns the thread now, as continueRestartedRun also checks.
     if (
       runs.some(
@@ -304,8 +291,8 @@ const make = Effect.gen(function* () {
     if (held !== undefined) return decided("held", held);
     if (chainRoot(runs, source).userMessageId.startsWith(NUDGE_PREFIX))
       return decided("lost", "the turn its nudge started was cut too");
-    if (atChainLimit(runs, source))
-      return decided("lost", "restarts cut it 3 times in 5 minutes, so it is not continued again");
+    if (yield* orchestrator.restartLoopStopped(source, runs))
+      return decided("lost", "restarts kept cutting its turn, so T3 stopped continuing it");
     return yield* nudge(threadId, source, sourceMessage);
   });
 
@@ -397,7 +384,8 @@ const make = Effect.gen(function* () {
 
   const reconcile = Effect.gen(function* () {
     const roster = yield* record.read(restartRoster());
-    if (roster.seat === null && roster.attempts.length === 0) return undefined;
+    // The seat is the pass's switch: retiring it turns the pass off.
+    if (roster.seat === null) return undefined;
     const threadIds = roster.attempts.flatMap((attempt) =>
       attempt.threadId === null ? [] : [ThreadId.make(attempt.threadId)],
     );
@@ -422,7 +410,6 @@ const make = Effect.gen(function* () {
     }
     const at = yield* startedAt;
     yield* note(items, `restart:${at}`);
-    if (roster.seat === null) return undefined;
     return {
       threadId: ThreadId.make(roster.seat.threadId),
       text: seatText({

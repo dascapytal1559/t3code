@@ -4790,13 +4790,16 @@ nothing writes it by itself.
   holds one that is snoozed, settled, stopped or waiting on an answer; the pass
   leaves both alone. For a turn T3 has queued to continue, it waits until that
   continuation settles, then decides. A cut turn T3 cannot continue gets one
-  nudge, keyed by the cut run, so another start sends nothing new. A turn the
-  restarts cut three times in five minutes, one whose nudge was cut too, and a
-  thread that is gone open an `attempt-lost` request instead; one found lost
+  nudge; a later start sends another only when the server stopped that one
+  before its turn started, as T3 then cancels it. A turn T3 stopped continuing
+  because restarts kept cutting it (T3's own count, read through
+  `restartLoopStopped`), one whose nudge was cut too, and a thread that is gone
+  open an `attempt-lost` request instead; one found lost
   after the seat's note went out reaches the seat as one more line. Killed
   background work needs nothing: T3 already puts its own note into the
   thread's next turn. The result goes into the seat's restart note and into
-  `t3 work restarts`. With no seat and no open attempt, the pass does nothing.
+  `t3 work restarts`. The seat is the switch: with no seat registered the pass
+  does nothing, so retiring it turns the pass off.
 - **Late is computed, never stored.** A review is late once its day has ended
   with nothing recorded, whether or not anything ran. A schedule's day runs
   from 06:00 to the next 06:00 (`day.ts`), because checks run in the night,

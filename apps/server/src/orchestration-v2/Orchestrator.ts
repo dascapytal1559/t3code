@@ -194,6 +194,7 @@ import {
   isRestartContinuationSource,
   restartContinuationMessageId,
   restartCutNotice,
+  restartLoopExhausted,
   latestRestartContinuation,
   runOutcome,
 } from "./RestartBackgroundNote.ts";
@@ -554,6 +555,11 @@ export interface OrchestratorV2Shape {
     OrchestratorV2Error
   >;
   readonly restartContinuationPending: (run: OrchestrationV2Run) => Effect.Effect<boolean>;
+  /** Whether T3 stops continuing `run`, one of `runs`, because restarts kept cutting its turn. */
+  readonly restartLoopStopped: (
+    run: OrchestrationV2Run,
+    runs: ReadonlyArray<OrchestrationV2Run>,
+  ) => Effect.Effect<boolean, OrchestratorProjectionError>;
   /** Recovery leaves a run it expects T3 to resume unexplained; a run left unresumed gets the notice. */
   readonly noteUnresumedRestartCut: (threadId: ThreadId, runId: RunId) => Effect.Effect<void>;
   /** Declined continuations emit no thread event; this still wakes waiters. */
@@ -20219,6 +20225,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         return awaitsRestartContinuation(run).pipe(Effect.orElseSucceed(() => false));
       },
     ),
+    restartLoopStopped: Effect.fn("OrchestratorV2.restartLoopStopped")(function* (run, runs) {
+      const queued = Option.getOrUndefined(
+        yield* getRestartContinuation(run).pipe(
+          Effect.mapError(
+            (cause) => new OrchestratorProjectionError({ threadId: run.threadId, cause }),
+          ),
+        ),
+      )?.request;
+      return (
+        queued?.type === "provider-runtime.continue" &&
+        restartLoopExhausted(runs, run, queued.processLossCount)
+      );
+    }),
     noteUnresumedRestartCut: Effect.fn("OrchestratorV2.noteUnresumedRestartCut")(
       function* (threadId, runId) {
         yield* threadDispatch.withLock(

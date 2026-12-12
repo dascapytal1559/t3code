@@ -1,7 +1,12 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
-import { CommandId, type OrchestrationV2ThreadProjection, type ThreadId } from "@t3tools/contracts";
+import {
+  CommandId,
+  type OrchestrationV2ThreadProjection,
+  ProviderInstanceId,
+  type ThreadId,
+} from "@t3tools/contracts";
 import { listRestarts } from "@t3tools/work-engine/attempts";
 import type { WorkCommand } from "@t3tools/work-engine/commands";
 import { listRequests } from "@t3tools/work-engine/queries";
@@ -66,44 +71,42 @@ const host = Effect.fn("WorkRestartStory.host")(function* (options: { unreadable
   const seat = (threadId: ThreadId) =>
     cli({ type: "agent.register", id: "firstmate", kind: "coordinator", threadId });
 
-  /**
-   * Startup as server.ts orders it: recovery, then the pass and the notes, then the effect worker.
-   * `before` runs after the notes, ahead of the continuations the effect worker then runs.
-   */
+  /** Startup as server.ts orders it, up to the effect worker: recovery, then the pass and the notes. */
+  const boot = Effect.fn("WorkRestartStory.boot")(function* (at?: string) {
+    yield* (yield* ProviderRuntimeRecoveryService.ProviderRuntimeRecoveryService).reconcile(
+      "startup",
+    );
+    yield* (yield* Orchestrator.OrchestratorV2).recoverDelegatedTasks;
+    const live = yield* ThreadManagementService.ThreadManagementService;
+    const threads =
+      at === undefined
+        ? live
+        : ThreadManagementService.ThreadManagementService.of({
+            ...live,
+            serverStartedAt: Effect.succeed(DateTime.makeUnsafe(at)),
+          });
+    const restart = yield* Layer.buildWithScope(
+      WorkRestartLive.layer.pipe(
+        Layer.provide(Layer.succeed(WorkRecord.WorkRecord, record)),
+        Layer.provide(Layer.succeed(ThreadManagementService.ThreadManagementService, threads)),
+      ),
+      scope,
+    );
+    pass = Context.get(restart, WorkRestart.WorkRestart);
+    yield* notifyCoordinators().pipe(
+      Effect.provideService(WorkRestart.WorkRestart, pass),
+      Effect.provideService(ThreadManagementService.ThreadManagementService, threads),
+      Effect.orDie,
+    );
+  });
+  /** A start; `before` runs after the notes, ahead of what the effect worker then runs. */
   const start = (
     at?: string,
     before: Effect.Effect<unknown, ActError, ActServices> = Effect.void,
   ) =>
     Story.act(
       at === undefined ? "the server starts" : `the server starts again at ${at}`,
-      Effect.gen(function* () {
-        yield* (yield* ProviderRuntimeRecoveryService.ProviderRuntimeRecoveryService).reconcile(
-          "startup",
-        );
-        yield* (yield* Orchestrator.OrchestratorV2).recoverDelegatedTasks;
-        const live = yield* ThreadManagementService.ThreadManagementService;
-        const threads =
-          at === undefined
-            ? live
-            : ThreadManagementService.ThreadManagementService.of({
-                ...live,
-                serverStartedAt: Effect.succeed(DateTime.makeUnsafe(at)),
-              });
-        const restart = yield* Layer.buildWithScope(
-          WorkRestartLive.layer.pipe(
-            Layer.provide(Layer.succeed(WorkRecord.WorkRecord, record)),
-            Layer.provide(Layer.succeed(ThreadManagementService.ThreadManagementService, threads)),
-          ),
-          scope,
-        );
-        pass = Context.get(restart, WorkRestart.WorkRestart);
-        yield* notifyCoordinators().pipe(
-          Effect.provideService(WorkRestart.WorkRestart, pass),
-          Effect.provideService(ThreadManagementService.ThreadManagementService, threads),
-          Effect.orDie,
-        );
-        yield* before;
-      }),
+      Effect.andThen(boot(at), before),
     );
   /** Waits for what the pass decides once T3's continuations settle. */
   const passDone = Story.act(
@@ -130,8 +133,11 @@ const host = Effect.fn("WorkRestartStory.host")(function* (options: { unreadable
   const openRequests = record
     .read(listRequests({ open: true }))
     .pipe(Effect.map((requests) => requests.map((request) => request.key)));
-  return { cli, worker, seat, start, passDone, recorded, openRequests };
+  return { cli, worker, seat, boot, start, passDone, recorded, openRequests };
 });
+
+/** A seat in no thread of the story, for stories about workers alone. */
+const seatElsewhere = Thread.ref("seat-elsewhere");
 
 const pin = (threadId: ThreadId) =>
   Story.act(
@@ -181,7 +187,8 @@ describe("Fork: the work record at a server start", () => {
   it.effect("a worker's cut turn T3 continues is recorded as resumed, with no nudge", () =>
     Effect.gen(function* () {
       const t = Thread.ref("worker-resumed");
-      const { worker, start, passDone, recorded } = yield* host();
+      const { worker, seat, start, passDone, recorded } = yield* host();
+      yield* seat(seatElsewhere);
       yield* worker("w-resumed", t);
       yield* story(
         Story.runningTurn(t, "refactor parser"),
@@ -202,7 +209,8 @@ describe("Fork: the work record at a server start", () => {
   it.effect("a cut turn nothing continues gets one nudge, and only one", () =>
     Effect.gen(function* () {
       const t = Thread.ref("worker-nudged");
-      const { worker, start, passDone, recorded, openRequests } = yield* host();
+      const { worker, seat, start, passDone, recorded, openRequests } = yield* host();
+      yield* seat(seatElsewhere);
       yield* worker("w-nudged", t);
       yield* story(
         Story.runningTurn(t, "refactor parser"),
@@ -235,10 +243,30 @@ describe("Fork: the work record at a server start", () => {
     }).pipe(Effect.scoped, Effect.provide(config)),
   );
 
+  it.effect("a nudge the server stopped before it started is sent again at the next start", () =>
+    Effect.gen(function* () {
+      const t = Thread.ref("worker-nudge-dropped");
+      const { worker, seat, boot, start, recorded } = yield* host();
+      yield* seat(seatElsewhere);
+      yield* worker("w-dropped", t);
+      yield* story(
+        Story.runningTurn(t, "refactor parser"),
+        shutDownUnprepared,
+        // The server dies right after the pass queued its nudge, and starts again.
+        start("1970-01-01T01:00:00.000Z", boot("1970-01-01T02:00:00.000Z")),
+        Story.turnStarts(t, /T3 Code restarted at 1970-01-01T02:00:00\.000Z/),
+        recorded((items) => assert.deepStrictEqual(items, ["w-dropped#1 nudged"])),
+        Story.emit(Provider.turnCompleted(t)),
+        Story.runs(t, ["cancelled", "cancelled", "completed"]),
+      );
+    }).pipe(Effect.scoped, Effect.provide(config)),
+  );
+
   it.effect("a cut turn T3 holds is left alone", () =>
     Effect.gen(function* () {
       const t = Thread.ref("worker-held");
-      const { worker, start, recorded } = yield* host();
+      const { worker, seat, start, recorded } = yield* host();
+      yield* seat(seatElsewhere);
       yield* worker("w-held", t);
       yield* offStory(
         Story.runningTurn(t, "refactor parser"),
@@ -257,7 +285,8 @@ describe("Fork: the work record at a server start", () => {
     Effect.gen(function* () {
       const archived = Thread.ref("worker-archived");
       const deleted = Thread.ref("worker-deleted");
-      const { cli, worker, start, recorded, openRequests } = yield* host();
+      const { cli, worker, seat, start, recorded, openRequests } = yield* host();
+      yield* seat(seatElsewhere);
       yield* worker("w-archived", archived);
       yield* worker("w-deleted", deleted);
       yield* worker("w-gone", Thread.ref("worker-gone"));
@@ -347,6 +376,103 @@ describe("Fork: the work record at a server start", () => {
       );
       assert.deepStrictEqual(yield* openRequests, ["w-late#1"]);
     }).pipe(Effect.scoped, Effect.provide(config)),
+  );
+
+  it.effect("with no seat the pass is off, and the pinned coordinator gets today's note", () =>
+    Effect.gen(function* () {
+      const c = Thread.ref("pinned-no-seat");
+      const t = Thread.ref("worker-no-seat");
+      const { worker, start, recorded } = yield* host();
+      yield* worker("w-no-seat", t);
+      yield* story(
+        idleTurn(c),
+        pin(c),
+        Story.runningTurn(t, "refactor parser"),
+        shutDownUnprepared,
+        start(),
+        Story.turnStarts(c, /Run your session-start steps again/),
+        recorded((items) => assert.deepStrictEqual(items, [])),
+        Story.runs(t, ["cancelled"]),
+      );
+    }).pipe(Effect.scoped, Effect.provide(config)),
+  );
+
+  it.effect("a turn restarts keep cutting is reported lost once T3 stops continuing it", () =>
+    Effect.gen(function* () {
+      const t = Thread.ref("worker-crash-loop");
+      const { worker, seat, start, passDone, recorded, openRequests } = yield* host();
+      yield* seat(seatElsewhere);
+      yield* worker("w-looping", t);
+      // Further apart than T3's loop window: T3 counts the crashes, not the minutes.
+      const crash = (at: string) => [Story.advance("3 minutes"), start(at)];
+      const continued = [...Story.turnStarts(t), passDone];
+      yield* story(
+        Story.runningTurn(t, "refactor parser"),
+        start(),
+        ...continued,
+        ...crash("1970-01-01T01:00:00.000Z"),
+        ...continued,
+        ...crash("1970-01-01T02:00:00.000Z"),
+        ...continued,
+        ...crash("1970-01-01T03:00:00.000Z"),
+        passDone,
+        recorded((items) =>
+          assert.deepStrictEqual(items, [
+            "w-looping#1 resuming",
+            "w-looping#1 lost: restarts kept cutting its turn, so T3 stopped continuing it",
+          ]),
+        ),
+        Story.runs(t, ["cancelled", "cancelled", "cancelled", "cancelled"]),
+      );
+      assert.deepStrictEqual(yield* openRequests, ["w-looping#1"]);
+    }).pipe(Effect.scoped, Effect.provide(config)),
+  );
+
+  it.effect(
+    "a worker a usage limit stopped is left alone, and once moved its cut turn is continued",
+    () =>
+      Effect.gen(function* () {
+        const limited = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" };
+        const moved = { instanceId: ProviderInstanceId.make("codex_alt"), model: "gpt-5.4" };
+        const twoProviders = Story.make({
+          name: "fork-work-restart-usage-limit",
+          continueThreadsAfterServerUpdate: true,
+          defaultModel: limited,
+          providers: { codex: { driver: "codex" }, codex_alt: { driver: "codex" } },
+        });
+        const { codex_alt } = twoProviders.providers;
+        const t = Thread.ref("worker-limited");
+        const { worker, seat, start, passDone, recorded } = yield* host();
+        yield* seat(seatElsewhere);
+        yield* worker("w-limited", t);
+        yield* twoProviders(
+          Story.runningTurn(t, "refactor parser"),
+          Story.emit(
+            Provider.turnFailed(t, {
+              message: "Usage limit reached",
+              class: "usage_limit",
+              code: "usage_limit",
+              resetInMs: 60 * 60_000,
+            }),
+          ),
+          start(),
+          recorded((items) => assert.deepStrictEqual(items, [])),
+          Story.runs(t, ["failed"]),
+          Story.when(Thread.switchProvider(t, moved)),
+          Story.when(Thread.send(t, "go on with the parser")),
+          Story.turnStarts(t, /go on with the parser/, { provider: codex_alt }),
+          // T3 keys a start's cuts by the clock, so a second cut needs a later time.
+          Story.advance("1 minute"),
+          start("1970-01-01T01:00:00.000Z"),
+          Story.turnStarts(t, undefined, { provider: codex_alt }),
+          passDone,
+          recorded((items) =>
+            assert.deepStrictEqual(items, ["w-limited#1 resuming", "w-limited#1 resumed"]),
+          ),
+          Story.emit(Provider.turnCompleted(t)),
+          Story.runs(t, ["failed", "cancelled", "completed"]),
+        );
+      }).pipe(Effect.scoped, Effect.provide(config)),
   );
 
   it.effect("a record that cannot be read leaves the pinned coordinator today's note", () =>
