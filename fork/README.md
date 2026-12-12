@@ -3747,6 +3747,7 @@ chosen width, and opening a document used to squeeze the chat to make room.
   leave the window as it is.
 - The growth is converted from CSS pixels to screen points, so it matches the
   panel at any app zoom.
+- A thread pop-out (upstream's own window for one thread, since its nightly 20261212) keeps its size: its panel opens inside it, the way upstream's does.
 
 Code: `apps/desktop/src/window/PanelWindowGrowth.ts` (the width arithmetic and
 the order of page and window, with its tests),

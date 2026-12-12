@@ -20,6 +20,8 @@ import {
   PinOffIcon,
   RefreshCwIcon,
   SmartphoneIcon,
+  SquareArrowDownLeftIcon,
+  SquareArrowOutUpRightIcon,
   TimerIcon,
   Trash2Icon,
   Volume2Icon,
@@ -53,6 +55,8 @@ const ICONS: Record<string, LucideIcon> = {
   "pin-off": PinOffIcon,
   "refresh-cw": RefreshCwIcon,
   smartphone: SmartphoneIcon,
+  "square-arrow-down-left": SquareArrowDownLeftIcon,
+  "square-arrow-out-up-right": SquareArrowOutUpRightIcon,
   timer: TimerIcon,
   trash: Trash2Icon,
   "volume-2": Volume2Icon,
@@ -60,6 +64,10 @@ const ICONS: Record<string, LucideIcon> = {
 
 // The palette has its own rows for these, and no inline title editor for rename.
 const SKIPPED: ReadonlySet<ThreadActionMenuId> = new Set(["rename", "project-settings"]);
+
+const SEARCH_TERMS: Partial<Record<ThreadActionMenuId, ReadonlyArray<string>>> = {
+  popout: ["popout", "pop out", "detach", "window", "new window", "main window"],
+};
 
 /** The open thread's menu actions (pin, snooze, rename...) as palette rows. */
 export function useCommandPaletteThreadActions(input: {
@@ -77,7 +85,7 @@ export function useCommandPaletteThreadActions(input: {
     const Icon = item.icon ? ICONS[item.icon] : undefined;
     const shared = {
       value: `thread-action:${item.id}`,
-      searchTerms: [],
+      searchTerms: [...(SEARCH_TERMS[item.id] ?? [])],
       title: item.label,
       icon: Icon ? <Icon className={ITEM_ICON_CLASS} /> : null,
       ...(item.detail ? { description: item.detail } : {}),

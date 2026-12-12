@@ -56,6 +56,7 @@ export function buildCodexAdditionalContext(
           ? {}
           : { nativeSubagents: availability.nativeSubagents }),
         leanT3Instructions: lean,
+        themeRouting: true,
       }).map((section, index) => [
         `t3_code_orchestration_${String(index + 1).padStart(2, "0")}`,
         { kind: "application" as const, value: section },

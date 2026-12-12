@@ -52,7 +52,13 @@ vi.mock("../lib/composerDraftUploads", () => ({ releaseComposerDraftUploads: vi.
 vi.mock("../terminalUiStateStore", () => ({ useTerminalUiStateStore: () => vi.fn() }));
 vi.mock("../uiStateStore", () => ({ useUiStateStore: () => vi.fn() }));
 vi.mock("../lib/announce", () => ({ announce: vi.fn(), cancelAnnouncement: vi.fn() }));
-vi.mock("../lib/archivedThreadsState", () => ({ refreshArchivedThreadsForEnvironment: vi.fn() }));
+vi.mock("../lib/archivedThreadsState", () => ({
+  refreshArchivedThreadsForEnvironment: vi.fn(),
+  readArchivedThreadShell: () => null,
+  readArchivedThreadShells: () => [],
+  readArchivedProject: () => null,
+  readArchivedProjects: () => [],
+}));
 const threadShell = vi.hoisted(() => ({
   id: "thread",
   archivedAt: null,

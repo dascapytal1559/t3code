@@ -75,6 +75,7 @@ export function usePreviewPanelInlineSize(
     typeof window === "undefined" ? 1280 : window.innerWidth,
   );
   const rowRef = useRef<HTMLElement | null>(null);
+  const viewRef = useRef<Window>(window);
   const panelWidth = stored.panelWidth ?? defaultWidth;
   const resolve = (row: number | null, chatWidth: number | null) =>
     resolvePreviewPanelWidth({ rowWidth: row, chatWidth, panelWidth, viewportWidth });
@@ -102,7 +103,7 @@ export function usePreviewPanelInlineSize(
   const measure = useStableCallback(() => {
     const row = rowRef.current;
     if (row === null) {
-      setViewportWidth(window.innerWidth);
+      setViewportWidth(viewRef.current.innerWidth);
       return;
     }
     const next = row.clientWidth;
@@ -116,6 +117,9 @@ export function usePreviewPanelInlineSize(
   const observeRow = (host: HTMLElement) => {
     const row = container ?? (enabled ? host.parentElement : null) ?? null;
     rowRef.current = row;
+    // The panel's own window: a thread pop-out has its own width.
+    const view = host.ownerDocument.defaultView ?? window;
+    viewRef.current = view;
     // Ref callbacks run before paint, so the width is clamped without an over-wide flash on mount.
     measure();
     if (row !== null) {
@@ -128,15 +132,15 @@ export function usePreviewPanelInlineSize(
     let frame = 0;
     const onResize = () => {
       if (frame !== 0) return;
-      frame = window.requestAnimationFrame(() => {
+      frame = view.requestAnimationFrame(() => {
         frame = 0;
         measure();
       });
     };
-    window.addEventListener("resize", onResize);
+    view.addEventListener("resize", onResize);
     return () => {
-      window.removeEventListener("resize", onResize);
-      if (frame !== 0) window.cancelAnimationFrame(frame);
+      view.removeEventListener("resize", onResize);
+      if (frame !== 0) view.cancelAnimationFrame(frame);
     };
   };
 

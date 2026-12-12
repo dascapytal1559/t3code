@@ -29,9 +29,10 @@ import {
   type AssistantCitationSourceAnchor,
 } from "~/lib/assistantTextSelection";
 import {
-  assistantCitationNavigation,
   assistantCitationRoute,
+  openAssistantCitation,
 } from "../../lib/assistantCitationNavigation";
+import { useOwnerWindow } from "../../lib/ownerWindow";
 import { cn } from "~/lib/utils";
 import { useQuietThreadShell } from "~/state/entities";
 import { ComposerContextActionsContext } from "../composerContextActions";
@@ -60,7 +61,7 @@ function useCitationSourceLinkProps(citation: AssistantCitation) {
         return;
       }
       event.preventDefault();
-      void navigate(assistantCitationNavigation(citation, sourceThread));
+      openAssistantCitation(navigate, citation, sourceThread);
     },
   };
 }
@@ -309,6 +310,7 @@ export function AssistantCitationChip({
   };
 }) {
   const gt = useGT();
+  const view = useOwnerWindow();
   const commentInputRef = useRef<HTMLTextAreaElement>(null);
   const commentPopupRef = useRef<HTMLDivElement>(null);
   const draftCommentRef = useRef<string | null>(null);
@@ -354,7 +356,9 @@ export function AssistantCitationChip({
     if (!commentOpen || sourceAnchor === unavailableSourceAnchor) return;
     const anchor =
       sourceAnchor ??
-      (isFileCitation(citation) ? null : findAssistantCitationSourceAnchor(document, citation));
+      (isFileCitation(citation)
+        ? null
+        : findAssistantCitationSourceAnchor(view.document, citation));
     if (!anchor) return;
     const stopObserving = observeAssistantCitationCommentSource({
       anchor,
@@ -376,7 +380,7 @@ export function AssistantCitationChip({
       viewport.removeEventListener("scroll", checkInView, { capture: true });
       stopObserving();
     };
-  }, [citation, commentOpen, sourceAnchor, unavailableSourceAnchor]);
+  }, [citation, commentOpen, sourceAnchor, unavailableSourceAnchor, view]);
   const popupAnchor = activeSourceAnchor
     ? {
         contextElement: activeSourceAnchor.source,

@@ -5,7 +5,13 @@ export interface T3CodeOrchestrationOptions {
   readonly nativeSubagents?: boolean;
   /** Fork: a coordinator thread gets no delegation guidance; see `leanT3Instructions`. */
   readonly leanT3Instructions?: boolean;
+  readonly themeRouting?: boolean;
 }
+
+// In the evals only an OpenAI model (GPT-6 Luna) edited files when asked to restyle T3 Code, so
+// only Codex carries this line.
+const THEME_ROUTING = `- A user who asks by name to restyle T3 Code itself means the app they run: \`t3_theme_read\`, then \`t3_theme_set\`. One who says they are working on T3 Code's source, or on a project's own styles, wants a file edit.
+`;
 
 const ORCHESTRATION_HEADING = `## T3 Code orchestration
 
@@ -15,6 +21,7 @@ Ordinary coding tasks need no T3 tools.`;
 export const t3CodeOrchestrationSections = ({
   nativeSubagents = true,
   leanT3Instructions = false,
+  themeRouting = false,
 }: T3CodeOrchestrationOptions = {}): ReadonlyArray<string> => [
   leanT3Instructions
     ? ORCHESTRATION_HEADING
@@ -36,7 +43,7 @@ export const t3CodeOrchestrationSections = ({
 - In your reply, mention a thread by its \`link\`, verbatim, never a plain title or bare id.
 - A login, token, PIN, pairing code or sudo password only the user can give: call \`request_secret\`, not a chat ask or a handoff. Not for access you have. Sudo: if \`sudo -n <cmd>\` needs a password, use \`delivery: "file"\` and run \`sudo -S -p '' <cmd> < "$file"\`; the password takes stdin, so give other input as a file argument. Asked only to schedule: \`schedule_task\` without running its prompt.
 - Adding or changing an MCP server for T3 Code's agents: \`t3_mcp_server_update\`, never settings.json.
-- T3 tools may load late. Try the name once before you call it absent.`,
+${themeRouting ? THEME_ROUTING : ""}- T3 tools may load late. Try the name once before you call it absent.`,
   `### Visuals and preview
 
 - Answer data with a trend or comparison with a chart and show any visual the user asks for here: pass an HTML file path or inline HTML to \`html_preview\`, then \`html_render\`. A screenshot on disk or a text description doesn't show it. Never start a server for it. Page tools write only on user request. Never use them to show results. Asked for an image to post, send or use elsewhere: a \`.png\` file and its path, never \`html_render\`.
