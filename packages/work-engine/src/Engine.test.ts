@@ -25,6 +25,7 @@ import {
   workView,
 } from "./queries.ts";
 import { listExperiments } from "./registry.ts";
+import { dueRequests, nextDue, seatDigest } from "./seat.ts";
 
 const emptyFile = Layer.effectDiscard(
   Effect.flatMap(SqlClient.SqlClient, (sql) => sql`PRAGMA foreign_keys = ON`),
@@ -954,6 +955,115 @@ it.effect("the start-up pass records what it did, and asks about a lost worker o
         yield* refusal({ ...lost, detial: "x" } as WorkCommand),
       ],
       ["door-closed", "door-closed", "unknown-field"],
+    );
+  }).pipe(Effect.provide(record)),
+);
+
+it.effect("the seat counts its conversations, and a request an older one took on is nobody's", () =>
+  Effect.gen(function* () {
+    const seat = { type: "agent.register", id: "firstmate", kind: "coordinator" } as const;
+    yield* cli({ ...seat, threadId: "seat-thread" });
+    const session = (runId: string, threadId = "seat-thread") =>
+      engine({ type: "seat.session", threadId, runId });
+    // The first run T3 names started the conversation the seat registered in.
+    yield* session("run-1");
+    const promise: WorkCommand = {
+      type: "request.open",
+      kind: "promise",
+      key: "send-the-recap",
+      detail: "Send him the recap",
+    };
+    const { id } = yield* cli(promise);
+    yield* cli({ type: "request.claim", id: id as number });
+    const generations = Effect.map(seatAgent(), (listing) => listing?.generation);
+    const unclaimed = Effect.map(seatDigest(), (digest) => digest.unclaimed.map((r) => r.key));
+    assert.deepStrictEqual([yield* generations, yield* unclaimed], [1, []]);
+    // Told again, or told of another thread, nothing changes.
+    yield* session("run-1");
+    yield* session("run-9", "worker-thread");
+    assert.strictEqual(yield* generations, 1);
+    yield* session("run-2");
+    assert.deepStrictEqual([yield* generations, yield* unclaimed], [2, ["send-the-recap"]]);
+    // Taken on again, it is the new conversation's; a move to another thread is a new one too.
+    yield* cli({ type: "request.claim", id: id as number });
+    assert.deepStrictEqual(yield* unclaimed, []);
+    yield* cli({ ...seat, threadId: "new-seat-thread", wakes: "when-needed" });
+    assert.deepStrictEqual(
+      [yield* generations, (yield* seatAgent())?.wakes, yield* unclaimed],
+      [3, "when-needed", ["send-the-recap"]],
+    );
+    yield* cli({ type: "request.resolve", id: id as number, resolution: "Sent" });
+    assert.deepStrictEqual(
+      [
+        yield* refusal({ type: "request.claim", id: id as number }),
+        yield* refusal(
+          { type: "seat.session", threadId: "seat-thread", runId: "r" },
+          {
+            door: "agent",
+          },
+        ),
+      ],
+      ["no-open-request", "door-closed"],
+    );
+  }).pipe(Effect.provide(record)),
+);
+
+it.effect("a due time passes once, by the record's timer, and only as it still stands", () =>
+  Effect.gen(function* () {
+    yield* at("2026-12-21T09:00:00Z");
+    const followUp = (key: string, due: string): WorkCommand => ({
+      type: "request.open",
+      kind: "follow-up",
+      key,
+      detail: `Check ${key}`,
+      due,
+    });
+    const late = yield* cli(followUp("deploy", "2026-12-21T11:00:00.000Z"));
+    const soon = yield* cli(followUp("review", "2026-12-21T10:00:00.500Z"));
+    assert.deepStrictEqual(yield* nextDue(), {
+      id: soon.id as number,
+      dueAt: "2026-12-21T10:00:00.500Z",
+    });
+    yield* at("2026-12-21T10:00:01Z");
+    const fall = (id: unknown, dueAt: string) =>
+      engine({ type: "request.fall-due", id: id as number, dueAt });
+    const fell = [
+      (yield* fall(soon.id, "2026-12-21T10:00:00.500Z")).fell,
+      (yield* fall(soon.id, "2026-12-21T10:00:00.500Z")).fell,
+      // A timer that read a due time since changed records nothing.
+      (yield* fall(late.id, "2026-12-21T10:30:00.000Z")).fell,
+    ];
+    assert.deepStrictEqual(fell, [true, false, false]);
+    assert.deepStrictEqual(
+      [(yield* dueRequests()).map((r) => r.key), (yield* nextDue())?.id],
+      [["review"], late.id],
+    );
+    const digest = yield* seatDigest();
+    assert.deepStrictEqual(
+      [digest.due.map((r) => r.key), digest.open.map((r) => r.key)],
+      [["review"], ["deploy"]],
+    );
+    // The same key opens once; a different due time for it is refused, not dropped.
+    assert.strictEqual((yield* cli(followUp("deploy", "2026-12-21T11:00:00.000Z"))).opened, false);
+    assert.deepStrictEqual(
+      [
+        yield* refusal(followUp("deploy", "2026-12-21T12:00:00.000Z")),
+        yield* refusal({ type: "request.open", kind: "follow-up", key: "k", detail: "d" }),
+        yield* refusal({
+          type: "request.open",
+          kind: "invariant",
+          key: "k",
+          detail: "d",
+          due: "2026-12-21T12:00:00.000Z",
+        }),
+        yield* refusal(
+          { type: "request.fall-due", id: 1, dueAt: "2026-12-21T12:00:00.000Z" },
+          {
+            door: "agent",
+          },
+        ),
+      ],
+      ["request-open-differs", "follow-up-needs-due", "due-not-for-kind", "door-closed"],
     );
   }).pipe(Effect.provide(record)),
 );

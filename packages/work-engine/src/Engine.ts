@@ -19,6 +19,7 @@ import { scheduleDay } from "./day.ts";
 import { applyExperimentCommand, checkOwnCommand } from "./experiments.ts";
 import { findViolations, isRuleKey } from "./invariants.ts";
 import { type EventRow, instantText, type TaskRow } from "./model.ts";
+import { applySeatCommand } from "./seat.ts";
 import {
   activeWaits,
   addLink,
@@ -351,15 +352,34 @@ const apply = Effect.fnUntraced(function* (
       return { slug: task.slug, id: task.id, decision: decision.id };
     }
     case "request.open": {
+      const timed = command.kind === "promise" || command.kind === "follow-up";
+      if (command.due !== undefined && !timed) {
+        return yield* refuse("due-not-for-kind", "Only a promise or a follow-up has a due time.");
+      }
+      if (command.kind === "follow-up" && command.due === undefined) {
+        return yield* refuse("follow-up-needs-due", "A follow-up needs its due time, `due`.");
+      }
       const task = command.slug === undefined ? undefined : yield* resolveSlug(sql, command.slug);
-      const existing = yield* sql<{ readonly id: number }>`
-        SELECT id FROM requests
+      const existing = yield* sql<{ readonly id: number; readonly due_at: string | null }>`
+        SELECT id, due_at FROM requests
         WHERE kind = ${command.kind} AND key = ${command.key} AND resolved_at IS NULL
       `;
-      if (existing[0] !== undefined) return { id: existing[0].id, opened: false };
+      const open = existing[0];
+      if (open !== undefined) {
+        if (command.due !== undefined && command.due !== open.due_at) {
+          return yield* refuse(
+            "request-open-differs",
+            `Request ${open.id} "${command.key}" is open, due ${open.due_at ?? "at no time"}. Resolve it before opening it again with another due time.`,
+          );
+        }
+        return { id: open.id, opened: false };
+      }
       const inserted = yield* sql<{ readonly id: number }>`
-        INSERT INTO requests (kind, key, task_id, detail, opened_at)
-        VALUES (${command.kind}, ${command.key}, ${task?.id ?? null}, ${command.detail}, ${ctx.at})
+        INSERT INTO requests (kind, key, task_id, detail, opened_at, due_at)
+        VALUES (
+          ${command.kind}, ${command.key}, ${task?.id ?? null}, ${command.detail}, ${ctx.at},
+          ${command.due ?? null}
+        )
         RETURNING id
       `;
       return { id: inserted[0]!.id, opened: true };
@@ -419,6 +439,10 @@ const apply = Effect.fnUntraced(function* (
     case "attempt.lost":
     case "restart.record":
       return yield* applyAttemptCommand(ctx, command);
+    case "seat.session":
+    case "request.claim":
+    case "request.fall-due":
+      return yield* applySeatCommand(ctx, command);
   }
 });
 

@@ -23,6 +23,10 @@
       "types": "./src/registry.ts",
       "import": "./src/registry.ts"
     },
+    "./seat": {
+      "types": "./src/seat.ts",
+      "import": "./src/seat.ts"
+    },
     "./tasks": {
       "types": "./src/tasks.ts",
       "import": "./src/tasks.ts"

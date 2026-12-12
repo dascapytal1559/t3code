@@ -15,13 +15,24 @@ export type LinkKind = (typeof LINK_KINDS)[number];
 export const DECISION_MODES = ["answered", "released", "key-released", "key-closed"] as const;
 export type DecisionMode = (typeof DECISION_MODES)[number];
 
-/** `attempt-lost`: a worker's thread the record cannot bring back by itself. */
-export const REQUEST_KINDS = ["invariant", "attempt-lost"] as const;
+/**
+ * `attempt-lost`: a worker's thread the record cannot bring back by itself. `promise`: something
+ * firstmate said it would do, keyed by a short name. `follow-up`: a check firstmate set itself
+ * for a time.
+ */
+export const REQUEST_KINDS = ["invariant", "attempt-lost", "promise", "follow-up"] as const;
 export type RequestKind = (typeof REQUEST_KINDS)[number];
 
 /** The agents the record knows by name. A coordinator is firstmate's seat. */
 export const AGENT_KINDS = ["coordinator"] as const;
 export type AgentKind = (typeof AGENT_KINDS)[number];
+
+/**
+ * When a server start wakes the seat: at every start, or only when something needs it (a lost or
+ * unlaunched worker, or a request that fell due).
+ */
+export const SEAT_WAKES = ["every-start", "when-needed"] as const;
+export type SeatWakes = (typeof SEAT_WAKES)[number];
 
 /** `adopted`: a worker that was already running when the record first heard of it. */
 export const ATTEMPT_ORIGINS = ["spawn", "adopted"] as const;
@@ -163,6 +174,12 @@ export interface RequestRow {
   readonly opened_at: string;
   readonly resolved_at: string | null;
   readonly resolution: string | null;
+  readonly due_at: string | null;
+  /** When the record's timer saw `due_at` pass; the seat's wake is owed from then. */
+  readonly fell_due_at: string | null;
+  /** The seat session that took it on, so a later session knows its holder is gone. */
+  readonly leased_to_generation: number | null;
+  readonly claimed_at: string | null;
 }
 
 export interface AgentRow {
@@ -171,6 +188,11 @@ export interface AgentRow {
   readonly thread_id: string;
   readonly registered_at: string;
   readonly retired_at: string | null;
+  /** Goes up by one with each new conversation in the seat's thread, or a move to another. */
+  readonly generation: number;
+  /** The T3 run that started the current conversation, once T3 has named it. */
+  readonly session_run: string | null;
+  readonly wakes: SeatWakes;
 }
 
 export interface AttemptRow {

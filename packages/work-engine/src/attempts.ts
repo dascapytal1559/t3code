@@ -145,7 +145,12 @@ export const applyAttemptCommand = Effect.fnUntraced(function* (
     case "agent.register": {
       const live = yield* sql<AgentRow>`SELECT * FROM agents WHERE retired_at IS NULL`;
       const same = live.find((agent) => agent.id === command.id);
-      if (same?.thread_id === command.threadId) return { id: command.id, threadId: same.thread_id };
+      if (same?.thread_id === command.threadId) {
+        if (command.wakes !== undefined && command.wakes !== same.wakes) {
+          yield* sql`UPDATE agents SET wakes = ${command.wakes} WHERE id = ${same.id}`;
+        }
+        return { id: command.id, threadId: same.thread_id, generation: same.generation };
+      }
       const rival = live.find((agent) => agent.id !== command.id && agent.kind === command.kind);
       if (rival !== undefined) {
         return yield* refuse(
@@ -160,15 +165,22 @@ export const applyAttemptCommand = Effect.fnUntraced(function* (
           `Thread ${command.threadId} is attempt "${worker.id}", a worker, so it cannot be the seat.`,
         );
       }
-      // Registering again names the thread the seat moved to; the event log keeps the old one.
-      yield* sql`
-        INSERT INTO agents (id, kind, thread_id, registered_at)
-        VALUES (${command.id}, ${command.kind}, ${command.threadId}, ${ctx.at})
+      // Registering again names the thread the seat moved to, a new conversation; the event log
+      // keeps the old one.
+      const [registered] = yield* sql<{ readonly generation: number }>`
+        INSERT INTO agents (id, kind, thread_id, registered_at, wakes)
+        VALUES (
+          ${command.id}, ${command.kind}, ${command.threadId}, ${ctx.at},
+          ${command.wakes ?? "every-start"}
+        )
         ON CONFLICT (id) DO UPDATE SET
           kind = excluded.kind, thread_id = excluded.thread_id,
-          registered_at = excluded.registered_at, retired_at = NULL
+          registered_at = excluded.registered_at, retired_at = NULL,
+          generation = agents.generation + 1, session_run = NULL,
+          wakes = ${command.wakes === undefined ? sql`agents.wakes` : sql`excluded.wakes`}
+        RETURNING generation
       `;
-      return { id: command.id, threadId: command.threadId };
+      return { id: command.id, threadId: command.threadId, generation: registered!.generation };
     }
     case "agent.retire": {
       const retired = yield* sql`
@@ -323,6 +335,11 @@ export interface SeatListing {
   readonly id: string;
   readonly threadId: string;
   readonly registeredAt: string;
+  /** Which conversation of the seat this is, counted from one. */
+  readonly generation: number;
+  /** The T3 run that started it, once T3 has named one. */
+  readonly sessionRun: string | null;
+  readonly wakes: AgentRow["wakes"];
 }
 
 /** The live coordinator, if one is registered. */
@@ -338,6 +355,9 @@ export const seatAgent = Effect.fn("WorkEngine.seatAgent")(function* () {
         id: row.id,
         threadId: row.thread_id,
         registeredAt: row.registered_at,
+        generation: row.generation,
+        sessionRun: row.session_run,
+        wakes: row.wakes,
       } satisfies SeatListing);
 });
 

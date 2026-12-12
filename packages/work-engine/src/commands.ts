@@ -17,6 +17,7 @@ import {
   LINK_KINDS,
   REQUEST_KINDS,
   RESTART_ACTIONS,
+  SEAT_WAKES,
   type WorkDoor,
 } from "./model.ts";
 
@@ -25,6 +26,10 @@ const Day = Schema.String.check(Schema.isPattern(DATE_PATTERN));
 /** One line of text with something in it. */
 const Line = Schema.String.check(Schema.isPattern(/^\S(?:[^\n\r]*\S)?$/));
 const Priority = Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 0, maximum: 4 }));
+/** An instant as T3 writes one, to the millisecond. */
+const Instant = Schema.String.check(
+  Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/),
+);
 /** The old format writes a project inside `(repo: ...)`. */
 const ProjectKey = Schema.String.check(Schema.isPattern(/^[^\s()](?:[^\n\r()]*[^\s()])?$/));
 // "needs-brief" joins when filing writes briefs; the Markdown way back has no word for it.
@@ -104,6 +109,8 @@ export const RequestOpen = command("request.open", {
   key: Line,
   detail: Line,
   slug: Schema.optional(Slug),
+  /** When the seat is woken about it: a promise may have one, a follow-up must. */
+  due: Schema.optional(Instant),
 });
 export const RequestResolve = command("request.resolve", {
   id: Schema.Number.check(Schema.isInt()),
@@ -194,15 +201,12 @@ const AttemptId = Schema.String.check(
   Schema.isPattern(new RegExp(`${SLUG_PATTERN.source.slice(0, -1)}#[1-9][0-9]*$`)),
   Schema.isMaxLength(130),
 );
-/** An instant as T3 writes one, to the millisecond. */
-const Instant = Schema.String.check(
-  Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/),
-);
-
 export const AgentRegister = command("agent.register", {
   id: Slug,
   kind: Schema.Literals(AGENT_KINDS),
   threadId: ThreadRef,
+  /** Left out: as it was, or `every-start` for a new seat. */
+  wakes: Schema.optional(Schema.Literals(SEAT_WAKES)),
 });
 export const AgentRetire = command("agent.retire", { id: Slug });
 export const AttemptOpen = command("attempt.open", { slug: Slug });
@@ -224,6 +228,19 @@ export const RestartRecord = command("restart.record", {
   startedAt: Instant,
   requested: Schema.Boolean,
   items: Schema.Array(RestartItem),
+});
+
+/** The seat takes a request on, for its current conversation. */
+export const RequestClaim = command("request.claim", { id: Schema.Number.check(Schema.isInt()) });
+/** The record's timer saw a request's due time pass. */
+export const RequestFallDue = command("request.fall-due", {
+  id: Schema.Number.check(Schema.isInt()),
+  dueAt: Instant,
+});
+/** T3 names the run that started the conversation now in a thread, the seat's or not. */
+export const SeatSession = command("seat.session", {
+  threadId: ThreadRef,
+  runId: ThreadRef,
 });
 
 /** The closed list: nothing changes the record except one of these. */
@@ -263,6 +280,9 @@ export const WorkCommand = Schema.Union([
   AttemptAdopt,
   AttemptLost,
   RestartRecord,
+  RequestClaim,
+  RequestFallDue,
+  SeatSession,
 ]);
 export type WorkCommand = typeof WorkCommand.Type;
 export type WorkCommandType = WorkCommand["type"];
@@ -287,8 +307,15 @@ const DOOR_COMMANDS: Record<WorkDoor, "all" | ReadonlySet<WorkCommandType>> = {
   cli: "all",
   app: new Set(),
   agent: new Set(),
-  // The server's own pass at start-up: what it found, and the workers it cannot bring back.
-  engine: new Set(["record.check", "attempt.lost", "restart.record"]),
+  // T3's own passes and the record's timer: what a start found, the workers it cannot bring
+  // back, the seat's conversations, and due times as they pass.
+  engine: new Set([
+    "record.check",
+    "attempt.lost",
+    "restart.record",
+    "seat.session",
+    "request.fall-due",
+  ]),
 };
 
 export const doorAllows = (door: WorkDoor, type: WorkCommandType): boolean => {
@@ -311,7 +338,16 @@ const decode = Schema.decodeUnknownEffect(WorkCommand);
 const decodeStrictly = Schema.decodeUnknownEffect(WorkCommand, { onExcessProperty: "error" });
 
 // The older commands drop a field they do not know, and scripts may lean on that.
-const STRICT_PREFIXES = ["experiment.", "review.", "agent.", "attempt.", "restart."];
+const STRICT_PREFIXES = [
+  "experiment.",
+  "review.",
+  "agent.",
+  "attempt.",
+  "restart.",
+  "seat.",
+  "request.claim",
+  "request.fall-due",
+];
 const isStrict = (type: WorkCommandType) =>
   STRICT_PREFIXES.some((prefix) => type.startsWith(prefix));
 
