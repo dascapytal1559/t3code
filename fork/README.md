@@ -4800,7 +4800,32 @@ nothing writes it by itself.
   14). A record written by a newer T3 Code is left alone: the server still
   starts, and every door answers with the reason.
 
-Carry forward: the fork-only folders `packages/work-engine/`,
+**A program of its own** (`apps/work`) is built here and not yet installed, and
+nothing in T3 uses it yet. It will hold the record in the server's place, so
+the record can restart without T3 and T3 without the record.
+
+- The Mac's launcher keeps it running, as the job `local.t3-work-record`; the
+  process list shows it as `T3 Work Record`. It answers on `work.sock` beside
+  the record, a file only your user can open, and on no network port.
+- `vp run --filter @t3tools/work build`, then `node apps/work/dist/t3-work.mjs
+  install --base-dir <T3 home>`, installs it or updates it, and puts the
+  command `t3-work` in the home's `bin`. An update stops the old build before
+  it starts the new one, so two builds never hold the record at once; callers
+  find it away for under 0.2 seconds. A build that does not come up is taken
+  out and the one before it put back.
+- `t3-work status` says what is wrong and exits 1 when something is. `t3-work
+  uninstall` takes out the job, the command and the builds, and leaves the
+  record. It is not called `remove`, because `t3 work remove` removes a task.
+- **An answered write survives a sudden stop of the Mac.** The program has
+  SQLite wait for the disk itself, which costs about 4 ms a write.
+- **Callers greet first** (`packages/work-client`). The program and T3 compare
+  one version number, and a difference is refused with the name of the side to
+  update. There is no support for an older caller.
+- It borrows `WorkStore.ts` from `apps/server/src/work/`. The file moves to
+  `apps/work` when T3 becomes a caller like any other.
+
+Carry forward: the fork-only folders `apps/work/`, `packages/work-client/`,
+`packages/work-engine/`,
 `apps/server/src/work/`, `apps/server/src/mcp/toolkits/work/` and
 `apps/web/src/components/work/`, with `packages/contracts/src/work.ts`,
 `apps/server/src/cli/work.ts`, `workServer.ts` and `workMain.ts`, and
@@ -4828,7 +4853,7 @@ ones a merge can drop:
   item in `SidebarChrome.tsx`, `action:work` in `CommandPalette.tsx`, and the
   route in `routeTree.gen.ts`.
 
-After each upstream merge, run `packages/work-engine`'s tests,
+After each upstream merge, run `packages/work-engine`'s and `apps/work`'s tests,
 `apps/server/src/work/WorkRecord.test.ts`,
 `apps/server/src/provider/AgentContextBudget.test.ts` and
 `apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts`, then open
