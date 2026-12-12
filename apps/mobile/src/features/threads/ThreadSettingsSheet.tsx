@@ -57,16 +57,23 @@ import { Pressable, ScrollView, View } from "react-native";
 import { READABLE_WIDTH_STYLE, ROW_MIN_HEIGHT } from "../../components/ui/listMetrics";
 import { RefreshControl } from "../../components/ui/RefreshControl";
 import Animated, {
+  Easing,
   FadeIn,
   FadeOut,
   LinearTransition,
+  scrollTo,
+  useAnimatedReaction,
+  useAnimatedRef,
   useReducedMotion,
+  useSharedValue,
+  withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { AppBar } from "../../components/ui/AppBar";
+import { useBarOverlap } from "../../components/ui/useBarInset";
 import { ProviderIcon } from "../../components/ProviderIcon";
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
 import { cn } from "../../lib/cn";
@@ -146,7 +153,10 @@ const THREAD_SETTINGS_MAINTAIN_VISIBLE_CONTENT_POSITION = {
   data: false,
   size: true,
 } as const;
-const THREAD_SETTINGS_CATALOG_LAYOUT_TRANSITION = LinearTransition.duration(180);
+const THREAD_SETTINGS_CATALOG_LAYOUT_DURATION_MS = 180;
+const THREAD_SETTINGS_CATALOG_LAYOUT_TRANSITION = LinearTransition.duration(
+  THREAD_SETTINGS_CATALOG_LAYOUT_DURATION_MS,
+);
 const THREAD_SETTINGS_OPTIONS_LAYOUT_TRANSITION = LinearTransition.duration(180);
 const THREAD_SETTINGS_OPTION_ENTER_TRANSITION = FadeIn.duration(140);
 const THREAD_SETTINGS_OPTION_EXIT_TRANSITION = FadeOut.duration(100);
@@ -208,22 +218,25 @@ function ProviderHeader(props: {
 
   if (props.onToggle) {
     return (
-      <Pressable
-        accessibilityLabel={gt`${{ provider: props.label }}, ${plural(
-          { count: props.modelCount },
-          {
-            one: part`${{ count: props.modelCount }} model`,
-            other: part`${{ count: props.modelCount }} models`,
-          },
-        )}`}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: !props.collapsed }}
-        className="mx-4 flex-row items-center gap-2 rounded-xl px-1 pt-1 active:opacity-60"
-        style={{ minHeight: ROW_MIN_HEIGHT.control }}
-        onPress={props.onToggle}
-      >
-        {content}
-      </Pressable>
+      // Solid, so a heading covers the rows it glides past when a section opens.
+      <View className="bg-sheet">
+        <Pressable
+          accessibilityLabel={gt`${{ provider: props.label }}, ${plural(
+            { count: props.modelCount },
+            {
+              one: part`${{ count: props.modelCount }} model`,
+              other: part`${{ count: props.modelCount }} models`,
+            },
+          )}`}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: !props.collapsed }}
+          className="mx-4 flex-row items-center gap-2 rounded-xl px-1 pt-1 active:opacity-60"
+          style={{ minHeight: ROW_MIN_HEIGHT.control }}
+          onPress={props.onToggle}
+        >
+          {content}
+        </Pressable>
+      </View>
     );
   }
 
@@ -1061,7 +1074,7 @@ function ThreadSettingsOptionsItem(props: {
     : null;
 
   return (
-    <View style={{ paddingBottom: insets.bottom + props.bottomInset + 12 }}>
+    <View className="bg-sheet" style={{ paddingBottom: insets.bottom + props.bottomInset + 12 }}>
       <ChatGptSharingStatus provider={selectedProvider} />
       <Text className="px-5 pb-1 pt-2 text-sm font-t3-medium text-foreground-muted">
         <T>Options</T>
@@ -1214,11 +1227,15 @@ function ThreadSettingsMainContent(props: {
   const reduceMotionEnabled = useReduceMotionEnabled();
   const animationsReady = listLoaded && !reducedMotion && !reduceMotionEnabled;
   const listRef = useRef<LegendListRef>(null);
-  const toggleSection = (itemKey: string, sectionKey: string) => {
-    // Keeps the pressed heading in place, as far as the list can scroll, while rows above it fold.
-    listRef.current?.anchorVisibleContent({ key: itemKey });
-    session.toggleSection(sectionKey);
-  };
+  const barOverlap = useBarOverlap();
+  const scrollViewRef = useAnimatedRef<Animated.ScrollView>();
+  const scrollOffset = useSharedValue(0);
+  useAnimatedReaction(
+    () => scrollOffset.get(),
+    (offset, previous) => {
+      if (previous !== null) scrollTo(scrollViewRef, 0, offset, false);
+    },
+  );
   const catalogItems = buildThreadSettingsCatalogItems(session, m, locale);
   const hasActiveCatalogFilter =
     session.favoritesOnly ||
@@ -1228,6 +1245,46 @@ function ThreadSettingsMainContent(props: {
     ...(catalogItems.length === 0 ? ([{ kind: "empty", key: "empty" }] as const) : catalogItems),
     { kind: "options", key: "options" },
   ] satisfies ReadonlyArray<ThreadSettingsCatalogItem>;
+  // Holds the pressed heading still while rows above it fold, as far as the list can scroll. With
+  // less room than that the list ends at its top, and the rows glide there.
+  const toggleSection = (itemKey: string, sectionKey: string) => {
+    const openSection = openCatalogSectionAfterPress(session.openSection, sectionKey);
+    const list = listRef.current;
+    if (list) {
+      const state = list.getState();
+      const keptKeys = new Set(
+        buildThreadSettingsCatalogItems({ ...session, openSection }, m, locale).map(
+          (item) => item.key,
+        ),
+      );
+      const rowsAbove = listItems.slice(
+        0,
+        listItems.findIndex((item) => item.key === itemKey),
+      );
+      const foldingHeight = rowsAbove.reduce(
+        (height, item, index) =>
+          keptKeys.has(item.key)
+            ? height
+            : height + state.positionAtIndex(index + 1) - state.positionAtIndex(index),
+        0,
+      );
+      const room = state.scroll + barOverlap;
+      if (foldingHeight <= room) list.anchorVisibleContent({ key: itemKey });
+      else if (room > 0) {
+        // Starts with the rows' glide, which begins once this press has rendered.
+        requestAnimationFrame(() => {
+          scrollOffset.set(state.scroll);
+          scrollOffset.set(
+            withTiming(-barOverlap, {
+              duration: THREAD_SETTINGS_CATALOG_LAYOUT_DURATION_MS,
+              easing: Easing.linear,
+            }),
+          );
+        });
+      }
+    }
+    session.toggleSection(sectionKey);
+  };
   // Rows recycle without an entering fade: keyed fades remounted every row scrolled into view and
   // showed it half transparent. The list's item layout animation still moves rows on filter changes.
   const renderCatalogItem = (itemProps: LegendListRenderItemProps<ThreadSettingsCatalogItem>) => {
@@ -1292,7 +1349,10 @@ function ThreadSettingsMainContent(props: {
     // oxlint-disable-next-line t3code/require-registered-list-scroll -- Sheet content; sheets sit outside workspace columns and keep their own header handling.
     <AnimatedLegendList
       ref={listRef}
+      refScrollView={scrollViewRef}
       alwaysBounceVertical
+      // The list's top lies under the bar, at a negative offset.
+      scrollToOverflowEnabled
       automaticallyAdjustsScrollIndicatorInsets
       className="flex-1 bg-sheet"
       style={READABLE_WIDTH_STYLE}
