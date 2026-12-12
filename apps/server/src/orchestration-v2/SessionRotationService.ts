@@ -3,8 +3,13 @@ import {
   isPinnedAgentThread,
   resolveProjectProviderInstanceEnabled,
   type ThreadId,
+  threadNextModelSelection,
 } from "@t3tools/contracts";
-import { agentCacheCold, agentContextFullChoice } from "@t3tools/shared/agentContextPolicy";
+import {
+  agentCacheCold,
+  agentContextFullChoice,
+  startsFreshOnModelChange,
+} from "@t3tools/shared/agentContextPolicy";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -22,9 +27,10 @@ import * as ProjectStore from "./ProjectStore.ts";
 import { compactedSinceLatestUsage, sessionRotationDue } from "./SessionRotation.ts";
 
 /**
- * Fork: a pinned agent's own new session, at a turn's end near Claude's auto-compact point or once
- * its session turns cold. It rotates there and then, as the agent's own wakes would reach the old
- * session first. Timers are re-derived after every run and at start, so a restart loses none.
+ * Fork: a pinned agent's own new session, at a turn's end near Claude's auto-compact point, after
+ * a turn that could not take a waiting model pick, or once its session turns cold. It rotates
+ * there and then, as the agent's own wakes would reach the old session first. Timers are
+ * re-derived after every run and at start, so a restart loses none.
  */
 export const make = Effect.gen(function* () {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
@@ -43,7 +49,7 @@ export const make = Effect.gen(function* () {
           !resolveProjectProviderInstanceEnabled(
             current,
             thread.projectId,
-            thread.providerInstanceId,
+            threadNextModelSelection(thread).instanceId,
           )
         )
           return;
@@ -53,7 +59,9 @@ export const make = Effect.gen(function* () {
           agentCacheCold(current, thread, project).choice === "newSession"
             ? coldClearRule(thread, project)
             : undefined;
-        if (!contextFull && coldRule === undefined) return;
+        const modelChange =
+          thread.modelPick !== undefined && startsFreshOnModelChange(thread, project);
+        if (!contextFull && !modelChange && coldRule === undefined) return;
         // The latest run, queued and active runs, and rolled-back runs whose items it ignores.
         const runStatuses = [
           "queued",
@@ -100,15 +108,16 @@ export const make = Effect.gen(function* () {
           },
         );
         const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
-        const due = sessionRotationDue(records, nowMs, { contextFull, coldRule });
+        const due = sessionRotationDue(records, nowMs, { contextFull, modelChange, coldRule });
         if (due === null) return;
         if (
-          yield* compactedSinceLatestUsage(
+          due.reason !== "model_changed" &&
+          (yield* compactedSinceLatestUsage(
             projections,
             threadId,
             thread.activeProviderThreadId,
             records.providerTurns,
-          )
+          ))
         )
           return;
         if (due.reason === "cold" && nowMs < due.atMs) {
@@ -150,7 +159,9 @@ export const make = Effect.gen(function* () {
     const timers = yield* FiberMap.make<ThreadId>();
     yield* forkParked(
       Stream.runForEach(orchestrator.streamDomainEvents, (event) =>
-        event.type === "run.updated" && event.payload.status === "completed"
+        // A failed run matters to a waiting model pick: the old account's limit may have ended it.
+        event.type === "run.updated" &&
+        (event.payload.status === "completed" || event.payload.status === "failed")
           ? FiberMap.run(timers, event.threadId, rotateWhenDue(event.threadId))
           : Effect.void,
       ),

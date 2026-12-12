@@ -205,7 +205,7 @@ describe("idleCompactionWindow", () => {
 });
 
 describe("sessionRotationDue", () => {
-  const contextFull = { contextFull: true, coldRule: undefined } as const;
+  const contextFull = { modelChange: false, contextFull: true, coldRule: undefined } as const;
   // Claude's window is 400k, so it compacts at 367k and a new session starts past 337k.
   const full = (usedTokens: number, autoCompactThreshold?: number) => {
     const data = records({ usedTokens });
@@ -310,7 +310,7 @@ describe("sessionRotationDue", () => {
       }));
       return data;
     };
-    const rule = { contextFull: true, coldRule };
+    const rule = { modelChange: false, contextFull: true, coldRule };
     const due = { runId, reason: "cold", atMs: NOW_MS + minutes * MINUTE_MS };
     expect(sessionRotationDue(cold(50_000), NOW_MS, rule)).toBeNull();
     expect(sessionRotationDue(cold(NEW_SESSION_COLD_MIN_TOKENS - 1), NOW_MS, rule)).toBeNull();
@@ -892,7 +892,9 @@ describe("a project that compacts before the cache expires", () => {
   const nextMessage = {
     text: "Good morning",
     attachments: [],
-    providerInstanceId: instanceId,
+    createdBy: "user" as const,
+    creationSource: "web" as const,
+    modelSelection: records().thread.modelSelection,
   };
 
   it("keeps the compacted session for the next message once the cache has gone cold", () => {
@@ -904,7 +906,7 @@ describe("a project that compacts before the cache expires", () => {
     expect(
       startsFreshSession(after, providerThread, nextMessage, {
         nowMs: NOW_MS,
-        rule: { contextFull: false, coldRule: rule },
+        rule: { modelChange: false, contextFull: false, coldRule: rule },
       }),
     ).toBeNull();
   });
@@ -915,7 +917,7 @@ describe("a project that compacts before the cache expires", () => {
     expect(
       startsFreshSession(after, providerThread, nextMessage, {
         nowMs: NOW_MS,
-        rule: { contextFull: false, coldRule: rule },
+        rule: { modelChange: false, contextFull: false, coldRule: rule },
       }),
     ).toBe("cold");
     // While the compacted session's cache is warm, the next message continues it.
@@ -923,7 +925,7 @@ describe("a project that compacts before the cache expires", () => {
     expect(
       startsFreshSession(warm, providerThread, nextMessage, {
         nowMs: NOW_MS,
-        rule: { contextFull: false, coldRule: rule },
+        rule: { modelChange: false, contextFull: false, coldRule: rule },
       }),
     ).toBeNull();
   });

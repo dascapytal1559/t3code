@@ -131,6 +131,7 @@ export const THREAD_SHELL_WIRE_POLICY = {
   statusLabelSince: "keep",
   panelFile: "keep",
   latestRunSupervision: "keep",
+  modelPick: "keep",
 } as const satisfies ShellWirePolicy<ThreadShellEncoded, ThreadShellDerivedKey>;
 
 export const PROJECT_SHELL_WIRE_POLICY = {
@@ -155,6 +156,7 @@ export const PROJECT_SHELL_WIRE_POLICY = {
   clearAfterQuiet: "keep",
   idleCompaction: "keep",
   clearBeforeAutoCompact: "keep",
+  clearOnModelChange: "keep",
   leanClaudeStartup: "keep",
   leanT3Instructions: "keep",
 } as const satisfies ShellWirePolicy<ProjectShellEncoded, ProjectShellDerivedKey>;

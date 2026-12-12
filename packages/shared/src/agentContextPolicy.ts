@@ -91,6 +91,7 @@ interface AgentContextProject {
   readonly clearAfterQuiet?: ProjectClearAfterQuiet | null | undefined;
   readonly idleCompaction?: ProjectIdleCompaction | undefined;
   readonly clearBeforeAutoCompact?: boolean | undefined;
+  readonly clearOnModelChange?: boolean | undefined;
 }
 
 export type AgentContextFullChoice = "compact" | "newSession";
@@ -101,6 +102,17 @@ export function agentContextFullChoice(
   project: AgentContextProject | undefined,
 ): AgentContextFullChoice {
   return project?.clearBeforeAutoCompact === true ? "newSession" : "compact";
+}
+
+/**
+ * Fork: whether changing this thread's model or account starts a new session rather than handing
+ * its conversation over: a pinned agent whose project says so.
+ */
+export function startsFreshOnModelChange(
+  thread: Parameters<typeof isPinnedAgentThread>[0],
+  project: AgentContextProject | undefined,
+): boolean {
+  return project?.clearOnModelChange === true && isPinnedAgentThread(thread);
 }
 
 /**

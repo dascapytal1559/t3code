@@ -20,6 +20,7 @@ import type {
   RunId,
   ThreadId,
 } from "@t3tools/contracts";
+import { threadNextModelSelection } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { mFallback, msg, type Msg } from "gt-i18n";
 import type { M } from "gt-i18n";
@@ -388,7 +389,8 @@ export function presentThreadShell(
         ? formatSubagentDisplayTitle(thread.title)
         : thread.title,
     providerInstanceId: thread.providerInstanceId,
-    modelSelection: thread.modelSelection,
+    // What the next turn runs on, so a pick waiting for its new session shows on every device.
+    modelSelection: threadNextModelSelection(thread),
     runtimeMode: thread.runtimeMode,
     interactionMode: thread.interactionMode,
     branch: thread.branch,

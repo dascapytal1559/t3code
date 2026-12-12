@@ -51,7 +51,7 @@ export function coldClearRule(
 }
 
 export interface ColdClearRecords {
-  readonly thread: Pick<OrchestrationV2AppThread, "id">;
+  readonly thread: Pick<OrchestrationV2AppThread, "id" | "modelSelection">;
   readonly runs: ReadonlyArray<OrchestrationV2Run>;
   readonly providerTurns: ReadonlyArray<
     Pick<OrchestrationV2ProviderTurn, "providerThreadId" | "tokenUsage">

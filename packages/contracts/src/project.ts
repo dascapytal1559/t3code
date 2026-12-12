@@ -217,6 +217,9 @@ export const Project = Schema.Struct({
   // Fork: the project's pinned agents start a new session at a turn's end once context nears
   // Claude's auto-compact point, instead of letting Claude compact.
   clearBeforeAutoCompact: Schema.optional(Schema.Boolean),
+  // Fork: a pinned agent's thread starts a new session when its model or account changes,
+  // instead of handing its conversation over.
+  clearOnModelChange: Schema.optional(Schema.Boolean),
   // Fork: Claude starts with only T3's and the folder's MCP servers, and no skills list.
   leanClaudeStartup: Schema.optional(Schema.Boolean),
   // Fork: the project's pinned coordinator gets T3's instructions without the folder list,
@@ -275,6 +278,12 @@ export const ProjectUpdatePayload = Schema.Struct({
     Schema.Boolean.annotate({
       description:
         "Pinned agent threads start a new session at a turn's end before Claude would auto-compact.",
+    }),
+  ),
+  clearOnModelChange: Schema.optional(
+    Schema.Boolean.annotate({
+      description:
+        "Pinned agent threads start a new session when their model or account changes, instead of handing the conversation over.",
     }),
   ),
   leanClaudeStartup: Schema.optional(

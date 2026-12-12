@@ -695,6 +695,17 @@ export const ThreadGroup = Schema.Struct({
 });
 export type ThreadGroup = typeof ThreadGroup.Type;
 
+/**
+ * Fork: a model picked for a pinned agent whose project starts fresh on a model change. The
+ * thread's own `modelSelection` stays the live session's until a run takes the pick into a new
+ * session, so picking back before then changes nothing.
+ */
+export const OrchestrationV2ModelPick = Schema.Struct({
+  modelSelection: ModelSelection,
+  pickedAt: IsoDateTime,
+});
+export type OrchestrationV2ModelPick = typeof OrchestrationV2ModelPick.Type;
+
 export const OrchestrationV2AppThread = Schema.Struct({
   ...OrchestrationV2CreationFields,
   id: ThreadId,
@@ -712,6 +723,7 @@ export const OrchestrationV2AppThread = Schema.Struct({
   /** Issues linked to this thread; optional so pre-linking servers still decode. */
   issues: Schema.optional(Schema.Array(ThreadIssueLink)),
   activeProviderThreadId: Schema.NullOr(ProviderThreadId),
+  modelPick: Schema.optional(OrchestrationV2ModelPick),
   historyOrigin: Schema.optional(OrchestrationV2ThreadHistoryOrigin),
   linkOrigin: Schema.optional(OrchestrationV2LinkOrigin),
   delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
@@ -865,6 +877,20 @@ export function isPinnedAgentThread(
     thread.lineage.relationshipToParent !== "subagent" &&
     isListedThreadLineage(thread.lineage)
   );
+}
+
+/** Fork: whether `to` is another model or account than `from`; its options, effort too, are not. */
+export function isModelChange(from: ModelSelection, to: ModelSelection): boolean {
+  return from.instanceId !== to.instanceId || from.model !== to.model;
+}
+
+/** The selection the thread's next turn runs on: a waiting pick, or the session's own. */
+export function threadNextModelSelection(
+  thread: Pick<OrchestrationV2AppThread, "modelSelection"> & {
+    readonly modelPick?: Pick<OrchestrationV2ModelPick, "modelSelection"> | undefined;
+  },
+): ModelSelection {
+  return thread.modelPick?.modelSelection ?? thread.modelSelection;
 }
 
 /** Provider-native children cannot receive messages; T3 delegate_task children can. */
@@ -2314,13 +2340,15 @@ const OrchestrationV2HandoffRequestFields = {
 
 /**
  * Fork: T3 started the new session itself, because the old one's prompt cache had expired, the
- * thread had been quiet this many minutes, or the old session's context was past its new-session
- * point. Older clients reject an unknown reason, so a new one gets its own field.
+ * thread had been quiet this many minutes, the old session's context was past its new-session
+ * point, or the thread's model changed. Older clients reject an unknown reason, so a new one gets
+ * its own field.
  */
 const OrchestrationV2ColdClearFields = {
   freshContextReason: Schema.optional(Schema.Literal("cache_expired")),
   freshContextQuietMinutes: Schema.optional(PositiveInt),
   freshContextFull: Schema.optional(Schema.Literal(true)),
+  freshContextModelChanged: Schema.optional(Schema.Literal(true)),
 };
 
 /**
@@ -2879,6 +2907,7 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   statusLabel: OrchestrationV2AppThread.fields.statusLabel,
   statusLabelSince: OrchestrationV2AppThread.fields.statusLabelSince,
   panelFile: OrchestrationV2AppThread.fields.panelFile,
+  modelPick: OrchestrationV2AppThread.fields.modelPick,
   forkedFrom: Schema.NullOr(OrchestrationV2AppThread.fields.forkedFrom),
   activeProviderThreadId: Schema.NullOr(ProviderThreadId),
   historyOrigin: Schema.optional(OrchestrationV2ThreadHistoryOrigin),
@@ -3046,6 +3075,7 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   statusLabelSince: OrchestrationV2ThreadShell.fields.statusLabelSince,
   panelFile: OrchestrationV2ThreadShell.fields.panelFile,
   latestRunSupervision: OrchestrationV2ThreadShell.fields.latestRunSupervision,
+  modelPick: OrchestrationV2ThreadShell.fields.modelPick,
 } satisfies Record<Exclude<keyof typeof OrchestrationV2ThreadShell.fields, "id">, unknown>);
 export type OrchestrationV2ThreadShellPatch = typeof OrchestrationV2ThreadShellPatch.Type;
 

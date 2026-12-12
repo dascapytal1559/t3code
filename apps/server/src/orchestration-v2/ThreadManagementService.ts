@@ -49,6 +49,7 @@ import {
   type ScheduledTaskId,
   ThreadId,
   type TurnItemId,
+  threadNextModelSelection,
 } from "@t3tools/contracts";
 import { delegatedTaskProgress } from "@t3tools/provider-core/server/subagentProjection";
 import { derivePendingBackgroundWork } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
@@ -84,6 +85,7 @@ import {
   neverStarted,
 } from "./RestartBackgroundNote.ts";
 import { contextBoundaryOrdinal } from "./contextBoundary.ts";
+import { keepsModelPick } from "./SessionRotation.ts";
 import * as LegacyV1ThreadImporter from "./legacy/LegacyV1ThreadImporter.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { ThreadWorktreeRestore } from "../workspace/restoreMissingWorktree.ts";
@@ -879,7 +881,12 @@ const make = Effect.gen(function* () {
             assertProviderInstanceEnabled({
               projectId: projection.thread.projectId,
               commandId: command.commandId,
-              instanceId: (command.modelSelection ?? projection.thread.modelSelection).instanceId,
+              instanceId: (
+                command.modelSelection ??
+                (keepsModelPick(command)
+                  ? projection.thread.modelSelection
+                  : threadNextModelSelection(projection.thread))
+              ).instanceId,
             }),
           ),
         );

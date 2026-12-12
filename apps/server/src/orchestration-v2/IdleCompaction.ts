@@ -25,6 +25,7 @@ export type IdleCompactionRecords = Pick<
  * Fork: the thread when it sits idle with nothing waiting on it, or null: its latest run completed
  * on the thread's current session, and no question, merge-back or background work that run
  * started is pending. Idle compaction and a pinned agent's own new session both start only here.
+ * `orFailed` also takes a run that failed, such as one its account's usage limit stopped.
  */
 export function idleThreadState(
   {
@@ -38,6 +39,7 @@ export function idleThreadState(
     contextTransfers,
   }: IdleCompactionRecords,
   nowMs: number,
+  { orFailed = false }: { readonly orFailed?: boolean } = {},
 ) {
   if (thread.deletedAt !== null || thread.archivedAt !== null) return null;
   if (thread.settledAt !== null || thread.settledOverride === "settled") return null;
@@ -51,7 +53,8 @@ export function idleThreadState(
       (latest, run) => (latest === null || run.ordinal > latest.ordinal ? run : latest),
       null,
     );
-  if (latestRun?.status !== "completed" || latestRun.completedAt === null) return null;
+  if (latestRun === null || latestRun.completedAt === null) return null;
+  if (latestRun.status !== "completed" && !(orFailed && latestRun.status === "failed")) return null;
   const message = messages.find((candidate) => candidate.id === latestRun.userMessageId);
   if (message === undefined) return null;
   if (
@@ -110,6 +113,8 @@ export function idleCompactionWindow(
 } | null {
   const idle = idleThreadState(records, nowMs);
   if (idle === null) return null;
+  // Fork: the next turn leaves this session for the picked model's own.
+  if (records.thread.modelPick !== undefined) return null;
   // Never compact a compaction, so one idle spell compacts at most once.
   if (idle.message.text.trim().toLowerCase() === "/compact") return null;
   // The /compact goes to this session, so it must be Claude's.

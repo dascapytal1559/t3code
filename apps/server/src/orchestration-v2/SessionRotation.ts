@@ -1,9 +1,14 @@
 import {
   type ChatAttachment,
+  isCompactionCommandMessage,
+  isModelChange,
+  type ModelSelection,
+  type OrchestrationV2Actor,
+  type OrchestrationV2ConversationMessage,
+  type OrchestrationV2CreationSource,
   type OrchestrationV2Notification,
   type OrchestrationV2ProviderThread,
   parseGoalCommand,
-  type ProviderInstanceId,
   type RunId,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -24,13 +29,17 @@ import {
 } from "./ColdClear.ts";
 import { isActiveRun, isNativeMaintenanceCommand } from "./CommandPolicy.ts";
 import { type IdleCompactionRecords, idleThreadState } from "./IdleCompaction.ts";
+import { isBufferedProviderNotification } from "./NotificationMailbox.ts";
 import type { ProjectionStoreV2 } from "./ProjectionStore.ts";
+import { cancelledBeforeStart } from "./RestartBackgroundNote.ts";
 
 /**
  * Fork: when a thread's session gives way to a new one. `contextFull` for a pinned agent set to
- * start a new session when its context fills; `coldRule` under the thread's cold-clear rule.
+ * start a new session when its context fills; `modelChange` for one set to when its model or
+ * account changes; `coldRule` under the thread's cold-clear rule.
  */
 export interface SessionRotationRule {
+  readonly modelChange: boolean;
   readonly contextFull: boolean;
   readonly coldRule: ColdClearRule | undefined;
 }
@@ -66,10 +75,8 @@ function sessionRotationReason(
 }
 
 /**
- * Fork: when an idle pinned agent starts its own new session, or null: now once the turn that
- * just ended left the context past the new-session point, or at the time its session turns cold.
- * Both wait for the same idle state as idle compaction, and one rotation's note never starts
- * another.
+ * Fork: when an idle pinned agent starts its own new session, or null: at a turn's end past the
+ * new-session point, or once its session turns cold. One rotation's note never starts another.
  */
 export function sessionRotationDue(
   records: IdleCompactionRecords,
@@ -78,7 +85,7 @@ export function sessionRotationDue(
 ):
   | {
       readonly runId: IdleCompactionRecords["runs"][number]["id"];
-      readonly reason: "context_full";
+      readonly reason: "context_full" | "model_changed";
     }
   | {
       readonly runId: IdleCompactionRecords["runs"][number]["id"];
@@ -86,6 +93,17 @@ export function sessionRotationDue(
       readonly atMs: number;
     }
   | null {
+  // A turn asked for after the pick still ran in the old session (see `keepsModelPick`).
+  const pick = records.thread.modelPick;
+  if (rule.modelChange && pick !== undefined) {
+    const ended = idleThreadState(records, nowMs, { orFailed: true });
+    if (
+      ended !== null &&
+      DateTime.toEpochMillis(ended.latestRun.requestedAt) > Date.parse(pick.pickedAt)
+    ) {
+      return { reason: "model_changed", runId: ended.latestRun.id };
+    }
+  }
   const idle = idleThreadState(records, nowMs);
   if (idle === null || isSessionRotationMessage(idle.message.id)) return null;
   const due = sessionRotationReason(records, idle.providerThread, rule);
@@ -135,10 +153,15 @@ export const compactedSinceLatestUsage = Effect.fn("SessionRotation.compactedSin
 export interface FreshSessionInput {
   readonly text: string;
   readonly attachments: ReadonlyArray<ChatAttachment>;
-  readonly providerInstanceId: ProviderInstanceId;
+  readonly createdBy: OrchestrationV2Actor;
+  readonly creationSource: OrchestrationV2CreationSource;
+  readonly modelSelection: ModelSelection;
   readonly freshContext?: boolean | undefined;
+  readonly scheduledTaskId?: OrchestrationV2ConversationMessage["scheduledTaskId"];
   readonly notification?: OrchestrationV2Notification | undefined;
-  readonly delegatedCompletion?: unknown;
+  readonly delegatedCompletion?:
+    | OrchestrationV2ConversationMessage["delegatedCompletion"]
+    | undefined;
   readonly restartContinuationOfRunId?: RunId | undefined;
   readonly usageLimitContinuationOfRunId?: RunId | undefined;
   readonly manualContinuationOfRunId?: RunId | undefined;
@@ -146,10 +169,34 @@ export interface FreshSessionInput {
 }
 
 /**
- * Fork: why a run about to start should start a fresh session, or null: the session it would
- * resume should give way under `rule` (see `sessionRotationReason`), past its new-session point
- * or cold. Only an input that begins a new exchange qualifies; one that continues work the old
- * session started stays in it.
+ * Fork: whether an input runs on the session's own model and leaves a model pick waiting. One
+ * that belongs to that session does: a wake Claude has already answered inside it, its own
+ * compaction, a turn a restart or usage limit cut, or a steer its turn declined. So does a
+ * scheduled task's separate session. Resume is the user's, so it takes the pick.
+ */
+export function keepsModelPick(input: Omit<FreshSessionInput, "modelSelection">): boolean {
+  return (
+    isBufferedProviderNotification(input) ||
+    isCompactionCommandMessage({ role: "user", ...input }) ||
+    input.restartContinuationOfRunId !== undefined ||
+    input.usageLimitContinuationOfRunId !== undefined ||
+    input.steerFollowUpOfRunId !== undefined ||
+    (input.freshContext === true && input.scheduledTaskId !== undefined)
+  );
+}
+
+/** Fork: whether the thread has run, so a model change has a session to leave. */
+export function sessionStarted(runs: ColdClearRecords["runs"]): boolean {
+  return runs.some(
+    (run) => run.status !== "queued" && run.status !== "rolled_back" && !cancelledBeforeStart(run),
+  );
+}
+
+/**
+ * Fork: why a run about to start should start a fresh session, or null: its model or account
+ * differs from the session's, or the session it would resume should give way under `rule` (see
+ * `sessionRotationReason`), past its new-session point or cold. Only an input that begins a new
+ * exchange qualifies for the last two; one that continues work the old session started stays in it.
  */
 export function startsFreshSession(
   { thread, runs, providerTurns, runtimeRequests, contextTransfers }: ColdClearRecords,
@@ -161,9 +208,19 @@ export function startsFreshSession(
     | undefined,
   input: FreshSessionInput,
   { nowMs, rule }: { readonly nowMs: number; readonly rule: SessionRotationRule },
-): "context_full" | "cold" | null {
-  if ((!rule.contextFull && rule.coldRule === undefined) || input.freshContext === true)
-    return null;
+): "model_changed" | "context_full" | "cold" | null {
+  if (input.freshContext === true) return null;
+  if (
+    rule.modelChange &&
+    isModelChange(thread.modelSelection, input.modelSelection) &&
+    !keepsModelPick(input) &&
+    // A pending fork or merge carries context this run was asked to take.
+    !transferPending({ thread, contextTransfers }) &&
+    sessionStarted(runs)
+  ) {
+    return "model_changed";
+  }
+  if (!rule.contextFull && rule.coldRule === undefined) return null;
   if (
     isNativeMaintenanceCommand(input) ||
     // Goal controls act on the old session's goal.
@@ -181,7 +238,7 @@ export function startsFreshSession(
   }
   if (sessionHoldsWork({ thread, runs, runtimeRequests, contextTransfers })) return null;
   // A provider switch re-reads no cache and hands the old context over on purpose.
-  if (providerThread?.providerInstanceId !== input.providerInstanceId) return null;
+  if (providerThread?.providerInstanceId !== input.modelSelection.instanceId) return null;
   const due = sessionRotationReason({ runs, providerTurns }, providerThread, rule);
   if (due === null || (due.reason === "cold" && nowMs < due.atMs)) return null;
   return due.reason;
@@ -197,11 +254,18 @@ function sessionHoldsWork({
   return (
     runs.some(isActiveRun) ||
     runtimeRequests.some((request) => request.status === "pending") ||
-    contextTransfers.some(
-      (transfer) =>
-        (transfer.type === "fork" || transfer.type === "merge_back") &&
-        transfer.targetThreadId === thread.id &&
-        transfer.status === "pending",
-    )
+    transferPending({ thread, contextTransfers })
+  );
+}
+
+function transferPending({
+  thread,
+  contextTransfers,
+}: Pick<ColdClearRecords, "thread" | "contextTransfers">): boolean {
+  return contextTransfers.some(
+    (transfer) =>
+      (transfer.type === "fork" || transfer.type === "merge_back") &&
+      transfer.targetThreadId === thread.id &&
+      transfer.status === "pending",
   );
 }

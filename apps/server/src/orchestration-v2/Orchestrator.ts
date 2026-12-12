@@ -22,7 +22,7 @@ import {
   runRanAfter,
   usageLimitBlockedRun,
 } from "@t3tools/shared/orchestrationV2ThreadError";
-import { threadIssueKeysEqual } from "@t3tools/contracts";
+import { isModelChange, threadIssueKeysEqual, threadNextModelSelection } from "@t3tools/contracts";
 import { canonicalizeGitCafePullRequestUrl } from "@t3tools/source-control-definitions/registry";
 import { threadPullRequestsOf } from "../sourceControl/threadPullRequests.ts";
 import {
@@ -105,7 +105,10 @@ import {
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { threadToolOverridesEqual } from "@t3tools/shared/agentTools";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
-import { agentContextFullChoice } from "@t3tools/shared/agentContextPolicy";
+import {
+  agentContextFullChoice,
+  startsFreshOnModelChange,
+} from "@t3tools/shared/agentContextPolicy";
 import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
 import { modelSwitchSince } from "./modelSwitch.ts";
 import {
@@ -165,6 +168,8 @@ import {
 } from "./ColdClear.ts";
 import {
   compactedSinceLatestUsage,
+  keepsModelPick,
+  sessionStarted,
   type SessionRotationRule,
   startsFreshSession,
 } from "./SessionRotation.ts";
@@ -1333,11 +1338,65 @@ function followsCurrentConversation(
 function queuedRunModelSelection(
   projection: Pick<OrchestrationV2ThreadProjection, "thread" | "messages">,
   run: OrchestrationV2Run,
+  rule: Pick<SessionRotationRule, "modelChange">,
 ): ModelSelection {
   const message = projection.messages.find((candidate) => candidate.id === run.userMessageId);
-  return followsCurrentConversation(message)
+  const next = threadNextModelSelection(projection.thread);
+  if (followsCurrentConversation(message)) return next;
+  if (!rule.modelChange || message === undefined) return run.modelSelection;
+  // Fork: each model change costs such a thread its session, so one waiting queue runs on one
+  // model: the thread's pick, or the session's own for input that keeps the pick waiting.
+  const selection = keepsModelPick({
+    ...message,
+    freshContext: run.freshContext,
+    restartContinuationOfRunId: run.restartContinuationOfRunId,
+    usageLimitContinuationOfRunId: run.usageLimitContinuationOfRunId,
+    steerFollowUpOfRunId: run.steerFollowUpOfRunId ?? run.steerWhenReadyRunId,
+  })
     ? projection.thread.modelSelection
-    : run.modelSelection;
+    : next;
+  return isModelChange(run.modelSelection, selection) ? selection : run.modelSelection;
+}
+
+/**
+ * Fork: `thread` with `modelSelection` waiting for its next run, or with no pick waiting when that
+ * is the model its session already runs.
+ */
+function withModelPick(
+  thread: OrchestrationV2AppThread,
+  modelSelection: ModelSelection,
+  now: DateTime.Utc,
+): OrchestrationV2AppThread {
+  const { modelPick, ...rest } = thread;
+  if (!isModelChange(thread.modelSelection, modelSelection)) {
+    return { ...rest, modelSelection, updatedAt: now };
+  }
+  const sameModel =
+    modelPick !== undefined && !isModelChange(modelPick.modelSelection, modelSelection);
+  return {
+    ...rest,
+    modelPick: {
+      modelSelection,
+      pickedAt: sameModel ? modelPick.pickedAt : DateTime.formatIso(now),
+    },
+    updatedAt: now,
+  };
+}
+
+/** The thread once a run starts on `modelSelection`, which takes a waiting pick unless `keepsPick`. */
+function withStartedSelection(
+  thread: OrchestrationV2AppThread,
+  modelSelection: ModelSelection,
+  { keepsPick, now }: { readonly keepsPick: boolean; readonly now: DateTime.Utc },
+): OrchestrationV2AppThread {
+  const { modelPick, ...rest } = thread;
+  return {
+    ...rest,
+    ...(keepsPick && modelPick !== undefined ? { modelPick } : {}),
+    providerInstanceId: modelSelection.instanceId,
+    modelSelection,
+    updatedAt: now,
+  };
 }
 
 /** The selection the thread will be on once every queued run has started. */
@@ -1350,7 +1409,7 @@ function queueTailModelSelection(
         !followsCurrentConversation(
           projection.messages.find((message) => message.id === run.userMessageId),
         ),
-    )?.modelSelection ?? projection.thread.modelSelection
+    )?.modelSelection ?? threadNextModelSelection(projection.thread)
   );
 }
 
@@ -1785,9 +1844,10 @@ function appendContextHandoffId(
 
 /** Fork: how a turn item marks the fresh session T3 started in place of the old one. */
 function freshSessionMark(
-  reason: "context_full" | "cold" | null,
+  reason: "model_changed" | "context_full" | "cold" | null,
   { coldRule }: { readonly coldRule: ColdClearRule | undefined },
 ) {
+  if (reason === "model_changed") return { freshContextModelChanged: true as const };
   if (reason === "context_full") return { freshContextFull: true as const };
   return coldRule?.kind === "quiet"
     ? { freshContextQuietMinutes: coldRule.minutes }
@@ -1906,13 +1966,15 @@ function sessionsReleasedByFreshContext(
 /**
  * Fork: an explicit fresh start on FirstMate's main thread ends the previous session even
  * mid-work. Left running, it keeps FirstMate's session lock and goes on dispatching where nobody
- * sees it.
+ * sees it. So does a model change on a thread set to start fresh on one: the user asked for it,
+ * and a notification that brings it has nobody to tell to wait.
  */
 function retiresBusySessions(
   freshContext: boolean,
   thread: Pick<OrchestrationV2AppThread, "coordinator" | "crewOf">,
+  freshSession: ReturnType<typeof startsFreshSession>,
 ): boolean {
-  return freshContext && isPrimaryCoordinator(thread);
+  return (freshContext && isPrimaryCoordinator(thread)) || freshSession === "model_changed";
 }
 
 const FRESH_CONTEXT_DETACH_REASON = "Started a fresh session.";
@@ -2199,16 +2261,51 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       Effect.map((read): SessionRotationRule => {
         const project = Option.getOrUndefined(read);
         return {
+          modelChange: startsFreshOnModelChange(thread, project),
           contextFull:
             isPinnedAgentThread(thread) && agentContextFullChoice(project) === "newSession",
           coldRule: coldClearRule(thread, project),
         };
       }),
       Effect.orElseSucceed((): SessionRotationRule => ({
+        modelChange: false,
         contextFull: false,
         coldRule: undefined,
       })),
     );
+
+  /** Fork: a waiting message that names another model is a pick too, so the queue runs on one. */
+  const pickFromMessage = Effect.fn("Orchestrator.pickFromMessage")(function* (
+    command: Extract<
+      OrchestrationV2Command,
+      { readonly type: "message.dispatch" | "queued-run.edit" }
+    >,
+    events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
+    { thread, runs }: Pick<OrchestrationV2ThreadProjection, "thread" | "runs">,
+    modelSelection: ModelSelection | undefined,
+  ) {
+    if (
+      modelSelection === undefined ||
+      !isModelChange(threadNextModelSelection(thread), modelSelection) ||
+      !sessionStarted(runs) ||
+      !(yield* threadSessionRotationRule(thread)).modelChange
+    ) {
+      return thread;
+    }
+    const now = yield* DateTime.now;
+    const picked = withModelPick(thread, modelSelection, now);
+    yield* emit(
+      events,
+      command,
+    )({
+      type: "thread.model-selection-updated",
+      threadId: thread.id,
+      providerInstanceId: thread.providerInstanceId,
+      occurredAt: now,
+      payload: picked,
+    });
+    return picked;
+  });
 
   const freshContextEndsBackgroundWork = Effect.fn("Orchestrator.freshContextEndsBackgroundWork")(
     function* (
@@ -3038,7 +3135,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const queuedMessage = projection.messages.find(
         (candidate) => candidate.id === storedQueuedRun.userMessageId,
       );
-      const modelSelection = queuedRunModelSelection(projection, storedQueuedRun);
+      const rotationRule = yield* threadSessionRotationRule(projection.thread);
+      const modelSelection = queuedRunModelSelection(projection, storedQueuedRun, rotationRule);
       const queuedRun = {
         ...storedQueuedRun,
         modelSelection,
@@ -3193,30 +3291,29 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         queuedRun.freshContext === true,
       );
       // Fork: a new exchange on a session that should give way starts fresh, like an armed /clear.
-      const rotationRule = yield* threadSessionRotationRule(projection.thread);
-      const freshSession = startsFreshSession(
-        projection,
-        activeProviderThread,
-        {
-          ...queuedMessage,
-          providerInstanceId: queuedRun.providerInstanceId,
-          freshContext: queuedRun.freshContext,
-          restartContinuationOfRunId: queuedRun.restartContinuationOfRunId,
-          usageLimitContinuationOfRunId: queuedRun.usageLimitContinuationOfRunId,
-          manualContinuationOfRunId: queuedRun.manualContinuationOfRunId,
-          steerFollowUpOfRunId: queuedRun.steerFollowUpOfRunId ?? queuedRun.steerWhenReadyRunId,
-        },
-        { nowMs: DateTime.toEpochMillis(now), rule: rotationRule },
-      );
+      const queuedInput = {
+        ...queuedMessage,
+        modelSelection: queuedRun.modelSelection,
+        freshContext: queuedRun.freshContext,
+        restartContinuationOfRunId: queuedRun.restartContinuationOfRunId,
+        usageLimitContinuationOfRunId: queuedRun.usageLimitContinuationOfRunId,
+        manualContinuationOfRunId: queuedRun.manualContinuationOfRunId,
+        steerFollowUpOfRunId: queuedRun.steerFollowUpOfRunId ?? queuedRun.steerWhenReadyRunId,
+      };
+      const freshSession = startsFreshSession(projection, activeProviderThread, queuedInput, {
+        nowMs: DateTime.toEpochMillis(now),
+        rule: rotationRule,
+      });
       const t3FreshSession =
-        freshSession !== null &&
-        !(yield* compactedSinceLatestUsage(
-          projectionStore,
-          threadId,
-          activeProviderThread?.id,
-          projection.providerTurns,
-        )) &&
-        !(yield* freshContextEndsBackgroundWork(projection, activeProviderThread));
+        freshSession === "model_changed" ||
+        (freshSession !== null &&
+          !(yield* compactedSinceLatestUsage(
+            projectionStore,
+            threadId,
+            activeProviderThread?.id,
+            projection.providerTurns,
+          )) &&
+          !(yield* freshContextEndsBackgroundWork(projection, activeProviderThread)));
       const freshContext = queuedRun.freshContext === true || t3FreshSession;
       // A scheduled fresh run is a side conversation, so it must not drop the fork's context.
       const supersededForkTransfer =
@@ -3328,7 +3425,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       // take turns outside the new conversation, so it ends; its release reports that work.
       const endsBusySessions =
         (freshContext && queuedMessage.scheduledTaskId === undefined) ||
-        retiresBusySessions(queuedRun.freshContext === true, projection.thread);
+        retiresBusySessions(queuedRun.freshContext === true, projection.thread, freshSession);
       const busySessionIds = new Set<ProviderSessionId>();
       for (const session of endsBusySessions ? [] : releasableSessions) {
         if (yield* sessionHasBackgroundWork(session, projection.providerThreads)) {
@@ -3754,9 +3851,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const detachReason = freshContext
         ? FRESH_CONTEXT_DETACH_REASON
         : "Provider or model selection changed.";
+      const keepsPick = keepsModelPick(queuedInput);
       yield* writeSystemEvents(
         [
-          ...(selectionChanged
+          ...(selectionChanged || (projection.thread.modelPick !== undefined && !keepsPick)
             ? [
                 {
                   type:
@@ -3766,12 +3864,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                   threadId,
                   providerInstanceId: queuedRun.providerInstanceId,
                   occurredAt: now,
-                  payload: {
-                    ...projection.thread,
-                    providerInstanceId: queuedRun.providerInstanceId,
-                    modelSelection: queuedRun.modelSelection,
-                    updatedAt: now,
-                  },
+                  payload: withStartedSelection(projection.thread, queuedRun.modelSelection, {
+                    keepsPick,
+                    now,
+                  }),
                 },
               ]
             : []),
@@ -5703,6 +5799,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           .pipe(mapDispatchError(command))
       : null;
     let providerSwitchPlan = null;
+    let modelPickWaits = false;
     if (command.type === "thread.model-selection.set" || command.type === "provider.switch") {
       yield* providerAdapters.get(command.modelSelection.instanceId).pipe(
         Effect.mapError(
@@ -5714,6 +5811,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             }),
         ),
       );
+      // Fork: the session runs on until a message or notification takes the pick into a new one.
+      modelPickWaits =
+        isModelChange(thread.modelSelection, command.modelSelection) &&
+        (yield* threadSessionRotationRule(thread)).modelChange &&
+        sessionStarted(
+          (yield* loadProjectionForCommand(command, ["runs"], { turnItemTypes: [] })).runs,
+        );
+    }
+    if (
+      !modelPickWaits &&
+      (command.type === "thread.model-selection.set" || command.type === "provider.switch")
+    ) {
       const plan = yield* providerSwitchService
         .plan({
           projection: providerContext!,
@@ -6596,12 +6705,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           return { ...thread, interactionMode: command.interactionMode, updatedAt: now };
         case "thread.model-selection.set":
         case "provider.switch":
-          return {
-            ...thread,
-            providerInstanceId: command.modelSelection.instanceId,
-            modelSelection: command.modelSelection,
-            updatedAt: now,
-          };
+          return modelPickWaits
+            ? withModelPick(thread, command.modelSelection, now)
+            : withStartedSelection(thread, command.modelSelection, { keepsPick: false, now });
       }
     })();
     if (command.type === "thread.pull-request-watch.checks-reopen") {
@@ -6693,11 +6799,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         case "thread.interaction-mode.set":
           return "thread.interaction-mode-updated" as const;
         case "thread.model-selection.set":
-          return thread.providerInstanceId === command.modelSelection.instanceId
+          return thread.providerInstanceId === updatedThread.providerInstanceId
             ? ("thread.model-selection-updated" as const)
             : ("thread.provider-switched" as const);
         case "provider.switch":
-          return "thread.provider-switched" as const;
+          return modelPickWaits
+            ? ("thread.model-selection-updated" as const)
+            : ("thread.provider-switched" as const);
       }
     })();
     yield* emit(
@@ -8632,6 +8740,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       });
       return;
     }
+    const keepsPick = keepsModelPick(command);
+    const threadSelection = keepsPick
+      ? projection.thread.modelSelection
+      : threadNextModelSelection(projection.thread);
+    const rotationRule = yield* threadSessionRotationRule(projection.thread);
+    // Fork: a completion sent again names its old run's model, which chooses nothing here.
+    const chosenSelection =
+      rotationRule.modelChange && command.delegatedCompletion !== undefined
+        ? undefined
+        : command.modelSelection;
     const activeProviderInstanceId = projection.providerThreads.find(
       (candidate) => candidate.id === projection.thread.activeProviderThreadId,
     )?.providerInstanceId;
@@ -8639,8 +8757,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     // the recent runs, so a provider switch reads the whole history.
     if (
       activeProviderInstanceId !== undefined &&
-      activeProviderInstanceId !==
-        (command.modelSelection ?? projection.thread.modelSelection).instanceId
+      activeProviderInstanceId !== (chosenSelection ?? threadSelection).instanceId
     ) {
       projection = yield* getProjectionWithPendingEvents(command.threadId, events);
     }
@@ -8930,7 +9047,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       }
       projection = applyToProjection(projection, event);
     }
-    let modelSelection = command.modelSelection ?? projection.thread.modelSelection;
+    let modelSelection = chosenSelection ?? threadSelection;
     // Native goal commands must not steer an existing turn.
     const parsedGoalCommand = parseGoalCommand(command);
     const goalCommand =
@@ -9076,6 +9193,39 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         dispatchMode = { type: "queue_after_active" };
       }
     }
+    // Fork: the next turn starts a new session on the picked model, so nothing but an explicit
+    // steer joins the running one, and that steer runs on the turn's own model.
+    const changesModel =
+      rotationRule.modelChange &&
+      !keepsPick &&
+      isModelChange(projection.thread.modelSelection, modelSelection) &&
+      sessionStarted(projection.runs);
+    if (changesModel && dispatchMode.type === "restart_active") {
+      const targetRunId = dispatchMode.targetRunId;
+      const target = projection.runs.find((run) => run.id === targetRunId);
+      const targetMessage = projection.messages.find(
+        (message) => message.id === target?.userMessageId,
+      );
+      if (
+        target !== undefined &&
+        isLiveRun(target) &&
+        (targetMessage === undefined || !isNativeMaintenanceCommand(targetMessage))
+      ) {
+        queuedRunStop = {
+          runId: target.id,
+          reason: "Stopped to send a new message",
+          skipsHeldQueue: true,
+        };
+      }
+      dispatchMode = { type: "queue_after_active" };
+    } else if (
+      changesModel &&
+      dispatchMode.type === "steer_active" &&
+      command.deliveryIntent === "auto"
+    ) {
+      dispatchMode = { type: "queue_after_active" };
+    }
+    const steersOnTurnModel = changesModel && dispatchMode.type === "steer_active";
     if (
       command.notification !== undefined &&
       (command.createdBy !== "agent" ||
@@ -9135,7 +9285,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     // A steer that switches provider needs a new turn. A provider that cannot restart its
     // turn for new input takes it after the turn, like a provider that cannot steer at all.
     // An explicit steer that Stop reached still fails below.
-    if (dispatchMode.type === "steer_active" && command.modelSelection !== undefined) {
+    if (
+      dispatchMode.type === "steer_active" &&
+      command.modelSelection !== undefined &&
+      !steersOnTurnModel
+    ) {
       const targetRunId = dispatchMode.targetRunId;
       const target = projection.runs.find((run) => run.id === targetRunId);
       if (
@@ -9349,13 +9503,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     }
     if (dispatchMode.type === "steer_active" || dispatchMode.type === "restart_active") {
       yield* ensureGoalCommandSupported(command, command, modelSelection.instanceId);
+      projection = {
+        ...projection,
+        thread: yield* pickFromMessage(command, events, projection, chosenSelection),
+      };
       yield* dispatchSteerIntoRun({
         command,
         events,
         effects,
         projection,
-        modelSelection:
-          delegatedCompletion === undefined && notification === undefined
+        modelSelection: steersOnTurnModel
+          ? projection.thread.modelSelection
+          : delegatedCompletion === undefined && notification === undefined
             ? modelSelection
             : (projection.runs.find((run) => run.id === dispatchMode.targetRunId)?.modelSelection ??
               modelSelection),
@@ -9543,6 +9702,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       });
     }
     if (shouldQueue) {
+      if (!keepsPick) {
+        projection = {
+          ...projection,
+          thread: yield* pickFromMessage(command, events, projection, chosenSelection),
+        };
+      }
       if (pendingMergeBackTransfers.length > 0) {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
@@ -9943,7 +10108,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const now = yield* DateTime.now;
     if (
       !modelSelectionsEqual(projection.thread.modelSelection, modelSelection) ||
-      projection.thread.providerInstanceId !== modelSelection.instanceId
+      projection.thread.providerInstanceId !== modelSelection.instanceId ||
+      (projection.thread.modelPick !== undefined && !keepsPick)
     ) {
       yield* emit(
         events,
@@ -9956,31 +10122,26 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         providerInstanceId: modelSelection.instanceId,
         occurredAt: now,
-        payload: {
-          ...projection.thread,
-          providerInstanceId: modelSelection.instanceId,
-          modelSelection,
-          updatedAt: now,
-        },
+        payload: withStartedSelection(projection.thread, modelSelection, { keepsPick, now }),
       });
     }
     // Fork: a new exchange on a session that should give way starts fresh, like an armed /clear.
-    const rotationRule = yield* threadSessionRotationRule(projection.thread);
     const freshSession = startsFreshSession(
       projection,
       activeProviderThread,
-      { ...command, delegatedCompletion, providerInstanceId: modelSelection.instanceId },
+      { ...command, delegatedCompletion, modelSelection },
       { nowMs: DateTime.toEpochMillis(now), rule: rotationRule },
     );
     const t3FreshSession =
-      freshSession !== null &&
-      !(yield* compactedSinceLatestUsage(
-        projectionStore,
-        command.threadId,
-        activeProviderThread?.id,
-        projection.providerTurns,
-      ).pipe(mapDispatchError(command))) &&
-      !(yield* freshContextEndsBackgroundWork(projection, activeProviderThread));
+      freshSession === "model_changed" ||
+      (freshSession !== null &&
+        !(yield* compactedSinceLatestUsage(
+          projectionStore,
+          command.threadId,
+          activeProviderThread?.id,
+          projection.providerTurns,
+        ).pipe(mapDispatchError(command))) &&
+        !(yield* freshContextEndsBackgroundWork(projection, activeProviderThread)));
     if (t3FreshSession) freshContext = true;
     if (
       freshContext &&
@@ -10043,7 +10204,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const sessionsToDetach: Array<OrchestrationV2ProviderSession> = [];
     for (const detaching of releasableSessions) {
       if (
-        !retiresBusySessions(command.freshContext === true, projection.thread) &&
+        !retiresBusySessions(command.freshContext === true, projection.thread, freshSession) &&
         (yield* sessionHasBackgroundWork(detaching, projection.providerThreads))
       ) {
         // A schedule has nobody to wait or press Stop; like a queued fresh start, leave it running.
@@ -14100,7 +14261,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const now = yield* DateTime.now;
     const emitEvent = emit(events, command);
     // A scheduled delivery steers on the thread's current pick, so /goal must suit that provider.
-    const modelSelection = queuedRunModelSelection(projection, queuedRun);
+    const rotationRule = yield* threadSessionRotationRule(projection.thread);
+    const modelSelection = queuedRunModelSelection(projection, queuedRun, rotationRule);
     const parsedGoalCommand = parseGoalCommand(queuedMessage);
     const goalCommand =
       parsedGoalCommand === null ||
@@ -14309,7 +14471,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       events,
       effects,
       projection,
-      modelSelection,
+      // Fork: with a new session waiting for the picked model, a steer runs on the turn's own.
+      modelSelection:
+        rotationRule.modelChange && isModelChange(projection.thread.modelSelection, modelSelection)
+          ? projection.thread.modelSelection
+          : modelSelection,
       targetRunId: command.targetRunId,
       messageId: queuedMessage.id,
       text: queuedMessage.text,
@@ -14598,7 +14764,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         cause: "A guest's message cannot be edited. Cancel it instead.",
       });
     }
-    const modelSelection = command.modelSelection ?? queuedRunModelSelection(projection, queuedRun);
+    const rotationRule = yield* threadSessionRotationRule(projection.thread);
+    const modelSelection =
+      command.modelSelection ?? queuedRunModelSelection(projection, queuedRun, rotationRule);
     yield* ensureGoalCommandSupported(
       command,
       { text: command.text, attachments: command.attachments ?? queuedMessage.attachments },
@@ -14622,6 +14790,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       (candidate) => candidate.type === "user_message" && candidate.messageId === queuedMessage.id,
     );
 
+    yield* pickFromMessage(command, events, projection, command.modelSelection);
     const now = yield* DateTime.now;
     const emitEvent = emit(events, command);
     let updatedRun =
@@ -18906,8 +19075,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         const nextRun = selectedRun ?? queuedRunsInDeliveryOrder(projection)[0];
         const nextInstanceId =
           nextRun === undefined
-            ? projection.thread.providerInstanceId
-            : queuedRunModelSelection(projection, nextRun).instanceId;
+            ? threadNextModelSelection(projection.thread).instanceId
+            : queuedRunModelSelection(
+                projection,
+                nextRun,
+                yield* threadSessionRotationRule(projection.thread),
+              ).instanceId;
         // A manual start only honors a usage limit on the latest executed run.
         const latest = latestExecutedRun(runs);
         if (latest?.status === "failed" && latest.providerInstanceId === nextInstanceId) {

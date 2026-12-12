@@ -19,7 +19,8 @@ export function isScheduledFreshRun(
     // Fork: a scheduled task that T3 started a new session for replaces the conversation instead.
     prompt.freshContextReason === undefined &&
     prompt.freshContextQuietMinutes === undefined &&
-    prompt.freshContextFull === undefined
+    prompt.freshContextFull === undefined &&
+    prompt.freshContextModelChanged === undefined
   );
 }
 

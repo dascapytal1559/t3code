@@ -67,7 +67,7 @@ const LOGGER: RuleThread = {
 };
 const FIRSTMATE: RuleThread = { ...LOGGER, coordinator: true };
 const COLD: ColdClearRecords = {
-  thread: { id: threadId },
+  thread: { id: threadId, modelSelection: { instanceId, model: "claude-sonnet-4-6" } },
   runs: [RUN],
   providerTurns: [{ providerThreadId, tokenUsage: USAGE }],
   runtimeRequests: [],
@@ -76,7 +76,9 @@ const COLD: ColdClearRecords = {
 const INPUT: FreshSessionInput = {
   text: "What's next?",
   attachments: [],
-  providerInstanceId: instanceId,
+  createdBy: "user",
+  creationSource: "web",
+  modelSelection: COLD.thread.modelSelection,
 };
 
 const withUsage = (...usages: ReadonlyArray<OrchestrationV2ProviderTurnTokenUsage>) => ({
@@ -97,7 +99,7 @@ const freshWhenCold = (
 ) =>
   startsFreshSession(records, providerThread, input, {
     nowMs,
-    rule: { contextFull: false, coldRule: rule },
+    rule: { modelChange: false, contextFull: false, coldRule: rule },
   }) === "cold";
 const decide = (records: ColdClearRecords, input: Partial<FreshSessionInput>) =>
   freshWhenCold(
@@ -301,7 +303,7 @@ describe("startsFreshSession under the cold rule", () => {
     [
       "a switch to another provider",
       COLD,
-      { providerInstanceId: ProviderInstanceId.make("codex") },
+      { modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.5" } },
     ],
     ["a running turn", { ...COLD, runs: [{ ...RUN, status: "running" }] }, {}],
     ["a turn waiting on an answer", { ...COLD, runs: [{ ...RUN, status: "waiting" }] }, {}],
@@ -365,5 +367,53 @@ describe("SESSION_ROTATION_NOTE", () => {
       "T3 started a new session for this thread. This turn is your session start: if your startup summary shows anything waiting under WAKE QUEUE, run `bin/fm-wake-drain.sh` now, handle what it shows, and run the acknowledgement it prints.",
     );
     expect(SESSION_ROTATION_NOTE.text).not.toContain("reply briefly");
+  });
+
+  const CODEX = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.5" };
+  const changesModel = (records: ColdClearRecords, input: Partial<FreshSessionInput>) =>
+    startsFreshSession(
+      records,
+      PROVIDER_THREAD,
+      { ...INPUT, modelSelection: CODEX, ...input },
+      { nowMs: NOW_MS, rule: { modelChange: true, contextFull: false, coldRule: undefined } },
+    );
+
+  it.each<Case>([
+    [
+      "a wake Claude has already answered",
+      COLD,
+      {
+        createdBy: "agent",
+        creationSource: "provider",
+        notification: notification({ kind: "background_task" }),
+      },
+    ],
+    ["a compaction", COLD, { text: "/compact" }],
+    ["a turn a restart cut", COLD, { restartContinuationOfRunId: RUN.id }],
+    ["a turn a usage limit stopped", COLD, { usageLimitContinuationOfRunId: RUN.id }],
+    ["a steer its turn declined", COLD, { steerFollowUpOfRunId: RUN.id }],
+    [
+      "a fork still to apply",
+      {
+        ...COLD,
+        contextTransfers: [{ type: "fork", targetThreadId: threadId, status: "pending" }],
+      },
+      {},
+    ],
+    [
+      "a thread whose only run was rolled back",
+      { ...COLD, runs: [{ ...RUN, status: "rolled_back" }] },
+      {},
+    ],
+  ])("a model change leaves the old session to %s", (_name, records, input) => {
+    expect(changesModel(records, input)).toBeNull();
+  });
+
+  it.each<Case>([
+    ["Resume", COLD, { manualContinuationOfRunId: RUN.id }],
+    ["a pending question", { ...COLD, runtimeRequests: [{ status: "pending" }] }, {}],
+    ["a goal command", COLD, { text: "/goal ship it" }],
+  ])("a model change starts fresh past %s", (_name, records, input) => {
+    expect(changesModel(records, input)).toBe("model_changed");
   });
 });

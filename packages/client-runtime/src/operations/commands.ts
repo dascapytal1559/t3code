@@ -84,6 +84,7 @@ export interface UpdateProjectInput extends CommandMetadata {
   readonly clearAfterQuiet?: ProjectClearAfterQuiet | null;
   readonly idleCompaction?: ProjectIdleCompaction;
   readonly clearBeforeAutoCompact?: boolean;
+  readonly clearOnModelChange?: boolean;
   readonly leanClaudeStartup?: boolean;
   readonly leanT3Instructions?: boolean;
   readonly projectIcon?: ProjectIconOverride | null;
@@ -549,6 +550,9 @@ export const updateProject = Effect.fn("EnvironmentCommands.updateProject")(func
     ...(input.clearBeforeAutoCompact === undefined
       ? {}
       : { clearBeforeAutoCompact: input.clearBeforeAutoCompact }),
+    ...(input.clearOnModelChange === undefined
+      ? {}
+      : { clearOnModelChange: input.clearOnModelChange }),
     ...(input.leanClaudeStartup === undefined
       ? {}
       : { leanClaudeStartup: input.leanClaudeStartup }),

@@ -2236,6 +2236,9 @@ export function threadShellFromProjection(
     lineage: projection.thread.lineage,
     ...(projection.thread.coordinator === true ? { coordinator: true } : {}),
     ...(projection.thread.crewOf === undefined ? {} : { crewOf: projection.thread.crewOf }),
+    ...(projection.thread.modelPick === undefined
+      ? {}
+      : { modelPick: projection.thread.modelPick }),
     ...(projection.thread.statusLabel == null
       ? {}
       : { statusLabel: projection.thread.statusLabel }),
@@ -2624,6 +2627,9 @@ function shellFromState(input: {
     lineage: input.state.thread.lineage,
     ...(input.state.thread.coordinator === true ? { coordinator: true } : {}),
     ...(input.state.thread.crewOf === undefined ? {} : { crewOf: input.state.thread.crewOf }),
+    ...(input.state.thread.modelPick === undefined
+      ? {}
+      : { modelPick: input.state.thread.modelPick }),
     ...(input.state.thread.statusLabel == null
       ? {}
       : { statusLabel: input.state.thread.statusLabel }),

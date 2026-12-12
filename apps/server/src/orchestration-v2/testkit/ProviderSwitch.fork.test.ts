@@ -574,34 +574,37 @@ function makeTestAdapter(input: {
   };
 }
 
-const waitForIdle = Effect.fn("ProviderSwitchTest.waitForIdle")(function* (
+const waitForThread = Effect.fn("ProviderSwitchTest.waitForThread")(function* (
   targetThreadId: ThreadId,
+  isReached: (projection: OrchestrationV2ThreadProjection) => boolean,
 ) {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const eventSink = yield* EventSink.EventSinkV2;
-  const isIdle = (projection: OrchestrationV2ThreadProjection) =>
-    projection.runs.every(
-      (run) => !["queued", "starting", "running", "waiting"].includes(run.status),
-    );
   const afterSequence = yield* eventSink.latestSequence();
   const current = yield* orchestrator.getThreadProjection(targetThreadId);
-  if (isIdle(current)) {
+  if (isReached(current)) {
     return current;
   }
   // Projections commit with their events, so each later event is the only time to re-read.
-  const [idle] = yield* eventSink.stream({ afterSequence }).pipe(
+  const [reached] = yield* eventSink.stream({ afterSequence }).pipe(
     Stream.mapEffect(() => orchestrator.getThreadProjection(targetThreadId)),
-    Stream.filter(isIdle),
+    Stream.filter(isReached),
     Stream.take(1),
     Stream.runCollect,
   );
-  if (idle === undefined) {
+  if (reached === undefined) {
     return yield* Effect.die(
-      new Error("Provider switch test event stream ended before the thread went idle"),
+      new Error("Provider switch test event stream ended before the thread got there"),
     );
   }
-  return idle;
+  return reached;
 });
+const waitForIdle = (targetThreadId: ThreadId) =>
+  waitForThread(targetThreadId, (projection) =>
+    projection.runs.every(
+      (run) => !["queued", "starting", "running", "waiting"].includes(run.status),
+    ),
+  );
 
 describe("orchestration v2 provider switching (fork)", () => {
   it.live.each([
@@ -806,6 +809,8 @@ describe("orchestration v2 provider switching (fork)", () => {
       readonly releaseFirstTurn?: Deferred.Deferred<void>;
       readonly backgroundWork?: Ref.Ref<boolean>;
       readonly interruptedRunOrdinals?: ReadonlySet<number>;
+      readonly rollback?: "truncates";
+      readonly heldRunningToolCall?: { readonly id: TurnItemId; readonly toolName: string };
       /** The first run's usage, in place of a large session with no window. */
       readonly firstTurnUsage?: Omit<OrchestrationV2ProviderTurnTokenUsage, "updatedAt">;
     },
@@ -831,6 +836,16 @@ describe("orchestration v2 provider switching (fork)", () => {
           tokenUsageByRunOrdinal: {
             1: firstTurnUsage ?? { usedTokens: 250_000, promptCacheExpiresAt: cacheExpiresAt },
           },
+        }),
+        // Another account's provider, for a model change that leaves Claude.
+        makeTestAdapter({
+          instanceId: CODEX_MODEL_SELECTION.instanceId,
+          driver: CODEX_DRIVER,
+          capabilities: CodexProviderCapabilitiesV2,
+          modelSelection: CODEX_MODEL_SELECTION,
+          responseByRunOrdinal: {},
+          capturedTurns: adapter.capturedTurns,
+          ...(adapter.rollback === undefined ? {} : { rollback: adapter.rollback }),
         }),
       ]),
     );
@@ -1184,7 +1199,7 @@ describe("orchestration v2 provider switching (fork)", () => {
     key: string,
     cwd: string,
     setting: ProjectClearAfterQuiet | null,
-    agent?: { readonly clearBeforeAutoCompact: boolean },
+    agent?: { readonly clearBeforeAutoCompact?: boolean; readonly clearOnModelChange?: boolean },
   ) =>
     Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;
@@ -1230,7 +1245,7 @@ describe("orchestration v2 provider switching (fork)", () => {
         payload: {
           projectId: loggerProjectId,
           clearAfterQuiet: setting,
-          ...(agent === undefined ? {} : { clearBeforeAutoCompact: agent.clearBeforeAutoCompact }),
+          ...agent,
           updatedAt: occurredAt,
         },
       });
@@ -1777,5 +1792,395 @@ describe("orchestration v2 provider switching (fork)", () => {
           ),
         );
       }),
+  );
+
+  const OPUS_SELECTION = { ...CLAUDE_MODEL_SELECTION, model: "claude-opus-5-5" };
+  const HIGH_EFFORT_SELECTION = {
+    ...CLAUDE_MODEL_SELECTION,
+    options: [{ id: "effort", value: "high" }],
+  };
+  const pickModel = (key: string, name: string, modelSelection: ModelSelection) => ({
+    type: "thread.model-selection.set" as const,
+    commandId: CommandId.make(`command:${key}:pick-${name}`),
+    threadId: ThreadId.make(`thread:${key}`),
+    modelSelection,
+  });
+  /** A message as an agent or the phone sends it, naming no model, so the thread's pick decides. */
+  const plainMessage = (
+    key: string,
+    name: string,
+    kind: Parameters<typeof coldCacheMessage>[2] = "web",
+  ) => {
+    const { modelSelection: _modelSelection, ...message } = coldCacheMessage(key, name, kind);
+    return message;
+  };
+  const modelChangeHarness = Effect.fn("ProviderSwitchTest.modelChangeHarness")(function* (
+    key: string,
+    options: Partial<Parameters<typeof coldCacheHarness>[2]> = {},
+  ) {
+    const cwd = yield* checkpointWorkspace(key);
+    const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+    const closedSessions = yield* Ref.make<ReadonlyArray<string>>([]);
+    const harness = coldCacheHarness(key, cwd, {
+      cacheExpiresAt: "2999-01-01T00:00:00.000Z",
+      capturedTurns,
+      closedSessions,
+      nativeThreadGeneration: yield* Ref.make(0),
+      ...options,
+    });
+    const turnFor = (name: string) =>
+      Ref.get(capturedTurns).pipe(
+        Effect.map((turns) => turns.find((turn) => turn.text.endsWith(`Prompt ${name}`))!),
+      );
+    return { cwd, capturedTurns, closedSessions, harness, turnFor };
+  });
+  const userItem = (projection: OrchestrationV2ThreadProjection, messageId: string) =>
+    projection.turnItems.find(
+      (item) =>
+        (item.type === "user_message" || item.type === "notification") &&
+        projection.runs.find((run) => run.id === item.runId)?.userMessageId === messageId,
+    );
+
+  it.live.each<
+    readonly [
+      string,
+      {
+        readonly picks: ReadonlyArray<ModelSelection>;
+        readonly outcome: "fresh" | "same_session" | "handoff";
+        readonly keepsConversation?: true;
+        readonly kind?: "scheduled" | "wake";
+        readonly background?: true;
+      },
+    ]
+  >([
+    [
+      "another model of the same account starts fresh",
+      { picks: [OPUS_SELECTION], outcome: "fresh" },
+    ],
+    ["another account's model starts fresh", { picks: [CODEX_MODEL_SELECTION], outcome: "fresh" }],
+    [
+      "a notification is the next message after the pick and starts fresh",
+      { picks: [CODEX_MODEL_SELECTION], outcome: "fresh", kind: "wake" },
+    ],
+    [
+      "a scheduled task in the conversation starts fresh",
+      { picks: [OPUS_SELECTION], outcome: "fresh", kind: "scheduled" },
+    ],
+    [
+      "the old session ends even while it runs background work",
+      { picks: [OPUS_SELECTION], outcome: "fresh", background: true },
+    ],
+    ["a new effort keeps the session", { picks: [HIGH_EFFORT_SELECTION], outcome: "same_session" }],
+    [
+      "picking another model and then the first one again keeps the session",
+      { picks: [CODEX_MODEL_SELECTION, CLAUDE_MODEL_SELECTION], outcome: "same_session" },
+    ],
+    [
+      "another model stays in the session when the project keeps the conversation",
+      { picks: [OPUS_SELECTION], outcome: "same_session", keepsConversation: true },
+    ],
+    [
+      "another account takes a handoff when the project keeps the conversation",
+      { picks: [CODEX_MODEL_SELECTION], outcome: "handoff", keepsConversation: true },
+    ],
+  ])(
+    "on a pinned agent set to start fresh when its model changes, %s",
+    ([name, { picks, outcome, keepsConversation, kind, background }]) =>
+      Effect.gen(function* () {
+        const key = `model-change-${name.replaceAll(/[^a-z]+/gu, "-")}`;
+        const { cwd, closedSessions, harness, turnFor } = yield* modelChangeHarness(key, {
+          backgroundWork: yield* Ref.make(background === true),
+        });
+        const threadId = ThreadId.make(`thread:${key}`);
+        yield* Effect.gen(function* () {
+          const orchestrator = yield* Orchestrator.OrchestratorV2;
+          const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+          yield* createColdCacheProjectThread(key, cwd, null, {
+            clearOnModelChange: keepsConversation !== true,
+          });
+          yield* orchestrator.dispatch(coldCacheMessage(key, "alpha", "web"));
+          yield* worker.drain();
+          const firstSession = (yield* waitForIdle(threadId)).providerSessions[0]!;
+          yield* worker.drain();
+          for (const [index, selection] of picks.entries()) {
+            yield* orchestrator.dispatch(pickModel(key, String(index), selection));
+          }
+          yield* worker.drain();
+          const picked = yield* orchestrator.getThreadProjection(threadId);
+          const target = picks.at(-1)!;
+          if (outcome === "fresh") {
+            // The pick alone starts nothing: the live session keeps its model until a run starts.
+            assert.deepEqual(picked.thread.modelSelection, CLAUDE_MODEL_SELECTION);
+            assert.deepEqual(picked.thread.modelPick?.modelSelection, target);
+          } else {
+            assert.deepEqual(picked.thread.modelSelection, target);
+            assert.isUndefined(picked.thread.modelPick);
+          }
+          assert.equal(picked.runs.length, 1);
+          assert.deepEqual(
+            yield* Ref.get(closedSessions),
+            outcome === "handoff" ? [firstSession.id] : [],
+          );
+
+          yield* orchestrator.dispatch(plainMessage(key, "beta", kind ?? "web"));
+          yield* worker.drain();
+          const projection = yield* waitForIdle(threadId);
+          const run = projection.runs.at(-1)!;
+          const fresh = outcome === "fresh";
+          assert.equal(run.status, "completed");
+          assert.equal(run.freshContext === true, fresh);
+          assert.deepEqual(run.modelSelection, target);
+          assert.deepEqual(projection.thread.modelSelection, target);
+          assert.equal(projection.thread.providerInstanceId, target.instanceId);
+          assert.isUndefined(projection.thread.modelPick);
+          const item = userItem(projection, run.userMessageId);
+          assert.equal(
+            (item?.type === "user_message" || item?.type === "notification") &&
+              item.freshContextModelChanged === true,
+            fresh,
+          );
+          const alpha = yield* turnFor("alpha");
+          const beta = yield* turnFor("beta");
+          assert.deepEqual(beta.modelSelection, target);
+          assert.equal(
+            beta.providerThreadId === alpha.providerThreadId,
+            outcome === "same_session",
+          );
+          // Nothing of the old conversation reaches a fresh session.
+          assert.equal(beta.text.includes("Prompt alpha"), outcome === "handoff");
+          assert.equal(run.contextHandoffId === null, outcome !== "handoff");
+          assert.deepEqual(
+            yield* Ref.get(closedSessions),
+            outcome === "same_session" ? [] : [firstSession.id],
+          );
+
+          yield* orchestrator.dispatch(plainMessage(key, "gamma"));
+          yield* worker.drain();
+          assert.isUndefined((yield* waitForIdle(threadId)).runs.at(-1)!.freshContext);
+          assert.equal((yield* turnFor("gamma")).providerThreadId, beta.providerThreadId);
+        }).pipe(Effect.provide(harness));
+      }),
+  );
+
+  it.live.each([
+    ["another model of the same account", OPUS_SELECTION],
+    ["another account", CODEX_MODEL_SELECTION],
+  ] as const)(
+    "a pick of %s during a pinned agent's turn leaves the turn running and takes what waits behind it into one new session",
+    ([name, target]) =>
+      Effect.gen(function* () {
+        const key = `model-change-running-${name.replaceAll(" ", "-")}`;
+        const started = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        const { cwd, capturedTurns, harness, turnFor } = yield* modelChangeHarness(key, {
+          holdFirstTurn: started,
+          releaseFirstTurn: release,
+          heldRunningToolCall: { id: TurnItemId.make(`tool:${key}`), toolName: "search" },
+        });
+        const threadId = ThreadId.make(`thread:${key}`);
+        yield* Effect.gen(function* () {
+          const orchestrator = yield* Orchestrator.OrchestratorV2;
+          const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+          yield* createColdCacheProjectThread(key, cwd, null, { clearOnModelChange: true });
+          yield* orchestrator.dispatch(coldCacheMessage(key, "alpha", "web"));
+          yield* Deferred.await(started);
+          yield* worker.drain();
+          yield* waitForThread(
+            threadId,
+            ({ runs, providerTurns }) =>
+              runs[0]!.status === "running" &&
+              providerTurns.some((turn) => turn.status === "running"),
+          );
+          // Queued before the pick, naming the model the thread had then.
+          yield* orchestrator.dispatch(coldCacheMessage(key, "beta", "web"));
+          yield* orchestrator.dispatch(pickModel(key, "target", target));
+          // A plain send no longer steers the running turn: it waits for the new session.
+          yield* orchestrator.dispatch({
+            ...plainMessage(key, "gamma", "mcp"),
+            modelSelection: target,
+            deliveryIntent: "auto",
+          });
+          // An explicit steer still reaches the turn, on the turn's own model.
+          yield* orchestrator.dispatch({
+            ...plainMessage(key, "steer"),
+            modelSelection: target,
+            deliveryIntent: "steer",
+          });
+          const held = yield* orchestrator.getThreadProjection(threadId);
+          assert.deepEqual(
+            held.runs.map((run) => run.status),
+            ["running", "queued", "queued"],
+          );
+          assert.deepEqual(held.thread.modelSelection, CLAUDE_MODEL_SELECTION);
+          assert.deepEqual(held.thread.modelPick?.modelSelection, target);
+          assert.isTrue(
+            held.turnItems.some(
+              (item) =>
+                item.type === "user_message" &&
+                item.inputIntent === "steer" &&
+                item.runId === held.runs[0]!.id,
+            ),
+          );
+          yield* Deferred.succeed(release, undefined);
+          yield* worker.drain();
+          const projection = yield* waitForIdle(threadId);
+          assert.deepEqual(
+            projection.runs.map((run) => [run.status, run.freshContext, run.modelSelection]),
+            [
+              ["completed", undefined, CLAUDE_MODEL_SELECTION],
+              ["completed", true, target],
+              ["completed", undefined, target],
+            ],
+          );
+          assert.equal((yield* Ref.get(capturedTurns)).length, 3);
+          const beta = yield* turnFor("beta");
+          assert.notInclude(beta.text, "Prompt alpha");
+          assert.equal((yield* turnFor("gamma")).providerThreadId, beta.providerThreadId);
+          assert.isUndefined(projection.thread.modelPick);
+        }).pipe(Effect.provide(harness));
+      }),
+  );
+
+  it.live(
+    "lets the old session finish a wake it had already answered, then starts the picked model's session",
+    () =>
+      Effect.gen(function* () {
+        const key = "model-change-buffered-wake";
+        const { cwd, capturedTurns, harness, turnFor } = yield* modelChangeHarness(key);
+        const threadId = ThreadId.make(`thread:${key}`);
+        yield* Effect.gen(function* () {
+          const orchestrator = yield* Orchestrator.OrchestratorV2;
+          const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+          yield* createColdCacheProjectThread(key, cwd, null, { clearOnModelChange: true });
+          const service = yield* SessionRotationService.make.pipe(
+            Effect.provide(ServerSettings.layerTest({ idleCompaction: "off" })),
+          );
+          yield* service.start();
+          yield* orchestrator.dispatch(coldCacheMessage(key, "alpha", "web"));
+          yield* worker.drain();
+          yield* waitForIdle(threadId);
+          yield* worker.drain();
+          yield* orchestrator.dispatch(pickModel(key, "codex", CODEX_MODEL_SELECTION));
+          const rotationEnded = yield* orchestrator.streamDomainEvents.pipe(
+            Stream.filter(
+              (event) =>
+                event.type === "run.updated" &&
+                event.payload.status === "completed" &&
+                isSessionRotationMessage(event.payload.userMessageId),
+            ),
+            Stream.runHead,
+            Effect.timeout("10 seconds"),
+            Effect.forkScoped,
+          );
+          yield* orchestrator.dispatch({
+            ...plainMessage(key, "wake", "wake"),
+            creationSource: "provider",
+          });
+          yield* worker.drain();
+          assert.isTrue(Option.isSome(yield* Fiber.join(rotationEnded)));
+          const projection = yield* waitForIdle(threadId);
+          assert.deepEqual(
+            projection.runs.map((run) => [run.freshContext, run.modelSelection]),
+            [
+              [undefined, CLAUDE_MODEL_SELECTION],
+              [undefined, CLAUDE_MODEL_SELECTION],
+              [true, CODEX_MODEL_SELECTION],
+            ],
+          );
+          assert.equal(
+            (yield* turnFor("wake")).providerThreadId,
+            (yield* turnFor("alpha")).providerThreadId,
+          );
+          const note = (yield* Ref.get(capturedTurns)).at(-1)!;
+          assert.include(note.text, "T3 started a new session");
+          assert.notInclude(note.text, "Prompt alpha");
+          assert.isUndefined(projection.thread.modelPick);
+        }).pipe(Effect.provide(harness), Effect.scoped);
+      }),
+  );
+
+  it.live(
+    "a rollback keeps a waiting pick, and one after it stays in the picked model's session",
+    () =>
+      Effect.gen(function* () {
+        const key = "model-change-rollback";
+        const { cwd, harness, turnFor } = yield* modelChangeHarness(key, { rollback: "truncates" });
+        const threadId = ThreadId.make(`thread:${key}`);
+        yield* Effect.gen(function* () {
+          const orchestrator = yield* Orchestrator.OrchestratorV2;
+          const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+          const send = (name: string) =>
+            orchestrator.dispatch(plainMessage(key, name)).pipe(
+              Effect.andThen(worker.drain()),
+              Effect.andThen(waitForIdle(threadId)),
+              Effect.tap(() => worker.drain()),
+            );
+          const rollBackTo = Effect.fn("ProviderSwitchTest.rollBackTo")(function* (name: string) {
+            const { runs, checkpoints } = yield* orchestrator.getThreadProjection(threadId);
+            const run = runs.find((row) => row.userMessageId === `message:${key}:${name}`)!;
+            const checkpoint = checkpoints.find((row) => row.id === run.checkpointId)!;
+            yield* orchestrator.dispatch({
+              type: "checkpoint.rollback",
+              commandId: CommandId.make(`command:${key}:rollback-${name}`),
+              threadId,
+              scopeId: checkpoint.scopeId,
+              checkpointId: checkpoint.id,
+            });
+            yield* worker.drain();
+            return yield* orchestrator.getThreadProjection(threadId);
+          });
+          yield* createColdCacheProjectThread(key, cwd, null, { clearOnModelChange: true });
+          yield* send("alpha");
+          yield* send("undone");
+          yield* orchestrator.dispatch(pickModel(key, "codex", CODEX_MODEL_SELECTION));
+          // The old session is still the thread's own, so it can take the rollback.
+          const rewound = yield* rollBackTo("alpha");
+          assert.equal(rewound.runs[1]!.status, "rolled_back");
+          assert.deepEqual(rewound.thread.modelPick?.modelSelection, CODEX_MODEL_SELECTION);
+          yield* send("beta");
+          const beta = yield* turnFor("beta");
+          assert.equal(beta.text, "Prompt beta");
+          yield* send("gamma");
+          assert.equal((yield* rollBackTo("beta")).runs.at(-1)!.status, "rolled_back");
+          yield* send("resent");
+          const resent = yield* turnFor("resent");
+          assert.equal(resent.text, "Prompt resent");
+          assert.deepEqual(resent.modelSelection, CODEX_MODEL_SELECTION);
+          assert.equal(resent.providerThreadId, beta.providerThreadId);
+        }).pipe(Effect.provide(harness));
+      }),
+  );
+
+  it.live("Resume on another account sends the cut message again to the new session", () =>
+    Effect.gen(function* () {
+      const key = "model-change-resume";
+      const { cwd, capturedTurns, harness } = yield* modelChangeHarness(key, {
+        interruptedRunOrdinals: new Set([1]),
+      });
+      const threadId = ThreadId.make(`thread:${key}`);
+      yield* Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+        yield* createColdCacheProjectThread(key, cwd, null, { clearOnModelChange: true });
+        yield* orchestrator.dispatch(coldCacheMessage(key, "alpha", "web"));
+        yield* worker.drain();
+        const cut = (yield* waitForIdle(threadId)).runs[0]!;
+        assert.equal(cut.status, "interrupted");
+        yield* worker.drain();
+        yield* orchestrator.dispatch(pickModel(key, "codex", CODEX_MODEL_SELECTION));
+        yield* orchestrator.dispatch({
+          ...plainMessage(key, "resume"),
+          manualContinuationOfRunId: cut.id,
+          text: "",
+          dispatchMode: { type: "start_immediately" },
+        });
+        yield* worker.drain();
+        const resumed = (yield* waitForIdle(threadId)).runs.at(-1)!;
+        assert.deepEqual([resumed.status, resumed.freshContext], ["completed", true]);
+        const turn = (yield* Ref.get(capturedTurns)).at(-1)!;
+        assert.equal(turn.driver, CODEX_DRIVER);
+        assert.equal(turn.text, "Prompt alpha");
+      }).pipe(Effect.provide(harness));
+    }),
   );
 });

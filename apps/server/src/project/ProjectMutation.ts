@@ -49,6 +49,9 @@ export const projectMutationOperation = Effect.fn("projectMutationOperation")(fu
         ...(mutation.clearBeforeAutoCompact === undefined
           ? {}
           : { clearBeforeAutoCompact: mutation.clearBeforeAutoCompact }),
+        ...(mutation.clearOnModelChange === undefined
+          ? {}
+          : { clearOnModelChange: mutation.clearOnModelChange }),
         ...(mutation.leanClaudeStartup === undefined
           ? {}
           : { leanClaudeStartup: mutation.leanClaudeStartup }),

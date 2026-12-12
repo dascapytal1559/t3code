@@ -44,6 +44,7 @@ export interface ProjectMetaUpdateCommand {
   readonly clearAfterQuiet?: ProjectClearAfterQuiet | null;
   readonly idleCompaction?: ProjectIdleCompaction;
   readonly clearBeforeAutoCompact?: boolean;
+  readonly clearOnModelChange?: boolean;
   readonly leanClaudeStartup?: boolean;
   readonly leanT3Instructions?: boolean;
   readonly faviconPath?: string | null;
@@ -246,6 +247,9 @@ export function planProjectCommand(input: {
           ...(command.clearBeforeAutoCompact === undefined
             ? {}
             : { clearBeforeAutoCompact: command.clearBeforeAutoCompact }),
+          ...(command.clearOnModelChange === undefined
+            ? {}
+            : { clearOnModelChange: command.clearOnModelChange }),
           ...(command.leanClaudeStartup === undefined
             ? {}
             : { leanClaudeStartup: command.leanClaudeStartup }),
