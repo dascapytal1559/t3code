@@ -1,4 +1,5 @@
 import { CommandId, MessageId, type ThreadId } from "@t3tools/contracts";
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 
 import { lastStartedRun } from "../orchestration-v2/CoordinatorRestartNote.ts";
@@ -6,32 +7,33 @@ import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 
 /**
- * Fork: sends the work record's seat one message, once for its key, queued after the seat's
- * active turn. A message that started first would make T3 drop a pending continuation of the
- * seat's cut turn, so it waits for that first. The sender answers true when it sent.
+ * Fork: sends a thread one message from the work record, the seat's or a worker's, once for its
+ * key, queued after the thread's active turn. A message that started first would make T3 drop a
+ * pending continuation of the thread's cut turn, so it waits for that first. The sender answers
+ * true when it sent.
  */
-export const makeSeatSender = Effect.gen(function* () {
+export const makeRecordSender = Effect.gen(function* () {
   const threads = yield* ThreadManagementService.ThreadManagementService;
   const orchestrator = yield* Orchestrator.OrchestratorV2;
-  return Effect.fn("WorkSeat.send")(function* (input: {
-    readonly seatId: ThreadId;
+  return Effect.fn("WorkRecord.send")(function* (input: {
+    readonly threadId: ThreadId;
     /** Names the message and its command, so a repeat sends nothing. */
     readonly key: string;
     readonly text: string;
     readonly summary: string;
   }) {
     const messageId = MessageId.make(`message:${input.key}`);
-    const { messages } = yield* threads.getThreadRecords(input.seatId, ["messages"], {
+    const { messages } = yield* threads.getThreadRecords(input.threadId, ["messages"], {
       messageIds: [messageId],
     });
     if (messages.length > 0) return false;
-    const seatRun = lastStartedRun((yield* threads.getThreadRecords(input.seatId, ["runs"])).runs);
-    if (seatRun !== undefined && (yield* threads.restartContinuationPending(seatRun)))
-      yield* orchestrator.awaitRestartContinuation(seatRun);
+    const cut = lastStartedRun((yield* threads.getThreadRecords(input.threadId, ["runs"])).runs);
+    if (cut !== undefined && (yield* threads.restartContinuationPending(cut)))
+      yield* orchestrator.awaitRestartContinuation(cut);
     yield* threads.dispatch({
       type: "message.dispatch",
       commandId: CommandId.make(`command:${input.key}`),
-      threadId: input.seatId,
+      threadId: input.threadId,
       messageId,
       text: input.text,
       notification: {
@@ -48,3 +50,28 @@ export const makeSeatSender = Effect.gen(function* () {
     return true;
   });
 });
+
+/** Logs a step that failed, so the watcher goes on to the next change rather than ending. */
+export const logged =
+  (what: string, context: Record<string, unknown> = {}) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A | undefined, never, R> =>
+    effect.pipe(
+      Effect.catchCause((cause) =>
+        Cause.hasInterruptsOnly(cause)
+          ? Effect.interrupt
+          : Effect.logWarning(what, { ...context, cause }).pipe(Effect.as(undefined)),
+      ),
+    );
+
+/** Restarts a watcher whose event stream failed, after a pause. */
+export const kept =
+  (what: string) =>
+  <E, R>(effect: Effect.Effect<void, E, R>) =>
+    effect.pipe(
+      Effect.catchCause((cause) =>
+        Cause.hasInterruptsOnly(cause)
+          ? Effect.interrupt
+          : Effect.logWarning(what, { cause }).pipe(Effect.andThen(Effect.sleep("10 seconds"))),
+      ),
+      Effect.forever,
+    );

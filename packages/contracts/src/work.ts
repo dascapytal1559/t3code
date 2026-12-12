@@ -279,5 +279,17 @@ export const WorkReadResult = Schema.Struct({
 });
 export type WorkReadResult = typeof WorkReadResult.Type;
 
+/** What a worker hears back from `t3_work_report`. */
+export const WorkReportResult = Schema.Struct({
+  /** The worker's attempt at its task, as the record names it. */
+  attempt: Schema.String,
+  /** False when the record already had this report. */
+  recorded: Schema.Boolean,
+  /** The request it opened for firstmate, when it asks for something. */
+  request: Schema.optional(Schema.Number),
+  message: Schema.String,
+});
+export type WorkReportResult = typeof WorkReportResult.Type;
+
 /** Where `t3 work` sends a command when a server is running. */
 export const WORK_COMMAND_PATH = "/api/work/command";

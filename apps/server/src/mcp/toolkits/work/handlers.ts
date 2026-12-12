@@ -6,7 +6,9 @@ import {
 import { showTask, type TaskDetail, workView } from "@t3tools/work-engine/queries";
 import * as Effect from "effect/Effect";
 
+import * as WorkAttempts from "../../../work/WorkAttempts.ts";
 import * as WorkRecord from "../../../work/WorkRecord.ts";
+import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { WorkToolkit } from "./tools.ts";
 
@@ -57,6 +59,22 @@ export const layer = McpToolAccess.toLayer(WorkToolkit, {
       }
       const items = page.items.filter((item) => status === undefined || item.status === status);
       return { items: items.slice(0, limit), total: items.length };
+    }),
+  ),
+  t3_work_report: McpToolAccess.actsAsCaller((report) =>
+    Effect.gen(function* () {
+      const scope = yield* McpInvocationContext.McpInvocationContext;
+      const { thread } = yield* McpInvocationContext.requireThreadScope(scope, "Reporting");
+      const attempts = yield* WorkAttempts.WorkAttempts;
+      return yield* attempts.report(thread.threadId, report).pipe(
+        Effect.catchTags({
+          WorkRefused: (refused) =>
+            Effect.fail(
+              new OrchestratorMcpFailure({ code: "invalid_request", message: refused.detail }),
+            ),
+          WorkReadError: (error) => Effect.fail(failed(error)),
+        }),
+      );
     }),
   ),
 });

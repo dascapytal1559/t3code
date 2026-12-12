@@ -16,6 +16,7 @@ import {
 import { execute } from "@t3tools/work-engine/Engine";
 import { type ImportReport, planImport } from "@t3tools/work-engine/importBacklog";
 import { instantText } from "@t3tools/work-engine/model";
+import { type AttemptHold, attemptHolds } from "@t3tools/work-engine/reports";
 import { type RequestListing, seatDigest } from "@t3tools/work-engine/seat";
 import {
   health,
@@ -482,13 +483,32 @@ const requestsCommand = Command.make("requests", {
   ),
 );
 
-const attemptLines = (attempts: ReadonlyArray<AttemptListing>) => {
+type HeldListing = AttemptListing & Partial<Pick<AttemptHold, "hold" | "report">>;
+
+/** Who holds an open attempt, and what its worker last said. */
+const heldLine = ({ hold, report }: HeldListing) =>
+  hold === undefined
+    ? ""
+    : `\n    ${hold.holder === "nobody" ? "nobody holds it" : `${hold.holder} holds it`} (${hold.reason}) since ${hold.since}${hold.until === null ? "" : ` until ${hold.until}`}${report == null ? "" : `; last report ${report.at}, ${report.state}: ${report.line}`}`;
+
+const attemptLines = (attempts: ReadonlyArray<HeldListing>) => {
   const width = Math.max(0, ...attempts.map((attempt) => attempt.id.length));
   return attempts.map(
     (attempt) =>
-      `${attempt.id.padEnd(width)}  ${(attempt.outcome ?? "open").padEnd(9)}  ${attempt.threadId ?? "not launched"}  opened ${attempt.openedAt}${attempt.closedAt === null ? "" : `, closed ${attempt.closedAt}`}`,
+      `${attempt.id.padEnd(width)}  ${(attempt.outcome ?? "open").padEnd(9)}  ${attempt.threadId ?? "not launched"}  opened ${attempt.openedAt}${attempt.closedAt === null ? "" : `, closed ${attempt.closedAt}`}${heldLine(attempt)}`,
   );
 };
+
+/** Attempts with who holds each one still open. */
+const heldAttempts = (options: { readonly all: boolean; readonly limit: number }) =>
+  Effect.all([listAttempts(options), attemptHolds()]).pipe(
+    Effect.map(([attempts, holds]) =>
+      attempts.map((attempt): HeldListing => {
+        const held = holds.find((row) => row.id === attempt.id);
+        return held === undefined ? attempt : { ...attempt, hold: held.hold, report: held.report };
+      }),
+    ),
+  );
 
 const attemptsCommand = Command.make("attempts", {
   ...locationFlags,
@@ -502,7 +522,7 @@ const attemptsCommand = Command.make("attempts", {
     "List workers' attempts: one try at a task by one agent in one T3 thread.",
   ),
   Command.withHandler((flags) =>
-    read(flags, listAttempts({ all: flags.all, limit: flags.limit }), (attempts) =>
+    read(flags, heldAttempts({ all: flags.all, limit: flags.limit }), (attempts) =>
       attempts.length === 0 ? ["Nothing."] : attemptLines(attempts),
     ),
   ),

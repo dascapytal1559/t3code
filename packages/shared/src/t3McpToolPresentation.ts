@@ -463,6 +463,10 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
   ),
   t3_usage_reasons: tool(["Read", "Reading", "Read", "usage by origin"], "environment-read"),
   t3_work_read: tool(["Read", "Reading", "Read", "the work record"], "environment-read"),
+  t3_work_report: tool(
+    ["Report", "Reporting", "Reported", "to the work record"],
+    "environment-update",
+  ),
   t3_usage_limits_refresh: tool(
     ["Refresh", "Refreshing", "Refreshed", "usage limits"],
     "environment-read",

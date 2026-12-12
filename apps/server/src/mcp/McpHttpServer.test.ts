@@ -54,6 +54,8 @@ import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerHttp from "../http.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as WorkAttempts from "../work/WorkAttempts.ts";
+import * as WorkRecord from "../work/WorkRecord.ts";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
 import { advertisedJsonSchema } from "./advertisedJsonSchema.ts";
 import * as McpHttpServer from "./McpHttpServer.ts";
@@ -69,6 +71,8 @@ import { FEEDBACK_CLI_CLIENT_LABEL } from "../feedback/FeedbackReport.ts";
 import * as Feedback from "../feedback/FeedbackService.ts";
 import * as FeedbackHandlers from "./toolkits/feedback/handlers.ts";
 import { FeedbackToolkit } from "./toolkits/feedback/tools.ts";
+import * as WorkHandlers from "./toolkits/work/handlers.ts";
+import { WorkToolkit } from "./toolkits/work/tools.ts";
 import { OrchestratorToolkit } from "./toolkits/orchestrator/tools.ts";
 import { PreviewToolkit } from "./toolkits/preview/tools.ts";
 import { PreviewControlsToolkit } from "./toolkits/previewControls/tools.ts";
@@ -1647,6 +1651,136 @@ it.effect(
         expect(
           noForgeTools.filter((name) => name.startsWith("pull_request_") || name.startsWith("ci_")),
         ).toEqual([]);
+      }),
+    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect(
+  "offers the work report only to a worker's own thread, and stamps the report with it",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const threadScope = (
+          token: string,
+          threadId: string,
+          subagent: boolean,
+        ): McpInvocationContext.McpThreadInvocationScope => ({
+          environmentId,
+          requestNamespace: token,
+          thread: {
+            threadId: ThreadId.make(threadId),
+            providerSessionId: token,
+            providerInstanceId: ProviderInstanceId.make("codex"),
+            subagent,
+          },
+          client: undefined,
+          capabilities: new Set(["orchestration"]),
+          issuedAt: 1,
+        });
+        const scopes = new Map([
+          ["workerToken", threadScope("workerToken", "thread-worker", false)],
+          // A subagent of the worker runs under the worker's thread.
+          ["childToken", threadScope("childToken", "thread-worker", true)],
+          ["otherToken", threadScope("otherToken", "thread-other", false)],
+        ]);
+        const cliScope: McpInvocationContext.McpInvocationScope = {
+          environmentId,
+          requestNamespace: "cliToken",
+          thread: undefined,
+          client: { sessionId: "cli", label: "outside", access: "full-access" },
+          capabilities: new Set(["orchestration"]),
+          issuedAt: 1,
+        };
+        const reported: Array<string> = [];
+        const serverLayer = McpHttpServer.layerMcpTransport(
+          McpHttpServer.toolkitRegistration(WorkToolkit, WorkHandlers.layer),
+        ).pipe(
+          Layer.provide(ServerSettings.layerTest()),
+          Layer.provide(
+            Layer.mock(McpSessionRegistry.McpSessionRegistry)({
+              resolve: (token) => Effect.succeed(scopes.get(token)),
+            }),
+          ),
+          Layer.provide(
+            Layer.succeed(McpHttpServer.McpClientAuthenticator)({
+              authenticate: (request) =>
+                Effect.succeed(
+                  request.headers.authorization === "Bearer cliToken" ? cliScope : undefined,
+                ),
+            }),
+          ),
+          Layer.provide(
+            Layer.mergeAll(
+              McpToolAccessTestkit.liveThreadsLayer,
+              Layer.mock(WorkRecord.WorkRecord)({}),
+              Layer.mock(WorkAttempts.WorkAttempts)({
+                mayReport: (threadId) => Effect.succeed(threadId === "thread-worker"),
+                report: (threadId, report) =>
+                  Effect.sync(() => {
+                    reported.push(`${threadId} ${report.state}`);
+                    return { attempt: "fix-login#1", recorded: true, message: "Recorded." };
+                  }),
+              }),
+            ),
+          ),
+        );
+        yield* HttpRouter.serve(serverLayer, { disableListenLog: true, disableLogger: true }).pipe(
+          Layer.build,
+        );
+        const httpClient = yield* HttpClient.HttpClient;
+        const rpc = (token: string, method: string, params: object) =>
+          Effect.gen(function* () {
+            const headers = {
+              accept: "application/json, text/event-stream",
+              authorization: `Bearer ${token}`,
+            };
+            const initialize = yield* httpClient.post("/mcp", {
+              headers,
+              body: HttpBody.text(
+                `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"probe","version":"1.0.0"}}}`,
+                "application/json",
+              ),
+            });
+            const response = yield* httpClient.post("/mcp", {
+              headers: {
+                ...headers,
+                "mcp-session-id": initialize.headers["mcp-session-id"]!,
+                "mcp-protocol-version": "2025-06-18",
+              },
+              body: HttpBody.text(
+                JSON.stringify({ jsonrpc: "2.0", id: 2, method, params }),
+                "application/json",
+              ),
+            });
+            return (yield* response.json) as {
+              readonly result?: {
+                readonly tools?: ReadonlyArray<{ readonly name: string }>;
+                readonly structuredContent?: unknown;
+              };
+              readonly error?: unknown;
+            };
+          });
+        const listed = (token: string) =>
+          rpc(token, "tools/list", {}).pipe(
+            Effect.map((body) => body.result?.tools?.map((tool) => tool.name)),
+          );
+        const report = (token: string) =>
+          rpc(token, "tools/call", {
+            name: "t3_work_report",
+            arguments: { state: "blocked", line: "The staging key is missing" },
+          });
+
+        expect(yield* listed("workerToken")).toEqual(["t3_work_read", "t3_work_report"]);
+        for (const token of ["childToken", "otherToken", "cliToken"]) {
+          expect(yield* listed(token)).toEqual(["t3_work_read"]);
+          expect(yield* report(token)).toMatchObject({
+            error: { message: "Tool 't3_work_report' not found" },
+          });
+        }
+        expect(yield* report("workerToken")).toMatchObject({
+          result: { structuredContent: { attempt: "fix-login#1", recorded: true } },
+        });
+        expect(reported).toEqual(["thread-worker blocked"]);
       }),
     ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

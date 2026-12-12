@@ -39,7 +39,7 @@ import * as ThreadManagementService from "../orchestration-v2/ThreadManagementSe
 import * as ServerSettingsService from "../serverSettings.ts";
 import * as WorkRecord from "./WorkRecord.ts";
 import { type SeatWake, WorkRestart } from "./WorkRestart.ts";
-import { makeSeatSender } from "./seatMessage.ts";
+import { makeRecordSender } from "./recordWatchers.ts";
 
 const NUDGE_PREFIX = "message:work-nudge:";
 const nudgesOf = (sourceRunId: RunId) => `${NUDGE_PREFIX}${sourceRunId}:`;
@@ -137,7 +137,7 @@ const make = Effect.gen(function* () {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const serverSettings = yield* ServerSettingsService.ServerSettingsService;
   const watches = yield* FiberSet.make<void, never>();
-  const sendToSeat = yield* makeSeatSender;
+  const sendToSeat = yield* makeRecordSender;
 
   const startedAt = threads.serverStartedAt.pipe(Effect.map(DateTime.formatIso));
   const requested = threads.restartedFor.pipe(Effect.map((request) => request !== null));
@@ -315,7 +315,7 @@ const make = Effect.gen(function* () {
     if (seat === null) return;
     const at = yield* startedAt;
     yield* sendToSeat({
-      seatId: ThreadId.make(seat.threadId),
+      threadId: ThreadId.make(seat.threadId),
       key: `work-lost:${item.attempt}:${at}`,
       text: `After the restart at ${at}, ${item.attempt} is lost: ${item.detail ?? "no reason recorded"}. A request is open in \`t3 work requests\`.`,
       summary: `A worker is lost after the restart: ${item.attempt}`,

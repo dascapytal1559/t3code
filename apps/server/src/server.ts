@@ -143,6 +143,8 @@ import * as Keybindings from "./keybindings.ts";
 import * as ServerRuntimeStartup from "./serverRuntimeStartup.ts";
 import * as ServerOwnership from "./serverOwnership.ts";
 import * as PhonePushService from "./phonePush/PhonePushService.ts";
+import * as WorkAttempts from "./work/WorkAttempts.ts";
+import * as WorkAttemptsLive from "./work/WorkAttemptsLive.ts";
 import * as WorkRecord from "./work/WorkRecord.ts";
 import * as WorkRestartLive from "./work/WorkRestartLive.ts";
 import * as WorkSeatLive from "./work/WorkSeatLive.ts";
@@ -802,7 +804,7 @@ const layerServerRestart = Layer.effect(
 const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   AgentAwarenessRelay.layer,
   PhonePushService.layer,
-  WorkRestartLive.layer.pipe(Layer.provideMerge(WorkRecord.layer)),
+  Layer.merge(WorkRestartLive.layer, WorkAttempts.layer).pipe(Layer.provideMerge(WorkRecord.layer)),
   ProviderHostPathWatcher.layer.pipe(Layer.provide(layerDesktopTelemetryReceiver)),
   HeldHooksWaker.layer,
   layerThreadSettlementWorker,
@@ -1445,8 +1447,9 @@ const layerMakeServer = Layer.unwrap(
       layerRoutes,
       layerHttpListening,
       layerDesktopReadySignal,
-      // Fork: the work record's seat watcher, from the end of start-up.
+      // Fork: the work record's seat and worker watchers, from the end of start-up.
       WorkSeatLive.layer,
+      WorkAttemptsLive.layer,
       layerRuntimeState.pipe(Layer.provide(layerLauncher)),
       layerTailscaleServe,
       layerCloudDesiredLinkReconcile,

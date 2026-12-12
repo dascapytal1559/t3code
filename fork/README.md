@@ -4820,6 +4820,39 @@ nothing writes it by itself.
   after the seat's turn and after any continuation T3 has pending, and named
   by the request and the seat's thread, so telling it again sends nothing.
   Until the program is installed nothing marks a request due.
+- **Workers report.** A worker tells the record where its task stands with the
+  MCP tool `t3_work_report`: working (with a wait on something outside, until a
+  time, or on you), blocked, needs a decision, done or failed, in one line. The
+  record stamps it with the thread it came from, so a worker can only report
+  its own attempt. Every state but working opens a `report` request, due at
+  once, so the seat is woken as for a due time; a newer report takes the old
+  one's place, and the same report again changes nothing. Threads bound to an
+  open attempt see the tool. So does every thread while a launch the record
+  has not bound yet is under 10 minutes old, because the new thread lists its
+  tools before it is bound; the record refuses a report from a thread that is
+  no worker's. Subagents and outside clients never see it. T3 keeps the list
+  of workers in memory from the record's changes, so listing an agent's tools
+  never waits on the record.
+- **Who holds each attempt** is worked out when it is read, never stored, from
+  what T3 last saw of the thread, the worker's latest report and the record's
+  open requests and decisions: the worker (a turn running, or a wait on
+  something outside), T3 (a continuation, a usage limit until its reset), the
+  seat (a request names the attempt), you (an approval or question, a snooze,
+  a decision, or a wait on you), or nobody. T3 records only what it sees
+  (`attempt.observe`, from `work/WorkAttemptsLive.ts`, at each record change
+  and each change to a worker's thread); a restart starts no new stretch of
+  nobody, because an observation that changes the state starts from when the
+  last one ended.
+- **A lapse** is 10 minutes of nobody holding an attempt. The record's timer
+  marks it (`attempt.lapse`). The first lapse of an idle thread nudges its
+  worker once (a message named by the attempt and the stretch, so it is sent
+  once); a second lapse, or one whose thread is archived, gone or never bound,
+  opens an `attempt-lost` request instead. So does the lapse of a worker that
+  last reported blocked, a decision, done or failed, since a nudge would only
+  get the same report again. A report of a wait clears the nudge, so the quiet
+  after the wait ends nudges again; a bare `working` does not, so a worker
+  cannot answer every nudge and never reach the seat. `t3 work attempts` and
+  `t3 work seat` show who holds each attempt and its last report.
 - **Late is computed, never stored.** A review is late once its day has ended
   with nothing recorded, whether or not anything ran. A schedule's day runs
   from 06:00 to the next 06:00 (`day.ts`), because checks run in the night,
@@ -4843,8 +4876,9 @@ nothing writes it by itself.
   (22:00 to 08:00). Under them is the open work: waiting on you, running,
   ready, and waiting, each wait named. A started task with a named reason
   counts as waiting, not running.
-- **Agents** read it with one MCP tool, `t3_work_read`. It costs every agent a
-  few hundred bytes of context (`agentContextBudget.json`).
+- **Agents** read it with the MCP tool `t3_work_read`, which costs every agent
+  a few hundred bytes of context; `t3_work_report` costs a worker about 1.3 KB
+  more (`agentContextBudget.json` counts both).
 - **Each morning** (06:00, as the schedules' day ends, and at start-up if the
   day's run is missing) the server checks the record against its own rules,
   writes the result as an event, and keeps a copy in `work-backups/` (the last
@@ -4867,6 +4901,8 @@ the record can restart without T3 and T3 without the record.
 - `t3-work status` says what is wrong and exits 1 when something is. `t3-work
   uninstall` takes out the job, the command and the builds, and leaves the
   record. It is not called `remove`, because `t3 work remove` removes a task.
+- Its timer also marks lapses: it wakes at the earlier of the next due time
+  and the next lapse, and a lapse it already marked puts it back to sleep.
 - **An answered write survives a sudden stop of the Mac.** The program has
   SQLite wait for the disk itself, which costs about 4 ms a write.
 - **Callers greet first** (`packages/work-client`). The program and T3 compare
@@ -4887,21 +4923,25 @@ ones a merge can drop:
   and `work.subscribe` (`WS_METHODS` and `WsWorkSubscribeRpc`) in `rpc.ts`;
 - client runtime: `workSubscribe` in `rpc/client.ts` and `workView` in
   `state/server.ts`;
-- server: `WorkRestartLive.layer` with `WorkRecord.layer`, `WorkHttp.layer`
-  and `WorkSeatLive.layer` in `server.ts`, `waitingOnAnswer` in
+- server: `WorkRestartLive.layer` and `WorkAttempts.layer` with
+  `WorkRecord.layer`, `WorkHttp.layer`, `WorkSeatLive.layer` and
+  `WorkAttemptsLive.layer` in `server.ts`, `waitingOnAnswer` in
   `RestartContinuation.ts`, which the pass shares with T3's own continuation, the
   `work.subscribe` handler in `ws.ts`, its scope in `RpcAuthorization.ts` and
   its name in `RpcInstrumentation.ts`, the `work` branch in `binMain.ts` and
-  `workCommand` in `binCli.ts`, `layerWorkToolkit` in `McpHttpServer.ts`,
-  `t3_work_read` in `ClaudeAdapterV2.ts`'s read-only list and in
-  `packages/shared/src/t3McpToolPresentation.ts`, the tool's bytes in
+  `workCommand` in `binCli.ts`, `layerWorkToolkit` and the `workReport` scope
+  in `McpHttpServer.ts`, `workersOnly` in `McpInvocationContext.ts` and in
+  `McpToolAccess.ts`'s thread-only list, `t3_work_read` in
+  `ClaudeAdapterV2.ts`'s read-only list, both tools in
+  `packages/shared/src/t3McpToolPresentation.ts`, the tools' bytes in
   `agentContextBudget.json`, and the `@t3tools/work-engine` dependency in
   `apps/server/package.json`;
-- upstream's tests: the `WorkRecord` mock in three harnesses that build the
+- upstream's tests: the `WorkRecord` and `WorkAttempts` mocks in three harnesses that build the
   server's services (`ws.test.ts`, `wireTransferBenchmark.integration.test.ts`
-  and `AgentContextBudget.test.ts`), and `WorkToolkit` in the toolkit list of
+  and `AgentContextBudget.test.ts`), `WorkToolkit` in the toolkit list of
   `ClaudeAdapterV2.test.ts`, which holds the read-only list to the tools'
-  own annotations;
+  own annotations, and the work report test in `McpHttpServer.test.ts`, which
+  holds who is offered `t3_work_report`;
 - web: `/work` in `isAppModalPage` (`sidebar/mainAppLocation.ts`), the Work
   item in `SidebarChrome.tsx`, `action:work` in `CommandPalette.tsx`, and the
   route in `routeTree.gen.ts`.
@@ -4909,7 +4949,8 @@ ones a merge can drop:
 After each upstream merge, run `packages/work-engine`'s and `apps/work`'s tests,
 `apps/server/src/work/WorkRecord.test.ts`,
 `apps/server/src/orchestration-v2/story/specs/fork-work-restart.story.ts`,
-`apps/server/src/provider/AgentContextBudget.test.ts` and
+`apps/server/src/provider/AgentContextBudget.test.ts`,
+`apps/server/src/mcp/McpHttpServer.test.ts` and
 `apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts`, then open
 the Work page from the sidebar and from the command palette.
 

@@ -11,10 +11,13 @@ import { listRestarts, seatAgent } from "@t3tools/work-engine/attempts";
 import type { WorkCommand } from "@t3tools/work-engine/commands";
 import type { SeatWakes } from "@t3tools/work-engine/model";
 import { listRequests } from "@t3tools/work-engine/queries";
+import { attemptHolds, nextLapse } from "@t3tools/work-engine/reports";
 import { seatDigest } from "@t3tools/work-engine/seat";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -23,6 +26,8 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../../../config.ts";
+import * as WorkAttempts from "../../../work/WorkAttempts.ts";
+import * as WorkAttemptsLive from "../../../work/WorkAttemptsLive.ts";
 import * as WorkRecord from "../../../work/WorkRecord.ts";
 import { hostRecord } from "../../../work/WorkRecord.testkit.ts";
 import * as WorkRestart from "../../../work/WorkRestart.ts";
@@ -83,13 +88,11 @@ const host = Effect.fn("WorkRestartStory.host")(function* (options: { unreadable
       ...(wakes === undefined ? {} : { wakes }),
     });
   /** The seat watcher, which the server starts once start-up is done. */
-  const watchSeat = Story.act(
-    "the seat watcher starts",
-    WorkSeatLive.watch.pipe(
-      Effect.provideService(WorkRecord.WorkRecord, record),
-      Effect.forkIn(scope),
-    ),
+  const seatWatcher = WorkSeatLive.watch.pipe(
+    Effect.provideService(WorkRecord.WorkRecord, record),
+    Effect.forkIn(scope),
   );
+  const watchSeat = Story.act("the seat watcher starts", seatWatcher);
   /** Waits for the record to name the seat's conversation as T3's runs have it, then counts it. */
   const conversation = (generation: number) =>
     Story.act(
@@ -132,6 +135,58 @@ const host = Effect.fn("WorkRestartStory.host")(function* (options: { unreadable
       )
       .pipe(Effect.orDie);
   const digest = record.read(seatDigest()).pipe(Effect.orDie);
+  /** The worker watcher, which the server starts once start-up is done. */
+  const watchWorkers = Story.act(
+    "the worker watcher starts",
+    WorkAttemptsLive.watch.pipe(
+      Effect.provideService(WorkRecord.WorkRecord, record),
+      Effect.forkIn(scope),
+    ),
+  );
+  const workers = Context.get(
+    yield* Layer.build(
+      WorkAttempts.layer.pipe(Layer.provide(Layer.succeed(WorkRecord.WorkRecord, record))),
+    ),
+    WorkAttempts.WorkAttempts,
+  );
+  /** A worker's report, as the tool's handler sends it for the calling thread. */
+  const report = (threadId: ThreadId, fields: WorkAttempts.WorkReport) =>
+    workers.report(threadId, fields).pipe(Effect.orDie);
+  /** Waits until the record finds the attempt held as `expected`, "<holder> <reason>". */
+  const held = (attempt: string, expected: string) =>
+    Story.act(
+      `the record finds ${attempt} held: ${expected}`,
+      Effect.gen(function* () {
+        const found = yield* record.changes.pipe(
+          Stream.mapEffect(() => record.read(attemptHolds())),
+          Stream.map((holds) => {
+            const hold = holds.find((row) => row.id === attempt)?.hold;
+            return hold === undefined ? "" : `${hold.holder} ${hold.reason}`;
+          }),
+          Stream.filter((text) => text === expected),
+          Stream.runHead,
+          Effect.orDie,
+        );
+        assert.deepStrictEqual(found, Option.some(expected));
+      }),
+    );
+  /** Does what the record's own timer does when the first lapse comes. */
+  const lapse = Effect.gen(function* () {
+    const next = yield* record.read(nextLapse()).pipe(Effect.orDie);
+    assert.isNotNull(next);
+    assert.isAtMost(next!.atMs, yield* Clock.currentTimeMillis);
+    return yield* record
+      .execute(
+        { type: "attempt.lapse", id: next!.id, since: next!.since },
+        {
+          door: "engine",
+          actor: "lapse timer",
+          requestId: `lapse:${next!.id}:${next!.since}`,
+        },
+      )
+      .pipe(Effect.orDie);
+  });
+  const nextLapseAt = record.read(nextLapse()).pipe(Effect.orDie);
 
   /** Startup as server.ts orders it, up to the effect worker: recovery, then the pass and the notes. */
   const boot = Effect.fn("WorkRestartStory.boot")(function* (at?: string) {
@@ -199,10 +254,16 @@ const host = Effect.fn("WorkRestartStory.host")(function* (options: { unreadable
     cli,
     worker,
     seat,
+    seatWatcher,
     watchSeat,
     conversation,
     fallDue,
     digest,
+    watchWorkers,
+    report,
+    held,
+    lapse,
+    nextLapseAt,
     boot,
     start,
     passDone,
@@ -772,6 +833,209 @@ describe("Fork: the work record's seat", () => {
         start("1970-01-01T01:00:00.000Z"),
         Story.turnStarts(s, /Needs you:\n- w-quiet#1 is lost: its thread is gone\./),
       );
+    }).pipe(Effect.scoped, Effect.provide(config)),
+  );
+});
+
+describe("Fork: the work record's workers", () => {
+  const story = Story.make({ name: "fork-work-workers", continueThreadsAfterServerUpdate: true });
+
+  it.effect("a worker holds its attempt while its turn runs, and nobody does once it ends", () =>
+    Effect.gen(function* () {
+      const t = Thread.ref("worker-running");
+      const { worker, seat, watchWorkers, held } = yield* host();
+      yield* seat(seatElsewhere);
+      yield* worker("w-running", t);
+      yield* story(
+        Story.runningTurn(t, "refactor parser"),
+        watchWorkers,
+        held("w-running#1", "worker running"),
+        Story.emit(Provider.turnCompleted(t)),
+        held("w-running#1", "nobody idle"),
+      );
+    }).pipe(Effect.scoped, Effect.provide(config)),
+  );
+
+  it.effect("a usage limit holds a worker for T3 until it resets", () =>
+    Effect.gen(function* () {
+      const t = Thread.ref("worker-limited");
+      const { worker, seat, watchWorkers, held, nextLapseAt } = yield* host();
+      yield* seat(seatElsewhere);
+      yield* worker("w-limited", t);
+      yield* story(
+        Story.runningTurn(t, "refactor parser"),
+        watchWorkers,
+        Story.emit(
+          Provider.turnFailed(t, {
+            message: "Usage limit reached",
+            class: "usage_limit",
+            code: "usage_limit",
+            resetInMs: 60 * 60_000,
+          }),
+        ),
+        held("w-limited#1", "t3 usage-limit"),
+      );
+      // Nobody holds it from the reset, so it lapses ten minutes after.
+      assert.deepStrictEqual(yield* nextLapseAt, {
+        id: "w-limited#1",
+        since: "1970-01-01T01:00:00Z",
+        atMs: 70 * 60_000,
+      });
+    }).pipe(Effect.scoped, Effect.provide(config)),
+  );
+
+  it.effect("nobody holding a worker for ten minutes nudges it once, and next asks the seat", () =>
+    Effect.gen(function* () {
+      const s = Thread.ref("seat-of-quiet-worker");
+      const t = Thread.ref("worker-quiet");
+      const { worker, seat, watchSeat, watchWorkers, held, lapse } = yield* host();
+      yield* seat(s);
+      yield* worker("w-quiet", t);
+      yield* story(
+        ...idleTurn(s),
+        ...idleTurn(t),
+        watchSeat,
+        watchWorkers,
+        held("w-quiet#1", "nobody idle"),
+        Story.advance("10 minutes"),
+        heard("the first lapse nudges the worker", t, "message:work-lapse:w-quiet#1:", lapse),
+        Story.turnStarts(t, /^The work record has seen nothing hold your task for 10 minutes/),
+        held("w-quiet#1", "worker running"),
+        Story.emit(Provider.turnCompleted(t)),
+        held("w-quiet#1", "nobody idle"),
+        Story.advance("10 minutes"),
+        heard("the next lapse asks the seat", s, "message:work-due:", lapse),
+        Story.turnStarts(s, /^A worker has gone quiet: w-quiet#1 was nudged at /),
+        Story.emit(Provider.turnCompleted(s)),
+        held("w-quiet#1", "firstmate request"),
+        Story.projection(t, (p) =>
+          assert.lengthOf(
+            messages(p).filter((id) => id.startsWith("message:work-lapse:")),
+            1,
+          ),
+        ),
+      );
+    }).pipe(Effect.scoped, Effect.provide(config)),
+  );
+
+  it.effect("a worker waiting on the captain stays held across a restart", () =>
+    Effect.gen(function* () {
+      const t = Thread.ref("worker-on-board");
+      const { worker, seat, watchWorkers, report, held, start, nextLapseAt } = yield* host();
+      yield* seat(seatElsewhere);
+      yield* worker("w-board", t);
+      yield* story(
+        Story.runningTurn(t, "build the review board"),
+        watchWorkers,
+        Story.act(
+          "the worker reports that the board waits on the captain",
+          report(t, { state: "working", line: "Board is up", wait: { kind: "captain" } }),
+        ),
+        Story.emit(Provider.turnCompleted(t)),
+        held("w-board#1", "captain waiting-on-captain"),
+        start(),
+        Story.advance("30 minutes"),
+        held("w-board#1", "captain waiting-on-captain"),
+      );
+      assert.isNull(yield* nextLapseAt);
+    }).pipe(Effect.scoped, Effect.provide(config)),
+  );
+
+  it.effect("an archived worker past the grace asks the seat, and is never nudged", () =>
+    Effect.gen(function* () {
+      const s = Thread.ref("seat-of-archived-worker");
+      const t = Thread.ref("worker-archived-quiet");
+      const { worker, seat, watchSeat, watchWorkers, held, lapse } = yield* host();
+      yield* seat(s);
+      yield* worker("w-archived", t);
+      yield* story(
+        ...idleTurn(s),
+        ...idleTurn(t),
+        Story.when(Thread.archive(t)),
+        ...unloads(t),
+        watchSeat,
+        watchWorkers,
+        held("w-archived#1", "nobody archived"),
+        Story.advance("10 minutes"),
+        heard("the lapse asks the seat", s, "message:work-due:", lapse),
+        Story.turnStarts(s, /^A worker has gone quiet: w-archived#1's thread was archived/),
+        Story.emit(Provider.turnCompleted(s)),
+        Story.projection(t, (p) =>
+          assert.isFalse(messages(p).some((id) => id.startsWith("message:work-lapse:"))),
+        ),
+      );
+    }).pipe(Effect.scoped, Effect.provide(config)),
+  );
+
+  it.effect("a worker's report reaches the seat once, though servers stop on the way", () =>
+    Effect.gen(function* () {
+      const s = Thread.ref("seat-of-blocked-worker");
+      const t = Thread.ref("worker-blocked");
+      const { cli, worker, seat, seatWatcher, watchWorkers, report, held, fallDue, openRequests } =
+        yield* host();
+      yield* seat(s);
+      yield* worker("w-blocked", t);
+      const blocked = { state: "blocked", line: "The staging key is missing" } as const;
+      let first: Fiber.Fiber<unknown, unknown> | undefined;
+      yield* story(
+        ...idleTurn(s),
+        Story.runningTurn(t, "deploy to staging"),
+        watchWorkers,
+        // The tool's answer is lost, so the worker reports again.
+        Story.act(
+          "the worker reports twice",
+          Effect.gen(function* () {
+            const once = yield* report(t, blocked);
+            const again = yield* report(t, blocked);
+            assert.deepStrictEqual([once.recorded, again.recorded], [true, false]);
+          }),
+        ),
+        Story.emit(Provider.turnCompleted(t)),
+        held("w-blocked#1", "firstmate request"),
+        // The server stopped before it woke the seat; the next one's watcher finds the request due.
+        Story.act(
+          "the next server's seat watcher starts",
+          seatWatcher.pipe(Effect.map((fiber) => (first = fiber))),
+        ),
+        Story.turnStarts(
+          s,
+          /^A worker reports: w-blocked#1 blocked: The staging key is missing\. It is request 1 /,
+        ),
+        Story.emit(Provider.turnCompleted(s)),
+        Story.act(
+          "that server stops, and the one after starts its seat watcher",
+          Effect.suspend(() => Fiber.interrupt(first!)).pipe(Effect.andThen(seatWatcher)),
+        ),
+        // The new watcher handles each change in turn, so by this wake it has passed request 1.
+        Story.act(
+          "a promise is made for the next minute",
+          cli({
+            type: "request.open",
+            kind: "promise",
+            key: "ship-note",
+            detail: "Post the ship note",
+            due: "1970-01-01T00:01:00.000Z",
+          }).pipe(Effect.orDie),
+        ),
+        Story.advance("1 minute"),
+        heard(
+          "the promise falls due",
+          s,
+          "message:work-due:2:",
+          fallDue(2, "1970-01-01T00:01:00.000Z"),
+        ),
+        Story.turnStarts(s, /^Due now: Post the ship note\./),
+        Story.emit(Provider.turnCompleted(s)),
+        Story.projection(s, (p) =>
+          assert.deepStrictEqual(
+            messages(p)
+              .filter((id) => id.startsWith("message:work-due:"))
+              .map((id) => id.split(":")[2]),
+            ["1", "2"],
+          ),
+        ),
+      );
+      assert.sameMembers(yield* openRequests, ["w-blocked#1", "ship-note"]);
     }).pipe(Effect.scoped, Effect.provide(config)),
   );
 });

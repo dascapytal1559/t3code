@@ -1,7 +1,6 @@
 import { type OrchestrationV2Run, ThreadId } from "@t3tools/contracts";
 import { seatAgent } from "@t3tools/work-engine/attempts";
 import { dueRequests, type RequestListing } from "@t3tools/work-engine/seat";
-import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
@@ -11,7 +10,7 @@ import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ServerRuntimeStartup from "../serverRuntimeStartup.ts";
 import * as WorkRecord from "./WorkRecord.ts";
-import { makeSeatSender } from "./seatMessage.ts";
+import { kept, logged, makeRecordSender } from "./recordWatchers.ts";
 
 const ACTOR = "seat watcher";
 
@@ -29,33 +28,20 @@ export function sessionRun(runs: ReadonlyArray<OrchestrationV2Run>) {
   );
 }
 
-const dueText = (request: RequestListing) =>
-  `Due now: ${request.detail}. It is ${request.kind === "promise" ? "a promise" : "a follow-up"} in the work record (request ${request.id}, \`${request.key}\`, due ${request.dueAt}). Act on it, then resolve request ${request.id}; \`t3 work seat\` lists the rest of what you owe.`;
+const dueText = (request: RequestListing) => {
+  const owed = `then resolve request ${request.id}; \`t3 work seat\` lists the rest of what you owe.`;
+  switch (request.kind) {
+    case "report":
+      return `A worker reports: ${request.detail}. It is request ${request.id} in the work record (\`${request.key}\`). Act on it, ${owed}`;
+    case "attempt-lost":
+      return `A worker has gone quiet: ${request.detail}. It is request ${request.id} in the work record (\`${request.key}\`). Look at its thread, ${owed}`;
+    default:
+      return `Due now: ${request.detail}. It is ${request.kind === "promise" ? "a promise" : "a follow-up"} in the work record (request ${request.id}, \`${request.key}\`, due ${request.dueAt}). Act on it, ${owed}`;
+  }
+};
 
-/** Logs a step that failed, so the watcher goes on to the next change rather than ending. */
-const logged =
-  (what: string, context: Record<string, unknown> = {}) =>
-  <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A | undefined, never, R> =>
-    effect.pipe(
-      Effect.catchCause((cause) =>
-        Cause.hasInterruptsOnly(cause)
-          ? Effect.interrupt
-          : Effect.logWarning(what, { ...context, cause }).pipe(Effect.as(undefined)),
-      ),
-    );
-
-/** Restarts a watcher whose event stream failed, after a pause. */
-const kept =
-  (what: string) =>
-  <E, R>(effect: Effect.Effect<void, E, R>) =>
-    effect.pipe(
-      Effect.catchCause((cause) =>
-        Cause.hasInterruptsOnly(cause)
-          ? Effect.interrupt
-          : Effect.logWarning(what, { cause }).pipe(Effect.andThen(Effect.sleep("10 seconds"))),
-      ),
-      Effect.forever,
-    );
+const dueSummary = (request: RequestListing) =>
+  `${request.kind === "report" ? "Report" : request.kind === "attempt-lost" ? "Gone quiet" : "Due"}: ${request.detail}`;
 
 /**
  * Fork: names to the record the run that started the seat's current conversation, and wakes the
@@ -66,7 +52,7 @@ export const watch = Effect.gen(function* () {
   const record = yield* WorkRecord.WorkRecord;
   const threads = yield* ThreadManagementService.ThreadManagementService;
   const orchestrator = yield* Orchestrator.OrchestratorV2;
-  const sendToSeat = yield* makeSeatSender;
+  const sendToSeat = yield* makeRecordSender;
   const seat = record.read(seatAgent());
 
   const noteSession = Effect.fn("WorkSeat.noteSession")(function* (threadId: string) {
@@ -89,10 +75,10 @@ export const watch = Effect.gen(function* () {
     for (const request of yield* record.read(dueRequests())) {
       // A seat that moved threads hears it again; a send that failed is tried at the next change.
       yield* sendToSeat({
-        seatId: ThreadId.make(current.threadId),
+        threadId: ThreadId.make(current.threadId),
         key: `work-due:${request.id}:${request.dueAt}:${current.threadId}`,
         text: dueText(request),
-        summary: `Due: ${request.detail}`,
+        summary: dueSummary(request),
       }).pipe(
         logged("The work record could not wake the seat for a due request", {
           request: request.id,

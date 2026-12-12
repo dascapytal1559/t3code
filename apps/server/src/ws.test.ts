@@ -219,6 +219,7 @@ import * as WorkspacePaths from "./workspace/WorkspacePaths.ts";
 import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 import * as SecretCheck from "./secrets/SecretCheck.ts";
 import * as PhonePushService from "./phonePush/PhonePushService.ts";
+import * as WorkAttempts from "./work/WorkAttempts.ts";
 import * as WorkRecord from "./work/WorkRecord.ts";
 import * as ServerConfigModule from "./config.ts";
 import * as Keybindings from "./keybindings.ts";
@@ -1616,6 +1617,7 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
   Layer.mock(SecretCheck.SecretCheck)({}),
   Layer.mock(PhonePushService.PhonePushService)({}),
   Layer.mock(WorkRecord.WorkRecord)({}),
+  Layer.mock(WorkAttempts.WorkAttempts)({}),
   Layer.mock(WorkspacePaths.WorkspacePaths)({}),
   Layer.mock(TraceDiagnostics.TraceDiagnostics)({}),
   Layer.mock(TriageService.TriageService)({}),

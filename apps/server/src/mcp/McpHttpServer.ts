@@ -128,6 +128,7 @@ import * as ConfirmHandlers from "./toolkits/confirm/handlers.ts";
 import { PhoneToolkit } from "./toolkits/phone/tools.ts";
 import * as PhoneHandlers from "./toolkits/phone/handlers.ts";
 import { WorkToolkit } from "./toolkits/work/tools.ts";
+import * as WorkAttempts from "../work/WorkAttempts.ts";
 import * as WorkHandlers from "./toolkits/work/handlers.ts";
 import { PanelToolkit } from "./toolkits/panel/tools.ts";
 import * as PanelHandlers from "./toolkits/panel/handlers.ts";
@@ -351,6 +352,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     })),
   );
   const pullRequests = yield* Effect.serviceOption(PullRequestService.PullRequestService);
+  const workAttempts = yield* Effect.serviceOption(WorkAttempts.WorkAttempts);
   const projections = yield* Effect.serviceOption(ProjectionStore.ProjectionStoreV2);
   const sessions = yield* Effect.serviceOption(SessionStore.SessionStore);
   // Auth runs once per request, so a response that streams on ends when the outside client's
@@ -442,6 +444,10 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
             Effect.timeoutOption(FORGE_LOOKUP_WAIT),
             Effect.map(Option.getOrUndefined),
           );
+    const workReport =
+      limited.thread !== undefined &&
+      Option.isSome(workAttempts) &&
+      (yield* workAttempts.value.mayReport(limited.thread.threadId));
     const toolExposure = parseMcpToolExposureMode(request.headers[MCP_TOOL_EXPOSURE_HEADER]);
     return {
       ...limited,
@@ -451,6 +457,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       threadGroups,
       origin,
       ...(forge === undefined ? {} : { forge }),
+      ...(workReport ? { workReport } : {}),
       ...(toolExposure === undefined ? {} : { toolExposure }),
     };
   });

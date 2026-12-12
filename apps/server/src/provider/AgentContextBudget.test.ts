@@ -57,6 +57,7 @@ import { PullRequestReviewGuideService } from "../pullRequest/PullRequestReviewG
 import { PullRequestService } from "../pullRequest/PullRequestService.ts";
 import { ScheduledTaskService } from "../scheduledTasks/ScheduledTaskService.ts";
 import { PhonePushService } from "../phonePush/PhonePushService.ts";
+import { WorkAttempts } from "../work/WorkAttempts.ts";
 import { WorkRecord } from "../work/WorkRecord.ts";
 import { SecretRequests } from "../secrets/SecretRequests.ts";
 import { FeedbackStore } from "../feedback/FeedbackStore.ts";
@@ -107,6 +108,7 @@ const toolHandlerServices = Layer.mergeAll(
   Layer.mock(RemoteDelegation)({}),
   Layer.mock(PhonePushService)({}),
   Layer.mock(WorkRecord)({}),
+  Layer.mock(WorkAttempts)({}),
   Layer.mock(ScheduledTaskService)({}),
   Layer.mock(SecretRequests)({}),
   Layer.mock(FeedbackStore)({}),
