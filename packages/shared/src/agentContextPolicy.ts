@@ -1,13 +1,16 @@
 import {
   type IdleCompactionMode,
+  isModelChange,
   isPinnedAgentThread,
   isPrimaryCoordinator,
+  type ModelSelection,
   type OrchestrationV2AppThread,
   type OrchestrationV2ProviderTurnTokenUsage,
   type ProjectClearAfterQuiet,
   type ProjectIdleCompaction,
   resolveIdleCompaction,
   type ServerSettings,
+  threadNextModelSelection,
 } from "@t3tools/contracts";
 
 import { COMPACTION_SUGGESTION_MIN_TOKENS } from "./claudeCompaction.ts";
@@ -113,6 +116,21 @@ export function startsFreshOnModelChange(
   project: AgentContextProject | undefined,
 ): boolean {
   return project?.clearOnModelChange === true && isPinnedAgentThread(thread);
+}
+
+/**
+ * Fork: whether the thread's next run starts a new session because `selection`, by default its
+ * waiting pick, is another model or account than its session runs on.
+ */
+export function modelPickStartsFresh(
+  thread: Parameters<typeof isPinnedAgentThread>[0] &
+    Pick<OrchestrationV2AppThread, "modelSelection" | "modelPick">,
+  project: AgentContextProject | undefined,
+  selection: ModelSelection = threadNextModelSelection(thread),
+): boolean {
+  return (
+    isModelChange(thread.modelSelection, selection) && startsFreshOnModelChange(thread, project)
+  );
 }
 
 /**

@@ -550,7 +550,9 @@ export function deriveThreadStructureRuntime(
       liveActivityRun === null
         ? null
         : DateTime.formatIso(orchestrationV2RunWorkStartedAt(liveActivityRun)),
-    providerInstanceId: projection.thread.providerInstanceId,
+    providerInstanceId:
+      projection.thread.modelPick?.modelSelection.instanceId ??
+      projection.thread.providerInstanceId,
     providerName: providerSession?.driver ?? null,
     ...threadErrorSummary(failureItem?.failure ?? null, sessionError),
     lastErrorSource: threadErrorSource(failureItem, sessionError, projection),

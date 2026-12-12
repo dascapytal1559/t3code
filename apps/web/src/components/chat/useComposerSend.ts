@@ -51,6 +51,7 @@ import {
   scopeProjectRef,
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
+import { modelPickStartsFresh } from "@t3tools/shared/agentContextPolicy";
 import { createModelSelection } from "@t3tools/shared/model";
 import { type SetStateAction, useLayoutEffect, useRef } from "react";
 import { useNavigate } from "@tanstack/react-router";
@@ -1092,7 +1093,10 @@ export function useComposerSend(input: ComposerSendInput) {
       keepFullHistory,
       phase,
       dispatchMode,
-      freshContext: freshArm !== undefined,
+      freshContext:
+        freshArm !== undefined ||
+        (isServerThread &&
+          modelPickStartsFresh(activeThread.source, activeProject, ctxSelectedModelSelection)),
     });
     if (missingWorktreeBaseBranch) {
       setThreadError(

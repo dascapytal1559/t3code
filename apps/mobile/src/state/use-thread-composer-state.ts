@@ -92,6 +92,7 @@ import {
 import { threadAllowsProviderSwitch } from "./thread-provider-switching";
 import { appAtomRegistry } from "./atom-registry";
 import { useProject } from "./entities";
+import { modelPickStartsFresh, startsFreshOnModelChange } from "@t3tools/shared/agentContextPolicy";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { pendingThreadCreationMessage } from "./pending-thread-creation";
 import type { SideChatMessage } from "../features/threads/useStartSideChat";
@@ -372,13 +373,24 @@ export function useThreadComposerState(input: {
     ? resolveThreadModelSelection(serverConfig, selectedThread)
     : null;
   const modelSelection = selectedDraft.modelSelection ?? threadModelSelection;
+  const selectedProject = useProject(
+    selectedThreadShell
+      ? scopeProjectRef(selectedThreadShell.environmentId, selectedThreadShell.projectId)
+      : null,
+  );
+  const modelChangeStartsFresh =
+    selectedThread !== null &&
+    startsFreshOnModelChange(selectedThread, selectedProject ?? undefined);
+  const modelPickWaiting =
+    selectedThread !== null &&
+    modelPickStartsFresh(selectedThread.source, selectedProject ?? undefined);
   const pendingHandoff = resolvePendingHandoff(
     selectedThreadProjection?.projection,
     isModelSelectionUnavailable(serverConfig, modelSelection, selectedThread?.projectId ?? null)
       ? null
       : modelSelection,
     serverConfig?.providers ?? [],
-    selectedDraft.freshContext === true,
+    selectedDraft.freshContext === true || modelChangeStartsFresh,
   );
   const runtimeMode = threadDraftSettings.runtimeMode ?? selectedThread?.runtimeMode ?? null;
   // Plan mode is not offered to users; every send runs in build mode.
@@ -484,17 +496,13 @@ export function useThreadComposerState(input: {
     ? deriveProviderSubagentStatus(selectedThreadProjection.projection)
     : null;
 
-  const selectedProject = useProject(
-    selectedThreadShell
-      ? scopeProjectRef(selectedThreadShell.environmentId, selectedThreadShell.projectId)
-      : null,
-  );
   const activeThreadBusy = threadRuntimeIsActive(selectedThreadRuntime);
   const resumeCompactionTokens = (selection: ModelSelection | null, text: string, now: string) =>
     selectedEnvironmentRuntime?.connectionState === "connected" &&
     selectedThreadProjection !== null &&
     serverConfig != null &&
-    selection !== null
+    selection !== null &&
+    !modelPickWaiting
       ? compactBeforeSendTokens({
           projection: selectedThreadProjection.projection,
           visibleTurnItems: selectedThreadVisibleTurnItems,
@@ -526,6 +534,7 @@ export function useThreadComposerState(input: {
     activeThreadBusy ||
     isCompacting ||
     queuedRunEdit !== null ||
+    modelPickWaiting ||
     selectedDraft.freshContext === true
       ? null
       : (offeredPromptSuggestion(
@@ -933,11 +942,17 @@ export function useThreadComposerState(input: {
     const setupRunning = [selectedThreadActivityRun?.status, selectedThreadRuntime?.status].some(
       (status) => status === "preparing" || status === "starting",
     );
+    // Fork: a message that starts a new session waits for the turn, as a `/clear` one does.
+    const startsFreshOnPick =
+      beforeDispatch === undefined &&
+      modelPickStartsFresh(thread.source, selectedProject ?? undefined, modelSelection);
     const followUpDispatchMode = setupRunning
       ? "queue"
-      : followUpAction === "auto"
-        ? null
-        : followUpAction;
+      : startsFreshOnPick && followUpAction !== "auto"
+        ? "queue"
+        : followUpAction === "auto"
+          ? null
+          : followUpAction;
 
     // A redirect belongs to the approval it answers; the armed session waits for the next message.
     const freshContext = beforeDispatch === undefined && isFreshSessionPending(threadKey);

@@ -2019,7 +2019,10 @@ function ThreadDetailBody(
                       />
                     ))}
                     {freshSessionAvailable ? (
-                      <FreshSessionNotice threadKey={selectedThreadKey} />
+                      <FreshSessionNotice
+                        threadKey={selectedThreadKey}
+                        thread={props.selectedThread}
+                      />
                     ) : null}
                     {props.canOperateThread ? (
                       <ManagedRuntimeModeNotice

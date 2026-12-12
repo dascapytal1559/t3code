@@ -75,6 +75,7 @@ const state = vi.hoisted(() => ({
     lineage: { rootThreadId: "thread", parentThreadId: null, relationshipToParent: null },
     projectId: "project",
     modelSelection: { instanceId: "codex", model: "gpt-5.4" },
+    source: { modelSelection: { instanceId: "codex", model: "gpt-5.4" } },
     runtimeMode: "full-access",
     interactionMode: "default",
     runtime: null,

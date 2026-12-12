@@ -3,6 +3,7 @@ import {
   MessageId,
   NodeId,
   ProviderDriverKind,
+  ProviderInstanceId,
   ProviderThreadId,
   RunId,
   RuntimeRequestId,
@@ -62,6 +63,17 @@ describe("V2 client presentation", () => {
       presentThreadShell(environmentId, { ...v2ThreadShell, coordinator: true }),
     ).toMatchObject({ coordinator: true });
     expect(presentThreadShell(environmentId, v2ThreadShell)).not.toHaveProperty("coordinator");
+  });
+
+  it("shows a waiting model pick under its own account", () => {
+    const picked = { instanceId: ProviderInstanceId.make("claude_second"), model: "claude-opus" };
+    const shell = presentThreadShell(environmentId, {
+      ...v2ThreadShell,
+      latestRunId: RunId.make("run-before-pick"),
+      modelPick: { modelSelection: picked, pickedAt: "2026-06-20T01:05:00.000Z" },
+    });
+    expect(shell.modelSelection).toEqual(picked);
+    expect(shell.runtime?.providerInstanceId).toBe(picked.instanceId);
   });
 
   it.each([

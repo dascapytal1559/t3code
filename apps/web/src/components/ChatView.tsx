@@ -80,6 +80,7 @@ import { feedbackBannerItem } from "./chat/ComposerFeedback";
 import { freshSessionBannerItem } from "./chat/ComposerFreshSession";
 import { heldComposerSendBannerItem } from "./chat/ComposerHeldSendBanner";
 import { armFreshSession, disarmFreshSession, useFreshSessionArmed } from "./chat/freshSessionArms";
+import { useWaitingModelPick } from "./chat/useWaitingModelPick";
 import {
   cancelHeldComposerSend,
   countPreparingComposerImages,
@@ -119,7 +120,11 @@ import {
   resolveIdleCompaction,
   RuntimeMode,
 } from "@t3tools/contracts";
-import { agentCacheColdPatch, resolveAgentContextPolicy } from "@t3tools/shared/agentContextPolicy";
+import {
+  agentCacheColdPatch,
+  resolveAgentContextPolicy,
+  startsFreshOnModelChange,
+} from "@t3tools/shared/agentContextPolicy";
 import { type ProjectGroupUpdate, useProjectGroupUpdate } from "../hooks/useProjectGroupUpdate";
 import type { AgentContextPolicyControl } from "./chat/AgentContextPolicySection";
 import {
@@ -1706,8 +1711,11 @@ export default function ChatView(props: ChatViewProps) {
       composerModelSelectionApplies ? composerSelectedModelSelection : null,
       activeThread?.modelSelection,
     ].find((selection) => selection?.instanceId === activeProviderInstanceId)?.model ?? null;
+  // A waiting model pick already shows in the runtime; the conversation is still the old account's.
+  const conversationProviderInstanceId =
+    serverProjection?.thread.providerInstanceId ?? activeRuntime?.providerInstanceId;
   const conversationProviderStatus =
-    providerStatuses.find((status) => status.instanceId === activeRuntime?.providerInstanceId) ??
+    providerStatuses.find((status) => status.instanceId === conversationProviderInstanceId) ??
     activeProviderStatus;
   const supportsConversationRollback =
     !isCrewThread &&
@@ -2991,6 +2999,11 @@ export default function ChatView(props: ChatViewProps) {
     activeMessageCount > 0 && serverConfig?.environment.capabilities.freshContext === true;
   const freshSessionArmed = useFreshSessionArmed(routeThreadKey);
   const freshSessionPending = freshSessionAvailable && freshSessionArmed;
+  const modelBeforeWaitingPick = useWaitingModelPick(routeThreadRef);
+  const modelChangeStartsFresh =
+    isServerThread &&
+    activeThread !== undefined &&
+    startsFreshOnModelChange(activeThread, activeProject ?? undefined);
   const pendingHandoffSelection =
     (composerModelSelectionApplies ? composerSelectedModelSelection : null) ??
     activeThread?.modelSelection;
@@ -3004,7 +3017,7 @@ export default function ChatView(props: ChatViewProps) {
     serverProjection,
     pendingHandoffSelectionUsable ? pendingHandoffSelection : null,
     providerStatuses,
-    freshSessionPending,
+    freshSessionPending || modelChangeStartsFresh,
   );
   const compactThreadUnavailable =
     !canOperateThread ||
@@ -3087,6 +3100,7 @@ export default function ChatView(props: ChatViewProps) {
     activeContextWindow &&
     pendingHandoff === null &&
     !freshSessionPending &&
+    modelBeforeWaitingPick === null &&
     resolveIdleCompaction(
       settings,
       activeProviderInstanceId ?? ProviderInstanceId.make("claudeAgent"),
@@ -3244,9 +3258,22 @@ export default function ChatView(props: ChatViewProps) {
     const projectCloneItems = projectCloneBannerItem === null ? [] : [projectCloneBannerItem];
     // An approval's feedback goes to that approval; the armed session waits for the next message.
     const freshSessionItems =
-      freshSessionPending && activePendingApproval === null
-        ? [freshSessionBannerItem(() => disarmFreshSession(routeThreadKey), messages)]
-        : [];
+      activePendingApproval !== null
+        ? []
+        : freshSessionPending
+          ? [freshSessionBannerItem(() => disarmFreshSession(routeThreadKey), messages)]
+          : modelBeforeWaitingPick !== null
+            ? [
+                freshSessionBannerItem(
+                  () =>
+                    onProviderModelSelectStable(
+                      modelBeforeWaitingPick.instanceId,
+                      modelBeforeWaitingPick.model,
+                    ),
+                  messages,
+                ),
+              ]
+            : [];
     const restartPendingItems = restartPendingBanner === null ? [] : [restartPendingBanner];
     const heldSendItems = composerSendHeld
       ? [

@@ -8,7 +8,7 @@ import {
 import {
   agentCacheCold,
   agentContextFullChoice,
-  startsFreshOnModelChange,
+  modelPickStartsFresh,
 } from "@t3tools/shared/agentContextPolicy";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
@@ -59,8 +59,7 @@ export const make = Effect.gen(function* () {
           agentCacheCold(current, thread, project).choice === "newSession"
             ? coldClearRule(thread, project)
             : undefined;
-        const modelChange =
-          thread.modelPick !== undefined && startsFreshOnModelChange(thread, project);
+        const modelChange = modelPickStartsFresh(thread, project);
         if (!contextFull && !modelChange && coldRule === undefined) return;
         // The latest run, queued and active runs, and rolled-back runs whose items it ignores.
         const runStatuses = [

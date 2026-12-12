@@ -322,7 +322,8 @@ export function shellRuntime(thread: OrchestrationV2ThreadShell): ThreadRuntimeS
       thread.activityRunStartedAt === undefined
         ? undefined
         : nullableIso(thread.activityRunStartedAt),
-    providerInstanceId: thread.providerInstanceId,
+    // The account goes with `modelSelection`, so a row or picker never pairs one with the other's.
+    providerInstanceId: thread.modelPick?.modelSelection.instanceId ?? thread.providerInstanceId,
     providerName: null,
     lastError: thread.lastError ?? null,
     lastErrorClass: thread.lastErrorClass ?? null,
