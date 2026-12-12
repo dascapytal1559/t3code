@@ -4747,7 +4747,7 @@ aloud from here reads on from it.
 One database inside T3's server holds the work: each task, every named reason
 it waits, and the questions put to you. It is built to replace FirstMate's
 Markdown backlog as the only record of work. Until FirstMate's side lands,
-nothing writes it by itself.
+nothing adds work to it by itself.
 
 <img src="media/work-page.png" width="700" alt="The Work page: two tiles, Ready not started 4 and Oldest question waiting on you 7 days; a row of started and landed counts for the last 7 nights; then the open work in groups, Waiting on you first, then Running">
 
@@ -4759,8 +4759,10 @@ nothing writes it by itself.
   returns the first result and changes nothing, and a different command under
   a used id is refused. A command the rules forbid is refused with the rule's
   name.
-- **`t3 work`** is the only door that writes in this phase. While a server
-  runs, a command goes to it (`POST /api/work/command`, signed in for that one
+- **`t3 work`** is the only door that plans and closes work in this phase. The
+  others write only what they see: a worker reports on its own attempt, and T3
+  and the record's timer note threads, restarts and times as they pass. While a
+  server runs, a command goes to it (`POST /api/work/command`, signed in for that one
   command); with no server, the command writes the file itself. Reads open the
   file read-only and never need the server. `--json` prints data on stdout; a
   refusal exits 2 and prints `{"refused":{"rule":…,"detail":…}}`; a failure

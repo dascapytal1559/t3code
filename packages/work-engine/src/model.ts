@@ -109,7 +109,7 @@ export type Holder = (typeof HOLDERS)[number];
 /** How long nobody may hold an attempt before it lapses. */
 export const LAPSE_AFTER_MS = 10 * 60 * 1000;
 
-/** Where a command came in. `engine` is the record's own checker. */
+/** Where a command came in. `engine` is T3's own passes and the record's checker and timer. */
 export const WORK_DOORS = ["cli", "app", "agent", "engine"] as const;
 export type WorkDoor = (typeof WORK_DOORS)[number];
 
