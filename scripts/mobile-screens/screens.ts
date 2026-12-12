@@ -161,6 +161,11 @@ const tapAway = (x: number, y: number, menuItem: RegExp) => async (context: Scre
   await toBase(context);
 };
 
+const openModelPicker = async (context: ScreenContext) => {
+  await tap(context.device, /^Model and reasoning settings\b/);
+  await waitFor(context.device, /^Done$/);
+};
+
 const openWorkers = (seat: RegExp) => async (context: ScreenContext) => {
   await tap(context.device, seat, { kind: SEAT });
   await tap(context.device, /^Workers: \d+ working/);
@@ -225,6 +230,25 @@ export const SCREENS: ReadonlyArray<ScreenState> = [
       await waitFor(context.device, /^Close$/);
     },
     leave: closeSheet(/^Close$/),
+  },
+  {
+    screen: "model-picker",
+    state: "current-model",
+    title: "Firstmate's model picker, open at the model in use",
+    covers: ["Options, one open section, row heights"],
+    go: openModelPicker,
+    leave: closeSheet(/^Done$/),
+  },
+  {
+    screen: "model-picker",
+    state: "another-section",
+    title: "Firstmate's model picker after opening Replay's models",
+    covers: ["Opening a section closes the other"],
+    go: async (context) => {
+      await openModelPicker(context);
+      await tap(context.device, /^Replay \(dev\), \d+ models$/);
+    },
+    leave: closeSheet(/^Done$/),
   },
   {
     screen: "usage",
