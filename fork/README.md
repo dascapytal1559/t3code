@@ -976,7 +976,7 @@ The run takes the simulator lock (`~/.local/state/simulator.lock`) itself, so
 phone checks take turns on the one simulator, and waits up to 20 minutes for it;
 `--lock none` skips that when the caller holds it.
 A full run takes about 9 minutes: per side, a 40-second seed, a bundle build
-and 12 states in light and dark. It exits non-zero when a picture could not be
+and 16 states in light and dark. It exits non-zero when a picture could not be
 taken.
 
 **The made-up phone.** Each side starts from a fresh throwaway server under
@@ -3156,6 +3156,80 @@ reads and writes), `SessionRotation.ts` and `SessionRotationService.ts` in
 `apps/server/src/orchestration-v2/`, `AgentContextPolicySection.tsx` on web and
 phone, and the `clear_before_auto_compact` column added by
 `apps/server/src/persistence/forkSchema.ts`.
+
+Upstream: none.
+
+## Fresh start on a model change
+
+A pinned agent can start a new session when its model or account changes,
+instead of carrying its conversation over. The choice sits in the model picker:
+**When you change model: Keep the conversation** (the default) or **Start
+fresh**.
+
+<img src="media/model-picker.jpg" width="556" alt="The model picker: one open section of Claude models, effort beside it, and a row above the footer reading When you change model, Keep the conversation or Start fresh">
+
+Upstream hands the conversation to the new model: the same session on the same
+account, a written summary on another. FirstMate's own records carry its work
+to any session, so for it that only costs tokens. `clearOnModelChange` on the
+project turns the new session on (the picker, **Settings → Projects → New
+session when the model changes**, or `t3_project_update`). It reaches the
+project's pinned agent threads only (`isPinnedAgentThread`), and the picker
+shows the row only there. Changing only effort is not a model change.
+
+The pick waits. `modelPick` on the thread holds it, and the thread's own
+`modelSelection` stays what the live session runs, until a message or a
+notification opens the new session. So picking back before then changes
+nothing, and the pick survives a restart. The composer shows the `/clear`
+notice while one waits; its ✕ picks the old model again. The new session is the
+one `/clear` starts (`startsFreshSession`), with no summary and no replay, and
+it ends the old session even when that is busy.
+
+- **A turn is running**: it finishes on its own model. The next message queues
+  for the new session instead of steering. Sending a queued message now, or a
+  steer over MCP, still joins the running turn, on that turn's model.
+- **Messages already queued**: they all run in the one new session. Input that
+  belongs to the old conversation (a restart note, a usage-limit retry, a
+  steer's follow-up) still runs in the old session and leaves the pick waiting
+  (`keepsModelPick`).
+- **Rolling back** past the change is refused, as past any new session.
+
+Clients read the picked model through `threadNextModelSelection`, never
+`modelSelection`, or they show the old model while a pick waits. `apps/mobile-nitro`
+is not changed: it still shows the session's own model until the next message.
+
+Code: `modelPickStartsFresh` in `packages/shared/src/agentContextPolicy.ts`,
+`SessionRotation.ts` and the pick rules in `Orchestrator.ts`
+(`apps/server/src/orchestration-v2/`), `ModelChangeSetting.tsx` and
+`useWaitingModelPick.ts` on web, `ThreadSettingsSheet.tsx` and
+`FreshSessionNotice.tsx` on the phone, and the `clear_on_model_change` column
+added by `apps/server/src/persistence/forkSchema.ts`.
+
+Upstream: none.
+
+## One open section in the model picker
+
+The model picker opens one section at a time, at the model in use, with less
+space between rows.
+
+Upstream folds each section on its own, so several stand open and the list grows
+long. Here opening one closes the other: on the phone the providers, and the
+backends inside one; on the desktop, where the rail picks the provider, the
+backends and the older models behind **Show more**, which are a long list of
+their own. On the phone older models are a filter, and stay one. Search and
+Favorites stay flat, so the phone's Favorites heading no longer folds.
+
+The heading you press stays where it is while rows above it fold, as long as the
+list can scroll that far; otherwise the list ends at its top and the rows glide
+there. The phone works out which it is before it folds anything: iOS would
+scroll past the top to hold the heading, and a model refresh during the slide
+back left a gap above the first one.
+
+Rows are 28px on the desktop, 32px on narrow or touch screens, and keep the
+44pt and 48dp touch sizes on the phone.
+
+Code: `ModelPickerContent.tsx` and `modelPickerKeys.ts` in
+`apps/web/src/components/chat/`, `ThreadSettingsSheet.tsx` and
+`thread-settings-sheet-state.ts` in `apps/mobile/src/features/threads/`.
 
 Upstream: none.
 

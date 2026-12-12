@@ -39,6 +39,8 @@ Every difference from upstream, in the order [fork/README.md](fork/README.md) de
 - [Auto clearing (cold clear)](fork/README.md#auto-clearing-cold-clear): a project can opt its threads into a fresh session once they go cold; a pinned agent starts it then and there.
 - [Project idle compaction](fork/README.md#project-idle-compaction): a project can set its own Compact idle threads mode, over its Claude instance's and the environment's; FirstMate compacts before its cache expires.
 - [Agent context choices](fork/README.md#agent-context-choices): a pinned agent's context window shows and sets what happens when its context fills (compact, or a new session just before Claude would compact) and when its cache goes cold.
+- [Fresh start on a model change](fork/README.md#fresh-start-on-a-model-change): a pinned agent can start a new session when its model or account changes, instead of carrying its conversation over; set in the model picker.
+- [One open section in the model picker](fork/README.md#one-open-section-in-the-model-picker): opening a section closes the other, and rows sit closer together.
 - [Lean Claude startup](fork/README.md#lean-claude-startup): a project can start Claude with only T3's and its folder's MCP servers, for a smaller first request.
 - [Lean T3 instructions](fork/README.md#lean-t3-instructions): a project's coordinator, such as FirstMate, gets T3's instructions without the folder, device, delegation and pull-request guidance.
 - [Folder MCP servers on Antigravity](fork/README.md#folder-mcp-servers-on-antigravity): an Antigravity thread gets its folder's `.mcp.json` servers, as Claude does.
