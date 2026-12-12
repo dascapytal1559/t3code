@@ -601,6 +601,7 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
   const spend = account?.limits.windows.find(
     (candidate) => candidate.id === MONTHLY_SPEND_WINDOW_ID,
   );
+  const spentPercent = spend ? Math.round(Math.max(0, Math.min(100, spend.usedPercent))) : null;
   const evenPace = window ? paceRemainingPercent(window, now) : null;
   const reset = pool?.resets.find((candidate) => candidate.member.account.key === accountKey);
   const credits = window ? resetCreditsForWindow(account?.limits.resetCredits, window) : undefined;
@@ -721,15 +722,14 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
                 </Text>
               ) : null}
             </View>
-            {spend ? (
+            {spentPercent !== null ? (
               <View className="gap-2 rounded-[24px] border-continuous bg-grouped-card p-4">
                 <Text className="text-sm font-t3-medium text-foreground">
                   <T>Monthly extra usage spend</T>
                 </Text>
                 <Text className="text-xl font-t3-bold tabular-nums text-foreground">
                   <T>
-                    <Var>{usageLimitDisplayPercent(remainingPercent(spend), true)}</Var>% of the
-                    limit
+                    <Var>{spentPercent}</Var>% of the limit
                   </T>
                 </Text>
               </View>

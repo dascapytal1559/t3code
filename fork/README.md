@@ -1454,6 +1454,9 @@ shared server setting and its own switch rows, and leaves out upstream's client 
 (`ClientSettingsSchema`, the phone's `Preferences` and `usageLimitsShowUsedAtom`)
 and both of its switch rows; upstream's display code reads `useLimitsShowUsed`
 instead. Upstream's `usageLimitDisplayPercent` replaced the fork's own copy of it.
+This holds for `apps/mobile` only: `apps/mobile-nitro`, which the fork does not
+ship, keeps upstream's per-device key and its Appearance switch, and the shared
+setting has no effect there.
 
 ## Archived usage
 
@@ -4743,8 +4746,9 @@ nothing writes it by itself.
   with its own migration list. It is never part of T3's own database, so an
   upstream migration cannot touch it. Every change is one of a closed list of
   commands, written to an append-only event log with the door it came through
-  and a request id; sending the same request id again returns the first result
-  and changes nothing. A command the rules forbid is refused with the rule's
+  and a request id; sending the same command with the same request id again
+  returns the first result and changes nothing, and a different command under
+  a used id is refused. A command the rules forbid is refused with the rule's
   name.
 - **`t3 work`** is the only door that writes in this phase. While a server
   runs, a command goes to it (`POST /api/work/command`, signed in for that one

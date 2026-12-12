@@ -1,10 +1,16 @@
 import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
 
+const RULES = ["done-still-waiting", "blocker-missing", "blocker-loop", "idea-in-flight"] as const;
+type Rule = (typeof RULES)[number];
+
+/** Whether a request's key is one the check opens, and so one it may resolve. */
+export const isRuleKey = (key: string): boolean => RULES.some((rule) => key.startsWith(`${rule}:`));
+
 export interface Violation {
   /** Stable across runs, so one finding opens one request. */
   readonly key: string;
-  readonly rule: string;
+  readonly rule: Rule;
   readonly taskId: number;
   readonly slug: string;
   readonly detail: string;
@@ -23,7 +29,7 @@ interface Found {
 export const findViolations = Effect.fn("WorkEngine.findViolations")(function* (
   sql: SqlClient.SqlClient,
 ) {
-  const rules: ReadonlyArray<readonly [string, (row: Found) => string, ReadonlyArray<Found>]> = [
+  const rules: ReadonlyArray<readonly [Rule, (row: Found) => string, ReadonlyArray<Found>]> = [
     [
       "done-still-waiting",
       (row) => `"${row.slug}" is done but still has an open ${row.extra}.`,
