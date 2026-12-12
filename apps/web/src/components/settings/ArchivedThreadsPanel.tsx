@@ -22,7 +22,7 @@ import { Button } from "../ui/button";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
-import { PageEmptyState, PageEmptyTile, PageEmptyTiles } from "../PageEmptyState";
+import { PageEmptyState } from "../PageEmptyState";
 import { ProjectFavicon } from "../ProjectFavicon";
 
 import { msg, T, useGT, useMessages, Var } from "gt-react";
@@ -333,15 +333,7 @@ export function ArchivedThreadsPanel() {
             icon={<ArchiveIcon />}
             title={gt`No archived threads`}
             description={gt`Threads you archive stay here and can be restored at any time.`}
-          >
-            <PageEmptyTiles>
-              <PageEmptyTile
-                icon={<ArchiveIcon />}
-                title={gt`Archive a thread`}
-                description={gt`From its menu in the sidebar.`}
-              />
-            </PageEmptyTiles>
-          </PageEmptyState>
+          />
         </SettingsSection>
       ) : archivedGroups.length === 0 ? (
         <SettingsSection
