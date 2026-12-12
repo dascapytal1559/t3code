@@ -3,6 +3,7 @@ import * as NodeSocketServer from "@effect/platform-node/NodeSocketServer";
 import { assert, describe, it } from "@effect/vitest";
 import { WORK_PROTOCOL, WORK_SOCKET_FILE, WorkProgramRpcs } from "@t3tools/work-client/protocol";
 import * as WorkClient from "@t3tools/work-client/WorkClient";
+import { nudgesOwed } from "@t3tools/work-engine/reports";
 import { dueRequests } from "@t3tools/work-engine/seat";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -31,6 +32,24 @@ const makeStateDir = Effect.gen(function* () {
   const stateDir = yield* fs.makeTempDirectoryScoped({ directory: "/tmp", prefix: "t3-work-" });
   return { stateDir, socketPath: path.join(stateDir, WORK_SOCKET_FILE) };
 });
+
+/** Reads the record beside the program, as another of its callers would. */
+const inRecord =
+  (stateDir: string) =>
+  <A>(query: Effect.Effect<A, SqlError.SqlError, SqlClient.SqlClient>) =>
+    WorkStore.open({ stateDir, mode: "read" }).pipe(
+      Effect.flatMap((store) => store.run(query)),
+      Effect.orDie,
+      Effect.scoped,
+    );
+
+const eventIds = (command: string) =>
+  Effect.flatMap(
+    SqlClient.SqlClient,
+    (sql) => sql<{ readonly request_id: string }>`
+      SELECT request_id FROM events WHERE command = ${command}
+    `,
+  ).pipe(Effect.map((rows) => rows.map((row) => row.request_id)));
 
 const add = (slug: string) => ({
   command: { type: "task.add", slug, title: `Made up ${slug}`, kind: "task" },
@@ -83,13 +102,7 @@ describe("the work record's program", () => {
           { type: "request.open", kind: "follow-up", key, detail: `Check ${key}`, due },
           { door: "cli", actor: "test", requestId: `open-${key}` },
         );
-      const inRecord = <A>(query: Effect.Effect<A, SqlError.SqlError, SqlClient.SqlClient>) =>
-        WorkStore.open({ stateDir, mode: "read" }).pipe(
-          Effect.flatMap((store) => store.run(query)),
-          Effect.orDie,
-          Effect.scoped,
-        );
-      const dueKeys = inRecord(dueRequests()).pipe(
+      const dueKeys = inRecord(stateDir)(dueRequests()).pipe(
         Effect.map((requests) => requests.map((request) => request.key)),
       );
       /** Waits, change by change, until the requests that fell due are these. */
@@ -113,16 +126,44 @@ describe("the work record's program", () => {
       yield* TestClock.adjust("1 minute");
       yield* Fiber.join(deploy);
       yield* TestClock.adjust("1 hour");
-      const recorded = yield* inRecord(
-        Effect.flatMap(
-          SqlClient.SqlClient,
-          (sql) => sql`SELECT request_id FROM events WHERE command = 'request.fall-due'`,
-        ),
+      assert.deepEqual(yield* inRecord(stateDir)(eventIds("request.fall-due")), [
+        "due:2:2026-12-21T09:59:30.000Z",
+        "due:1:2026-12-21T10:00:00.000Z",
+      ]);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("lapses a worker nobody holds by its own clock, once for the stretch", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(Date.parse("2026-12-21T09:00:00Z"));
+      const { stateDir } = yield* makeStateDir;
+      const host = Context.get(yield* Layer.build(WorkHost.layer({ stateDir })), WorkHost.WorkHost);
+      const send = (command: unknown, requestId: string, door: "cli" | "engine" = "cli") =>
+        host.execute(command, { door, actor: "test", requestId });
+      yield* host.execute(add("fix-login").command, { door: "cli", actor: "test", requestId: "a" });
+      yield* send({ type: "attempt.adopt", slug: "fix-login", threadId: "thread-a" }, "adopt");
+      const nudged = yield* host.changes.pipe(
+        Stream.mapEffect(() => inRecord(stateDir)(nudgesOwed())),
+        Stream.filter((owed) => owed.length > 0),
+        Stream.runHead,
+        Effect.forkScoped,
       );
-      assert.deepEqual(
-        recorded.map((row) => row.request_id),
-        ["due:2:2026-12-21T09:59:30.000Z", "due:1:2026-12-21T10:00:00.000Z"],
+      yield* send(
+        {
+          type: "attempt.observe",
+          id: "fix-login#1",
+          state: "idle",
+          since: "2026-12-21T09:00:00.000Z",
+        },
+        "seen",
+        "engine",
       );
+      yield* TestClock.adjust("10 minutes");
+      yield* Fiber.join(nudged);
+      yield* TestClock.adjust("1 hour");
+      assert.deepEqual(yield* inRecord(stateDir)(eventIds("attempt.lapse")), [
+        "lapse:fix-login#1:2026-12-21T09:00:00Z",
+      ]);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 

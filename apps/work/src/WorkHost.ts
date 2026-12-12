@@ -3,6 +3,7 @@ import type { CommandMeta, WorkRefused } from "@t3tools/work-engine/commands";
 import { DAY_STARTS_AT, scheduleDay } from "@t3tools/work-engine/day";
 import { execute } from "@t3tools/work-engine/Engine";
 import { workView } from "@t3tools/work-engine/queries";
+import { nextLapse } from "@t3tools/work-engine/reports";
 import { nextDue } from "@t3tools/work-engine/seat";
 import type { CommandResult } from "@t3tools/work-engine/tasks";
 import * as Context from "effect/Context";
@@ -41,8 +42,8 @@ export class WorkHost extends Context.Service<
 const readError = (cause: { readonly message: string }) =>
   new WorkReadError({ detail: cause.message });
 
-/** The longest the due timer sleeps, for a write it was not told of, such as an older T3's. */
-const DUE_BACKSTOP = Duration.minutes(15);
+/** The longest the timer sleeps, for a write it was not told of, such as an older T3's. */
+const BACKSTOP = Duration.minutes(15);
 
 /** Waits until the local clock next reaches `hour`. */
 const untilHour = Effect.fnUntraced(function* (hour: number) {
@@ -83,7 +84,7 @@ const make = Effect.fnUntraced(function* (options: { readonly stateDir: string }
       const result = yield* record
         .run(execute(command, meta))
         .pipe(Effect.catchTags({ SqlError: (error) => Effect.fail(readError(error)) }));
-      yield* changed;
+      if (result.replayed !== true) yield* changed;
       return result;
     },
   );
@@ -104,33 +105,47 @@ const make = Effect.fnUntraced(function* (options: { readonly stateDir: string }
     Effect.withSpan("WorkHost.nightly"),
   );
 
-  // Sleeps until the next due time and records that it passed; every change sets it again.
-  const dueTimer = Effect.gen(function* () {
+  // Sleeps until the next due time or lapse and records that it came; every change sets it again.
+  const timer = Effect.gen(function* () {
     const record = yield* store;
     for (;;) {
-      const next = yield* record.run(nextDue()).pipe(Effect.mapError(readError));
-      if (next === null) {
-        yield* Effect.sleep(DUE_BACKSTOP);
-        continue;
-      }
-      const waitMs = Date.parse(next.dueAt) - DateTime.toEpochMillis(yield* DateTime.now);
+      const [due, lapse] = yield* record
+        .run(Effect.all([nextDue(), nextLapse()]))
+        .pipe(Effect.mapError(readError));
+      const dueMs = due === null ? Number.POSITIVE_INFINITY : Date.parse(due.dueAt);
+      const lapseMs = lapse === null ? Number.POSITIVE_INFINITY : lapse.atMs;
+      const waitMs = Math.min(dueMs, lapseMs) - DateTime.toEpochMillis(yield* DateTime.now);
       if (waitMs > 0) {
-        yield* Effect.sleep(Duration.min(Duration.millis(waitMs), DUE_BACKSTOP));
+        yield* Effect.sleep(
+          Number.isFinite(waitMs) ? Duration.min(Duration.millis(waitMs), BACKSTOP) : BACKSTOP,
+        );
         continue;
       }
-      yield* run(
-        { type: "request.fall-due", id: next.id, dueAt: next.dueAt },
-        { door: "engine", actor: "due timer", requestId: `due:${next.id}:${next.dueAt}` },
-      );
+      const ran =
+        due !== null && dueMs <= lapseMs
+          ? yield* run(
+              { type: "request.fall-due", id: due.id, dueAt: due.dueAt },
+              { door: "engine", actor: "due timer", requestId: `due:${due.id}:${due.dueAt}` },
+            )
+          : yield* run(
+              { type: "attempt.lapse", id: lapse!.id, since: lapse!.since },
+              {
+                door: "engine",
+                actor: "lapse timer",
+                requestId: `lapse:${lapse!.id}:${lapse!.since}`,
+              },
+            );
+      // A repeat changed nothing, so the record no longer stands as the timer read it.
+      if (ran.replayed === true) yield* Effect.sleep(BACKSTOP);
     }
   }).pipe(
     Effect.catchCause((cause) =>
-      Effect.logWarning("The work record's due timer failed", cause).pipe(
-        Effect.andThen(Effect.sleep(DUE_BACKSTOP)),
+      Effect.logWarning("The work record's timer failed", cause).pipe(
+        Effect.andThen(Effect.sleep(BACKSTOP)),
       ),
     ),
     Effect.forever,
-    Effect.withSpan("WorkHost.dueTimer"),
+    Effect.withSpan("WorkHost.timer"),
   );
 
   if (Result.isSuccess(opened)) {
@@ -143,7 +158,7 @@ const make = Effect.fnUntraced(function* (options: { readonly stateDir: string }
     // A wait that ends on a date turns its work ready with no command: repaint an open page.
     yield* untilHour(0).pipe(Effect.andThen(changed), Effect.forever, Effect.forkScoped);
     yield* SubscriptionRef.changes(version).pipe(
-      Stream.switchMap(() => Stream.fromEffect(dueTimer)),
+      Stream.switchMap(() => Stream.fromEffect(timer)),
       Stream.runDrain,
       Effect.forkScoped,
     );
