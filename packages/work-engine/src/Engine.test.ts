@@ -12,18 +12,17 @@ import { planImport } from "./backlog/importBacklog.ts";
 import type { CommandMeta, WorkCommand } from "./commands.ts";
 import { execute } from "./Engine.ts";
 import { migrate } from "./Migrations.ts";
+import Migration0001 from "./migrations/0001_Record.ts";
 import { listDecisions, listEvents, listTasks, readyTasks, showTask, workView } from "./queries.ts";
+import { listExperiments } from "./registry.ts";
 
-const record = Layer.effectDiscard(
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    yield* sql`PRAGMA foreign_keys = ON`;
-    yield* migrate();
-  }),
+const emptyFile = Layer.effectDiscard(
+  Effect.flatMap(SqlClient.SqlClient, (sql) => sql`PRAGMA foreign_keys = ON`),
 ).pipe(
   Layer.provideMerge(NodeSqliteClient.layer({ filename: ":memory:" })),
   Layer.provideMerge(DateTime.layerCurrentZoneNamed("UTC")),
 );
+const record = Layer.effectDiscard(migrate()).pipe(Layer.provideMerge(emptyFile));
 
 let requests = 0;
 const cli = (command: WorkCommand, meta: Partial<CommandMeta> = {}) =>
@@ -33,6 +32,22 @@ const refusal = (command: WorkCommand, meta: Partial<CommandMeta> = {}) =>
     Effect.flip,
     Effect.map((error) => (error._tag === "WorkRefused" ? error.rule : error._tag)),
   );
+
+/** Moves the clock to an instant written with its offset. */
+const at = (instant: string) => TestClock.setTime(DateTime.makeUnsafe(instant).epochMilliseconds);
+const check = Effect.suspend(() => cli({ type: "record.check" }));
+const findings = Effect.map(workView(), (view) =>
+  view.check.findings.map((finding) => `${finding.rule} ${finding.slug}`),
+);
+const browserRoute: WorkCommand = {
+  type: "experiment.start",
+  slug: "browser-route",
+  title: "Browser route",
+  now: "Codex only",
+  words: "Let's try to use only Codex browser use for now",
+  switches: [{ path: "/home/config/opens", must: "present" }],
+  reviews: [{ slug: "browser-route-eval", title: "Judge it", on: "2026-12-17" }],
+};
 
 const releasedWords = 'His words: "yes.\n\nDo it."';
 const evidence = "Status key resolved: k in reused's status log";
@@ -429,4 +444,380 @@ it.effect("finishing a task ends its waits and its open question, and the page c
       ],
     );
   }).pipe(Effect.provide(record)),
+);
+
+it.effect("ending an experiment frees what waited on it and leaves its verdict owed", () =>
+  Effect.gen(function* () {
+    yield* at("2026-12-10T09:00:00Z");
+    const add = (slug: string, blockedBy: ReadonlyArray<string> = []) =>
+      cli({ type: "task.add", slug, title: slug, kind: "task", blockedBy });
+    // The verdict was already in the backlog, held until its date.
+    yield* add("browser-route-eval");
+    yield* cli({
+      type: "wait.set",
+      slug: "browser-route-eval",
+      kind: "not-before",
+      reason: "due then",
+      until: "2026-12-17",
+    });
+    yield* cli(browserRoute);
+    yield* add("after-the-trial", ["browser-route"]);
+    assert.deepStrictEqual(
+      (yield* listTasks()).map((task) => [task.slug, task.status, task.now]),
+      [
+        ["browser-route", "running", "Codex only"],
+        ["browser-route-eval", "waiting", undefined],
+        ["after-the-trial", "waiting", undefined],
+      ],
+    );
+
+    yield* at("2026-12-11T16:12:00Z");
+    yield* cli({
+      type: "experiment.change",
+      slug: "browser-route",
+      now: "Playwright first",
+      words: "do start switching over to playwright as 1st preference",
+      switches: [{ path: "~/config/opens", must: "absent" }],
+    });
+    const changed = (yield* listExperiments()).experiments[0];
+    assert.deepStrictEqual(
+      [changed?.now, changed?.history.map((term) => term.now), changed?.switches],
+      [
+        "Playwright first",
+        ["Codex only"],
+        [{ path: "~/config/opens", must: "absent", text: null }],
+      ],
+    );
+
+    const ended = yield* cli({
+      type: "experiment.end",
+      slug: "browser-route",
+      outcome: "replaced",
+      words: "cancel it",
+    });
+    assert.deepStrictEqual(ended.reviews, [{ slug: "browser-route-eval", on: "2026-12-17" }]);
+    assert.deepStrictEqual(
+      (yield* readyTasks()).map((task) => task.slug),
+      ["after-the-trial"],
+    );
+
+    // Its day comes, and then goes by, with nobody recording anything.
+    const owed = Effect.map(listExperiments(), ({ experiments }) =>
+      experiments.map((experiment) => [experiment.state, experiment.reviews[0]?.state]),
+    );
+    assert.deepStrictEqual(yield* owed, [["ended", "planned"]]);
+    yield* at("2026-12-17T09:00:00Z");
+    assert.deepStrictEqual(yield* owed, [["ended", "due"]]);
+    assert.deepStrictEqual(
+      (yield* readyTasks()).map((task) => task.slug),
+      ["browser-route-eval", "after-the-trial"],
+    );
+    yield* check;
+    assert.deepStrictEqual(yield* findings, []);
+    yield* at("2026-12-18T09:00:00Z");
+    assert.deepStrictEqual(yield* owed, [["ended", "late"]]);
+    yield* check;
+    assert.deepStrictEqual(yield* findings, ["review-late browser-route-eval"]);
+
+    yield* cli({ type: "review.run", slug: "browser-route-eval", found: "Playwright did better" });
+    yield* check;
+    assert.deepStrictEqual(
+      [yield* owed, yield* findings, (yield* showTask("browser-route-eval"))?.review?.runs],
+      [[], [], [{ plannedOn: "2026-12-17", ranOn: "2026-12-18", found: "Playwright did better" }]],
+    );
+  }).pipe(Effect.provide(record)),
+);
+
+it.effect("an experiment that is on with nothing planned is found until someone asks", () =>
+  Effect.gen(function* () {
+    yield* at("2026-12-10T09:00:00Z");
+    yield* cli(browserRoute);
+    // Judged a week early: it runs like any work, and does not wait for its day.
+    yield* cli({ type: "task.start", slug: "browser-route-eval" });
+    assert.strictEqual((yield* showTask("browser-route-eval"))?.status, "running");
+    yield* cli({ type: "review.run", slug: "browser-route-eval", found: "Good enough" });
+    yield* check;
+    assert.deepStrictEqual(yield* findings, ["experiment-unreviewed browser-route"]);
+    yield* cli({ type: "decision.ask", slug: "browser-route", question: "Keep it (yes/no)?" });
+    yield* check;
+    assert.deepStrictEqual(yield* findings, []);
+  }).pipe(Effect.provide(record)),
+);
+
+it.effect("a nightly review counts by the user's day, which ends at 06:00 on the clock", () =>
+  Effect.gen(function* () {
+    const run = (instant: string, ranOn?: string) =>
+      at(instant).pipe(
+        Effect.andThen(
+          cli({
+            type: "review.run",
+            slug: "nightly",
+            found: "clean",
+            ...(ranOn === undefined ? {} : { ranOn }),
+          }),
+        ),
+        Effect.map((result) => result.nextOn),
+      );
+    const state = (instant: string) =>
+      at(instant).pipe(
+        Effect.andThen(listExperiments()),
+        Effect.map(({ reviews }) => reviews[0]?.state),
+      );
+    yield* at("2026-09-30T20:00:00+10:00");
+    yield* cli({
+      type: "review.add",
+      slug: "nightly",
+      title: "Nightly check",
+      on: "2026-10-01",
+      every: { count: 1, unit: "day" },
+    });
+    assert.deepStrictEqual(
+      [
+        // Before midnight one night and after it the next: each night is its own day.
+        yield* run("2026-10-01T23:30:00+10:00"),
+        yield* run("2026-10-03T01:00:00+10:00"),
+        // Clocks go forward an hour at 02:00 on the 4th.
+        yield* state("2026-10-04T05:59:00+11:00"),
+        yield* state("2026-10-04T06:00:00+11:00"),
+        yield* run("2026-10-04T06:30:00+11:00", "2026-10-03"),
+        yield* state("2026-10-04T06:30:00+11:00"),
+        // A retry the same night is an extra look; the next night is still owed.
+        yield* run("2026-10-04T23:00:00+11:00"),
+        yield* run("2026-10-04T23:05:00+11:00"),
+        // Two nights missed fold into the one run.
+        yield* run("2026-10-07T23:00:00+11:00"),
+      ],
+      [
+        "2026-10-02",
+        "2026-10-03",
+        "due",
+        "late",
+        "2026-10-04",
+        "due",
+        "2026-10-05",
+        "2026-10-05",
+        "2026-10-08",
+      ],
+    );
+    assert.deepStrictEqual(
+      (yield* showTask("nightly"))?.review?.runs.map((row) => [row.plannedOn, row.ranOn]),
+      [
+        ["2026-10-05", "2026-10-07"],
+        [null, "2026-10-04"],
+        ["2026-10-04", "2026-10-04"],
+        ["2026-10-03", "2026-10-03"],
+        ["2026-10-02", "2026-10-02"],
+        ["2026-10-01", "2026-10-01"],
+      ],
+    );
+    // It is ready work from the day it fell due, not from the day it was added.
+    assert.strictEqual(yield* state("2026-10-09T09:00:00+11:00"), "late");
+    assert.deepStrictEqual((yield* workView()).health.readyNotStarted, {
+      count: 1,
+      oldestOpenedOn: "2026-10-08",
+    });
+    // And back an hour at 03:00 on 4 April.
+    yield* cli({ type: "review.move", slug: "nightly", on: "2027-04-03", reason: "a pause" });
+    assert.deepStrictEqual(
+      [
+        yield* state("2027-04-04T05:59:00+10:00"),
+        yield* state("2027-04-04T06:00:00+10:00"),
+        yield* cli({
+          type: "review.move",
+          slug: "nightly",
+          on: "2027-04-28",
+          every: { count: 1, unit: "month" },
+          reason: "monthly is enough",
+        }).pipe(Effect.andThen(run("2027-05-30T20:00:00+10:00"))),
+      ],
+      ["due", "late", "2027-06-28"],
+    );
+  }).pipe(
+    Effect.provide(Layer.merge(record, DateTime.layerCurrentZoneNamed("Australia/Melbourne"))),
+  ),
+);
+
+it.effect("experiments and reviews are refused without the facts that make them one", () =>
+  Effect.gen(function* () {
+    yield* at("2026-12-10T09:00:00Z");
+    const { words: _words, ...unsaid } = browserRoute;
+    assert.deepStrictEqual(
+      [
+        yield* refusal({ ...browserRoute, reviews: [] }),
+        yield* refusal(unsaid),
+        yield* refusal({ ...browserRoute, words: " \n" }),
+        yield* refusal({ ...browserRoute, switches: [{ path: "config/opens", must: "present" }] }),
+        yield* refusal({
+          ...browserRoute,
+          reviews: [{ slug: "browser-route-eval", title: "Judge it", on: "2025-12-17" }],
+        }),
+        yield* refusal({
+          ...browserRoute,
+          reviews: [
+            { slug: "m", title: "M", on: "2026-12-31", every: { count: 1, unit: "month" } },
+          ],
+        }),
+        yield* refusal({
+          ...browserRoute,
+          reviews: [{ slug: "browser-route-eval", on: "2026-12-17" }],
+        }),
+        // A misspelt field would otherwise vanish and the command still succeed.
+        yield* refusal({ ...browserRoute, switchs: [] } as WorkCommand),
+      ],
+      [
+        "no-review-planned",
+        "needs-words",
+        "needs-words",
+        "switch-not-exact",
+        "date-has-passed",
+        "month-day",
+        "needs-title",
+        "unknown-field",
+      ],
+    );
+    // Nothing of a refused start stays behind.
+    assert.deepStrictEqual(yield* listTasks(), []);
+
+    yield* cli(browserRoute);
+    const change = { type: "experiment.change", slug: "browser-route", now: "Other" } as const;
+    const end = { type: "experiment.end", slug: "browser-route", outcome: "dropped" } as const;
+    const words = "stop it";
+    assert.deepStrictEqual(
+      [
+        yield* refusal(browserRoute),
+        yield* refusal(change),
+        yield* refusal(end),
+        yield* refusal({ type: "review.end", slug: "browser-route-eval" }),
+        yield* refusal({ type: "review.end", slug: "browser-route-eval", words }),
+        yield* refusal({ type: "task.add", slug: "x", title: "X", kind: "review" }),
+        yield* refusal({ type: "task.done", slug: "browser-route" }),
+        yield* refusal({ type: "task.done", slug: "browser-route-eval" }),
+        yield* refusal({ type: "task.remove", slug: "browser-route-eval" }),
+        yield* refusal({ type: "task.park", slug: "browser-route", words }),
+        yield* refusal({ type: "task.update", slug: "browser-route", kind: "task" }),
+        yield* refusal({
+          type: "wait.set",
+          slug: "browser-route-eval",
+          kind: "not-before",
+          reason: "later",
+        }),
+        yield* refusal({
+          type: "review.run",
+          slug: "browser-route-eval",
+          found: "x",
+          ranOn: "2026-12-11",
+        }),
+        // A review judges one experiment, so ending or judging one never settles another.
+        yield* refusal({
+          ...browserRoute,
+          slug: "other",
+          reviews: [{ slug: "browser-route-eval", on: "2026-12-17" }],
+        }),
+        yield* cli({
+          ...browserRoute,
+          slug: "other",
+          reviews: [{ slug: "other-eval", title: "Judge it", on: "2026-12-17" }],
+        }).pipe(
+          Effect.andThen(
+            refusal({
+              type: "link.add",
+              slug: "browser-route-eval",
+              kind: "parent",
+              target: "other",
+            }),
+          ),
+        ),
+      ],
+      [
+        "already-on",
+        "needs-words",
+        "needs-words",
+        "needs-words",
+        "last-review",
+        ...Array.from({ length: 7 }, () => "kind-has-own-command"),
+        "day-ahead",
+        "already-planned",
+        "judges-another",
+      ],
+    );
+    yield* cli({ ...end, slug: "other", words });
+    yield* cli({ type: "review.end", slug: "other-eval", words });
+    yield* cli({ ...end, words });
+    yield* cli({ type: "review.end", slug: "browser-route-eval", words });
+    assert.deepStrictEqual(
+      [
+        yield* refusal({ type: "task.reopen", slug: "browser-route" }),
+        (yield* listExperiments()).experiments,
+        (yield* showTask("browser-route-eval"))?.review?.endWords,
+      ],
+      ["kind-has-own-command", [], words],
+    );
+    // Once its name is taken by other work, a review of it would judge that instead.
+    yield* cli({ type: "task.add", slug: "browser-route", title: "Other work", kind: "task" });
+    assert.strictEqual(
+      yield* refusal({
+        type: "review.add",
+        slug: "late-thought",
+        title: "Look again",
+        on: "2026-12-20",
+        experiment: "browser-route",
+      }),
+      "not-an-experiment",
+    );
+  }).pipe(Effect.provide(record)),
+);
+
+it.effect(
+  "the Markdown export gives an experiment and its review as work the old format reads",
+  () =>
+    Effect.gen(function* () {
+      yield* at("2026-12-10T09:00:00Z");
+      yield* imported;
+      yield* cli({
+        ...browserRoute,
+        slug: "ready-one",
+        words: "Try it.\n\nFor a week.",
+        reviews: [{ slug: "later-one", on: "2026-12-17" }],
+      } as WorkCommand);
+      const files = yield* exportBacklog();
+      const again = planImport(files.backlog, files.archive, "1970-01-01T00:00:00Z");
+      assert.deepStrictEqual(
+        [again.report.refused, again.report.unkept, again.report.keptAsText],
+        [[], [], []],
+      );
+      const row = (slug: string) => again.tasks.find((task) => task.slug === slug);
+      assert.deepStrictEqual(
+        [row("ready-one")?.kind, row("ready-one")?.state, row("later-one")?.kind],
+        ["ops", "in_flight", "scout"],
+      );
+      assert.include(row("ready-one")?.notes, 'words, 2026-12-10T09:00:00Z: "Try it. For a week."');
+      assert.deepStrictEqual(
+        again.waits
+          .filter((wait) => wait.task_id === row("later-one")?.id)
+          .map((wait) => [wait.kind, wait.until]),
+        [["not-before", "2026-12-17"]],
+      );
+    }).pipe(Effect.provide(record)),
+);
+
+it.effect("a record from before experiments keeps every task, link, wait and question", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* Migration0001;
+    yield* sql`CREATE TABLE work_migrations (id INTEGER PRIMARY KEY, name TEXT, applied_at TEXT)`;
+    yield* sql`INSERT INTO work_migrations VALUES (1, 'Record', '2026-12-11T00:00:00Z')`;
+    yield* imported;
+    const held = Effect.all([
+      sql`SELECT id, slug, title, kind, project, state, notes, closed_on FROM tasks ORDER BY id`,
+      sql`SELECT * FROM links ORDER BY id`,
+      sql`SELECT * FROM waits ORDER BY id`,
+      sql`SELECT * FROM decisions ORDER BY id`,
+      sql`SELECT * FROM import_layout ORDER BY task_id`,
+    ]);
+    const before = yield* held;
+    yield* migrate();
+    assert.deepStrictEqual(yield* held, before);
+    assert.deepStrictEqual(yield* sql`PRAGMA foreign_key_check`, []);
+    assert.deepStrictEqual(yield* exportBacklog(), { backlog: BACKLOG, archive: ARCHIVE });
+  }).pipe(Effect.provide(emptyFile)),
 );

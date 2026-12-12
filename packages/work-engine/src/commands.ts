@@ -1,4 +1,12 @@
-import { WorkTaskKind } from "@t3tools/contracts/work";
+import {
+  WORK_SWITCH_STATES,
+  WorkExperimentOutcome,
+  WorkRepeat,
+  WorkTaskKind,
+} from "@t3tools/contracts/work";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { DATE_PATTERN, SLUG_PATTERN } from "./backlog/grammar.ts";
@@ -101,6 +109,76 @@ export const RecordImport = command("record.import", {
 });
 export const RecordCheck = command("record.check", {});
 
+/** A day of the calendar: the date arithmetic of a schedule needs one that exists. */
+const RealDay = Day.check(
+  Schema.makeFilter((day: string) => {
+    const at = DateTime.make(`${day}T00:00:00Z`);
+    return (
+      (Option.isSome(at) && DateTime.formatIsoDateUtc(at.value) === day) ||
+      "a day that is on the calendar"
+    );
+  }),
+);
+// Left out or blank, these are refused by name: they are rules of the record, not typing mistakes.
+const Words = Schema.optional(Schema.String);
+const PlannedReview = {
+  title: Schema.optional(Line),
+  on: RealDay,
+  every: Schema.optional(WorkRepeat),
+};
+const Switches = Schema.Array(
+  Schema.Struct({
+    path: Line,
+    must: Schema.Literals(WORK_SWITCH_STATES),
+    /** Exact text in the file, or out of it. Left out: the file itself. */
+    text: Schema.optional(Schema.String.check(Schema.isMinLength(1))),
+  }),
+);
+
+export const ExperimentStart = command("experiment.start", {
+  slug: Slug,
+  title: Schema.optional(Line),
+  project: Schema.optional(ProjectKey),
+  notes: Schema.optional(Schema.String),
+  now: Line,
+  words: Words,
+  reviews: Schema.optional(Schema.Array(Schema.Struct({ slug: Slug, ...PlannedReview }))),
+  switches: Schema.optional(Switches),
+});
+export const ExperimentChange = command("experiment.change", {
+  slug: Slug,
+  title: Schema.optional(Line),
+  now: Line,
+  words: Words,
+  switches: Schema.optional(Switches),
+});
+export const ExperimentEnd = command("experiment.end", {
+  slug: Slug,
+  outcome: WorkExperimentOutcome,
+  words: Words,
+});
+export const ReviewAdd = command("review.add", {
+  slug: Slug,
+  project: Schema.optional(ProjectKey),
+  notes: Schema.optional(Schema.String),
+  experiment: Schema.optional(Slug),
+  ...PlannedReview,
+});
+export const ReviewRun = command("review.run", {
+  slug: Slug,
+  found: Line,
+  ranOn: Schema.optional(RealDay),
+  nextOn: Schema.optional(RealDay),
+});
+export const ReviewMove = command("review.move", {
+  slug: Slug,
+  on: Schema.optional(RealDay),
+  /** Null makes it happen once. */
+  every: Schema.optional(Schema.NullOr(WorkRepeat)),
+  reason: Line,
+});
+export const ReviewEnd = command("review.end", { slug: Slug, words: Words });
+
 /** The closed list: nothing changes the record except one of these. */
 export const WorkCommand = Schema.Union([
   TaskAdd,
@@ -123,9 +201,20 @@ export const WorkCommand = Schema.Union([
   RequestResolve,
   RecordImport,
   RecordCheck,
+  ExperimentStart,
+  ExperimentChange,
+  ExperimentEnd,
+  ReviewAdd,
+  ReviewRun,
+  ReviewMove,
+  ReviewEnd,
 ]);
 export type WorkCommand = typeof WorkCommand.Type;
 export type WorkCommandType = WorkCommand["type"];
+export type WorkCommandOf<Type extends WorkCommandType> = Extract<
+  WorkCommand,
+  { readonly type: Type }
+>;
 
 /** Who sent a command, as the host saw it; never taken from the command itself. */
 export interface CommandMeta {
@@ -161,3 +250,25 @@ export class WorkRefused extends Schema.TaggedError<WorkRefused>()("WorkRefused"
     return this.detail;
   }
 }
+
+const decode = Schema.decodeUnknownEffect(WorkCommand);
+const decodeStrictly = Schema.decodeUnknownEffect(WorkCommand, { onExcessProperty: "error" });
+
+// The older commands drop a field they do not know, and scripts may lean on that.
+const isStrict = (type: WorkCommandType) =>
+  type.startsWith("experiment.") || type.startsWith("review.");
+
+/** Every door's way from raw input to a command, so a misspelt field is refused at each. */
+export const decodeCommand = Effect.fnUntraced(function* (input: unknown) {
+  const command = yield* decode(input);
+  if (!isStrict(command.type)) return command;
+  return yield* decodeStrictly(input).pipe(
+    Effect.mapError(
+      (error) =>
+        new WorkRefused({
+          rule: "unknown-field",
+          detail: `"${command.type}" has no such field: ${error.message}`,
+        }),
+    ),
+  );
+});

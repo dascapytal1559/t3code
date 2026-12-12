@@ -33,6 +33,8 @@ const detailOf = (task: TaskDetail): WorkTaskDetail => ({
     answer,
     answeredAt,
   })),
+  ...(task.experiment === undefined ? {} : { experiment: task.experiment }),
+  ...(task.review === undefined ? {} : { review: task.review }),
 });
 
 export const layer = McpToolAccess.toLayer(WorkToolkit, {

@@ -3,11 +3,8 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { DECISION_MODES, LINK_KINDS, REQUEST_KINDS, WORK_DOORS } from "../model.ts";
+import { DATE, list } from "./checks.ts";
 
-const list = (values: ReadonlyArray<string>) => values.map((value) => `'${value}'`).join(", ");
-const DATE = "GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'";
-
-// The closed lists are written into the CHECKs as literals: a list that grows needs a migration.
 const STATEMENTS = [
   `CREATE TABLE projects (
     key TEXT PRIMARY KEY CHECK (length(key) > 0),

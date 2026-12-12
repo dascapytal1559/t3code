@@ -1,4 +1,11 @@
-import type { WorkTaskKind, WorkTaskState, WorkWaitKind } from "@t3tools/contracts/work";
+import type {
+  WorkExperimentOutcome,
+  WorkRepeat,
+  WorkSwitch,
+  WorkTaskKind,
+  WorkTaskState,
+  WorkWaitKind,
+} from "@t3tools/contracts/work";
 import * as DateTime from "effect/DateTime";
 
 export const LINK_KINDS = ["blocked-by", "parent", "discovered-from"] as const;
@@ -71,6 +78,42 @@ export interface DecisionRow {
   readonly mode: DecisionMode | null;
   readonly recorded_by: string | null;
   readonly closed_at: string | null;
+}
+
+/** One line of what an experiment held true, and the words behind it. The current one has no end. */
+export interface ExperimentTermRow {
+  readonly id: number;
+  readonly task_id: number;
+  readonly now: string;
+  readonly words: string;
+  readonly set_at: string;
+  readonly ended_at: string | null;
+  /** On the last line of an experiment that has ended. */
+  readonly outcome: WorkExperimentOutcome | null;
+  readonly end_words: string | null;
+}
+
+export interface ExperimentSwitchRow extends WorkSwitch {
+  readonly id: number;
+  readonly task_id: number;
+}
+
+export interface ScheduleRow {
+  readonly task_id: number;
+  /** With `unit`: how often; both null for once. */
+  readonly every: number | null;
+  readonly unit: WorkRepeat["unit"] | null;
+  readonly next_on: string;
+  readonly end_words: string | null;
+}
+
+export interface ScheduleRunRow {
+  readonly id: number;
+  readonly task_id: number;
+  readonly planned_on: string | null;
+  readonly ran_on: string;
+  readonly recorded_at: string;
+  readonly found: string;
 }
 
 export interface RequestRow {

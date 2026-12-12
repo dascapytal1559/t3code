@@ -2,7 +2,17 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
-import type { DecisionRow, LinkRow, TaskRow, WaitRow } from "../model.ts";
+import type {
+  DecisionRow,
+  ExperimentSwitchRow,
+  ExperimentTermRow,
+  LinkRow,
+  ScheduleRow,
+  ScheduleRunRow,
+  TaskRow,
+  WaitRow,
+} from "../model.ts";
+import { asOldTask } from "./experimentNotes.ts";
 import {
   ARCHIVE_PREAMBLE,
   BACKLOG_PREAMBLE,
@@ -47,6 +57,12 @@ export const exportBacklog = Effect.fn("WorkEngine.exportBacklog")(function* () 
   const links = group(yield* sql<LinkRow>`SELECT * FROM links ORDER BY task_id, seq`);
   const decisions = group(yield* sql<DecisionRow>`SELECT * FROM decisions ORDER BY task_id, id`);
   const waits = group(yield* sql<WaitRow>`SELECT * FROM waits ORDER BY task_id, id`);
+  const terms = group(yield* sql<ExperimentTermRow>`SELECT * FROM experiment_terms ORDER BY id`);
+  const switches = group(
+    yield* sql<ExperimentSwitchRow>`SELECT * FROM experiment_switches ORDER BY id`,
+  );
+  const schedules = group(yield* sql<ScheduleRow>`SELECT * FROM schedules`);
+  const runs = group(yield* sql<ScheduleRunRow>`SELECT * FROM schedule_runs ORDER BY id`);
 
   const render = Effect.fnUntraced(function* (task: ExportRow) {
     const hints = yield* Effect.all({
@@ -55,10 +71,14 @@ export const exportBacklog = Effect.fn("WorkEngine.exportBacklog")(function* () 
     }).pipe(Effect.orDie);
     const item = backlogItem(
       {
-        task,
+        ...asOldTask(task, waits.get(task.id) ?? [], {
+          terms: terms.get(task.id) ?? [],
+          switches: switches.get(task.id) ?? [],
+          schedule: schedules.get(task.id)?.[0],
+          runs: runs.get(task.id) ?? [],
+        }),
         links: links.get(task.id) ?? [],
         decisions: decisions.get(task.id) ?? [],
-        waits: waits.get(task.id) ?? [],
       },
       {
         tag: hints.tag as TagHint | null,

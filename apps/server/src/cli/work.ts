@@ -1,7 +1,18 @@
-import { WORK_TASK_STATES, type WorkHealth } from "@t3tools/contracts/work";
+import {
+  WORK_TASK_STATES,
+  type WorkExperimentDetail,
+  type WorkHealth,
+  type WorkReviewDetail,
+  type WorkReviewSchedule,
+} from "@t3tools/contracts/work";
 import { exportBacklog } from "@t3tools/work-engine/exportBacklog";
-import { type CommandMeta, WorkCommand, WorkRefused } from "@t3tools/work-engine/commands";
-import { type CommandResult, execute } from "@t3tools/work-engine/Engine";
+import {
+  type CommandMeta,
+  decodeCommand,
+  type WorkCommand,
+  WorkRefused,
+} from "@t3tools/work-engine/commands";
+import { execute } from "@t3tools/work-engine/Engine";
 import { type ImportReport, planImport } from "@t3tools/work-engine/importBacklog";
 import { instantText } from "@t3tools/work-engine/model";
 import {
@@ -15,10 +26,12 @@ import {
   type TaskDetail,
   type TaskSummary,
 } from "@t3tools/work-engine/queries";
+import { type ExperimentListing, listExperiments } from "@t3tools/work-engine/registry";
+import type { CommandResult } from "@t3tools/work-engine/tasks";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
 import * as Console from "effect/Console";
-import type * as DateTime from "effect/DateTime";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -69,7 +82,6 @@ export class WorkServerGone extends Schema.TaggedError<WorkServerGone>()("WorkSe
 
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 const decodeJson = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown));
-const decodeCommand = Schema.decodeUnknownEffect(WorkCommand);
 
 const locationFlags = {
   baseDir: Flag.String("base-dir").pipe(
@@ -219,11 +231,87 @@ const reasonsText = (task: TaskSummary) =>
         )
         .join(", ")})`;
 
+const lateText = (schedule: WorkReviewSchedule | undefined) =>
+  schedule?.state === "late" ? ` (late since ${schedule.nextOn})` : "";
+
 const taskLine = (task: TaskSummary) =>
-  `${task.status.padEnd(7)}  ${task.slug}${reasonsText(task)}  ${task.title}`;
+  `${task.status.padEnd(7)}  ${task.slug}${reasonsText(task)}${lateText(task.schedule)}  ${task.title}${task.now === undefined ? "" : `. Now: ${task.now}`}`;
 
 const taskLines = (tasks: ReadonlyArray<TaskSummary>) =>
   tasks.length === 0 ? ["Nothing."] : tasks.map(taskLine);
+
+const everyText = ({ every }: WorkReviewSchedule) =>
+  every === null
+    ? "once"
+    : every.count === 1
+      ? `every ${every.unit}`
+      : `every ${every.count} ${every.unit}s`;
+
+const dueText = (schedule: WorkReviewSchedule) =>
+  ({
+    planned: `due ${schedule.nextOn}`,
+    due: "due today",
+    late: `LATE since ${schedule.nextOn}`,
+    "set-aside": "set aside",
+    closed: "closed",
+  })[schedule.state];
+
+const scheduleText = (schedule: WorkReviewSchedule) =>
+  `${everyText(schedule)}, ${dueText(schedule)}${schedule.lastRanOn === null ? "" : `; last ${schedule.lastRanOn}: ${schedule.lastFound}`}`;
+
+/** An instant of the record as the reader's clock shows it. */
+const localTime = (at: string) =>
+  DateTime.formatIsoZoned(DateTime.makeZonedUnsafe(at, { timeZone: DateTime.zoneMakeLocal() }))
+    .slice(0, 16)
+    .replace("T", " ");
+
+const experimentFacts = (experiment: WorkExperimentDetail) => [
+  experiment.state === "on"
+    ? `  now, since ${localTime(experiment.since)}: ${experiment.now}`
+    : `  ended ${localTime(experiment.endedAt ?? experiment.since)}, ${experiment.outcome}; until then: ${experiment.now}`,
+  ...experiment.switches.map(
+    (row) =>
+      `  switch ${row.path} ${row.must}${row.text === null ? "" : `: ${row.text.split("\n")[0]}`}`,
+  ),
+  ...experiment.reviews.map((review) => `  review ${review.slug}: ${scheduleText(review)}`),
+];
+
+const experimentHistory = (experiment: WorkExperimentDetail) => [
+  `  their words: ${experiment.words}`,
+  ...(experiment.endWords === null ? [] : [`  their words on ending it: ${experiment.endWords}`]),
+  ...experiment.history.map(
+    (term) => `  before, from ${localTime(term.from)} to ${localTime(term.to)}: ${term.now}`,
+  ),
+];
+
+const reviewFacts = (review: WorkReviewDetail) => [
+  `  ${everyText(review)}, ${dueText(review)}${review.experiment === null ? "" : `; judges ${review.experiment}`}`,
+  ...(review.endWords === null ? [] : [`  stopped: ${review.endWords}`]),
+  ...review.runs.map(
+    (run) =>
+      `  ran ${run.ranOn} (${run.plannedOn === null ? "an extra look" : `owed ${run.plannedOn}`}): ${run.found}`,
+  ),
+];
+
+const experimentLines = ({ experiments, reviews }: ExperimentListing): ReadonlyArray<string> => {
+  const group = (title: string, lines: ReadonlyArray<string>) =>
+    lines.length === 0 ? [] : [`${title}:`, ...lines];
+  const inState = (state: WorkExperimentDetail["state"]) =>
+    experiments.flatMap((experiment) =>
+      experiment.state === state
+        ? [`${experiment.slug}: ${experiment.title}`, ...experimentFacts(experiment)]
+        : [],
+    );
+  const lines = [
+    ...group("Experiments that are on", inState("on")),
+    ...group("Experiments that ended", inState("ended")),
+    ...group(
+      "Reviews that stand alone",
+      reviews.map((review) => `  ${review.slug}: ${scheduleText(review)}`),
+    ),
+  ];
+  return lines.length === 0 ? ["Nothing."] : lines;
+};
 
 const detailLines = (task: TaskDetail | undefined): ReadonlyArray<string> => {
   if (task === undefined) return ["No task has that name."];
@@ -240,6 +328,10 @@ const detailLines = (task: TaskDetail | undefined): ReadonlyArray<string> => {
     ...task.reasons.flatMap((reason) =>
       reason.detail === "" ? [] : [`  ${reason.kind}: ${reason.detail}`],
     ),
+    ...(task.experiment === undefined
+      ? []
+      : [...experimentFacts(task.experiment), ...experimentHistory(task.experiment)]),
+    ...(task.review === undefined ? [] : reviewFacts(task.review)),
     ...task.links.map(
       (link) =>
         `  ${link.kind} ${link.target} (${link.targetState ?? "not in the record"})${link.reason === null ? "" : `: ${link.reason}`}`,
@@ -355,6 +447,19 @@ const decisionsCommand = Command.make("decisions", {
   ),
 );
 
+const experimentsCommand = Command.make("experiments", {
+  ...locationFlags,
+  all: Flag.Boolean("all").pipe(
+    Flag.withDescription("Include the finished ones."),
+    Flag.withDefault(false),
+  ),
+}).pipe(
+  Command.withDescription(
+    "List the experiments that are on, what each one holds true now, and every review owed: when it is due, how often, what it last found, and whether it is late.",
+  ),
+  Command.withHandler((flags) => read(flags, listExperiments({ all: flags.all }), experimentLines)),
+);
+
 const requestsCommand = Command.make("requests", {
   ...locationFlags,
   all: Flag.Boolean("all").pipe(
@@ -432,14 +537,17 @@ const doCommand = Command.make("do", {
       const text = flags.command === "-" ? yield* readStdin : flags.command;
       const command = yield* decodeJson(text).pipe(
         Effect.flatMap(decodeCommand),
-        Effect.mapError(
-          (error) =>
-            new WorkCommandFailed({
-              detail: `That is not a command the record knows: ${error.message}`,
-            }),
+        Effect.mapError((error) =>
+          isRefused(error)
+            ? error
+            : new WorkCommandFailed({
+                detail: `That is not a command the record knows: ${error.message}`,
+              }),
         ),
       );
-      return yield* write(flags, command);
+      return yield* write(flags, command, (result) =>
+        typeof result.nextOn === "string" ? [`Next due ${result.nextOn}.`] : [],
+      );
     }).pipe(report(flags)),
   ),
 );
@@ -597,6 +705,7 @@ export const workCommand = Command.make("work").pipe(
     readyCommand,
     showCommand,
     decisionsCommand,
+    experimentsCommand,
     requestsCommand,
     eventsCommand,
     healthCommand,

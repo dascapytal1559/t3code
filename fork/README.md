@@ -4759,11 +4759,32 @@ nothing writes it by itself.
   exits 1. `t3 work` loads only its own code (`binMain.ts` sends it to
   `cli/workMain.ts` before the full command tree), because scripts call it
   often.
+- **Experiments and reviews** are two kinds of task, because two facts must
+  never share a date. An `experiment` is open while its rule is in force: it
+  holds one line saying what is true now, your words for it, and each file it
+  switches with what that file must contain or lack. A `review` is open while a
+  judgement is owed: it has a day, and may repeat. Ending an experiment leaves
+  its reviews owed. A start with no review planned is refused, and so is a
+  start, change or end without your words; a change keeps the old line in the
+  history. The engine stores the switches and never reads the files: FirstMate
+  compares them. `t3 work experiments` lists what is on, what is owed and what
+  is late.
+- **Late is computed, never stored.** A review is late once its day has ended
+  with nothing recorded, whether or not anything ran. A schedule's day runs
+  from 06:00 to the next 06:00 (`day.ts`), because checks run in the night,
+  often after midnight; waits and questions still go by the calendar date. The
+  next date is the first in the rhythm after the day it ran, so a retry cannot
+  cancel the next night's check and missed days fold into one run.
+- **`schedules` says nothing of reviews.** It says when a task is next due and
+  how often, and hangs off the task, so other repeating work can use it without
+  a second table for the same fact.
 - **Import and export.** `t3 work import --backlog <file> [--archive <file>]`
   fills an empty record from FirstMate's `backlog.md` and `done-archive.md`,
   reading hold lines and recorded answers into typed fields. `t3 work export
   --to <folder>` writes both files back; an untouched import comes back byte
-  for byte. That export is the way back to the Markdown backlog.
+  for byte. That export is the way back to the Markdown backlog. It has no word
+  for an experiment or a review, so they come out as work in flight and as a
+  scout held until its day, with their facts in the notes.
 - **The Work page** (sidebar and command palette, desktop and web; the phone
   has none) is read-only and updates when the record changes. It shows three
   numbers: ready work nothing has started, the age of the oldest question
@@ -4773,11 +4794,11 @@ nothing writes it by itself.
   counts as waiting, not running.
 - **Agents** read it with one MCP tool, `t3_work_read`. It costs every agent a
   few hundred bytes of context (`agentContextBudget.json`).
-- **Each night** (04:00, and at start-up if the day's run is missing) the
-  server checks the record against its own rules, writes the result as an
-  event, and keeps a copy in `work-backups/` (the last 14). A record written
-  by a newer T3 Code is left alone: the server still starts, and every door
-  answers with the reason.
+- **Each morning** (06:00, as the schedules' day ends, and at start-up if the
+  day's run is missing) the server checks the record against its own rules,
+  writes the result as an event, and keeps a copy in `work-backups/` (the last
+  14). A record written by a newer T3 Code is left alone: the server still
+  starts, and every door answers with the reason.
 
 Carry forward: the fork-only folders `packages/work-engine/`,
 `apps/server/src/work/`, `apps/server/src/mcp/toolkits/work/` and

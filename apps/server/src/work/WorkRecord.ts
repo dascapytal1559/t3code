@@ -1,7 +1,9 @@
 import { WorkReadError, type WorkView } from "@t3tools/contracts";
 import type { CommandMeta, WorkRefused } from "@t3tools/work-engine/commands";
-import { type CommandResult, execute } from "@t3tools/work-engine/Engine";
+import { DAY_STARTS_AT, scheduleDay } from "@t3tools/work-engine/day";
+import { execute } from "@t3tools/work-engine/Engine";
 import { workView } from "@t3tools/work-engine/queries";
+import type { CommandResult } from "@t3tools/work-engine/tasks";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -16,8 +18,6 @@ import type * as SqlError from "effect/sql/SqlError";
 import * as ServerConfig from "../config.ts";
 import * as WorkStore from "./WorkStore.ts";
 
-/** When the nightly backup and check run, in the server's own time zone. */
-const NIGHTLY_HOUR = 4;
 // A script that sends many commands at once should repaint the page once, not once per command.
 const VIEW_SETTLE = Duration.millis(400);
 
@@ -84,9 +84,7 @@ const make = Effect.gen(function* () {
   );
 
   const nightly: WorkRecord["Service"]["nightly"] = Effect.gen(function* () {
-    const day = DateTime.formatIsoDate(
-      DateTime.setZone(yield* DateTime.now, DateTime.zoneMakeLocal()),
-    );
+    const day = scheduleDay(DateTime.setZone(yield* DateTime.now, DateTime.zoneMakeLocal()));
     // Once a day: the request id makes a second run that day a replay, which skips the backup too.
     const checked = yield* run(
       { type: "record.check" },
@@ -102,9 +100,10 @@ const make = Effect.gen(function* () {
   );
 
   if (Result.isSuccess(opened)) {
-    // At start-up too: a server that was not running at the hour still gets its day's run.
+    // As a day ends, so a review it left undone is found at once. At start-up too: a server that
+    // was not running at the hour still gets its day's run.
     yield* nightlyLogged.pipe(
-      Effect.andThen(untilHour(NIGHTLY_HOUR).pipe(Effect.andThen(nightlyLogged), Effect.forever)),
+      Effect.andThen(untilHour(DAY_STARTS_AT).pipe(Effect.andThen(nightlyLogged), Effect.forever)),
       Effect.forkScoped,
     );
     // A wait that ends on a date turns its work ready with no command: repaint an open page.

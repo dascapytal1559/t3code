@@ -11,6 +11,18 @@
       "types": "./src/commands.ts",
       "import": "./src/commands.ts"
     },
+    "./day": {
+      "types": "./src/day.ts",
+      "import": "./src/day.ts"
+    },
+    "./registry": {
+      "types": "./src/registry.ts",
+      "import": "./src/registry.ts"
+    },
+    "./tasks": {
+      "types": "./src/tasks.ts",
+      "import": "./src/tasks.ts"
+    },
     "./queries": {
       "types": "./src/queries.ts",
       "import": "./src/queries.ts"

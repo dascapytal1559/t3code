@@ -1,10 +1,13 @@
 import type {
+  WorkExperimentDetail,
   WorkFinding,
   WorkHealth,
   WorkItem,
   WorkItemStatus,
   WorkNight,
   WorkReason,
+  WorkReviewDetail,
+  WorkReviewSchedule,
   WorkTaskState,
   WorkView,
 } from "@t3tools/contracts/work";
@@ -21,6 +24,7 @@ import {
   type TaskRow,
   type WaitRow,
 } from "./model.ts";
+import { currentTerms, experimentDetail, openReviewSchedules, reviewDetail } from "./registry.ts";
 
 /** Nights run from this hour to the next morning's, until the window becomes data. */
 const NIGHT_STARTS_AT = 22;
@@ -83,6 +87,10 @@ export interface TaskSummary {
   readonly waits: ReadonlyArray<TaskWait>;
   /** The question waiting on the user, if there is one. */
   readonly decision: TaskDecision | null;
+  /** What an experiment that is on holds true now. */
+  readonly now?: string;
+  /** When an open review is next due. */
+  readonly schedule?: WorkReviewSchedule;
   readonly notes?: string;
 }
 
@@ -92,6 +100,8 @@ export interface TaskDetail extends TaskSummary {
   readonly decisions: ReadonlyArray<TaskDecision>;
   /** Every wait it has had, ended ones included. */
   readonly allWaits: ReadonlyArray<TaskWait>;
+  readonly experiment?: WorkExperimentDetail;
+  readonly review?: WorkReviewDetail;
 }
 
 const decisionOf = (row: DecisionRow): TaskDecision => ({
@@ -134,6 +144,7 @@ const reasonsOf = (
   links: ReadonlyArray<LinkWithTarget>,
   waits: ReadonlyArray<WaitRow>,
   decision: DecisionRow | undefined,
+  schedule: WorkReviewSchedule | undefined,
   today: string,
 ): Array<WorkReason> => {
   const reasons: Array<WorkReason> = [];
@@ -166,6 +177,17 @@ const reasonsOf = (
       detail: link.target_slug,
       since: null,
       until: null,
+      due: false,
+    });
+  }
+  // Nothing has to clear this one: the review is ready once its day comes, or under way if someone
+  // starts it early.
+  if (task.state === "queued" && schedule?.state === "planned") {
+    reasons.push({
+      kind: "not-before",
+      detail: "",
+      since: null,
+      until: schedule.nextOn,
       due: false,
     });
   }
@@ -228,12 +250,16 @@ const summarize = Effect.fnUntraced(function* (
       row,
     ]),
   );
+  const terms = yield* currentTerms();
+  const schedules = yield* openReviewSchedules();
   return tasks.map((task): TaskSummary => {
     const taskLinks = links.get(task.id) ?? [];
     const taskWaits = waits.get(task.id) ?? [];
     const decision = decisions.get(task.id);
+    const now = terms.get(task.id);
+    const schedule = schedules.get(task.id);
     const reasons =
-      task.state === "done" ? [] : reasonsOf(task, taskLinks, taskWaits, decision, day);
+      task.state === "done" ? [] : reasonsOf(task, taskLinks, taskWaits, decision, schedule, day);
     return {
       id: task.id,
       slug: task.slug,
@@ -261,6 +287,8 @@ const summarize = Effect.fnUntraced(function* (
       })),
       waits: taskWaits.map(waitOf),
       decision: decision === undefined ? null : decisionOf(decision),
+      ...(now === undefined ? {} : { now }),
+      ...(schedule === undefined ? {} : { schedule }),
       ...(options.notes ? { notes: task.notes } : {}),
     };
   });
@@ -320,11 +348,15 @@ export const showTask = Effect.fn("WorkEngine.showTask")(function* (slug: string
     SELECT * FROM decisions WHERE task_id = ${task.id} ORDER BY id
   `;
   const waits = yield* sql<WaitRow>`SELECT * FROM waits WHERE task_id = ${task.id} ORDER BY id`;
+  const experiment = task.kind === "experiment" ? yield* experimentDetail(task.id) : undefined;
+  const review = task.kind === "review" ? yield* reviewDetail(task.id) : undefined;
   return {
     ...summary!,
     notes: task.notes,
     decisions: decisions.map(decisionOf),
     allWaits: waits.map(waitOf),
+    ...(experiment === undefined ? {} : { experiment }),
+    ...(review === undefined ? {} : { review }),
   } satisfies TaskDetail;
 });
 
@@ -468,7 +500,10 @@ const healthOf = (
   return {
     readyNotStarted: {
       count: ready.length,
-      oldestOpenedOn: oldest(ready.map((task) => task.openedOn)),
+      // A repeating review opens anew each time it falls due, however long ago it was added.
+      oldestOpenedOn: oldest(
+        ready.map((task) => (task.schedule?.every ? task.schedule.nextOn : task.openedOn)),
+      ),
     },
     waitingOnUser: {
       count: asks.length,

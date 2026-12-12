@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
 import type * as SqlError from "effect/sql/SqlError";
 
 import { WorkRefused } from "../commands.ts";
-import type { CommandContext, CommandResult } from "../Engine.ts";
+import type { CommandContext, CommandResult } from "../tasks.ts";
 import {
   type DecisionRow,
   type LinkRow,
@@ -75,7 +75,10 @@ export interface ImportPlan {
   readonly report: ImportReport;
 }
 
-const KINDS = new Set<string>(WORK_TASK_KINDS);
+// The old format never held these two: each needs facts an item line has no place for.
+const KINDS = new Set<string>(
+  WORK_TASK_KINDS.filter((kind) => kind !== "experiment" && kind !== "review"),
+);
 const sameLines = (left: ReadonlyArray<string>, right: ReadonlyArray<string>) =>
   left.length === right.length && left.every((line, index) => line === right[index]);
 

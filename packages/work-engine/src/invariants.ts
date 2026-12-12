@@ -1,7 +1,14 @@
 import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
 
-const RULES = ["done-still-waiting", "blocker-missing", "blocker-loop", "idea-in-flight"] as const;
+const RULES = [
+  "done-still-waiting",
+  "blocker-missing",
+  "blocker-loop",
+  "idea-in-flight",
+  "review-late",
+  "experiment-unreviewed",
+] as const;
 type Rule = (typeof RULES)[number];
 
 /** Whether a request's key is one the check opens, and so one it may resolve. */
@@ -23,11 +30,13 @@ interface Found {
 }
 
 /**
- * What the tables' own constraints cannot say. A finding means a command let something through
- * or the import carried it in; either way someone has to look.
+ * What the tables' own constraints cannot say: a command let something through, the import
+ * carried it in, or a day went by with nothing done. Either way someone has to look. `day` is
+ * today as schedules count it.
  */
 export const findViolations = Effect.fn("WorkEngine.findViolations")(function* (
   sql: SqlClient.SqlClient,
+  day: string,
 ) {
   const rules: ReadonlyArray<readonly [Rule, (row: Found) => string, ReadonlyArray<Found>]> = [
     [
@@ -74,6 +83,35 @@ export const findViolations = Effect.fn("WorkEngine.findViolations")(function* (
       (row) => `"${row.slug}" is in flight but is an idea, which never starts.`,
       yield* sql<Found>`
         SELECT id, slug, NULL AS extra FROM tasks WHERE state = 'in_flight' AND kind = 'idea'
+      `,
+    ],
+    [
+      "review-late",
+      (row) => `"${row.slug}" was due ${row.extra}, and nothing it found is recorded.`,
+      yield* sql<Found>`
+        SELECT tasks.id, tasks.slug, schedules.next_on AS extra FROM schedules
+        JOIN tasks ON tasks.id = schedules.task_id AND tasks.state != 'done'
+        WHERE schedules.next_on < ${day} AND NOT EXISTS (
+          SELECT 1 FROM waits
+          WHERE waits.task_id = tasks.id AND waits.kind = 'parked' AND waits.cleared_at IS NULL
+        )
+      `,
+    ],
+    [
+      "experiment-unreviewed",
+      (row) =>
+        `"${row.slug}" is on with no review planned and no question to the user. End it, plan a review or ask.`,
+      yield* sql<Found>`
+        SELECT tasks.id, tasks.slug, NULL AS extra FROM tasks
+        WHERE tasks.kind = 'experiment' AND tasks.state != 'done'
+          AND NOT EXISTS (
+            SELECT 1 FROM links JOIN tasks AS review ON review.id = links.task_id
+            WHERE links.kind = 'parent' AND links.target_id = tasks.id
+              AND review.kind = 'review' AND review.state != 'done'
+          )
+          AND NOT EXISTS (
+            SELECT 1 FROM decisions WHERE task_id = tasks.id AND state = 'open'
+          )
       `,
     ],
   ];

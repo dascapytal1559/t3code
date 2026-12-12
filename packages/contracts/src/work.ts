@@ -13,6 +13,8 @@ export const WORK_TASK_KINDS = [
   "captain",
   "ops",
   "decision",
+  "experiment",
+  "review",
 ] as const;
 export const WorkTaskKind = Schema.Literals(WORK_TASK_KINDS);
 export type WorkTaskKind = typeof WorkTaskKind.Type;
@@ -127,6 +129,106 @@ export class WorkReadError extends Schema.TaggedError<WorkReadError>()("WorkRead
   }
 }
 
+export const WORK_EXPERIMENT_OUTCOMES = ["adopted", "dropped", "replaced"] as const;
+export const WorkExperimentOutcome = Schema.Literals(WORK_EXPERIMENT_OUTCOMES);
+export type WorkExperimentOutcome = typeof WorkExperimentOutcome.Type;
+
+export const WORK_SWITCH_STATES = ["present", "absent"] as const;
+
+/** A file an experiment holds a certain way while it is on. */
+export const WorkSwitch = Schema.Struct({
+  path: Schema.String,
+  must: Schema.Literals(WORK_SWITCH_STATES),
+  /** The exact text that must be in the file or out of it; null means the file itself. */
+  text: Schema.NullOr(Schema.String),
+});
+export type WorkSwitch = typeof WorkSwitch.Type;
+
+export const WORK_REPEAT_UNITS = ["day", "week", "month"] as const;
+export const WorkRepeat = Schema.Struct({
+  count: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 366 })),
+  unit: Schema.Literals(WORK_REPEAT_UNITS),
+});
+export type WorkRepeat = typeof WorkRepeat.Type;
+
+/**
+ * Computed from the date, never stored, so a review nobody ran turns late by itself. Late: the
+ * day it was due has ended and nothing it found is recorded.
+ */
+export const WorkReviewState = Schema.Literals(["planned", "due", "late", "set-aside", "closed"]);
+export type WorkReviewState = typeof WorkReviewState.Type;
+
+/** When a review is next due and what it last found. */
+export const WorkReviewSchedule = Schema.Struct({
+  /** The experiment it judges; null for a review that stands alone. */
+  experiment: Schema.NullOr(Schema.String),
+  state: WorkReviewState,
+  /** Null for a review that happens once. */
+  every: Schema.NullOr(WorkRepeat),
+  /** Null once it is closed. */
+  nextOn: Schema.NullOr(Schema.String),
+  lastRanOn: Schema.NullOr(Schema.String),
+  lastFound: Schema.NullOr(Schema.String),
+});
+export type WorkReviewSchedule = typeof WorkReviewSchedule.Type;
+
+export const WorkReview = Schema.Struct({
+  slug: Schema.String,
+  title: Schema.String,
+  ...WorkReviewSchedule.fields,
+});
+export type WorkReview = typeof WorkReview.Type;
+
+export const WorkReviewDetail = Schema.Struct({
+  ...WorkReviewSchedule.fields,
+  /** The user's words that stopped it, when it was stopped without a finding. */
+  endWords: Schema.NullOr(Schema.String),
+  /** Every time it ran, newest first. */
+  runs: Schema.Array(
+    Schema.Struct({
+      /** The day it was owed; null for an extra look before its day. */
+      plannedOn: Schema.NullOr(Schema.String),
+      ranOn: Schema.String,
+      found: Schema.String,
+    }),
+  ),
+});
+export type WorkReviewDetail = typeof WorkReviewDetail.Type;
+
+export const WorkExperimentDetail = Schema.Struct({
+  state: Schema.Literals(["on", "ended"]),
+  /** One line: what is true now, or what was true when it ended. */
+  now: Schema.String,
+  /** The user's words for that line. */
+  words: Schema.String,
+  /** When that line began to hold. */
+  since: Schema.String,
+  startedAt: Schema.String,
+  endedAt: Schema.NullOr(Schema.String),
+  outcome: Schema.NullOr(WorkExperimentOutcome),
+  endWords: Schema.NullOr(Schema.String),
+  switches: Schema.Array(WorkSwitch),
+  reviews: Schema.Array(WorkReview),
+  /** What was true before, newest first. */
+  history: Schema.Array(
+    Schema.Struct({
+      now: Schema.String,
+      words: Schema.String,
+      from: Schema.String,
+      to: Schema.String,
+    }),
+  ),
+});
+export type WorkExperimentDetail = typeof WorkExperimentDetail.Type;
+
+export const WorkExperiment = Schema.Struct({
+  slug: Schema.String,
+  title: Schema.String,
+  project: Schema.NullOr(Schema.String),
+  ...WorkExperimentDetail.fields,
+});
+export type WorkExperiment = typeof WorkExperiment.Type;
+
 /** One task in full, as the agent tool `t3_work_read` returns it. */
 export const WorkTaskDetail = Schema.Struct({
   ...WorkItem.fields,
@@ -153,6 +255,10 @@ export const WorkTaskDetail = Schema.Struct({
       answeredAt: Schema.NullOr(Schema.String),
     }),
   ),
+  /** On a task of kind `experiment` only. */
+  experiment: Schema.optional(WorkExperimentDetail),
+  /** On a task of kind `review` only. */
+  review: Schema.optional(WorkReviewDetail),
 });
 export type WorkTaskDetail = typeof WorkTaskDetail.Type;
 

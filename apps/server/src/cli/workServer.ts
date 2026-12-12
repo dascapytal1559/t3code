@@ -1,7 +1,7 @@
 import { AuthEnvironmentMaintainScope } from "@t3tools/contracts";
 import { WORK_COMMAND_PATH } from "@t3tools/contracts/work";
 import type { WorkCommand } from "@t3tools/work-engine/commands";
-import type { CommandResult } from "@t3tools/work-engine/Engine";
+import type { CommandResult } from "@t3tools/work-engine/tasks";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NetService from "@t3tools/shared/Net";
 import * as Duration from "effect/Duration";

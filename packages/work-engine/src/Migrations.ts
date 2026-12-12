@@ -4,8 +4,12 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import Migration0001 from "./migrations/0001_Record.ts";
+import Migration0002 from "./migrations/0002_Experiments.ts";
 
-const MIGRATIONS = [[1, "Record", Migration0001]] as const;
+const MIGRATIONS = [
+  [1, "Record", Migration0001],
+  [2, "Experiments", Migration0002],
+] as const;
 
 /** The newest schema this build reads and writes. */
 export const SCHEMA_VERSION = Math.max(...MIGRATIONS.map(([id]) => id));

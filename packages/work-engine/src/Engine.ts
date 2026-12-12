@@ -5,157 +5,40 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
 
-import { extractTags } from "./backlog/grammar.ts";
 import { sha256 } from "./backlog/holdRecords.ts";
 import { importBacklog } from "./backlog/importBacklog.ts";
-import { type CommandMeta, doorAllows, WorkCommand, WorkRefused } from "./commands.ts";
-import { findViolations, isRuleKey } from "./invariants.ts";
 import {
-  type DecisionRow,
-  type EventRow,
-  instantText,
-  type TaskRow,
-  type WaitRow,
-} from "./model.ts";
+  type CommandMeta,
+  decodeCommand,
+  doorAllows,
+  type WorkCommand,
+  WorkRefused,
+} from "./commands.ts";
+import { scheduleDay } from "./day.ts";
+import { applyExperimentCommand, checkOwnCommand } from "./experiments.ts";
+import { findViolations, isRuleKey } from "./invariants.ts";
+import { type EventRow, instantText, type TaskRow } from "./model.ts";
+import {
+  activeWaits,
+  addLink,
+  checkTitle,
+  closeTask,
+  type CommandContext,
+  type CommandResult,
+  dropLayoutHints,
+  ensureProject,
+  insertTask,
+  nextRank,
+  openDecision,
+  openTask,
+  refuse,
+  resolveSlug,
+  trimNotes,
+} from "./tasks.ts";
 
 const JsonText = Schema.fromJsonString(Schema.Unknown);
 const encodeJson = Schema.encodeEffect(JsonText);
 const decodeJson = Schema.decodeEffect(JsonText);
-const decodeCommand = Schema.decodeUnknownEffect(WorkCommand);
-
-export interface CommandContext {
-  readonly sql: SqlClient.SqlClient;
-  readonly meta: CommandMeta;
-  /** Now, as every instant in the record is written. */
-  readonly at: string;
-  /** Today in the record's time zone. */
-  readonly today: string;
-}
-
-export type CommandResult = { readonly [key: string]: unknown };
-
-const refuse = (rule: string, detail: string) => Effect.fail(new WorkRefused({ rule, detail }));
-
-const openTask = Effect.fnUntraced(function* (ctx: CommandContext, slug: string) {
-  const rows = yield* ctx.sql<TaskRow>`
-    SELECT * FROM tasks WHERE slug = ${slug} AND state != 'done'
-  `;
-  const task = rows[0];
-  if (task !== undefined) return task;
-  const done = yield* ctx.sql`SELECT 1 FROM tasks WHERE slug = ${slug} LIMIT 1`;
-  return yield* refuse(
-    "no-open-task",
-    done.length > 0
-      ? `"${slug}" is done. Reopen it first, or name an open task.`
-      : `There is no task "${slug}". List open tasks to find its name.`,
-  );
-});
-
-/** The task a slug means: the open one, else the one closed last. */
-export const resolveSlug = Effect.fnUntraced(function* (sql: SqlClient.SqlClient, slug: string) {
-  const rows = yield* sql<{ readonly id: number; readonly state: TaskRow["state"] }>`
-    SELECT id, state FROM tasks WHERE slug = ${slug}
-    ORDER BY (state != 'done') DESC, id DESC LIMIT 1
-  `;
-  return rows[0];
-});
-
-const nextRank = Effect.fnUntraced(function* (ctx: CommandContext) {
-  const rows = yield* ctx.sql<{ readonly rank: number }>`
-    SELECT COALESCE(MAX(rank), 0) + 1 AS rank FROM tasks
-  `;
-  return rows[0]!.rank;
-});
-
-// The export keeps an imported item's old layout only while its notes and holds are untouched.
-const dropLayoutHints = (ctx: CommandContext, taskId: number) =>
-  ctx.sql`UPDATE import_layout SET tag = NULL, body = NULL WHERE task_id = ${taskId}`;
-
-const activeWaits = (ctx: CommandContext, taskId: number) =>
-  ctx.sql<WaitRow>`SELECT * FROM waits WHERE task_id = ${taskId} AND cleared_at IS NULL`;
-
-const openDecision = Effect.fnUntraced(function* (ctx: CommandContext, taskId: number) {
-  const rows = yield* ctx.sql<DecisionRow>`
-    SELECT * FROM decisions WHERE task_id = ${taskId} AND state = 'open'
-  `;
-  return rows[0];
-});
-
-// A title that ends in something the old format reads as a tag would change on the way back.
-const checkTitle = (title: string) =>
-  extractTags(title).title === title
-    ? Effect.void
-    : refuse(
-        "title-reads-as-tag",
-        `The title ends in text the Markdown backlog reads as a tag ("${title.slice(extractTags(title).title.length).trim()}"). Reword the end of the title.`,
-      );
-
-// A reason holding another link would read back as two links.
-const checkReason = (kind: string, target: string, reason: string) => {
-  const read = extractTags(`${kind}: ${target} - ${reason}`).deps;
-  return read.length === 1 && read[0]!.reason === reason
-    ? Effect.void
-    : refuse(
-        "reason-reads-as-link",
-        "The reason holds text the Markdown backlog reads as another link. Reword it.",
-      );
-};
-
-const trimNotes = (notes: string) => notes.replace(/\r\n/g, "\n").replace(/\s+$/, "");
-
-const ensureProject = (ctx: CommandContext, project: string | null | undefined) =>
-  project === null || project === undefined
-    ? Effect.void
-    : ctx.sql`
-        INSERT INTO projects (key, created_at) VALUES (${project}, ${ctx.at})
-        ON CONFLICT (key) DO NOTHING
-      `;
-
-const addLink = Effect.fnUntraced(function* (
-  ctx: CommandContext,
-  task: TaskRow,
-  kind: string,
-  targetSlug: string,
-  reason: string | null,
-) {
-  if (reason !== null) yield* checkReason(kind, targetSlug, reason);
-  const target = yield* resolveSlug(ctx.sql, targetSlug);
-  if (target === undefined) {
-    return yield* refuse("no-such-target", `There is no task "${targetSlug}" to link to.`);
-  }
-  if (target.id === task.id) {
-    return yield* refuse("links-to-itself", `"${task.slug}" cannot link to itself.`);
-  }
-  if (kind === "blocked-by") {
-    const cycle = yield* ctx.sql`
-      WITH RECURSIVE chain(id) AS (
-        SELECT ${target.id}
-        UNION
-        SELECT links.target_id FROM links JOIN chain ON links.task_id = chain.id
-        WHERE links.kind = 'blocked-by' AND links.target_id IS NOT NULL
-      )
-      SELECT 1 FROM chain WHERE id = ${task.id} LIMIT 1
-    `;
-    if (cycle.length > 0) {
-      return yield* refuse(
-        "blocker-cycle",
-        `"${targetSlug}" already waits on "${task.slug}", so this would be a loop.`,
-      );
-    }
-  }
-  const existing = yield* ctx.sql`
-    SELECT 1 FROM links
-    WHERE task_id = ${task.id} AND kind = ${kind} AND target_slug = ${targetSlug}
-  `;
-  if (existing.length > 0) return;
-  yield* ctx.sql`
-    INSERT INTO links (task_id, kind, target_slug, target_id, reason, seq)
-    VALUES (
-      ${task.id}, ${kind}, ${targetSlug}, ${target.id}, ${reason},
-      (SELECT COALESCE(MAX(seq), 0) + 1 FROM links WHERE task_id = ${task.id})
-    )
-  `;
-});
 
 const apply = Effect.fnUntraced(function* (
   ctx: CommandContext,
@@ -170,19 +53,8 @@ const apply = Effect.fnUntraced(function* (
       if (taken.length > 0) {
         return yield* refuse("slug-taken", `An open task is already called "${command.slug}".`);
       }
-      yield* checkTitle(command.title);
-      yield* ensureProject(ctx, command.project);
-      const rank = yield* nextRank(ctx);
-      const inserted = yield* sql<TaskRow>`
-        INSERT INTO tasks (slug, title, kind, project, state, priority, rank, notes, opened_on)
-        VALUES (
-          ${command.slug}, ${command.title}, ${command.kind}, ${command.project ?? null},
-          'queued', ${command.priority ?? null}, ${rank}, ${trimNotes(command.notes ?? "")},
-          ${command.openedOn ?? ctx.today}
-        )
-        RETURNING *
-      `;
-      const task = inserted[0]!;
+      yield* checkOwnCommand(command.slug, command.kind, command.type);
+      const task = yield* insertTask(ctx, command);
       for (const blocker of command.blockedBy ?? []) {
         yield* addLink(ctx, task, "blocked-by", blocker, null);
       }
@@ -194,6 +66,10 @@ const apply = Effect.fnUntraced(function* (
         return yield* refuse("notes-twice", "Give notes or appendNotes, not both.");
       }
       if (command.title !== undefined) yield* checkTitle(command.title);
+      if (command.kind !== undefined && command.kind !== task.kind) {
+        yield* checkOwnCommand(task.slug, task.kind, "kind");
+        yield* checkOwnCommand(task.slug, command.kind, "task.add");
+      }
       if (command.kind === "idea" && task.state === "in_flight") {
         return yield* refuse(
           "idea-in-flight",
@@ -242,20 +118,8 @@ const apply = Effect.fnUntraced(function* (
     }
     case "task.done": {
       const task = yield* openTask(ctx, command.slug);
-      yield* sql`
-        UPDATE tasks
-        SET state = 'done', closed_on = ${command.closedOn ?? ctx.today}, rank = ${yield* nextRank(ctx)}
-        WHERE id = ${task.id}
-      `;
-      // A finished task waits on nothing, so its waits and its open question end with it.
-      yield* sql`
-        UPDATE waits SET cleared_at = ${ctx.at} WHERE task_id = ${task.id} AND cleared_at IS NULL
-      `;
-      yield* sql`
-        UPDATE decisions SET state = 'closed', closed_at = ${ctx.at}
-        WHERE task_id = ${task.id} AND state = 'open'
-      `;
-      yield* dropLayoutHints(ctx, task.id);
+      yield* checkOwnCommand(task.slug, task.kind, command.type);
+      yield* closeTask(ctx, task.id, command.closedOn);
       return { slug: task.slug, id: task.id };
     }
     case "task.reopen": {
@@ -272,6 +136,7 @@ const apply = Effect.fnUntraced(function* (
       if (task === undefined) {
         return yield* refuse("no-such-task", `There is no task "${command.slug}".`);
       }
+      yield* checkOwnCommand(task.slug, task.kind, command.type);
       yield* sql`
         UPDATE tasks
         SET state = 'queued', closed_on = NULL, rank = ${yield* nextRank(ctx)},
@@ -284,6 +149,7 @@ const apply = Effect.fnUntraced(function* (
     }
     case "task.remove": {
       const task = yield* openTask(ctx, command.slug);
+      yield* checkOwnCommand(task.slug, task.kind, command.type);
       const blocked = yield* sql<{ readonly slug: string }>`
         SELECT tasks.slug FROM links JOIN tasks ON tasks.id = links.task_id
         WHERE links.target_id = ${task.id} AND tasks.state != 'done'
@@ -299,6 +165,7 @@ const apply = Effect.fnUntraced(function* (
     }
     case "task.park": {
       const task = yield* openTask(ctx, command.slug);
+      yield* checkOwnCommand(task.slug, task.kind, command.type);
       if (task.kind === "idea") {
         return yield* refuse("idea-never-parks", `"${task.slug}" is an idea; it already waits.`);
       }
@@ -363,6 +230,9 @@ const apply = Effect.fnUntraced(function* (
     }
     case "wait.set": {
       const task = yield* openTask(ctx, command.slug);
+      if (command.kind === "not-before") {
+        yield* checkOwnCommand(task.slug, task.kind, command.type);
+      }
       const waits = yield* activeWaits(ctx, task.id);
       if (waits.some((wait) => wait.kind === "parked")) {
         return yield* refuse(
@@ -500,7 +370,7 @@ const apply = Effect.fnUntraced(function* (
     case "record.import":
       return yield* importBacklog(ctx, command);
     case "record.check": {
-      const findings = yield* findViolations(sql);
+      const findings = yield* findViolations(sql, ctx.day);
       const open = yield* sql<{ readonly id: number; readonly key: string }>`
         SELECT id, key FROM requests WHERE kind = 'invariant' AND resolved_at IS NULL
       `;
@@ -524,6 +394,14 @@ const apply = Effect.fnUntraced(function* (
       }
       return { findings: findings.length, opened, cleared: cleared.length };
     }
+    case "experiment.start":
+    case "experiment.change":
+    case "experiment.end":
+    case "review.add":
+    case "review.run":
+    case "review.move":
+    case "review.end":
+      return yield* applyExperimentCommand(ctx, command);
   }
 });
 
@@ -558,13 +436,10 @@ export const execute = Effect.fn("WorkEngine.execute")(function* (
   SqlClient.SqlClient | DateTime.CurrentTimeZone
 > {
   const command = yield* decodeCommand(input).pipe(
-    Effect.mapError(
-      (error) =>
-        new WorkRefused({
-          rule: "not-a-command",
-          detail: `That is not a command the record knows: ${error.message}`,
-        }),
-    ),
+    Effect.catchTags({
+      SchemaError: (error) =>
+        refuse("not-a-command", `That is not a command the record knows: ${error.message}`),
+    }),
   );
   if (!doorAllows(meta.door, command.type)) {
     return yield* refuse(
@@ -579,6 +454,7 @@ export const execute = Effect.fn("WorkEngine.execute")(function* (
     meta,
     at: instantText(DateTime.toEpochMillis(now)),
     today: DateTime.formatIsoDate(now),
+    day: scheduleDay(now),
   };
   return yield* sql.withTransaction(
     Effect.gen(function* () {
