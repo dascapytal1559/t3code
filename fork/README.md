@@ -3694,8 +3694,8 @@ chosen width, and opening a document used to squeeze the chat to make room.
 - The chat column keeps its width and the panel takes the rest of the row, on
   desktop and in the browser alike, so a window resize or a sidebar toggle
   while the panel is open lands on the panel. Only the desktop window resizes
-  itself; the browser keeps upstream's per-thread widths, and desktop keeps
-  one (`t3code:preview-panel-width`).
+  itself; the browser and a thread pop-out keep upstream's per-thread widths,
+  and the desktop window keeps one (`t3code:preview-panel-width`).
 - Opening draws first, then grows. macOS shows a grown window at once, with the
   page's last frame and a blank strip beside it, and Chromium does not hold a
   resize for the page. So the page's own view is widened past the window's

@@ -1352,9 +1352,10 @@ export default function ChatView(props: ChatViewProps) {
     : storedRightPanelState;
   const shouldUsePlanSidebarSheet = prefersPlanSidebarSheet && rightPanelState.maximized !== true;
   // Fork: on desktop one remembered width, since the window grows by it.
-  const rightPanelWidthStorageKey = isElectron
-    ? "t3code:preview-panel-width"
-    : `t3code:preview-panel-width:${activeThreadKey}`;
+  const rightPanelWidthStorageKey =
+    isElectron && !poppedOut
+      ? "t3code:preview-panel-width"
+      : `t3code:preview-panel-width:${activeThreadKey}`;
   // Fork: this view's panel is the one the desktop window grows for, so the layout shows
   // it once the window has resized for it rather than as soon as it is open. A pop-out keeps
   // its own size.

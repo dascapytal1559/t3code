@@ -30,6 +30,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
 import { cn } from "../../lib/cn";
+import { BottomNavContext } from "../home/bottom-nav-inset";
 import type { VoiceComposerPresentation } from "./voiceInputPresentation";
 import { VOICE_WAVEFORM_SAMPLE_COUNT } from "./voiceInputMetering";
 
@@ -333,14 +334,16 @@ export function ComposerDictationLevelPill(props: {
       pointerEvents="none"
       className="items-center"
     >
-      <ComposerSurface
-        animateLayout={false}
-        style={{ borderRadius: 18, borderCurve: "circular", paddingHorizontal: 12 }}
-      >
-        <View className="h-9 flex-row items-center" style={{ width: LEVEL_PILL_WIDTH }}>
-          <VoiceWaveform audioLevels={props.audioLevels} height={LEVEL_PILL_BAR_HEIGHT} />
-        </View>
-      </ComposerSurface>
+      <BottomNavContext value={null}>
+        <ComposerSurface
+          animateLayout={false}
+          style={{ borderRadius: 18, borderCurve: "circular", paddingHorizontal: 12 }}
+        >
+          <View className="h-9 flex-row items-center" style={{ width: LEVEL_PILL_WIDTH }}>
+            <VoiceWaveform audioLevels={props.audioLevels} height={LEVEL_PILL_BAR_HEIGHT} />
+          </View>
+        </ComposerSurface>
+      </BottomNavContext>
     </View>
   );
 }

@@ -369,11 +369,13 @@ export const applyReportCommand = Effect.fnUntraced(function* (
       const latest = (a: string, b: string) => (millis(b) > millis(a) ? b : a);
       // A hold that ended is over when T3 says so, not when the run behind it stopped: a restart
       // that cut a run gives its worker the full lapse time again.
+      const heldUntil = t3Holds(attempt.t3_state, attempt.t3_until, nowMs)
+        ? ctx.at
+        : attempt.t3_until;
       const since = same
         ? latest(attempt.t3_since!, command.since)
-        : t3Holds(attempt.t3_state, attempt.t3_until, nowMs) &&
-            !t3Holds(command.state, until, nowMs)
-          ? latest(command.since, ctx.at)
+        : heldUntil !== null && !t3Holds(command.state, until, nowMs)
+          ? latest(command.since, heldUntil)
           : command.since;
       if (same && since === attempt.t3_since) return { id: attempt.id, changed: false };
       yield* sql`

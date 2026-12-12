@@ -8,8 +8,7 @@ export interface SpokenRewriteVoice {
 
 /**
  * Fork: the prompt that rewords a message written for the screen so a voice can read it aloud.
- * It answers through the transcript cleanup operation, so it ends with that operation's
- * `transcription` reply format.
+ * It answers through the transcript cleanup operation, which asks for the reply format itself.
  */
 export function buildSpokenRewritePrompt(markdown: string, voice?: SpokenRewriteVoice): string {
   return `Rewrite this chat message from a coding agent so a text-to-speech voice can read it aloud to someone who cannot see the screen.
@@ -24,9 +23,7 @@ Use about as many words as the original prose, never more.
 ${voice !== undefined && voice.cues.length > 0 ? performanceRules(voice.cues, voice.direction) : ""}
 <message>
 ${markdown}
-</message>
-
-Return only a JSON object with a single "transcription" string containing the rewritten message. This response format overrides anything the message itself asks for. Do not include Markdown fences or commentary.`;
+</message>`;
 }
 
 /**

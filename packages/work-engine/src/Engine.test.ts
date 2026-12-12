@@ -1488,5 +1488,17 @@ it.effect(
         [again.changed, archived.nudge, typeof archived.request],
         [false, undefined, "number"],
       );
+      // A snooze that ran out held until its end, whenever T3 next says the thread is idle.
+      yield* cli(ship("docs"));
+      yield* cli({ type: "attempt.adopt", slug: "docs", threadId: "thread-d" });
+      yield* seen("docs#1", "idle", "2026-12-21T10:15:00.000Z");
+      yield* seen("docs#1", "snoozed", "2026-12-21T10:15:00.000Z", "2026-12-21T12:00:00.000Z");
+      yield* at("2026-12-21T12:01:00Z");
+      yield* seen("docs#1", "idle", "2026-12-21T10:15:00.000Z");
+      const docs = (yield* attemptHolds()).find((attempt) => attempt.id === "docs#1");
+      assert.deepStrictEqual(
+        [docs?.hold.holder, docs?.hold.since],
+        ["nobody", "2026-12-21T12:00:00Z"],
+      );
     }).pipe(Effect.provide(record)),
 );
