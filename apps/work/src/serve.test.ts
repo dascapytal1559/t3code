@@ -3,8 +3,11 @@ import * as NodeSocketServer from "@effect/platform-node/NodeSocketServer";
 import { assert, describe, it } from "@effect/vitest";
 import { WORK_PROTOCOL, WORK_SOCKET_FILE, WorkProgramRpcs } from "@t3tools/work-client/protocol";
 import * as WorkClient from "@t3tools/work-client/WorkClient";
+import { dueRequests } from "@t3tools/work-engine/seat";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
@@ -13,8 +16,13 @@ import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as RpcServer from "effect/rpc/RpcServer";
+import * as SqlClient from "effect/sql/SqlClient";
+import * as SqlError from "effect/sql/SqlError";
+import * as TestClock from "effect/testing/TestClock";
 
+import * as WorkStore from "../../server/src/work/WorkStore.ts";
 import { serve } from "./serve.ts";
+import * as WorkHost from "./WorkHost.ts";
 
 /** An empty T3 state folder, short enough for a socket's path. */
 const makeStateDir = Effect.gen(function* () {
@@ -63,6 +71,59 @@ describe("the work record's program", () => {
       const second = yield* serve({ stateDir, build: "test" }).pipe(Effect.flip);
       assert.equal(second._tag, "WorkProgramAlreadyRunning");
     }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("records each due time once as it passes, and every change sets its timer again", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(Date.parse("2026-12-21T09:00:00Z"));
+      const { stateDir } = yield* makeStateDir;
+      const host = Context.get(yield* Layer.build(WorkHost.layer({ stateDir })), WorkHost.WorkHost);
+      const followUp = (key: string, due: string) =>
+        host.execute(
+          { type: "request.open", kind: "follow-up", key, detail: `Check ${key}`, due },
+          { door: "cli", actor: "test", requestId: `open-${key}` },
+        );
+      const inRecord = <A>(query: Effect.Effect<A, SqlError.SqlError, SqlClient.SqlClient>) =>
+        WorkStore.open({ stateDir, mode: "read" }).pipe(
+          Effect.flatMap((store) => store.run(query)),
+          Effect.orDie,
+          Effect.scoped,
+        );
+      const dueKeys = inRecord(dueRequests()).pipe(
+        Effect.map((requests) => requests.map((request) => request.key)),
+      );
+      /** Waits, change by change, until the requests that fell due are these. */
+      const fallen = (keys: ReadonlyArray<string>) =>
+        host.changes.pipe(
+          Stream.mapEffect(() => dueKeys),
+          Stream.filter((due) => due.join() === keys.join()),
+          Stream.runHead,
+          Effect.forkScoped,
+        );
+
+      yield* followUp("deploy", "2026-12-21T10:00:00.000Z");
+      yield* TestClock.adjust("59 minutes");
+      assert.deepEqual(yield* dueKeys, []);
+      // Opened after the timer last slept, and due before what it slept for.
+      yield* followUp("hotfix", "2026-12-21T09:59:30.000Z");
+      const hotfix = yield* fallen(["hotfix"]);
+      yield* TestClock.adjust("31 seconds");
+      yield* Fiber.join(hotfix);
+      const deploy = yield* fallen(["deploy", "hotfix"]);
+      yield* TestClock.adjust("1 minute");
+      yield* Fiber.join(deploy);
+      yield* TestClock.adjust("1 hour");
+      const recorded = yield* inRecord(
+        Effect.flatMap(
+          SqlClient.SqlClient,
+          (sql) => sql`SELECT request_id FROM events WHERE command = 'request.fall-due'`,
+        ),
+      );
+      assert.deepEqual(
+        recorded.map((row) => row.request_id),
+        ["due:2:2026-12-21T09:59:30.000Z", "due:1:2026-12-21T10:00:00.000Z"],
+      );
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
   it.live("a caller that speaks another version is told which side is older", () =>

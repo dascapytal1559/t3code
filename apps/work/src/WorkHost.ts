@@ -3,9 +3,11 @@ import type { CommandMeta, WorkRefused } from "@t3tools/work-engine/commands";
 import { DAY_STARTS_AT, scheduleDay } from "@t3tools/work-engine/day";
 import { execute } from "@t3tools/work-engine/Engine";
 import { workView } from "@t3tools/work-engine/queries";
+import { nextDue } from "@t3tools/work-engine/seat";
 import type { CommandResult } from "@t3tools/work-engine/tasks";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
@@ -38,6 +40,9 @@ export class WorkHost extends Context.Service<
 
 const readError = (cause: { readonly message: string }) =>
   new WorkReadError({ detail: cause.message });
+
+/** The longest the due timer sleeps, for a write it was not told of, such as an older T3's. */
+const DUE_BACKSTOP = Duration.minutes(15);
 
 /** Waits until the local clock next reaches `hour`. */
 const untilHour = Effect.fnUntraced(function* (hour: number) {
@@ -99,6 +104,35 @@ const make = Effect.fnUntraced(function* (options: { readonly stateDir: string }
     Effect.withSpan("WorkHost.nightly"),
   );
 
+  // Sleeps until the next due time and records that it passed; every change sets it again.
+  const dueTimer = Effect.gen(function* () {
+    const record = yield* store;
+    for (;;) {
+      const next = yield* record.run(nextDue()).pipe(Effect.mapError(readError));
+      if (next === null) {
+        yield* Effect.sleep(DUE_BACKSTOP);
+        continue;
+      }
+      const waitMs = Date.parse(next.dueAt) - DateTime.toEpochMillis(yield* DateTime.now);
+      if (waitMs > 0) {
+        yield* Effect.sleep(Duration.min(Duration.millis(waitMs), DUE_BACKSTOP));
+        continue;
+      }
+      yield* run(
+        { type: "request.fall-due", id: next.id, dueAt: next.dueAt },
+        { door: "engine", actor: "due timer", requestId: `due:${next.id}:${next.dueAt}` },
+      );
+    }
+  }).pipe(
+    Effect.catchCause((cause) =>
+      Effect.logWarning("The work record's due timer failed", cause).pipe(
+        Effect.andThen(Effect.sleep(DUE_BACKSTOP)),
+      ),
+    ),
+    Effect.forever,
+    Effect.withSpan("WorkHost.dueTimer"),
+  );
+
   if (Result.isSuccess(opened)) {
     // As a day ends, so a review it left undone is found at once. At start-up too: a program that
     // was not running at the hour still gets its day's run.
@@ -108,6 +142,11 @@ const make = Effect.fnUntraced(function* (options: { readonly stateDir: string }
     );
     // A wait that ends on a date turns its work ready with no command: repaint an open page.
     yield* untilHour(0).pipe(Effect.andThen(changed), Effect.forever, Effect.forkScoped);
+    yield* SubscriptionRef.changes(version).pipe(
+      Stream.switchMap(() => Stream.fromEffect(dueTimer)),
+      Stream.runDrain,
+      Effect.forkScoped,
+    );
   }
 
   return WorkHost.of({
