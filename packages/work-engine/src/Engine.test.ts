@@ -1086,6 +1086,16 @@ it.effect("a due time passes once, by the record's timer, and only as it still s
       ],
       ["request-open-differs", "follow-up-needs-due", "due-not-for-kind", "door-closed"],
     );
+    for (const due of [
+      "2026-13-01T10:00:00Z",
+      "2026-02-30T10:00:00Z",
+      "2026-12-22T24:30:00Z",
+      "2026-12-22T24:00:00Z",
+      "2026-12-22T10:60:00Z",
+    ]) {
+      assert.strictEqual(yield* refusal(followUp("never", due)), "not-a-command", due);
+    }
+    yield* cli(followUp("leap-day", "2028-02-29T23:59:59.999999999Z"));
   }).pipe(Effect.provide(record)),
 );
 

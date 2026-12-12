@@ -29,9 +29,16 @@ const Day = Schema.String.check(Schema.isPattern(DATE_PATTERN));
 /** One line of text with something in it. */
 const Line = Schema.String.check(Schema.isPattern(/^\S(?:[^\n\r]*\S)?$/));
 const Priority = Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 0, maximum: 4 }));
+const isRealTime = (time: string) => {
+  const at = DateTime.make(time);
+  return Option.isSome(at) && DateTime.formatIso(at.value).slice(0, 19) === time.slice(0, 19);
+};
 /** An instant as T3 writes one, to the millisecond. */
 const Instant = Schema.String.check(
   Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/),
+  Schema.makeFilter(
+    (time: string) => isRealTime(time) || "a time that is on the calendar and the clock",
+  ),
 );
 /** The old format writes a project inside `(repo: ...)`. */
 const ProjectKey = Schema.String.check(Schema.isPattern(/^[^\s()](?:[^\n\r()]*[^\s()])?$/));
@@ -129,13 +136,9 @@ export const RecordCheck = command("record.check", {});
 
 /** A day of the calendar: the date arithmetic of a schedule needs one that exists. */
 const RealDay = Day.check(
-  Schema.makeFilter((day: string) => {
-    const at = DateTime.make(`${day}T00:00:00Z`);
-    return (
-      (Option.isSome(at) && DateTime.formatIsoDateUtc(at.value) === day) ||
-      "a day that is on the calendar"
-    );
-  }),
+  Schema.makeFilter(
+    (day: string) => isRealTime(`${day}T00:00:00Z`) || "a day that is on the calendar",
+  ),
 );
 // Left out or blank, these are refused by name: they are rules of the record, not typing mistakes.
 const Words = Schema.optional(Schema.String);
