@@ -5,12 +5,15 @@ import {
   parseGoalCommand,
   type ProviderInstanceId,
   type RunId,
+  type ThreadId,
 } from "@t3tools/contracts";
 import {
   claudeContextFullTokens,
   NEW_SESSION_COLD_MIN_TOKENS,
   newSessionThresholdTokens,
 } from "@t3tools/shared/agentContextPolicy";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
 
 import {
   coldAtMs,
@@ -21,6 +24,7 @@ import {
 } from "./ColdClear.ts";
 import { isActiveRun, isNativeMaintenanceCommand } from "./CommandPolicy.ts";
 import { type IdleCompactionRecords, idleThreadState } from "./IdleCompaction.ts";
+import type { ProjectionStoreV2 } from "./ProjectionStore.ts";
 
 /**
  * Fork: when a thread's session gives way to a new one. `contextFull` for a pinned agent set to
@@ -87,6 +91,45 @@ export function sessionRotationDue(
   const due = sessionRotationReason(records, idle.providerThread, rule);
   return due === null ? null : { ...due, runId: idle.latestRun.id };
 }
+
+/**
+ * Fork: whether the session was compacted after its latest usage, which then counts what is gone.
+ * A copy prepared in the background takes over without a turn, so it reports no usage of its own.
+ * Read once a rotation is otherwise due, as command projections leave compactions out.
+ */
+export const compactedSinceLatestUsage = Effect.fn("SessionRotation.compactedSinceLatestUsage")(
+  function* (
+    projections: Pick<ProjectionStoreV2["Service"], "getThreadRecords">,
+    threadId: ThreadId,
+    providerThreadId: OrchestrationV2ProviderThread["id"] | null | undefined,
+    providerTurns: ColdClearRecords["providerTurns"],
+  ) {
+    if (providerThreadId == null) return false;
+    const usage = latestSessionUsage(providerTurns, { id: providerThreadId });
+    if (usage === undefined) return false;
+    const measuredMs = Date.parse(usage.updatedAt);
+    const { runs, turnItems } = yield* projections.getThreadRecords(
+      threadId,
+      ["runs", "turnItems"],
+      {
+        runStatuses: ["rolled_back"],
+        turnItemTypes: ["compaction"],
+        turnItemStatuses: ["completed"],
+      },
+    );
+    const rolledBack = new Set(
+      runs.flatMap((run) => (run.status === "rolled_back" ? [run.id] : [])),
+    );
+    return turnItems.some(
+      (item) =>
+        item.type === "compaction" &&
+        item.providerThreadId === providerThreadId &&
+        item.completedAt !== null &&
+        DateTime.toEpochMillis(item.completedAt) > measuredMs &&
+        !(item.runId !== null && rolledBack.has(item.runId)),
+    );
+  },
+);
 
 /** The input about to start a run, with the markers of a run it would continue. */
 export interface FreshSessionInput {

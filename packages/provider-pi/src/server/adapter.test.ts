@@ -5400,7 +5400,7 @@ describe("PiAdapterV2", () => {
           SESSION_ID,
           forkFake,
           undefined,
-          undefined,
+          { ...runtimePolicy, environment: { PI_CODING_AGENT_DIR: "/thread/pi" } },
           undefined,
           Ref.get(enabled),
         );
@@ -5430,6 +5430,7 @@ describe("PiAdapterV2", () => {
           cutPoint: "a1",
           afterTokenCount: 30_000,
         });
+        assert.equal(forkFake.lastSpawn().env.PI_CODING_AGENT_DIR, "/thread/pi");
         const copyArgs = forkFake.lastSpawn().args;
         assert.notEqual(copyArgs[copyArgs.indexOf("--fork") + 1], sessionFile);
         assert.isTrue(copyArgs.includes("--session-dir") && copyArgs.includes("--no-extensions"));

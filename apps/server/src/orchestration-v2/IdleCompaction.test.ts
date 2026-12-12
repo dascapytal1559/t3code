@@ -338,6 +338,14 @@ describe("SessionRotationService", () => {
       rotates: false,
     },
     { name: "an unpinned thread", clear: true, used: 340_000, rotates: false },
+    {
+      name: "a session compacted since its last usage",
+      coordinator: true,
+      clear: true,
+      used: 340_000,
+      compacted: true,
+      rotates: false,
+    },
   ] as const)("starts a pinned agent's new session at a turn's end: $name", (test) =>
     Effect.gen(function* () {
       yield* TestClock.setTime(NOW_MS);
@@ -353,6 +361,29 @@ describe("SessionRotationService", () => {
           ...turn,
           tokenUsage: { ...turn.tokenUsage!, maxTokens: 400_000, autoCompactThreshold: 367_000 },
         })),
+        turnItems:
+          "compacted" in test
+            ? [
+                {
+                  id: TurnItemId.make("compacted"),
+                  threadId,
+                  runId,
+                  nodeId: NodeId.make("compaction-node"),
+                  providerThreadId,
+                  providerTurnId: null,
+                  nativeItemRef: null,
+                  parentItemId: null,
+                  ordinal: 1,
+                  status: "completed",
+                  title: "Context compacted",
+                  startedAt: at(1),
+                  completedAt: at(1),
+                  updatedAt: at(1),
+                  type: "compaction",
+                  driver: ProviderDriverKind.make("claudeAgent"),
+                },
+              ]
+            : [],
         attempts: [],
         nodes: [],
         subagents: [],

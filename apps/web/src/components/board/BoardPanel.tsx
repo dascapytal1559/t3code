@@ -24,8 +24,10 @@ import { useEffect, useRef, useState } from "react";
 
 import { useTheme } from "../../hooks/useTheme";
 import { readFileAsDataUrl } from "../../lib/imageCompression";
+import { isElementOfAnyWindow, useOwnerWindow } from "../../lib/ownerWindow";
 import { randomUUID } from "../../lib/utils";
 import { m } from "../../i18n/messages";
+import { focusedClipboard } from "../../threadPopoutStore";
 import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
 import { attachBoardImage, type BoardAttachTarget } from "./boardAttach";
@@ -76,9 +78,8 @@ async function loadInitialData(): Promise<ExcalidrawInitialDataState> {
 
 function isWritableTarget(target: EventTarget | null) {
   return (
-    target instanceof HTMLInputElement ||
-    target instanceof HTMLTextAreaElement ||
-    (target instanceof HTMLElement && target.isContentEditable)
+    isElementOfAnyWindow(target) &&
+    (target.matches("input, textarea") || (target as HTMLElement).isContentEditable)
   );
 }
 
@@ -96,7 +97,11 @@ function readImageSize(dataUrl: string) {
 }
 
 /** Pastes centre on the viewport; Excalidraw's own paste needs the pointer over the canvas. */
-async function pasteImagesAtViewportCentre(api: ExcalidrawImperativeAPI, images: File[]) {
+async function pasteImagesAtViewportCentre(
+  api: ExcalidrawImperativeAPI,
+  images: File[],
+  view: Window,
+) {
   const appState = api.getAppState();
   const centre = viewportCoordsToSceneCoords(
     {
@@ -111,7 +116,7 @@ async function pasteImagesAtViewportCentre(api: ExcalidrawImperativeAPI, images:
     const dataURL = (await readFileAsDataUrl(image)) as DataURL;
     const natural = await readImageSize(dataURL);
     const scale = Math.min(
-      1 / window.devicePixelRatio,
+      1 / view.devicePixelRatio,
       (0.8 * appState.width) / zoom / natural.width,
       (0.8 * appState.height) / zoom / natural.height,
     );
@@ -218,15 +223,16 @@ function offerUndoClear(cleared: BoardSnapshot) {
 /** The paste reaches the board only while focus is in the panel showing it, never the chat beside it. */
 function isPasteForBoard(board: HTMLElement, event: ClipboardEvent) {
   if (isWritableTarget(event.target)) return false;
-  const focused = document.activeElement;
   const panel = board.closest('[data-workspace-area="panel"]') ?? board;
-  return focused instanceof Node && panel.contains(focused);
+  const focused = board.ownerDocument.activeElement;
+  return focused !== null && panel.contains(focused);
 }
 
 export function BoardPanel(props: { readonly composerDraftTarget: BoardAttachTarget | null }) {
   const { composerDraftTarget } = props;
   const { resolvedTheme } = useTheme();
   const gt = useGT();
+  const view = useOwnerWindow();
   const boardRef = useRef<HTMLDivElement>(null);
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
   const [hasSelection, setHasSelection] = useState(false);
@@ -258,12 +264,12 @@ export function BoardPanel(props: { readonly composerDraftTarget: BoardAttachTar
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- flushes the pending IndexedDB save when the page hides or the board unmounts
   useEffect(() => {
-    window.addEventListener("pagehide", saver.flush);
+    view.addEventListener("pagehide", saver.flush);
     return () => {
-      window.removeEventListener("pagehide", saver.flush);
+      view.removeEventListener("pagehide", saver.flush);
       saver.flush();
     };
-  }, [saver]);
+  }, [saver, view]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tracks the mounted editor for clear's Undo, which outlives the panel
   useEffect(() => {
@@ -286,7 +292,7 @@ export function BoardPanel(props: { readonly composerDraftTarget: BoardAttachTar
       if (images.length === 0) return;
       event.preventDefault();
       event.stopPropagation();
-      void pasteImagesAtViewportCentre(api, images).catch((error: unknown) =>
+      void pasteImagesAtViewportCentre(api, images, view).catch((error: unknown) =>
         toastManager.add({
           type: "error",
           title: m(msg("Could not paste the image")),
@@ -294,16 +300,16 @@ export function BoardPanel(props: { readonly composerDraftTarget: BoardAttachTar
         }),
       );
     };
-    window.addEventListener("paste", onPaste, true);
-    return () => window.removeEventListener("paste", onPaste, true);
-  }, [api]);
+    view.addEventListener("paste", onPaste, true);
+    return () => view.removeEventListener("paste", onPaste, true);
+  }, [api, view]);
 
   const copyPng = async () => {
     if (!api) return;
     const png = exportBoardPng(api);
     if (!png) return emptyBoardToast();
     try {
-      await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+      await focusedClipboard().write([new ClipboardItem({ "image/png": png })]);
       toastManager.add({
         type: "success",
         title: hasSelection ? gt`Copied the selection` : gt`Copied the board`,

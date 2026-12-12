@@ -448,7 +448,7 @@ function SidebarUpdateControl() {
     getDesktopUpdateDisabledReason(state, updatesDenial, messages) === null;
 
   let control: ReactNode = null;
-  if (canShowIdleDesktopUpdate || showUpdateDetails || showCheckIcon) {
+  if (canShowIdleDesktopUpdate || showUpdateDetails || showCheckIcon || upstreamRelease !== null) {
     const statusIcon = (
       <DesktopUpdateStatusIcon
         key={showCheckIcon ? checkAnimationKey : iconStatus}

@@ -163,7 +163,11 @@ import {
   sessionRotationMessageId,
   type ColdClearRule,
 } from "./ColdClear.ts";
-import { type SessionRotationRule, startsFreshSession } from "./SessionRotation.ts";
+import {
+  compactedSinceLatestUsage,
+  type SessionRotationRule,
+  startsFreshSession,
+} from "./SessionRotation.ts";
 import {
   CommandPolicyV2,
   followUpOwnerRun,
@@ -3206,6 +3210,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       );
       const t3FreshSession =
         freshSession !== null &&
+        !(yield* compactedSinceLatestUsage(
+          projectionStore,
+          threadId,
+          activeProviderThread?.id,
+          projection.providerTurns,
+        )) &&
         !(yield* freshContextEndsBackgroundWork(projection, activeProviderThread));
       const freshContext = queuedRun.freshContext === true || t3FreshSession;
       // A scheduled fresh run is a side conversation, so it must not drop the fork's context.
@@ -9964,6 +9974,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     );
     const t3FreshSession =
       freshSession !== null &&
+      !(yield* compactedSinceLatestUsage(
+        projectionStore,
+        command.threadId,
+        activeProviderThread?.id,
+        projection.providerTurns,
+      ).pipe(mapDispatchError(command))) &&
       !(yield* freshContextEndsBackgroundWork(projection, activeProviderThread));
     if (t3FreshSession) freshContext = true;
     if (

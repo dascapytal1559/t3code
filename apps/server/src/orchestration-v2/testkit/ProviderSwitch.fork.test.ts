@@ -1402,7 +1402,13 @@ describe("orchestration v2 provider switching (fork)", () => {
   );
 
   it.live.each<
-    readonly [string, ProjectClearAfterQuiet | null, number, Record<string, unknown> | null]
+    readonly [
+      string,
+      ProjectClearAfterQuiet | null,
+      number,
+      Record<string, unknown> | null,
+      "compacted"?,
+    ]
   >([
     ["clearing on cache expiry starts fresh", "cache", 0, { freshContextReason: "cache_expired" }],
     [
@@ -1413,10 +1419,13 @@ describe("orchestration v2 provider switching (fork)", () => {
     ],
     ["clearing after 10 quiet minutes keeps a session quiet for less", 10, 9, null],
     ["not clearing keeps its session", null, 0, null],
-  ])("an unpinned thread with a cold cache in a project %s", ([, setting, quietMinutes, mark]) =>
+    // A prepared copy took over without a turn, so the last usage still counts the old context.
+    ["clearing on cache expiry keeps a session compacted since", "cache", 0, null, "compacted"],
+  ])("an unpinned thread with a cold cache in a project %s", (row) =>
     Effect.gen(function* () {
+      const [, setting, quietMinutes, mark, compacted] = row;
       const fresh = mark !== null;
-      const key = `cold-cache-project-${setting ?? "off"}-${quietMinutes}`;
+      const key = `cold-cache-project-${setting ?? "off"}-${quietMinutes}${compacted ? "-compacted" : ""}`;
       const cwd = yield* checkpointWorkspace(key);
       const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
       const harness = coldCacheHarness(key, cwd, {
@@ -1439,8 +1448,42 @@ describe("orchestration v2 provider switching (fork)", () => {
         yield* createColdCacheProjectThread(key, cwd, setting);
         yield* orchestrator.dispatch(coldCacheMessage(key, "alpha", "web"));
         yield* worker.drain();
-        yield* waitForIdle(threadId);
+        const before = yield* waitForIdle(threadId);
         offsetMs = 0;
+        if (compacted) {
+          const run = before.runs[0]!;
+          const compactedAt = yield* DateTime.now;
+          yield* (yield* EventSink.EventSinkV2).write({
+            events: [
+              {
+                id: EventId.make(`event:${key}:compacted`),
+                type: "turn-item.updated",
+                threadId,
+                runId: run.id,
+                providerInstanceId: run.providerInstanceId,
+                occurredAt: compactedAt,
+                payload: {
+                  id: TurnItemId.make(`item:${key}:compacted`),
+                  threadId,
+                  runId: run.id,
+                  nodeId: run.rootNodeId,
+                  providerThreadId: run.providerThreadId,
+                  providerTurnId: null,
+                  nativeItemRef: null,
+                  parentItemId: null,
+                  ordinal: 1_000,
+                  status: "completed",
+                  title: "Context compacted",
+                  startedAt: compactedAt,
+                  completedAt: compactedAt,
+                  updatedAt: compactedAt,
+                  type: "compaction",
+                  driver: CLAUDE_DRIVER,
+                },
+              },
+            ],
+          });
+        }
         yield* orchestrator.dispatch(coldCacheMessage(key, "beta", "web"));
         yield* worker.drain();
         const projection = yield* waitForIdle(threadId);

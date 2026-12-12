@@ -9,6 +9,7 @@ import { use, useEffect, useEffectEvent } from "react";
 import { contextMenuSourceOf } from "~/contextMenuSource";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { m } from "~/i18n/messages";
+import { useOwnerWindow } from "~/lib/ownerWindow";
 import { readLocalApi } from "~/localApi";
 
 import { AssistantSelectionToolbar, type CitationCapture } from "../chat/AssistantSelectionToolbar";
@@ -160,6 +161,7 @@ export function FileSelectionCite({
   capture: CitationCapture;
 }) {
   const cite = use(CiteInComposerContext);
+  const view = useOwnerWindow();
   const captureSelection = useEffectEvent((root: HTMLElement, selection: Selection | null) =>
     capture(root, selection),
   );
@@ -168,7 +170,7 @@ export function FileSelectionCite({
   useEffect(() => {
     if (!viewport || !cite) return;
     const onContextMenu = (event: MouseEvent) => {
-      const selection = window.getSelection();
+      const selection = view.getSelection();
       const captured = captureSelection(viewport, selection);
       if (!captured) return;
       const source = contextMenuSourceOf(event);
@@ -199,15 +201,15 @@ export function FileSelectionCite({
       void api.contextMenu.show(items, position, source).then((choice) => {
         if (choice === "cite") {
           const anchor = { source: captured.source, range: captured.range, viewport };
-          if (cite(captured.citation, anchor)) window.getSelection()?.removeAllRanges();
-        } else if (choice === "copy" && !document.execCommand("copy")) {
+          if (cite(captured.citation, anchor)) view.getSelection()?.removeAllRanges();
+        } else if (choice === "copy" && !view.document.execCommand("copy")) {
           void writeTextToClipboard(copied);
         }
       });
     };
     viewport.addEventListener("contextmenu", onContextMenu);
     return () => viewport.removeEventListener("contextmenu", onContextMenu);
-  }, [cite, viewport]);
+  }, [cite, viewport, view]);
 
   if (!cite) return null;
   return <AssistantSelectionToolbar viewport={viewport} capture={capture} onCite={cite} />;

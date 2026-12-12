@@ -19,7 +19,7 @@ import { coldClearRule } from "./ColdClear.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProjectStore from "./ProjectStore.ts";
-import { sessionRotationDue } from "./SessionRotation.ts";
+import { compactedSinceLatestUsage, sessionRotationDue } from "./SessionRotation.ts";
 
 /**
  * Fork: a pinned agent's own new session, at a turn's end near Claude's auto-compact point or once
@@ -102,6 +102,15 @@ export const make = Effect.gen(function* () {
         const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
         const due = sessionRotationDue(records, nowMs, { contextFull, coldRule });
         if (due === null) return;
+        if (
+          yield* compactedSinceLatestUsage(
+            projections,
+            threadId,
+            thread.activeProviderThreadId,
+            records.providerTurns,
+          )
+        )
+          return;
         if (due.reason === "cold" && nowMs < due.atMs) {
           yield* Effect.sleep(Duration.millis(due.atMs - nowMs));
           continue;

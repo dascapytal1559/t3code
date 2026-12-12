@@ -5017,6 +5017,114 @@ describe("CodexAdapterV2 post-settle continuation", () => {
     }).pipe(Effect.provide(layerAdapterTest)),
   );
 
+  it.effect("keeps the thread's environment, not its cwd, when a setting reloads the thread", () =>
+    Effect.gen(function* () {
+      const nativeThreadId = "reloaded-thread";
+      const environment = { FM_TASK_ID: "task-1" };
+      const runtimePolicy = { ...CODEX_TEST_RUNTIME_POLICY, environment };
+      const enabled = yield* Ref.make(false);
+      const resumes: Array<unknown> = [];
+      const preamble = codexReplayPreamble({
+        nativeThreadId,
+        nativeTurnId: "unused-turn",
+        prompt: "unused-prompt",
+      });
+      const exchange = (
+        id: number,
+        method: string,
+        params: unknown,
+        reply: object,
+      ): Array<CodexReplay.CodexAppServerReplayEntry> => [
+        { type: "expect_outbound", label: method, frame: { id, method, params } },
+        { type: "emit_inbound", label: method, frame: { id, ...reply } },
+      ];
+      const loadConfig = {
+        ...CodexAdapterV2.CODEX_THREAD_CONFIG,
+        "shell_environment_policy.set.FM_TASK_ID": "task-1",
+      };
+      const harness = yield* makeCodexReplayHarness(
+        makeCodexReplayTranscript({
+          scenario: "codex-reload-environment",
+          entries: [
+            ...preamble.slice(0, 3),
+            {
+              type: "expect_outbound",
+              label: "thread/start",
+              frame: { id: 2, method: "thread/start", params: { config: loadConfig } },
+            },
+            ...preamble.slice(4, 5),
+            ...exchange(
+              3,
+              "thread/name/set",
+              { threadId: nativeThreadId, name: CODEX_TEST_THREAD_TITLE },
+              { result: {} },
+            ),
+            ...exchange(
+              4,
+              "config/read",
+              { cwd: "/workspace", includeLayers: false },
+              { result: { config: {}, origins: {} } },
+            ),
+            ...exchange(
+              5,
+              "thread/unsubscribe",
+              { threadId: nativeThreadId },
+              { result: { status: "notLoaded" } },
+            ),
+            ...exchange(
+              6,
+              "thread/resume",
+              {
+                threadId: nativeThreadId,
+                excludeTurns: true,
+                config: {
+                  ...CodexAdapterV2.CODEX_THREAD_CONFIG,
+                  "features.async_compaction": true,
+                  suppress_unstable_features_warning: true,
+                },
+              },
+              // The reload is all this test follows, so the turn ends here.
+              { error: { code: -32603, message: "stop here" } },
+            ),
+          ],
+        }),
+        undefined,
+        (method, params) =>
+          Effect.sync(() => {
+            if (method === "thread/resume") resumes.push(params);
+          }),
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        Ref.get(enabled),
+        runtimePolicy,
+      );
+      yield* Ref.set(enabled, true);
+      yield* harness.runtime
+        .startTurn({
+          ...makeCodexTestTurnInput({
+            threadId: harness.threadId,
+            providerThread: harness.providerThread,
+            now: yield* DateTime.now,
+            attemptId: RunAttemptId.make("reload-attempt"),
+            text: "hello",
+          }),
+          runtimePolicy,
+        })
+        .pipe(Effect.flip);
+      assert.equal(resumes.length, 1);
+      assert.nestedPropertyVal(
+        resumes[0],
+        "config.shell_environment_policy\\.set\\.FM_TASK_ID",
+        "task-1",
+      );
+      assert.notProperty(resumes[0], "cwd");
+    }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+
   // regression: #33747 Codex refuses thread/resume until an unsubscribed thread finishes closing
   it.effect.each([{ name: "waits for thread/closed after a closing error", closedFirst: false }])(
     "$name",

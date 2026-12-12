@@ -3301,7 +3301,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
             yield* fileSystem.writeFile(snapshot, bytes.subarray(0, end + 1));
             const launch = buildPiRpcLaunch({
               launchArgs: resolvedLaunchArgs.args,
-              environment: options.environment,
+              environment: threadEnvironment,
               mcpSession: undefined,
               extensionPath: undefined,
               shortLived: true,
