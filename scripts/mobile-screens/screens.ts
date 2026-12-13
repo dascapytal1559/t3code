@@ -56,8 +56,9 @@ export async function findNode(
 const ref = (node: RawSnapshotNode) => `@${node.ref!.replace(/^@/, "")}`;
 
 /**
- * Presses the element from a fresh snapshot. agent-device refuses an element still moving from
- * the last transition, so a refusal waits for the screen to settle and looks again.
+ * Presses the element from a fresh snapshot. agent-device refuses an element that the last
+ * transition is still moving or covering, so a refusal waits for the screen to settle and looks
+ * again.
  */
 async function press(
   device: Device,
@@ -70,7 +71,8 @@ async function press(
       await device.run(command(await findNode(device, label, options)));
       return;
     } catch (error) {
-      if (attempt === 3 || !/resting position/.test((error as Error).message)) throw error;
+      if (attempt === 3 || !/resting position|is covered by/.test((error as Error).message))
+        throw error;
       await settle(device);
     }
   }
