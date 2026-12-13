@@ -59,7 +59,6 @@ import {
   FileDiff,
   Files,
   Globe2,
-  ShipWheel,
   PencilRuler,
   MessagesSquare,
   Plus,
@@ -194,7 +193,6 @@ export interface RightPanelTabsProps {
   onAddDevice: () => void;
   onAddBoard: () => void;
   /** Absent where there is no thread to open it beside. */
-  onAddBridge?: (() => void) | undefined;
   /** Absent where subagents are not offered (e.g. non-thread pages). */
   onAddSubagents?: (() => void) | undefined;
   /** Absent where side chats are not offered. */
@@ -394,7 +392,6 @@ function RightPanelEmptyState(props: {
   onAddDevice: () => void;
   onAddBoard: () => void;
   /** Absent where there is no thread to open it beside. */
-  onAddBridge?: (() => void) | undefined;
   /** Absent where subagents are not offered. */
   onAddSubagents?: (() => void) | undefined;
   /** Absent where side chats are not offered. */
@@ -483,18 +480,6 @@ function RightPanelEmptyState(props: {
       disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.board),
       onClick: props.onAddBoard,
     },
-    ...(props.onAddBridge
-      ? [
-          {
-            label: msg({ context: "side panel tab name" })`Bridge`,
-            icon: ShipWheel,
-            shortcut: "N",
-            available: true,
-            disabledReason: "",
-            onClick: props.onAddBridge,
-          },
-        ]
-      : []),
     ...(props.onAddSubagents
       ? [
           {
@@ -727,8 +712,6 @@ function surfaceTitle(
       return resolve(msg("Linked items"));
     case "board":
       return resolve(msg({ context: "side panel tab showing a kanban board" })`Board`);
-    case "needs-me":
-      return resolve(msg({ context: "side panel tab name" })`Bridge`);
     case "subagents":
       return resolve(msg("Subagents"));
     case "issue":
@@ -835,8 +818,6 @@ function SurfaceIcon({
       return <PullRequestGlyph.link className="size-3 shrink-0" />;
     case "board":
       return <PencilRuler className="size-3 shrink-0" />;
-    case "needs-me":
-      return <ShipWheel className="size-3 shrink-0" />;
     case "subagents":
       return (
         <>
@@ -1512,18 +1493,6 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       disabledReason: messages(SURFACE_DISABLED_REASONS.board),
       onClick: props.onAddBoard,
     },
-    ...(props.onAddBridge
-      ? [
-          {
-            label: msg({ context: "side panel tab name" })`Bridge`,
-            icon: ShipWheel,
-            shortcut: "N",
-            available: true,
-            disabledReason: "",
-            onClick: props.onAddBridge,
-          },
-        ]
-      : []),
     ...(props.onAddSubagents
       ? [
           {
@@ -2096,7 +2065,6 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             onAddPullRequests={props.onAddPullRequests}
             onAddDevice={props.onAddDevice}
             onAddBoard={props.onAddBoard}
-            onAddBridge={props.onAddBridge}
             onAddSubagents={props.onAddSubagents}
             onAddSideChat={props.onAddSideChat}
             browserAvailable={props.browserAvailable}

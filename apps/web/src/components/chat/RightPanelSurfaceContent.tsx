@@ -53,9 +53,6 @@ const ThreadPullRequestsPanel = lazy(() => trackRequiredChunkLoad(loadThreadPull
 const BoardPanel = lazy(() =>
   import("../board/BoardPanel").then((module) => ({ default: module.BoardPanel })),
 );
-const BridgePanel = lazy(() =>
-  import("../bridge/BridgePanel").then((module) => ({ default: module.BridgePanel })),
-);
 
 type RightPanelTerminalProps = Omit<
   PersistentThreadTerminalPanelProps,
@@ -274,12 +271,6 @@ export function RightPanelSurfaceContent(props: {
       return (
         <Suspense fallback={null}>
           <BoardPanel composerDraftTarget={props.composerDraftTarget} />
-        </Suspense>
-      );
-    case "needs-me":
-      return (
-        <Suspense fallback={null}>
-          <BridgePanel threadRef={threadRef} />
         </Suspense>
       );
     case "subagents":

@@ -32,8 +32,6 @@ const RIGHT_PANEL_KINDS = [
   "pull-request",
   "pull-requests",
   "board",
-  // Fork: the Bridge tab. Clients' saved panel state holds it under this, its first name.
-  "needs-me",
   "subagents",
   "issue",
   "thread",
@@ -99,7 +97,6 @@ export type RightPanelSurface =
     }
   | { id: "pull-requests"; kind: "pull-requests" }
   | { id: "board"; kind: "board" }
-  | { id: "needs-me"; kind: "needs-me" }
   | { id: "subagents"; kind: "subagents" }
   /**
    * An issue opened in the issues list's shared panel, or beside a thread. Like `pull-request`,
@@ -151,7 +148,7 @@ export function decodeThreadSurface(surface: object): ThreadSurface | null {
 }
 
 const RIGHT_PANEL_STORAGE_KEY = "t3code:right-panel-state:v2";
-const RIGHT_PANEL_STORAGE_VERSION = 17;
+const RIGHT_PANEL_STORAGE_VERSION = 18;
 
 export const PULL_REQUESTS_PANEL_REF = scopeThreadRef(
   EnvironmentId.make("pull-requests-panel"),
@@ -384,8 +381,6 @@ const singletonSurface = (
       return { id: "device", kind };
     case "board":
       return { id: "board", kind };
-    case "needs-me":
-      return { id: "needs-me", kind };
   }
 };
 

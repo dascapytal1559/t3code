@@ -410,14 +410,9 @@ export const layer = McpToolAccess.toLayer(EnvironmentToolkit, {
   t3_environment_preferences_update: McpToolAccess.writesEnvironment((patch, check) =>
     updateSettings(patch, check).pipe(Effect.map(preferences)),
   ),
-  t3_objectives_set: McpToolAccess.writesEnvironment(({ markdown }, check) =>
-    updateSettings({ objectives: markdown === null ? null : { markdown } }, check).pipe(
-      Effect.map(({ objectives }) => ({ objectives })),
-    ),
-  ),
-  t3_routing_set: McpToolAccess.writesEnvironment(({ markdown }, check) =>
-    updateSettings({ modelRouting: markdown === null ? null : { markdown } }, check).pipe(
-      Effect.map(({ modelRouting }) => ({ modelRouting })),
+  t3_routing_set: McpToolAccess.writesEnvironment(({ rules }, check) =>
+    updateSettings({ routingRules: rules }, check).pipe(
+      Effect.map(({ routingRules }) => ({ rules: routingRules })),
     ),
   ),
   // These take no thread lock: holding queues locks every thread, the caller's among them.

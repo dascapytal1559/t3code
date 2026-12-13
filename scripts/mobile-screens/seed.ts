@@ -46,6 +46,7 @@ import {
   FIRSTMATE_TALK,
   FIRSTMATE_WORKERS,
   REPLAY_MODELS,
+  ROUTING_RULES,
   WORKER_FAIL_PROMPT,
   WORKER_HOLD_PROMPT,
   WORKER_PROJECTS,
@@ -197,6 +198,7 @@ function writeHome(home: string, hubUrl: string) {
     usageLimitSources: {
       hub: { kind: "cliproxy", label: "Hub", url: hubUrl, managementKey: "made-up-key" },
     },
+    routingRules: ROUTING_RULES,
     // Nothing may move the state after the seed: no idle compaction, no session timeouts, no
     // restart notes, and no OS sleep inhibitor on a shared machine while a turn is held.
     idleCompaction: "off",

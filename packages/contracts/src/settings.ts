@@ -44,8 +44,8 @@ import {
   DEFAULT_TEXT_GENERATION_REASONING_EFFORT,
   ProviderOptionSelections,
 } from "./model.ts";
+import { RoutingRules } from "./modelRouting.ts";
 import { ModelSelection } from "./modelSelection.ts";
-import { ModelRouting, Objectives } from "./objectives.ts";
 import { type ProjectIdleCompaction, ProjectScript, type ProjectMutation } from "./project.ts";
 import { DEFAULT_RUNTIME_MODE, RuntimeMode } from "./providerPolicy.ts";
 import { BrowserProfile, BrowserProfileId, DEFAULT_BROWSER_PROFILE_ID } from "./browserProfile.ts";
@@ -1870,11 +1870,9 @@ export const ServerSettings = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed("project" as const)),
   ),
 
-  // Fork feature: set over MCP by `t3_objectives_set`. Kept here so they persist and reach every
+  // Fork feature: set over MCP by `t3_routing_set`. Kept here so it persists and reaches every
   // client on the settings stream.
-  objectives: Schema.NullOr(Objectives).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
-  // Fork feature: set over MCP by `t3_routing_set`, like `objectives`.
-  modelRouting: Schema.NullOr(ModelRouting).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
+  routingRules: RoutingRules.pipe(Schema.withDecodingDefault(Effect.succeed([]))),
   /** MCP servers T3 adds to every provider session, keyed by server name. */
   mcpServers: McpServers.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   /** Skill names hidden from every agent on this environment. */
@@ -2548,10 +2546,8 @@ export const ServerSettingsPatch = Schema.Struct({
   usageWorkShareOther: Schema.optionalKey(Schema.Boolean),
   usageLimitsShowUsed: Schema.optionalKey(Schema.Boolean),
   usageWorkMemberLabel: Schema.optionalKey(UsageWorkMemberLabel),
-  /** Replaced whole; null clears them. */
-  objectives: Schema.optionalKey(Schema.NullOr(Objectives)),
-  /** Replaced whole; null clears it. */
-  modelRouting: Schema.optionalKey(Schema.NullOr(ModelRouting)),
+  /** Replaced whole. */
+  routingRules: Schema.optionalKey(RoutingRules),
   /**
    * Each entry replaces one server; `null` removes it. A sensitive variable
    * sent back with `valueRedacted` and no value keeps its stored secret.

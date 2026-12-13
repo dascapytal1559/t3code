@@ -380,6 +380,13 @@ export function CommandPalette(props: {
         run: () => openSettings(navigation, "SettingsScheduledTasks"),
       },
       {
+        key: "modelRouting",
+        kind: "action",
+        title: gt`Model routing`,
+        searchTerms: ["models", "rules", "firstmate"],
+        run: () => openSettings(navigation, "SettingsModelRouting"),
+      },
+      {
         key: "usage",
         kind: "action",
         title: gt({ context: "command, opens usage settings" })`Usage`,

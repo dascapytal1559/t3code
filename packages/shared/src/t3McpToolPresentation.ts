@@ -440,12 +440,8 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
     ["Update", "Updating", "Updated", "environment preferences"],
     "environment-update",
   ),
-  t3_objectives_set: tool(
-    ["Update", "Updating", "Updated", "Bridge objectives"],
-    "environment-update",
-  ),
   t3_routing_set: tool(
-    ["Update", "Updating", "Updated", "Bridge model routing"],
+    ["Update", "Updating", "Updated", "the model routing table"],
     "environment-update",
   ),
   t3_restart_request: tool(

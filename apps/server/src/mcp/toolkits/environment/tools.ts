@@ -3,8 +3,6 @@ import {
   BackgroundActivityProfileSelection,
   ExecutionEnvironmentDescriptor,
   IsoDateTime,
-  ModelRouting,
-  Objectives,
   OrchestrationV2CausedBy,
   OrchestratorMcpCausedBy,
   HostPressureLevel,
@@ -17,6 +15,7 @@ import {
   ProviderInstanceId,
   RestartRequest,
   RestartRequestStatus,
+  RoutingRules,
   RunId,
   ServerSettings,
   SecretRef,
@@ -117,23 +116,12 @@ const EnvironmentPreferencesTool = Tool.make("t3_environment_preferences_update"
   }),
   success: Schema.Struct(PreferenceFields),
 }).annotate(Tool.Destructive, true);
-const ObjectivesSetTool = Tool.make("t3_objectives_set", {
-  ...shared,
-  description:
-    "Replace the user's high level objectives, shown atop T3's Bridge tab. `markdown`: the whole list, one bullet each (**Name** then a sentence or two); null clears them.",
-  parameters: Schema.Struct({
-    markdown: Schema.NullOr(Objectives.fields.markdown),
-  }),
-  success: Schema.Struct({ objectives: Schema.NullOr(Objectives) }),
-}).annotate(Tool.Destructive, true);
 const RoutingSetTool = Tool.make("t3_routing_set", {
   ...shared,
   description:
-    "Replace the model routing table shown in T3's Bridge tab. `markdown`: the whole table, one rule per row; null clears it.",
-  parameters: Schema.Struct({
-    markdown: Schema.NullOr(ModelRouting.fields.markdown),
-  }),
-  success: Schema.Struct({ modelRouting: Schema.NullOr(ModelRouting) }),
+    "Replace the table on T3's Model routing page. `rules`: every rule, the default first; [] clears it.",
+  parameters: Schema.Struct({ rules: RoutingRules }),
+  success: Schema.Struct({ rules: RoutingRules }),
 }).annotate(Tool.Destructive, true);
 const RestartRequestTool = Tool.make("t3_restart_request", {
   ...shared,
@@ -279,7 +267,6 @@ const McpServerUpdateTool = Tool.make("t3_mcp_server_update", {
 export const EnvironmentToolkit = Toolkit.make(
   EnvironmentReadTool,
   EnvironmentPreferencesTool,
-  ObjectivesSetTool,
   RoutingSetTool,
   RestartRequestTool,
   RestartStatusTool,

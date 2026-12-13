@@ -94,7 +94,7 @@ export function needsDeviceSetup(
 
 /**
  * Opening, closing, and arranging the right panel's surfaces: browser, diff, files, pull
- * requests, device, terminal, board, and Bridge tabs.
+ * requests, device, terminal, and board tabs.
  */
 export function useRightPanelActions(input: RightPanelActionsInput) {
   const {
@@ -208,10 +208,6 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     if (activeThreadRef) useRightPanelStore.getState().open(activeThreadRef, "board");
   };
   const addBoardSurfaceStable = useStableCallback(addBoardSurface);
-  const addBridgeSurface = () => {
-    if (activeThreadRef) useRightPanelStore.getState().open(activeThreadRef, "needs-me");
-  };
-  const addBridgeSurfaceStable = useStableCallback(addBridgeSurface);
   const openFileSurface = (relativePath: string, tabMode?: FileTabMode) => {
     if (!activeThreadRef || !activeProject) return;
     useRightPanelStore.getState().openFile(activeThreadRef, relativePath, undefined, tabMode);
@@ -391,7 +387,6 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     shortcuts,
     activateRightPanelSurfaceStable,
     addBoardSurfaceStable,
-    addBridgeSurfaceStable,
     addDeviceSurfaceStable,
     addDiffSurfaceStable,
     addFilesSurfaceStable,

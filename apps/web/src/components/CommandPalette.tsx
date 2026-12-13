@@ -80,8 +80,8 @@ import {
   MessageSquareIcon,
   PaletteIcon,
   PencilRulerIcon,
-  ShipWheelIcon,
   RotateCcwIcon,
+  RouteIcon,
   SettingsIcon,
   MonitorIcon,
   PinIcon,
@@ -2057,6 +2057,18 @@ function OpenCommandPaletteDialog(props: {
     },
   });
 
+  // Fork: FirstMate's model routing table, read-only.
+  actionItems.push({
+    kind: "action",
+    value: "action:model-routing",
+    searchTerms: ["model routing", "models", "routes", "rules", "which model", "firstmate"],
+    title: gt`Open model routing`,
+    icon: <RouteIcon className={ITEM_ICON_CLASS} />,
+    run: async () => {
+      await navigate({ to: "/model-routing" });
+    },
+  });
+
   const boardThread = activeThread
     ? { environmentId: activeThread.environmentId, threadId: activeThread.id }
     : activeDraftThread;
@@ -2070,16 +2082,6 @@ function OpenCommandPaletteDialog(props: {
       icon: <PencilRulerIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         useRightPanelStore.getState().open(threadRef, "board");
-      },
-    });
-    actionItems.push({
-      kind: "action",
-      value: "action:bridge",
-      searchTerms: ["bridge", "objectives", "model routing", "firstmate", "captain"],
-      title: gt`Open Bridge`,
-      icon: <ShipWheelIcon className={ITEM_ICON_CLASS} />,
-      run: async () => {
-        useRightPanelStore.getState().open(threadRef, "needs-me");
       },
     });
   }

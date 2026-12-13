@@ -148,6 +148,17 @@ async function leaveAccount(context: ScreenContext) {
   await toBase(context);
 }
 
+const openModelRouting = async (context: ScreenContext) => {
+  await context.openLink("t3code-dev://settings/model-routing");
+  await waitFor(context.device, /^Everyday work, /);
+};
+
+async function leaveModelRouting(context: ScreenContext) {
+  await tap(context.device, /^Back$/);
+  await waitGone(context.device, /^Everyday work, /);
+  await toBase(context);
+}
+
 const closeSheet = (label: RegExp) => async (context: ScreenContext) => {
   await tap(context.device, label);
   await waitGone(context.device, label);
@@ -292,6 +303,30 @@ export const SCREENS: ReadonlyArray<ScreenState> = [
       await waitFor(context.device, /^Reveal account email$/);
     },
     leave: leaveAccount,
+  },
+  {
+    screen: "model-routing",
+    state: "map",
+    title: "Model routing: each kind of work joined to its models",
+    covers: ["Lines meet their rows and models, and no line crosses a name"],
+    go: openModelRouting,
+    leave: leaveModelRouting,
+  },
+  {
+    screen: "model-routing",
+    state: "rule",
+    title: "One kind of work in full: two models, a note and the reason",
+    covers: ["The rule's sheet"],
+    go: async (context) => {
+      await openModelRouting(context);
+      await tap(context.device, /^Design takes, /);
+      await waitFor(context.device, /^Close$/);
+    },
+    leave: async (context) => {
+      await tap(context.device, /^Close$/);
+      await waitGone(context.device, /^Close$/);
+      await leaveModelRouting(context);
+    },
   },
   {
     screen: "seat-menu",

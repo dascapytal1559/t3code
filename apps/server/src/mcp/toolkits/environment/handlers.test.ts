@@ -9,6 +9,7 @@ import {
   type Project,
   ProjectId,
   ProviderInstanceId,
+  type RoutingRules,
   RunId,
   SecretRef,
   type ServerSettingsPatch,
@@ -77,7 +78,7 @@ const layerServerEnvironment = Layer.mock(Environment.ServerEnvironment)({
   }),
 });
 
-it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("Bridge tools", (it) => {
+it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("t3_routing_set", (it) => {
   // A server's settings over one T3 home; building it again is a restart.
   const layerSettings = Settings.layer.pipe(
     Layer.provide(ServerSecretStore.layer),
@@ -85,7 +86,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("Bridge tools", (
   );
   const layerHome = Layer.mergeAll(
     Layer.fresh(SqlitePersistence.layerMemory),
-    Layer.fresh(ServerConfig.layerTest(process.cwd(), { prefix: "t3-objectives-test-" })),
+    Layer.fresh(ServerConfig.layerTest(process.cwd(), { prefix: "t3-routing-test-" })),
   );
   const firstMate: McpInvocationContext.McpInvocationContext["Service"] = {
     environmentId,
@@ -112,71 +113,64 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("Bridge tools", (
       ),
     );
   const layerTools = layerToolsAs(firstMate);
-  const setBridge = (
-    tool: "t3_objectives_set" | "t3_routing_set",
-    params: { markdown: string | null },
-  ) =>
+  const setRules = (rules: RoutingRules) =>
     Effect.gen(function* () {
       const toolkit = yield* EnvironmentToolkit;
-      const results = yield* toolkit.handle(tool, params).pipe(Stream.unwrap, Stream.runCollect);
+      const results = yield* toolkit
+        .handle("t3_routing_set", { rules })
+        .pipe(Stream.unwrap, Stream.runCollect);
       return results.at(-1)?.result;
     });
-  const saved = (field: "objectives" | "modelRouting") =>
-    Settings.ServerSettingsService.pipe(
-      Effect.flatMap((settings) => settings.getSettings),
-      Effect.map((settings) => settings[field]),
-      Effect.provide(Layer.fresh(layerSettings)),
-    );
+  const saved = Settings.ServerSettingsService.pipe(
+    Effect.flatMap((settings) => settings.getSettings),
+    Effect.map(({ routingRules }) => routingRules),
+    Effect.provide(Layer.fresh(layerSettings)),
+  );
+  const first: RoutingRules = [
+    { work: "Reviews", models: [{ model: "claude-opus-5-5", app: "Claude Code", effort: "high" }] },
+  ];
 
-  it.effect.each([
-    ["t3_objectives_set", "objectives", "- **Ship** the Bridge.", "- **Rest** on Sundays."],
-    [
-      "t3_routing_set",
-      "modelRouting",
-      "| When | Model |\n| --- | --- |\n| Review | opus |",
-      "| When | Model |\n| --- | --- |\n| Docs | haiku |",
-    ],
-  ] as const)(
-    "%s sets, replaces and clears it, saved across a restart and sent to clients",
-    ([tool, field, firstMarkdown, secondMarkdown]) =>
-      Effect.gen(function* () {
-        const first = { markdown: firstMarkdown };
-        const second = { markdown: secondMarkdown };
-        // Older FirstMate builds still send objectives' retired `lastReviewed`; it must not fail.
-        const staleCall = { ...first, lastReviewed: "2026-11-05" };
-        yield* Effect.gen(function* () {
-          const settings = yield* Settings.ServerSettingsService;
-          const changes = yield* settings.subscribeChanges;
-          expect(yield* setBridge(tool, staleCall)).toEqual({ [field]: first });
-          // The settings stream is what every connected client's Bridge listens to.
-          expect(Option.getOrThrow(yield* Stream.runHead(changes))[field]).toEqual(first);
-          expect(yield* setBridge(tool, second)).toEqual({ [field]: second });
-        }).pipe(Effect.provide(layerTools.pipe(Layer.provideMerge(Layer.fresh(layerSettings)))));
-        expect(yield* saved(field)).toEqual(second);
+  it.effect("sets, replaces and clears the rules, saved across a restart and sent to clients", () =>
+    Effect.gen(function* () {
+      const second: RoutingRules = [
+        {
+          work: "Docs",
+          models: [{ model: "claude-haiku-5-5", app: "Claude Code" }],
+          needsYes: true,
+          why: { text: "keep it cheap", quoted: true },
+          since: "2026-12-03",
+        },
+      ];
+      yield* Effect.gen(function* () {
+        const settings = yield* Settings.ServerSettingsService;
+        const changes = yield* settings.subscribeChanges;
+        expect(yield* setRules(first)).toEqual({ rules: first });
+        // The settings stream is what every connected client's Model routing page listens to.
+        expect(Option.getOrThrow(yield* Stream.runHead(changes)).routingRules).toEqual(first);
+        expect(yield* setRules(second)).toEqual({ rules: second });
+      }).pipe(Effect.provide(layerTools.pipe(Layer.provideMerge(Layer.fresh(layerSettings)))));
+      expect(yield* saved).toEqual(second);
 
-        const cleared = yield* setBridge(tool, { markdown: null }).pipe(
-          Effect.provide(layerTools.pipe(Layer.provideMerge(Layer.fresh(layerSettings)))),
-        );
-        expect(cleared).toEqual({ [field]: null });
-        expect(yield* saved(field)).toBeNull();
-      }).pipe(Effect.provide(layerHome)),
+      const cleared = yield* setRules([]).pipe(
+        Effect.provide(layerTools.pipe(Layer.provideMerge(Layer.fresh(layerSettings)))),
+      );
+      expect(cleared).toEqual({ rules: [] });
+      expect(yield* saved).toEqual([]);
+    }).pipe(Effect.provide(layerHome)),
   );
 
-  it.effect("t3_routing_set refuses read-only clients and other environments' credentials", () =>
+  it.effect("refuses read-only clients and other environments' credentials", () =>
     Effect.gen(function* () {
-      const table = { markdown: "| When | Model |\n| --- | --- |\n| Review | opus |" };
       const readOnly = {
         ...firstMate,
         client: { sessionId: "firstmate", label: "FirstMate", access: "read-only" as const },
       };
       const elsewhere = { ...firstMate, environmentId: EnvironmentId.make("environment:other") };
       for (const caller of [readOnly, elsewhere]) {
-        const result = yield* setBridge("t3_routing_set", table).pipe(
-          Effect.provide(layerToolsAs(caller)),
-        );
+        const result = yield* setRules(first).pipe(Effect.provide(layerToolsAs(caller)));
         expect(result).toMatchObject({ code: "capability_denied" });
       }
-      expect(yield* saved("modelRouting")).toBeNull();
+      expect(yield* saved).toEqual([]);
     }).pipe(Effect.provide(layerSettings.pipe(Layer.provideMerge(layerHome)))),
   );
 });

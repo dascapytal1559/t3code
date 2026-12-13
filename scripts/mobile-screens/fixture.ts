@@ -340,3 +340,62 @@ export const WORKER_PROMPT = "Pick this up and report back with what changed.";
 export const WORKER_HOLD_PROMPT = "Run the nightly screen check and keep me posted.";
 /** The stand-in Claude fails a turn with this prompt. */
 export const WORKER_FAIL_PROMPT = "Warm the forecast cache and run its test.";
+
+/** FirstMate's model routing table: one model, two, three rules to a model, a note, a held rule. */
+export const ROUTING_RULES = [
+  {
+    work: "Everyday work",
+    models: [
+      { model: "claude-opus-5-5", app: "Claude Code" },
+      { model: "gemini-4-neon", app: "Antigravity" },
+    ],
+    when: "Anything the rules below do not name.",
+    why: { text: "Split the everyday work so neither plan runs dry.", quoted: true },
+    since: "2026-11-30",
+  },
+  {
+    work: "Long investigations",
+    models: [{ model: "claude-opus-5-5", app: "Claude Code", effort: "high" }],
+    note: "over 30 minutes",
+    when: "A question that needs a lot of reading before anybody can answer it.",
+    why: { text: "It kept the whole thread in mind in our test of 12 November." },
+    since: "2026-11-12",
+  },
+  {
+    work: "Short visual pages",
+    models: [{ model: "gemini-4-neon", app: "Antigravity" }],
+    when: "One page with more pictures than words.",
+    since: "2026-12-02",
+  },
+  {
+    work: "Research on the web",
+    models: [{ model: "gpt-6.3-astra", app: "Codex" }],
+    when: "Finding and comparing sources.",
+    since: "2026-11-21",
+  },
+  {
+    work: "Design takes",
+    models: [
+      { model: "claude-opus-5-5", app: "Claude Code", effort: "high" },
+      { model: "gpt-6.3-astra", app: "Codex", effort: "high" },
+    ],
+    note: "one take from each",
+    when: "Several versions of one screen to choose from.",
+    why: { text: "I want to see two different hands before I pick.", quoted: true },
+    since: "2026-12-05",
+  },
+  {
+    work: "A model that costs extra",
+    models: [{ model: "gpt-6.3-sol", app: "Codex", effort: "xhigh" }],
+    needsYes: true,
+    when: "Only the hardest bugs, after another model has tried.",
+    why: { text: "Ask me first. It eats a week of the plan in a day.", quoted: true },
+    since: "2026-12-08",
+  },
+  {
+    work: "Small chores",
+    models: [{ model: "claude-sonnet-5-5", app: "Claude Code", effort: "low" }],
+    when: "Renames, version bumps and typos.",
+    since: "2026-11-18",
+  },
+];

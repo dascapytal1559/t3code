@@ -154,6 +154,8 @@ import { UsageLimitAccountScreen } from "./features/usage/UsageLimitsPooled";
 import { UsageRouteScreen } from "./features/usage/UsageRouteScreen";
 import { WorkflowRunRouteScreen } from "./features/workflows/WorkflowRunRouteScreen";
 import { WorkflowStepSheet } from "./features/workflows/WorkflowStepSheet";
+import { ModelRoutingDetailSheet } from "./features/routing/ModelRoutingDetailSheet";
+import { ModelRoutingRouteScreen } from "./features/routing/ModelRoutingRouteScreen";
 import { SettingsAboutRouteScreen } from "./features/settings/SettingsAboutRouteScreen";
 import { SettingsNotificationsRouteScreen } from "./features/settings/SettingsNotificationsRouteScreen";
 import { SettingsRouteScreen } from "./features/settings/SettingsRouteScreen";
@@ -211,6 +213,7 @@ const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   SettingsReadAloudVoice: msg({ context: "the voice that reads aloud" })`Voice`,
   ThreadVoice: msg({ context: "the voice that reads aloud" })`Voice`,
   SettingsFollowUp: msg({ context: "noun, settings page title" })`Chat`,
+  SettingsModelRouting: msg("Model routing"),
   SettingsScheduledTasks: msg("Scheduled tasks"),
   SettingsScheduledTaskNew: msg("New scheduled task"),
   SettingsScheduledTaskEdit: msg("Edit scheduled task"),
@@ -398,6 +401,11 @@ const SETTINGS_SCREENS = {
   SettingsFollowUp: createNativeStackScreen({
     screen: SettingsFollowUpRouteScreen,
     linking: "settings/follow-ups",
+    options: settingsPage(),
+  }),
+  SettingsModelRouting: createNativeStackScreen({
+    screen: ModelRoutingRouteScreen,
+    linking: "settings/model-routing",
     options: settingsPage(),
   }),
   SettingsScheduledTasks: createNativeStackScreen({
@@ -830,6 +838,10 @@ const RootStackConfig = createWorkspaceStackNavigator({
     }),
     WorkflowStep: createNativeStackScreen({
       screen: WorkflowStepSheet,
+      options: sheetRoute({ detent: 0.6, androidMaxDetent: 0.95 }),
+    }),
+    ModelRoutingDetail: createNativeStackScreen({
+      screen: ModelRoutingDetailSheet,
       options: sheetRoute({ detent: 0.6, androidMaxDetent: 0.95 }),
     }),
     ThreadBackgroundWork: createNativeStackScreen({

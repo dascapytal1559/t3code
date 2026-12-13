@@ -3,6 +3,7 @@ import {
   ArrowRightIcon,
   ChartNoAxesColumnIcon,
   ListChecksIcon,
+  RouteIcon,
   SettingsIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -277,6 +278,11 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
     void navigate({ to: "/work" });
   };
 
+  const handleModelRoutingClick = () => {
+    closeMobileSidebar();
+    void navigate({ to: "/model-routing" });
+  };
+
   const handleBackClick = () => {
     closeMobileSidebar();
     void navigateToMainApp();
@@ -326,6 +332,12 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
             icon={<ListChecksIcon />}
             label={gt({ context: "sidebar link to the list of tasks" })`Work`}
             onClick={handleWorkClick}
+          />
+          {/* Fork: FirstMate's model routing table, read-only. */}
+          <SidebarUtilityItem
+            icon={<RouteIcon />}
+            label={gt`Model routing`}
+            onClick={handleModelRoutingClick}
           />
         </>
       )}

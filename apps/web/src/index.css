@@ -194,6 +194,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 }
 
 @theme inline {
+  /* Fork: the Model routing page's headings and quoted reasons. */
+  --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
   /* Two steps below Tailwind's text-xs (12px) for dense UI: metadata rows,
      badges, counters, keyboard hints and diagnostics tables. 2xs is 11px,
      3xs is 10px. Provider icon overlays use 4xs (8px) and 5xs (7px) to fit
@@ -2551,57 +2553,6 @@ code {
 /* Formula cells keep their natural width and scroll with the table. */
 .chat-markdown :is(th, td):has([data-markdown-math]) {
   max-width: none;
-}
-
-/* The Bridge's model routing table. A narrow panel or phone stacks each row: the
-   first cell (the kind of work) as its title, the middle cells on one line, the
-   last (why) beneath, so it never scrolls sideways. */
-.bridge-routing {
-  container-type: inline-size;
-}
-
-.bridge-routing .chat-markdown-table-container {
-  margin: 0;
-}
-
-@container (max-width: 36rem) {
-  .bridge-routing thead {
-    display: none;
-  }
-
-  .bridge-routing :is(table, tbody, tr) {
-    display: block;
-  }
-
-  .bridge-routing tbody tr {
-    border-bottom: 1px solid color-mix(in srgb, var(--contrast-border) 60%, transparent);
-    padding-block: 0.5rem;
-  }
-
-  .bridge-routing tbody td {
-    display: inline;
-    border: 0;
-    padding: 0;
-    max-width: none;
-  }
-
-  .bridge-routing tbody td:not(:first-child, :last-child, :nth-last-child(2))::after {
-    content: " · ";
-  }
-
-  .bridge-routing tbody td:is(:first-child, :last-child) {
-    display: block;
-  }
-
-  .bridge-routing tbody td:first-child {
-    font-weight: 600;
-    color: var(--foreground);
-  }
-
-  .bridge-routing tbody td:last-child:not(:first-child) {
-    margin-top: 0.125rem;
-    color: var(--muted-foreground);
-  }
 }
 
 /* A table may grow past the text column into the free space beside it (the gaps,

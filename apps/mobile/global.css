@@ -8,9 +8,11 @@
     /* Native text takes one family name, not Tailwind's font stack. */
     @variant ios {
       --font-mono: "ui-monospace";
+      --font-serif: "Iowan Old Style";
     }
     @variant android {
       --font-mono: "monospace";
+      --font-serif: "serif";
     }
   }
 }
