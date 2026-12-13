@@ -45,8 +45,9 @@ export function WorkspaceFileWebPreview(props: {
   );
 }
 
-// Fork: the page reports its selection and file links; a page's own script can send the same
-// reports, so a report only refines a quote the reader cites or opens a file in the viewer.
+// Fork: the page reports its selection and file links. Its own script can send the same reports
+// and change the selected text the menu reads, so at worst it shapes a quote the reader cites
+// or opens a file in the viewer.
 function readPageMessage(event: WebViewMessageEvent): unknown {
   try {
     return JSON.parse(event.nativeEvent.data);

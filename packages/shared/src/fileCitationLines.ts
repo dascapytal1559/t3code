@@ -162,7 +162,7 @@ export function citedWordLines(input: {
     skipped += 1;
   }
   if (candidates.length === 0) return null;
-  const cost = Math.min(...candidates.map((candidate) => candidate.cost));
+  const cost = candidates.reduce((least, candidate) => Math.min(least, candidate.cost), Infinity);
   let closest = candidates.filter((candidate) => candidate.cost === cost);
   if (closest.length > 1 && input.context) {
     // All of it counts: a paragraph repeated whole differs only as far away as its heading.
@@ -173,12 +173,15 @@ export function citedWordLines(input: {
       candidate,
       score: contextScore(source, candidate, before, after),
     }));
-    const best = Math.max(...scored.map(({ score }) => score));
+    const best = scored.reduce((most, { score }) => Math.max(most, score), 0);
     closest = scored.filter(({ score }) => score === best).map(({ candidate }) => candidate);
   }
   return {
-    startLine: Math.min(...closest.map((candidate) => source[candidate.first]!.line)),
-    endLine: Math.max(...closest.map((candidate) => source[candidate.last]!.line)),
+    startLine: closest.reduce(
+      (first, candidate) => Math.min(first, source[candidate.first]!.line),
+      Infinity,
+    ),
+    endLine: closest.reduce((last, candidate) => Math.max(last, source[candidate.last]!.line), 0),
   };
 }
 

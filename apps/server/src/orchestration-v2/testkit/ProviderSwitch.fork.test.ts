@@ -2087,6 +2087,44 @@ describe("orchestration v2 provider switching (fork)", () => {
   );
 
   it.live(
+    "a /compact sent with a waiting pick compacts the session on its own model and leaves the pick waiting",
+    () =>
+      Effect.gen(function* () {
+        const key = "model-change-compact";
+        const { cwd, harness } = yield* modelChangeHarness(key);
+        const threadId = ThreadId.make(`thread:${key}`);
+        yield* Effect.gen(function* () {
+          const orchestrator = yield* Orchestrator.OrchestratorV2;
+          const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+          yield* createColdCacheProjectThread(key, cwd, null, { clearOnModelChange: true });
+          yield* orchestrator.dispatch(coldCacheMessage(key, "alpha", "web"));
+          yield* worker.drain();
+          yield* waitForThread(threadId, ({ runs }) => runs[0]?.status === "completed");
+          yield* worker.drain();
+          yield* orchestrator.dispatch(pickModel(key, "opus", OPUS_SELECTION));
+          // Every client sends the composer's model, which is the pick.
+          yield* orchestrator.dispatch({
+            ...coldCacheMessage(key, "compact", "web"),
+            text: "/compact",
+            modelSelection: OPUS_SELECTION,
+            dispatchMode: { type: "start_immediately" },
+          });
+          yield* worker.drain();
+          const projection = yield* waitForIdle(threadId);
+          assert.deepEqual(
+            projection.runs.map((run) => [run.status, run.modelSelection]),
+            [
+              ["completed", CLAUDE_MODEL_SELECTION],
+              ["completed", CLAUDE_MODEL_SELECTION],
+            ],
+          );
+          assert.deepEqual(projection.thread.modelSelection, CLAUDE_MODEL_SELECTION);
+          assert.deepEqual(projection.thread.modelPick?.modelSelection, OPUS_SELECTION);
+        }).pipe(Effect.provide(harness));
+      }),
+  );
+
+  it.live(
     "lets the old session finish a wake it had already answered, then starts the picked model's session",
     () =>
       Effect.gen(function* () {

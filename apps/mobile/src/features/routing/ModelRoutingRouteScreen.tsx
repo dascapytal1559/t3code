@@ -188,7 +188,7 @@ function Lines(props: {
   const { routes, forks } = routingLines(board, { ...props, orWidth: OR_WIDTH });
   return (
     <>
-      <Svg className="absolute inset-0" width="100%" height="100%">
+      <Svg width="100%" height="100%">
         {routes.map(({ row, model, path, end }) => {
           const color = routedModelMark(board.models[model]!.name)[themeAppearance];
           return [

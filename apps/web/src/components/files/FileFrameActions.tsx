@@ -175,7 +175,7 @@ export function FileFrameActions({
       select(selection !== null && focused && citeFile !== null ? { frame, selection } : null);
       return;
     }
-    if (!focused || view.navigator.userActivation?.isActive === false) return;
+    if (!focused || view.navigator.userActivation?.isActive !== true) return;
     const menu = readFilePreviewContextMenu(event.data);
     if (menu !== undefined) {
       showMenu(frame, menu);

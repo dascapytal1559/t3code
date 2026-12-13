@@ -3231,9 +3231,10 @@ export default function ChatView(props: ChatViewProps) {
     const extensionStatusItems = extensionStatusBanner === null ? [] : [extensionStatusBanner];
     const usageLimitsItems = usageLimitsBanner === null ? [] : [usageLimitsBanner];
     const projectCloneItems = projectCloneBannerItem === null ? [] : [projectCloneBannerItem];
-    // An approval's feedback goes to that approval; the armed session waits for the next message.
+    // An approval's feedback goes to that approval, and a queued message's edit to that message;
+    // the armed session waits for the next message.
     const freshSessionItems =
-      activePendingApproval !== null
+      activePendingApproval !== null || queuedRunEdit.isEditing
         ? []
         : freshSessionPending
           ? [freshSessionBannerItem(() => disarmFreshSession(routeThreadKey), messages)]

@@ -77,6 +77,7 @@ import { t3OrchestrationSystemPrompt } from "@t3tools/provider-core/server/orche
 import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 import { SKILL_MENTION_PATTERN } from "@t3tools/shared/composerInlineTokens";
 import { HTML_RENDER_TOOL_NAME } from "@t3tools/shared/htmlRender";
+import { ASKED_IN_CHAT_ANSWER } from "@t3tools/shared/questionsInChat";
 import {
   htmlRenderFromToolItem,
   SEND_TO_USER_TOOL_NAME,
@@ -5933,8 +5934,9 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
                   ? client.session.form.cancel({
                       sessionID: entry.sessionId,
                       formID: Form.ID.make(native.id),
-                      // Without a message OpenCode aborts the step.
-                      message: DISMISSED,
+                      // Without a message OpenCode aborts the step. With no decision, T3 posted
+                      // the question in the chat rather than the user dismissing it.
+                      message: decision === undefined ? ASKED_IN_CHAT_ANSWER : DISMISSED,
                     })
                   : client.session.form.reply({
                       sessionID: entry.sessionId,

@@ -8752,9 +8752,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ? projection.thread.modelSelection
       : threadNextModelSelection(projection.thread);
     const rotationRule = yield* threadSessionRotationRule(projection.thread);
-    // Fork: a completion sent again names its old run's model, which chooses nothing here.
+    // Fork: a completion sent again names its old run's model, and input that keeps a waiting
+    // pick names the composer's, which is the pick; neither chooses anything here.
     const chosenSelection =
-      rotationRule.modelChange && command.delegatedCompletion !== undefined
+      (rotationRule.modelChange && command.delegatedCompletion !== undefined) ||
+      (keepsPick && projection.thread.modelPick !== undefined)
         ? undefined
         : command.modelSelection;
     const activeProviderInstanceId = projection.providerThreads.find(
@@ -14797,7 +14799,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       (candidate) => candidate.type === "user_message" && candidate.messageId === queuedMessage.id,
     );
 
-    yield* pickFromMessage(command, events, projection, command.modelSelection);
+    // Saving the run's own model again only edits the text; another model is a pick.
+    yield* pickFromMessage(
+      command,
+      events,
+      projection,
+      command.modelSelection !== undefined &&
+        isModelChange(queuedRun.modelSelection, command.modelSelection)
+        ? command.modelSelection
+        : undefined,
+    );
     const now = yield* DateTime.now;
     const emitEvent = emit(events, command);
     let updatedRun =

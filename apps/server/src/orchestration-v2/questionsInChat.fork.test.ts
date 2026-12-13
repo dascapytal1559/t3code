@@ -24,7 +24,7 @@ import * as Stream from "effect/Stream";
 import * as ModelManifest from "../provider/ModelManifest.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
-import { ASKED_IN_CHAT_ANSWER } from "./questionsInChat.ts";
+import { ASKED_IN_CHAT_ANSWER } from "@t3tools/shared/questionsInChat";
 
 const driver = ProviderDriverKind.make("codex");
 const instanceId = ProviderInstanceId.make("codex");

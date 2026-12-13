@@ -9,6 +9,7 @@ import {
   TurnItemId,
 } from "@t3tools/contracts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import { ASKED_IN_CHAT_ANSWER } from "@t3tools/shared/questionsInChat";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
@@ -16,10 +17,6 @@ import * as Stream from "effect/Stream";
 type SessionRuntime = ProviderAdapter.ProviderAdapterV2SessionRuntime;
 type ProviderEvent = ProviderAdapter.ProviderAdapterV2Event;
 type QuestionItem = Extract<OrchestrationV2TurnItem, { readonly type: "user_input_request" }>;
-
-/** Muse takes at most 500 characters in a typed answer. */
-export const ASKED_IN_CHAT_ANSWER =
-  "Not answered yet. This app has no question box, so your question and its options were posted in the chat as an ordinary message. Do not ask again or guess an answer: end your turn, and the user's reply arrives as their next message. From now on, ask questions in your message text.";
 
 const isGenericHeader = (header: string) => /^Question(?: \d+)?$/.test(header);
 

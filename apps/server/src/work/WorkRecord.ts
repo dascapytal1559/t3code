@@ -99,19 +99,6 @@ const make = Effect.gen(function* () {
   const { baseDir, stateDir } = yield* ServerConfig.ServerConfig;
   const socketPath = path.join(stateDir, WORK_SOCKET_FILE);
 
-  const patiently = {
-    while: isGone,
-    schedule: Schedule.spaced(SOON).pipe(Schedule.upTo({ duration: PATIENCE })),
-  };
-  const ask = <A, E>(use: Parameters<typeof WorkClient.call<A, E>>[1]) =>
-    WorkClient.call(socketPath, use).pipe(
-      Effect.retry(patiently),
-      Effect.catchIf(isUnreachable, (error) => Effect.fail(readError(error))),
-    );
-
-  const answers = WorkClient.call(socketPath, () => Effect.void).pipe(
-    Effect.catchTags({ WorkProtocolMismatch: () => Effect.void }),
-  );
   // An uninstall leaves the record, and a development T3 shares a home but not the record.
   const installed = Effect.forEach(
     [path.join(stateDir, WORK_DB_FILE), path.join(baseDir, WORK_COMMAND_FILE)],
@@ -120,9 +107,25 @@ const make = Effect.gen(function* () {
     Effect.map((found) => found.every(Boolean)),
     Effect.orElseSucceed(() => false),
   );
+  const retryPatiently = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    Effect.retry(effect, {
+      while: isGone,
+      schedule: Schedule.spaced(SOON).pipe(Schedule.upTo({ duration: PATIENCE })),
+    });
+  // An installed program may be restarting; nothing waits where none is installed.
+  const patiently = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    Effect.flatMap(installed, (expected) => (expected ? retryPatiently(effect) : effect));
+  const ask = <A, E>(use: Parameters<typeof WorkClient.call<A, E>>[1]) =>
+    patiently(WorkClient.call(socketPath, use)).pipe(
+      Effect.catchIf(isUnreachable, (error) => Effect.fail(readError(error))),
+    );
+
+  const answers = WorkClient.call(socketPath, () => Effect.void).pipe(
+    Effect.catchTags({ WorkProtocolMismatch: () => Effect.void }),
+  );
   const presence = Effect.gen(function* () {
     const expected = yield* installed;
-    return yield* (expected ? answers.pipe(Effect.retry(patiently)) : answers).pipe(
+    return yield* (expected ? retryPatiently(answers) : answers).pipe(
       Effect.match({
         onSuccess: () => "here" as const,
         onFailure: () => (expected ? ("late" as const) : ("absent" as const)),
@@ -184,7 +187,7 @@ const make = Effect.gen(function* () {
     Stream.buffer({ capacity: 1, strategy: "sliding" }),
   );
 
-  const view = WorkClient.call(socketPath, (client) => client.view()).pipe(Effect.retry(patiently));
+  const view = patiently(WorkClient.call(socketPath, (client) => client.view()));
   const pageChanges = Stream.suspend(() => {
     let last: WorkView | null = null;
     return SubscriptionRef.changes(link).pipe(

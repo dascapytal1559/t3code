@@ -81,6 +81,9 @@ export function RoutingMap({ board }: { board: RoutingBoard }) {
   const [openedKey, setOpened] = useState<PlaceKey | null>(null);
   const traced = placeOf(board, tracedKey);
   const opened = placeOf(board, openedKey);
+  // A place a new table dropped stays forgotten when a later table brings it back.
+  if (tracedKey !== null && traced === null) setTraced(null);
+  if (openedKey !== null && opened === null) setOpened(null);
 
   const measured = geometry?.centres.length === board.rows.length ? geometry : null;
   const modelCentres =
