@@ -975,7 +975,7 @@ The run takes the simulator lock (`~/.local/state/simulator.lock`) itself, so
 phone checks take turns on the one simulator, and waits up to 20 minutes for it;
 `--lock none` skips that when the caller holds it.
 A full run takes about 9 minutes: per side, a 40-second seed, a bundle build
-and 16 states in light and dark. It exits non-zero when a picture could not be
+and 18 states in light and dark. It exits non-zero when a picture could not be
 taken.
 
 **The made-up phone.** Each side starts from a fresh throwaway server under
@@ -993,6 +993,8 @@ and refuses any other. `vp run mobile:screens seed` starts one alone, to look ar
 - Bosun's 12 workers in every status (held, approval, question, failed, done,
   labelled, woken, idle), a new session started while a turn runs, so the
   session note sits under "Working for", and one message queued behind it.
+- FirstMate's model routing table: seven rules with one or two models each, a
+  note, a rule that needs a yes, and reasons in the user's words.
 
 Everything in it is made up; workers answer through the Replay provider. Limits
 reset a fixed time after they are read, so Usage reads the same in every run.
@@ -3360,82 +3362,62 @@ Upstream: the same change, merged as
 [#33869](https://github.com/pingdotgg/t3code/pull/33869). The fork no longer
 carries a difference here.
 
-## Bridge
+## Model routing
 
-The right panel's "Bridge" tab is the captain's overview beside any chat: their
-objectives on top, then FirstMate's model routing table. Both are read-only and
-pushed by FirstMate. Upstream's right panel has no tab for an outside agent's
-standing information; the fork adds this one so the captain can glance at both
-from any thread. It opens from the panel's launcher or "+" menu (N), or "Open
-Bridge" in the command palette. On phone web it opens as a sheet like the other
-right-panel tabs.
+![The Model routing page with made-up rules: kinds of work down the left, each joined by a coloured line to its model on the right](media/model-routing.png)
 
-Each section (Objectives, Model routing) has a header
-with a chevron and its count, where it has one, that collapses and expands it.
-Each client remembers what it collapsed in local storage
-(`t3code:bridge:collapsed:<section>`), so it survives a reload. Objectives has a
-pin in its header: pinned, it stays open and its header cannot collapse it;
-unpinned, it collapses like the others. A new client starts pinned, and the pin
-is remembered the same way (`t3code:bridge:objectives-pinned`).
+A page of its own, like Usage or Work, that answers one question: which model
+does this kind of work? Work runs down the left, each model appears once on the
+right, and a line joins them. Pointing at a row or a model, or moving to it with
+Tab, lights up its lines and quiets the rest. A row opens the rule in full: when
+it applies, how hard the model thinks, since when, and why, in the user's own
+words where there are any. A model opens every kind of work it does. A rule that
+needs the user's yes says so with a lock.
 
-Objectives are a short Markdown list FirstMate pushes (see the records below),
-shown read-only as one card per top-level bullet: its bold
-lead as the card's name over the rest of it, a summary of about two lines, in
-full. The cards wrap in a grid, one column in a narrow panel and side by side
-as it widens, cards in a row sharing a height. With none set there are no
-cards. The tab shows the objectives of the chat's own
-environment, else of the first connected environment that has some.
+It opens from the sidebar's icon row or "Open model routing" in the command
+palette. On the phone it is under Settings, Agents, and in the command palette,
+with the same map and details. It is read-only on both: FirstMate owns the table
+and sends it, and the user changes it by asking FirstMate.
 
-Model routing is FirstMate's routing table (its `config/crew-dispatch.json`: a
-"when" sentence naming a kind of work, the harness, model and effort it routes
-to, and why, plus a default), pushed as a Markdown table and shown read-only
-after the objectives. A wide panel shows the table. Below 36rem (a narrow panel,
-phone web) each row stacks instead of scrolling sideways: the first cell as its
-title, the middle cells on one line joined by " · ", the last cell beneath. With
-none set the section does not show. Like objectives, it is the chat's own
-environment's, else the first connected environment's that has one.
+The table is the first connected environment's that has one; on the web the
+primary environment's comes first. With none sent the page says so.
 
-The records, for FirstMate's side:
+The record, for FirstMate's side: `t3_routing_set` replaces the whole table,
+which T3 keeps as `routingRules` in this environment's server settings, so it
+survives a restart and reaches every connected client on the settings stream.
+Input and result are both `{ rules }`; `[]` clears it. The default rule goes
+first. `packages/contracts/src/modelRouting.ts` is the shape of a rule: a short
+name for the work, one to four models with their app and effort, and optionally
+a note, whether it needs the user's yes, when it applies, why (`quoted` for the
+user's own words) and since when. Like `t3_environment_preferences_update` the
+tool needs a full-access client or a live full-access caller thread, and refuses
+a linked environment's caller.
 
-- `t3_objectives_set` replaces the objectives, which T3 keeps in this
-  environment's server settings (`objectives` in `settings.json`), so they
-  survive a restart and reach every connected client on the settings stream.
-  Input: `{ markdown: string | null }`.
-  `markdown` is the whole list, at most 8,192 characters, trimmed and not
-  empty, normally one bullet per objective: `- **Name** — a sentence or two`;
-  send the list only, with no heading or "Last reviewed" line. `null` clears
-  them. Each call replaces the whole value; a `lastReviewed` key from an older
-  caller is ignored. The result is `{ objectives: { markdown } | null }`, the
-  stored value. Like `t3_environment_preferences_update` it needs
-  a full-access client or a live full-access caller thread, and refuses a
-  linked environment's caller. The captain cannot edit them in T3.
-- `t3_routing_set` replaces the model routing table the same way, kept as
-  `modelRouting` in `settings.json`. Input: `{ markdown: string | null }`, the
-  whole Markdown table (header row first, one rule per row, the default as the
-  last row), at most 8,192 characters, trimmed and not empty; `null` clears it.
-  The result is `{ modelRouting: { markdown } | null }`. Same access rules and
-  refusals as `t3_objectives_set`. The captain cannot edit it in T3.
+T3 decides what a model is called, its colour and its emblem from its id, and
+the order of rows and models, so that lines do not cross. All of that is in
+`packages/client-runtime/src/modelRouting.ts`, shared by the web and the phone;
+a new model family needs an entry in its `MARKS`, and gets a plain ring until
+then.
 
-Code: `packages/contracts/src/objectives.ts` and
-`apps/web/src/components/bridge/`, where the collapsible sections and the pin
-live in `BridgeSection.tsx`; the routing table's stacked layout is the
-`.bridge-routing` block in `apps/web/src/index.css`. Shared files it touches,
-for syncs: the `objectives` and `modelRouting` fields in `ServerSettings` and
-`ServerSettingsPatch` (`settings.ts`), their whole-value replace in
-`applyServerSettingsPatch` (`packages/shared/src/serverSettings.ts`), the tools
-in `mcp/toolkits/environment/`, their rows in `t3McpToolPresentation.ts` and the
-larger `agentContextBudget.json`; on the web, the surface kind in
-`rightPanelStore.ts` (and `closedViewStore.ts`), the launcher and "+" menu
-entries and tab title and icon in `RightPanelTabs.tsx`,
-`RightPanelSurfaceContent.tsx`, `useRightPanelActions.ts`, the prop in
-`ChatView.tsx` and a command palette item. The surface kind is still
-`needs-me`, the tab's first name: each client's saved panel state lists its
-open tabs by kind, so a renamed kind would leave a blank tab where the Bridge
-was.
+Code: that file, `apps/web/src/components/routing/` and
+`apps/mobile/src/features/routing/`. Shared files it touches, for syncs: the
+`routingRules` field in `ServerSettings` and `ServerSettingsPatch`
+(`settings.ts`), the tool in `mcp/toolkits/environment/`, its row in
+`t3McpToolPresentation.ts` and `agentContextBudget.json`; on the web, the
+sidebar item in `SidebarChrome.tsx`, `mainAppLocation.ts`, a command palette
+item and `--font-serif` in `index.css`; on the phone, the route and sheet in
+`Stack.tsx`, `workspace-overlay-routes.ts`, `settings-page-targets.ts`, the row
+in `SettingsRouteScreen.tsx`, a command palette item and `--font-serif` in
+`global.css`.
 
-FirstMate halves, in the FirstMate fork:
-[Routing table on the Bridge](https://github.com/dascapytal1559/firstmate/blob/main/FORK.md#routing-table-on-the-bridge),
-[Priorities and objectives](https://github.com/dascapytal1559/firstmate/blob/main/FORK.md#priorities-and-objectives).
+This page replaced the Bridge, a right-panel tab that held the routing table and
+the user's objectives (removed 13 December 2026). Saved panel state lists open
+tabs by kind, so its removal raised the storage version of `rightPanelStore.ts`
+to 18 and of `closedViewStore.ts` to 4, which drops a saved Bridge tab. When
+upstream reaches those numbers, take the next one.
+
+FirstMate half, in the FirstMate fork:
+[Model routing page](https://github.com/dascapytal1559/firstmate/blob/main/FORK.md#model-routing-page).
 
 Upstream: none.
 
@@ -3473,7 +3455,7 @@ the thread's restart holds when no restart is pending (`releaseStrayRestartHolds
 
 MCP tools, on the environment toolkit. Request and cancel need a full-access
 client or live full-access caller thread, and refuse a linked environment's
-caller, like `t3_objectives_set`; status needs only orchestration access.
+caller, like `t3_routing_set`; status needs only orchestration access.
 
 - `t3_restart_request` `{ reason, causedBy?, fromThread? }` sets the request
   (`reason`: trimmed, 1 to 500 characters, such as `install build 0.1.8`), or

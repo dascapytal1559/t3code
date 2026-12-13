@@ -21,7 +21,7 @@ import { useAppearancePreferences } from "../settings/appearance/AppearancePrefe
 import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { ModelEmblem, NeedsYes } from "./RoutedModelLabel";
 
-const MODEL_GAP = 48;
+const MODEL_GAP = 46;
 const OR_WIDTH = 16;
 
 /** Fork: the read-only page of FirstMate's model routing table, as on web. */
@@ -107,7 +107,7 @@ function RoutingMap({ board }: { readonly board: RoutingBoard }) {
                 ]
                   .filter(Boolean)
                   .join(", ")}
-                className="min-h-12 flex-row items-center gap-1.5 py-2 pe-1 active:opacity-60"
+                className="min-h-13 flex-row items-center gap-1.5 py-2 pe-1 active:opacity-60"
                 onPress={() =>
                   navigation.dispatch(StackActions.push("ModelRoutingDetail", { work: rule.work }))
                 }
