@@ -47,7 +47,7 @@ export function markdownSourceWords(lines: readonly string[], firstLine: number)
 // Comments, elements whose text a page never shows as its own (scripts, styles, a template's
 // inert copy, fallbacks a scripted frame skips), tags with their attributes, and declarations.
 const HTML_MARKUP =
-  /<!--[\s\S]*?(?:-->|$)|<(script|style|noscript|template|textarea|title|iframe|noembed|noframes)\b(?:[^>"']|"[^"]*"|'[^']*')*>[\s\S]*?(?:<\/\1\s*>|$)|<\/?[A-Za-z][^\s/>]*(?:[^>"']|"[^"]*"|'[^']*')*>|<[!?][^>]*>/gi;
+  /<!--[\s\S]*?(?:-->|$)|<(script|style|noscript|template|textarea|title|iframe|noembed|noframes)(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>[\s\S]*?(?:<\/\1\s*>|$)|<\/?[A-Za-z][^\s/>]*(?:[^>"']|"[^"]*"|'[^']*')*>|<[!?][^>]*>/gi;
 const LINE_BREAK = /\r\n|\r|\n/;
 const LINE_BREAKS = /\r\n|\r|\n/g;
 
@@ -94,18 +94,18 @@ function candidateAt(
   start: number,
   skipped: number,
 ): Candidate | null {
+  // A renumbered list or a label the app wrote may add a word; more than that is another passage.
+  const allowed = Math.max(1, Math.floor(selected.length / 4));
   let cursor = start;
   let missing = skipped;
   for (let index = skipped + 1; index < selected.length; index += 1) {
     const limit = Math.min(source.length - 1, cursor + GAP);
     let next = cursor + 1;
     while (next <= limit && !matchesAt(source[next]!.word, selected, index)) next += 1;
-    if (next > limit) missing += 1;
-    else cursor = next;
+    if (next <= limit) cursor = next;
+    else if (++missing > allowed) return null;
   }
   const matched = selected.length - missing;
-  // A renumbered list or a label the app wrote may add a word; more than that is another passage.
-  if (missing > Math.max(1, Math.floor(selected.length / 4))) return null;
   return { first: start, last: cursor, cost: missing * 4 + (cursor - start + 1 - matched) };
 }
 

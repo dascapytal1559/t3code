@@ -4507,15 +4507,16 @@ from the HTML."
   Cite, because react-native-webview's own items replace the system menu.
 - **Links:** a link to a local file (relative, `/…` or `file:`) opens
   that file in the panel, or the file screen on the phone, read from the page's
-  folder as a Markdown file's link is. `#…` links stay in the page and web
-  links behave as before.
+  folder as a Markdown file's link is. `#…` links, links the page's own script
+  handles, and web links behave as before.
 - **Lines:** the selected words are matched against the file's source with tags,
   comments and the insides of `script` and `style` skipped and entities decoded,
   using the text around the selection to pick between repeats. Text a page's own
   script draws is not in the source, so its quote names the whole file.
-- **Not there:** a keyboard shortcut for Cite inside the page; a page over the
-  5 MB the server buffers (it is served without the script, so neither Cite nor
-  file links work); a page whose text is too large to load whole (no Cite).
+- **Not there:** a keyboard shortcut for Cite inside the page; Cite in a page
+  over the 5 MB the server buffers (on the desktop it is served without the
+  script, so its file links do not open either; the phone does not load its
+  text); a page whose text is too large to load whole (no Cite).
 
 T3 cannot read inside the page: on the desktop it sits in a sandboxed frame
 with an opaque origin, and on the phone in a WebView. So the server appends a
@@ -4527,8 +4528,10 @@ own script can send the same reports, so the panel trusts them no further than
 the reader's own action: a selection shows Cite only while the frame has focus,
 and the menu or a file link opens only on a real click in the frame (user
 activation). At worst a page proposes a quote the reader must still cite, or
-opens a file of the same workspace in the viewer. The phone has no activation
-check, so the app records touches on the view that holds the page: a file link
+opens a file in the viewer: one of the workspace, or, by an absolute or `file:`
+path, one outside it, as a Markdown file's link can. On the desktop the click's
+activation lasts a few seconds and is not used up, so in that time the page
+can open more than one file. The phone has no activation check, so the app records touches on the view that holds the page: a file link
 opens only within a second of one, one file per touch, and only while that
 screen is in front.
 
@@ -4543,7 +4546,7 @@ mounted by `FileDocument` in `BrowserDocumentFrame.tsx` when
 and the `actions` prop of
 [WorkspaceFileWebPreview.tsx](../apps/mobile/src/features/files/WorkspaceFileWebPreview.tsx),
 wired in `ThreadFilesRouteScreen.tsx`, which also loads an HTML file's text to
-find a quote's lines.
+find a quote's lines, only where Cite is offered.
 
 Upstream: partly. Citing an agent's reply, and line comments from the source
 view ([#3115](https://github.com/pingdotgg/t3code/pull/3115)), are upstream's.

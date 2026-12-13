@@ -962,6 +962,7 @@ export function useThreadComposerState(input: {
     const compactBeforeSend =
       compactTokens !== null &&
       !freshContext &&
+      !startsFreshOnPick &&
       followUpDispatchMode === null &&
       appAtomRegistry.get(fullHistoryThreadKeysAtom)[threadKey] !== true &&
       resumeCompactionTokens(modelSelection, text, metadata.createdAt) !== null;

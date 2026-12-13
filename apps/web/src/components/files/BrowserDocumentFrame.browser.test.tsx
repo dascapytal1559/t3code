@@ -350,6 +350,7 @@ describe("BrowserDocumentFrame", () => {
       "<h1>Harbour report</h1>",
       "<p>The tide turns at dawn.</p>",
       '<p>Read <a href="../notes/plan.md">the plan</a> or <a href="#top">the top</a>.</p>',
+      '<p><a href="details" onclick="event.preventDefault()">Details</a></p>',
       "</body></html>",
     ].join("\n");
     using served = (() => {
@@ -392,6 +393,7 @@ describe("BrowserDocumentFrame", () => {
       .not.toBeInTheDocument();
 
     await frame.getByRole("link", { name: "the top" }).click();
+    await frame.getByRole("link", { name: "Details" }).click();
     await frame.getByRole("link", { name: "the plan" }).click();
     await vi.waitFor(() => expect(openFile).toHaveBeenCalledWith("../notes/plan.md"));
     expect(openFile).toHaveBeenCalledOnce();

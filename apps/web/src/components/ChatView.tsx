@@ -3237,14 +3237,10 @@ export default function ChatView(props: ChatViewProps) {
         ? []
         : freshSessionPending
           ? [freshSessionBannerItem(() => disarmFreshSession(routeThreadKey), messages)]
-          : modelBeforeWaitingPick !== null
+          : modelBeforeWaitingPick !== null && canOperateThread
             ? [
                 freshSessionBannerItem(
-                  () =>
-                    onProviderModelSelectStable(
-                      modelBeforeWaitingPick.instanceId,
-                      modelBeforeWaitingPick.model,
-                    ),
+                  () => onKeepSessionModelStable(modelBeforeWaitingPick),
                   messages,
                 ),
               ]
@@ -3561,6 +3557,7 @@ export default function ChatView(props: ChatViewProps) {
     getModelDisabledReason,
     handleRuntimeModeChangeStable,
     onEnvModeChangeStable,
+    onKeepSessionModelStable,
     onProviderModelSelectStable,
     onStartFromOriginChange,
     openProviderSetupStable,

@@ -24,6 +24,7 @@ import {
 import { AsyncResult } from "effect/reactivity";
 import * as Schema from "effect/Schema";
 import { videoMimeType } from "@t3tools/shared/video";
+import { MCP_APP_MAX_HTML_BYTES } from "@t3tools/shared/mcpApp";
 import {
   filePreviewKind,
   isWorkspaceBrowserPreviewPath,
@@ -758,6 +759,28 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
         : defaultViewMode(relativePath);
   const resolvedActiveMode =
     isVideoFile || isAudioFile || isEpubFile ? "preview" : canPreview ? activeMode : "source";
+  // Fork: a passage of the rendered Markdown or HTML page is cited into the thread the file was
+  // opened from.
+  const citedFile = useMemo(
+    () =>
+      environmentId !== null &&
+      threadId !== null &&
+      targetPath !== null &&
+      relativePath !== null &&
+      (isMarkdownPreviewFile(relativePath) || isCitableWebPage(relativePath))
+        ? { environmentId, path: targetPath }
+        : null,
+    [environmentId, threadId, targetPath, relativePath],
+  );
+  const fileCite = useFileCite(
+    // The quote goes to the thread this file was opened from, never another one on screen.
+    citedFile !== null &&
+      selectedThread?.id === threadId &&
+      selectedThread.environmentId === environmentId
+      ? selectedThread
+      : null,
+    citedFile,
+  );
   // Metadata is needed only to distinguish directories; file contents can load concurrently.
   const needsFileContents =
     needsWorkspaceFileContents({
@@ -766,10 +789,11 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
       activeMode: resolvedActiveMode,
     }) ||
     // Fork: a quote from a thread's page is placed by the page's source lines.
-    (threadId !== null &&
+    (fileCite !== null &&
       relativePath !== null &&
-      metadata.data?.kind !== "directory" &&
-      isCitableWebPage(relativePath));
+      isCitableWebPage(relativePath) &&
+      metadata.data?.kind === "file" &&
+      (metadata.data.byteLength ?? 0) <= MCP_APP_MAX_HTML_BYTES);
   const fileQuery = useEnvironmentQuery(
     canReadFiles &&
       environmentId !== null &&
@@ -896,28 +920,6 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
     // One selectable view lays out the whole text; past the 1 MB preview that stalls.
     fileContents.length <= 1024 * 1024;
   const selectingText = canSelectText && textSelectionPath === relativePath;
-  // Fork: a passage of the rendered Markdown or HTML page is cited into the thread the file was
-  // opened from.
-  const citedFile = useMemo(
-    () =>
-      environmentId !== null &&
-      threadId !== null &&
-      targetPath !== null &&
-      relativePath !== null &&
-      (isMarkdownPreviewFile(relativePath) || isCitableWebPage(relativePath))
-        ? { environmentId, path: targetPath }
-        : null,
-    [environmentId, threadId, targetPath, relativePath],
-  );
-  const fileCite = useFileCite(
-    // The quote goes to the thread this file was opened from, never another one on screen.
-    citedFile !== null &&
-      selectedThread?.id === threadId &&
-      selectedThread.environmentId === environmentId
-      ? selectedThread
-      : null,
-    citedFile,
-  );
   const citingHere = fileCite?.citing === true && resolvedActiveMode === "preview";
   const [citeDockHeight, setCiteDockHeight] = useState(0);
 

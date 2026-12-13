@@ -28,6 +28,13 @@ describe("citedHtmlLines", () => {
       endLine: 8,
     });
     expect(lines("The harbour & the quay")).toEqual({ startLine: 5, endLine: 5 });
+    expect(
+      citedHtmlLines({
+        source: "<title-card>Harbour</title-card>\n<p>The tide turns at dawn.</p>",
+        text: "The tide turns at dawn.",
+        context: null,
+      }),
+    ).toEqual({ startLine: 2, endLine: 2 });
   });
 
   it("tells a repeated passage apart by the text around it", () => {

@@ -177,7 +177,8 @@ function adjacentModelPickerProvider(input: {
 const EMPTY_MODEL_JUMP_LABELS = new Map<string, string>();
 const MODEL_LIST_ESTIMATED_ITEM_SIZE = 32;
 // Rendered heights in `--spacing` units. Chrome is the search box and list padding, plus a 1px border.
-const ROW_UNITS = 7;
+// A row is as tall as ComboboxItem: 8 units below the `sm` breakpoint, 7 from it.
+const ROW_UNITS_CLASS = "[--model-row-units:8] sm:[--model-row-units:7]";
 const ROW_SEPARATOR_UNITS = 0.5;
 const LIST_CHROME_UNITS = 14.5;
 
@@ -660,14 +661,10 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   const isLocked = lockedProvider !== null;
   const isSearching = searchQuery.trim().length > 0;
   // Fit the tallest tab so switching tabs never resizes the popup and moves the rail under the cursor.
-  const tallestTabUnits = (() => {
-    const unitsByTab = new Map<ProviderInstanceId | "favorites", number>();
+  const tallestTabRows = (() => {
+    const rowsByTab = new Map<ProviderInstanceId | "favorites", number>();
     const addRow = (tab: ProviderInstanceId | "favorites") => {
-      const previous = unitsByTab.get(tab);
-      unitsByTab.set(
-        tab,
-        previous === undefined ? ROW_UNITS : previous + ROW_SEPARATOR_UNITS + ROW_UNITS,
-      );
+      rowsByTab.set(tab, (rowsByTab.get(tab) ?? 0) + 1);
     };
     const tabsWithLegacyRow = new Set<ProviderInstanceId>();
     for (const model of flatModels) {
@@ -684,8 +681,10 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     for (const [instanceId, subProviders] of subProvidersByInstance) {
       for (const _subProvider of subProviders) addRow(instanceId);
     }
-    return Math.max(0, ...unitsByTab.values());
+    return Math.max(0, ...rowsByTab.values());
   })();
+  const tallestTabFixedUnits =
+    Math.max(0, tallestTabRows - 1) * ROW_SEPARATOR_UNITS + LIST_CHROME_UNITS;
   const lockedDisabledInstanceIds = (() => {
     if (!isLocked) {
       return undefined;
@@ -991,7 +990,9 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
         ref={pickerContentRef}
         className={cn(
           "relative flex w-screen max-w-90 flex-row overflow-hidden",
-          props.docked ? "max-sm:h-56 max-sm:w-full max-sm:max-w-none" : "max-h-86.5",
+          props.docked
+            ? "max-sm:h-56 max-sm:w-full max-sm:max-w-none"
+            : ["max-h-86.5", ROW_UNITS_CLASS],
         )}
         // Docked, the popup sets the height; a minimum here would overflow short windows.
         style={
@@ -1000,7 +1001,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
             : isSearching
               ? { height: searchHeight }
               : {
-                  minHeight: `min(calc(var(--spacing) * ${tallestTabUnits + LIST_CHROME_UNITS} + 1px), calc(var(--spacing) * 86.5))`,
+                  minHeight: `min(calc(var(--spacing) * (${tallestTabRows} * var(--model-row-units) + ${tallestTabFixedUnits}) + 1px), calc(var(--spacing) * 86.5))`,
                 }
         }
         data-model-picker-content="true"

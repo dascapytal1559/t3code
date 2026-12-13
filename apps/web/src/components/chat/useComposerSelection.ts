@@ -246,6 +246,16 @@ export function useComposerSelection(input: ComposerSelectionInput) {
     if (options?.focusComposer !== false) scheduleComposerFocus();
   };
   const onProviderModelSelectStable = useStableCallback(onProviderModelSelect);
+  // Taking back a waiting pick restores the session's own selection, options included.
+  const onKeepSessionModel = (selection: ModelSelection) => {
+    cancelHeldComposerSend(composerTargetKey(composerDraftTarget));
+    setComposerDraftModelSelection(composerDraftTarget, selection, {
+      explicit: true,
+      replaceOptions: true,
+    });
+    if (!isLocalDraftThread) applyThreadModelPick(composerDraftTarget);
+  };
+  const onKeepSessionModelStable = useStableCallback(onKeepSessionModel);
   const onEnvModeChange = (mode: DraftThreadEnvMode) => {
     if (multipleModelSelections !== null) return;
     cancelHeldComposerSend(composerTargetKey(composerDraftTarget));
@@ -293,6 +303,7 @@ export function useComposerSelection(input: ComposerSelectionInput) {
     getModelDisabledReason,
     handleRuntimeModeChangeStable,
     onEnvModeChangeStable,
+    onKeepSessionModelStable,
     onProviderModelSelectStable,
     onStartFromOriginChange,
     openProviderSetupStable,

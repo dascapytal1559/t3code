@@ -538,7 +538,7 @@ function OptionSwitchRow(props: {
 
 function NoEffortRow() {
   return (
-    <div className="flex h-7 items-center px-2 text-muted-foreground text-sm">
+    <div className="flex h-7 items-center px-2 text-muted-foreground text-sm max-sm:h-8">
       <T>No effort levels</T>
     </div>
   );
@@ -572,7 +572,7 @@ export function ComposerEffortColumn(props: { traits: TraitsSelectionInput | nul
           </span>
         </div>
       </div>
-      {/* pt-2.5 puts the first level on the same line as the first model. */}
+      {/* pt-2 puts the first level on the same line as the first model. */}
       <div
         className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain px-2 pt-2 pb-1.5"
         // Capture, so Up and Down on an option row move rows instead of opening its menu.
