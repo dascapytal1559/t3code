@@ -5121,7 +5121,7 @@ lines in upstream's files are the ones a merge can drop:
   and `work.subscribe` (`WS_METHODS` and `WsWorkSubscribeRpc`) in `rpc.ts`;
 - client runtime: `workSubscribe` in `rpc/client.ts` and `workPage` in
   `state/server.ts`;
-- server: `WorkRestartLive.layer` and `layerWorkAttemptsUnoffered` with
+- server: `WorkRestartLive.layer` and `WorkAttempts.layerUnoffered` with
   `WorkRecord.layer`, and `WorkSeatLive.layer`, in `server.ts`,
   `waitingOnAnswer` in `RestartContinuation.ts`, which the pass shares with
   T3's own continuation, the `work.subscribe` handler in `ws.ts`, its scope in
