@@ -33,22 +33,19 @@ describe("Spec: Provider Runtime Recovery", () => {
     },
   );
 
-  it.effect("preserves async message-backed questions across startup and shutdown recovery", () => {
+  it.effect("closes a stored question on startup, since nothing can answer it", () => {
     const t1 = Thread.ref("recovery-async-question");
     return story(
       Story.runningTurn(t1, "ask async question"),
       Story.emit(Provider.userInputRequest(t1, { id: "async-q-1", responseMode: "message" })),
       Story.emit(Provider.turnCompleted(t1)),
 
-      // Both shutdown and startup recovery keep async message-backed questions pending.
-      Story.reconcile("shutdown"),
-      Story.advance("1 second"),
       Story.reconcile("startup"),
       Story.projection(t1, (p) => {
         const question = p.runtimeRequests.find((req) => req.id === "async-q-1");
         assert.isDefined(question);
-        assert.equal(question.status, "pending");
-        assert.equal(question.responseCapability.type, "message");
+        assert.equal(question.status, "expired");
+        assert.equal(question.responseCapability.type, "not_resumable");
       }),
     );
   });

@@ -88,7 +88,10 @@ const openOn = Effect.fn("openOn")(function* (instance: ProviderInstance) {
 
 it.effect("refuses a session only when a fresh probe still rates the version broken", () =>
   Effect.gen(function* () {
-    const opened = { ...personalAdapter, openSession: () => Effect.succeed({} as never) };
+    const opened = {
+      ...personalAdapter,
+      openSession: () => Effect.succeed({ events: Stream.empty } as never),
+    };
     const refused = yield* openOn(makeInstance(personalId, opened, "0.100.0"));
     assert.include(JSON.stringify(refused), "0.100.0 does not work with this T3 Code release");
     // Updated since the last probe.

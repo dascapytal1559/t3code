@@ -33,10 +33,7 @@ import {
 } from "@t3tools/client-runtime/work-log/presentation";
 import type { ThreadCheckpointSummary } from "@t3tools/client-runtime/state/thread-checkpoints";
 import type { ThreadHistoryGapSeam } from "@t3tools/client-runtime/state/threads";
-import type {
-  ThreadPendingApproval,
-  ThreadPendingUserInput,
-} from "@t3tools/client-runtime/state/thread-requests";
+import type { ThreadPendingApproval } from "@t3tools/client-runtime/state/thread-requests";
 import type { ThreadRunSummary, ThreadRuntimeSummary } from "@t3tools/client-runtime/state/shell";
 import { threadRuntimeHasInterruptibleRun } from "@t3tools/client-runtime/state/thread-execution";
 import {
@@ -97,7 +94,6 @@ export interface WorkLogEntry {
 }
 
 export type PendingApproval = ThreadPendingApproval;
-export type PendingUserInput = ThreadPendingUserInput;
 
 export type TimelineAttempt = Pick<
   OrchestrationV2RunAttempt,
@@ -231,12 +227,6 @@ export function derivePendingApprovals(
   approvals: ReadonlyArray<ThreadPendingApproval>,
 ): ThreadPendingApproval[] {
   return [...approvals].toSorted((left, right) => left.createdAt.localeCompare(right.createdAt));
-}
-
-export function derivePendingUserInputs(
-  inputs: ReadonlyArray<ThreadPendingUserInput>,
-): ThreadPendingUserInput[] {
-  return [...inputs].toSorted((left, right) => left.createdAt.localeCompare(right.createdAt));
 }
 
 export type TaskListPlan = Extract<OrchestrationV2PlanArtifact, { readonly kind: "todo_list" }>;

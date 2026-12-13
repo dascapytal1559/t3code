@@ -12,7 +12,6 @@ import {
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
-import { queuedRunEditBlockedReason } from "@t3tools/client-runtime/queued-run-edit";
 import { ScrollToEndButton, WorkspaceFileDropOverlay } from "./chat/TimelineOverlays";
 import { usePasteToFocusComposer } from "./chat/usePasteToFocusComposer";
 import { useFocusComposerOnThreadOpen } from "./chat/useFocusComposerOnThreadOpen";
@@ -851,7 +850,6 @@ export default function ChatView(props: ChatViewProps) {
     const draft = store.getComposerDraft(composerDraftTarget);
     return draft ? composerDraftHasUserContent({ ...draft, prompt: "" }) : false;
   });
-  const setComposerDraftPrompt = useComposerDraftStore((store) => store.setPrompt);
   const setDraftThreadContext = useComposerDraftStore((store) => store.setDraftThreadContext);
   const composerImagesRef = useRef<ComposerImageAttachment[]>([]);
   const composerFilesRef = useRef<ComposerFileAttachment[]>([]);
@@ -1636,7 +1634,6 @@ export default function ChatView(props: ChatViewProps) {
   const supportsPullRequests = serverConfig !== null;
   const attachmentEnvironmentConfig = environmentById.get(environmentId)?.serverConfig ?? null;
   const attachmentUploadsCapabilityKnown = attachmentEnvironmentConfig !== null;
-  const supportsQuestionAttachments = attachmentEnvironmentConfig !== null;
   const supportsAttachmentUploads = attachmentEnvironmentConfig !== null;
   const maxFileAttachmentBytes = environmentFileAttachmentBytes(
     attachmentEnvironmentConfig,
@@ -1738,27 +1735,13 @@ export default function ChatView(props: ChatViewProps) {
   });
   const {
     pendingApprovals,
-    pendingUserInputs,
     activePendingApproval,
-    activePendingUserInput,
-    activePendingIsResponding,
     respondingRequestIds,
     onRespondToApproval: onRespondToApprovalStable,
-    onDismissUserInput: onDismissUserInputStable,
-    onSelectActivePendingUserInputOption: onSelectActivePendingUserInputOptionStable,
-    onChangeActivePendingUserInputCustomAnswer,
-    onAdvanceActivePendingUserInput,
-    onAdvanceActivePendingUserInputStable,
-    onPreviousActivePendingUserInputQuestion: onPreviousActivePendingUserInputQuestionStable,
   } = usePendingThreadRequests({
     environmentId,
     activeThreadId,
     serverProjection,
-    supportsQuestionAttachments,
-    composerDraftTarget,
-    setComposerDraftPrompt,
-    promptRef,
-    composerRef,
     setThreadError,
   });
   const [heldApprovalRequestIds, setHeldApprovalRequestIds] = useState<ReadonlySet<string>>(
@@ -1767,7 +1750,7 @@ export default function ChatView(props: ChatViewProps) {
   const onHeldRequestIdsChange = useStableCallback((requestIds: ReadonlySet<string>) => {
     setHeldApprovalRequestIds((current) => (shallow(current, requestIds) ? current : requestIds));
   });
-  // Answering an approval or question on any client resumes quota spending, so include it in the key.
+  // Answering an approval on any client resumes quota spending, so include it in the key.
   const usageLimitsKey =
     activeProviderInstanceId === null || (isServerThread && activeThread === undefined)
       ? null
@@ -1775,7 +1758,7 @@ export default function ChatView(props: ChatViewProps) {
           routeThreadKey,
           activeProviderInstanceId,
           activeThread?.latestRun?.runId ?? "",
-          activePendingApproval?.requestId ?? activePendingUserInput?.requestId ?? "",
+          activePendingApproval?.requestId ?? "",
         ].join(":");
   const {
     banner: usageLimitsBanner,
@@ -1812,7 +1795,6 @@ export default function ChatView(props: ChatViewProps) {
       serverProjection?.messages.findLast((message) => message.role === "user")?.id ?? null,
     phase,
     activePendingApproval: activePendingApproval?.requestId ?? null,
-    activePendingUserInput: activePendingUserInput?.requestId ?? null,
     threadError,
   });
   const optimisticCompactionMessage = optimisticUserMessages.at(-1);
@@ -2181,9 +2163,8 @@ export default function ChatView(props: ChatViewProps) {
   // Provider-native subagents cannot take messages; approvals and questions go to the top-level parent.
   const showProviderSubagentBar = isProviderSubagent;
   const composerMounted = !showProviderSubagentBar;
-  // FirstMate steers its workers, so a worker shows no composer unless it is asking the user something.
-  const crewComposerHidden =
-    isCrewThread && activePendingApproval === null && pendingUserInputs.length === 0;
+  // FirstMate steers its workers, so a worker shows no composer unless it is asking for an approval.
+  const crewComposerHidden = isCrewThread && activePendingApproval === null;
   const providerSubagentModels = selectedProviderEntry?.models ?? EMPTY_PROVIDER_MODELS;
   // Providers can report dated model ids or aliases.
   const providerSubagentModelSlug = selectedProviderEntry
@@ -2975,7 +2956,6 @@ export default function ChatView(props: ChatViewProps) {
     pendingBackgroundTasks,
     turnItems: serverProjection?.turnItems ?? EMPTY_TURN_ITEMS,
     activePendingApproval,
-    activePendingUserInput,
     localCheckoutBranchMismatch,
     gitStatusQuery,
     nowMinute,
@@ -3031,8 +3011,7 @@ export default function ChatView(props: ChatViewProps) {
     isPreparingWorktree ||
     activeEnvironmentUnavailable ||
     feedbackUploading ||
-    pendingApprovals.length > 0 ||
-    pendingUserInputs.length > 0;
+    pendingApprovals.length > 0;
   // A typed /compact queues behind a running turn, so only the immediate compaction waits for idle.
   const compactDisabled = compactThreadUnavailable || isWorking || missingWorkspace !== null;
   const compactDisabledReason = compactDisabled
@@ -3048,7 +3027,7 @@ export default function ChatView(props: ChatViewProps) {
   const startsNewSession = activeThreadShell != null && isPinnedAgentThread(activeThreadShell);
   const startNewSessionDisabledReason = !canOperateThread
     ? gt`This connection cannot change threads.`
-    : isWorking || pendingApprovals.length > 0 || pendingUserInputs.length > 0
+    : isWorking || pendingApprovals.length > 0
       ? gt`This agent is busy. Start a new session once its turn ends.`
       : activeEnvironmentUnavailable || threadDetailLoading || isRevertingCheckpoint
         ? gt`Starting a new session is unavailable right now`
@@ -3133,12 +3112,9 @@ export default function ChatView(props: ChatViewProps) {
       return next;
     });
   };
-  // While a question, approval or queued edit owns the composer, its text belongs to that, not the next send.
+  // While an approval or queued edit owns the composer, its text belongs to that, not the next send.
   const freshSessionCommandAvailable =
-    freshSessionAvailable &&
-    activePendingApproval === null &&
-    pendingUserInputs.length === 0 &&
-    !queuedRunEdit.isEditing;
+    freshSessionAvailable && activePendingApproval === null && !queuedRunEdit.isEditing;
   const composerDraftTargetKey = composerTargetKey(composerDraftTarget);
   const composerSendHeld = useComposerSendHeld(composerDraftTargetKey);
   const cancelHeldSendStable = useStableCallback(() => {
@@ -3183,7 +3159,7 @@ export default function ChatView(props: ChatViewProps) {
           resetAt: serverRuntime?.usageLimitResetAt ?? null,
           stoppedAt: limitRecoveryRun.completedAt ?? activeThreadShell.updatedAt,
           settled: activeThreadShell.settledOverride === "settled",
-          requestPending: pendingApprovals.length > 0 || pendingUserInputs.length > 0,
+          requestPending: pendingApprovals.length > 0,
           recovery: activeThreadShell.limitRecovery ?? null,
           snoozedUntil: activeThreadShell.snoozedUntil,
           timestampFormat,
@@ -3358,10 +3334,9 @@ export default function ChatView(props: ChatViewProps) {
         isInSideChatPane(activeElement) === embedded,
       draftThreadRoute: routeKind === "draft",
       turnRunning: phase === "running" || phase === "connecting",
-      // A queued-message edit, question answer, active dictation, or resolving attachment owns the composer.
+      // A queued-message edit, active dictation, or resolving attachment owns the composer.
       composerEmpty:
         !queuedRunEdit.isEditing &&
-        pendingUserInputs.length === 0 &&
         !composerHasNonPromptContent &&
         countPreparingComposerImages(composerDraftTargetKey) === 0 &&
         !pendingDraftWork.has(composerDraftTargetKey) &&
@@ -3684,8 +3659,6 @@ export default function ChatView(props: ChatViewProps) {
     readPendingEnvironmentChange,
     pendingApprovals,
     respondingRequestIds,
-    activePendingUserInput,
-    onAdvanceActivePendingUserInput,
     onRespondToApproval: onRespondToApprovalStable,
     beginLocalDispatch,
     resetLocalDispatch,
@@ -3848,10 +3821,6 @@ export default function ChatView(props: ChatViewProps) {
           optimisticMessages={optimisticUserMessages}
           editingRunId={queuedRunEdit.editingRunId}
           workspaceMissing={missingWorkspace !== null}
-          editBlockedReason={queuedRunEditBlockedReason(
-            { openQuestionCount: pendingUserInputs.length },
-            messages,
-          )}
           onEditQueuedRun={isCrewThread ? null : queuedRunEdit.beginEdit}
           onCancelEdit={queuedRunEdit.cancelEdit}
           timestampFormat={timestampFormat}
@@ -3875,7 +3844,6 @@ export default function ChatView(props: ChatViewProps) {
     clientSettingsHydrated &&
     !needsLoadBalancing &&
     !activeEnvironmentUnavailable &&
-    !activePendingUserInput &&
     !feedbackUploading;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- switches the draft to local mode, then resends the waiting message once sending is idle
   useEffect(() => {
@@ -4292,15 +4260,12 @@ export default function ChatView(props: ChatViewProps) {
                   awaitingUser={
                     activePendingApproval !== null
                       ? "approval"
-                      : activePendingUserInput !== null ||
-                          // A secret request has no runtime request; the shell carries it.
-                          activeThreadShell?.hasPendingUserInput === true
+                      : // A secret request has no runtime request; the shell carries it.
+                        activeThreadShell?.hasPendingUserInput === true
                         ? "input"
                         : null
                   }
-                  awaitingRequestId={
-                    activePendingApproval?.requestId ?? activePendingUserInput?.requestId ?? null
-                  }
+                  awaitingRequestId={activePendingApproval?.requestId ?? null}
                   activeTurnStartedAt={activeWorkStartedAt}
                   providerStartingLabel={
                     providerStartingRun?.providerStartingLabelMsg
@@ -4519,7 +4484,6 @@ export default function ChatView(props: ChatViewProps) {
                                 environmentId={environmentId}
                                 attachmentUploadsCapabilityKnown={attachmentUploadsCapabilityKnown}
                                 supportsAttachmentUploads={supportsAttachmentUploads}
-                                supportsQuestionAttachments={supportsQuestionAttachments}
                                 maxFileAttachmentBytes={maxFileAttachmentBytes}
                                 routeKind={routeKind}
                                 routeThreadRef={routeThreadRef}
@@ -4595,9 +4559,6 @@ export default function ChatView(props: ChatViewProps) {
                                 activePendingApproval={activePendingApproval}
                                 pendingApprovals={pendingApprovals}
                                 onHeldRequestIdsChange={onHeldRequestIdsChange}
-                                pendingUserInputs={pendingUserInputs}
-                                activePendingIsResponding={activePendingIsResponding}
-                                respondingRequestIds={respondingRequestIds}
                                 runtimeMode={runtimeMode}
                                 defaultRuntimeMode={defaultRuntimeMode}
                                 lockedProvider={modelPickerLockedProvider}
@@ -4650,19 +4611,6 @@ export default function ChatView(props: ChatViewProps) {
                                 captureDetachedSend={captureDetachedSend}
                                 onResume={onComposerResumeStable}
                                 onInterrupt={onInterruptStable}
-                                onSelectActivePendingUserInputOption={
-                                  onSelectActivePendingUserInputOptionStable
-                                }
-                                onAdvanceActivePendingUserInput={
-                                  onAdvanceActivePendingUserInputStable
-                                }
-                                onDismissActivePendingUserInput={onDismissUserInputStable}
-                                onPreviousActivePendingUserInputQuestion={
-                                  onPreviousActivePendingUserInputQuestionStable
-                                }
-                                onChangeActivePendingUserInputCustomAnswer={
-                                  onChangeActivePendingUserInputCustomAnswer
-                                }
                                 onProviderModelSelect={onProviderModelSelectStable}
                                 onOpenProviderSetup={openProviderSetupStable}
                                 getModelDisabledReason={getModelDisabledReason}

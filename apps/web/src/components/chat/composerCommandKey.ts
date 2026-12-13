@@ -43,7 +43,6 @@ export function composerCommandKeyHandler(input: {
   readonly canSteer: boolean;
   readonly followUpBehavior: ChatComposerProps["settings"]["followUpBehavior"];
   readonly isSoftwareKeyboardOpen: boolean;
-  readonly isLiteralPendingAnswer: boolean;
   readonly readPromptHistory: ChatComposerProps["readPromptHistory"];
   readonly canRecallPromptHistory: (targetKey: string, edge: "start" | "end") => boolean;
   readonly pendingPromptHistoryRef: RefObject<{ targetKey: string } | null>;
@@ -101,7 +100,6 @@ export function composerCommandKeyHandler(input: {
     canSteer,
     followUpBehavior,
     isSoftwareKeyboardOpen,
-    isLiteralPendingAnswer,
     readPromptHistory,
     canRecallPromptHistory,
     pendingPromptHistoryRef,
@@ -213,7 +211,7 @@ export function composerCommandKeyHandler(input: {
     event: KeyboardEvent,
     listEdit: (value: string, start: number, end: number) => ComposerListEdit | null,
   ): boolean => {
-    if (!composerRichTextEnabled || isLiteralPendingAnswer || event.isComposing) return false;
+    if (!composerRichTextEnabled || event.isComposing) return false;
     const selection = composerEditorRef.current?.readSelectionRange();
     const snapshot = readComposerSnapshot();
     if (!selection || selection.start !== selection.end || snapshot.value !== promptRef.current) {
@@ -244,13 +242,12 @@ export function composerCommandKeyHandler(input: {
     }
     // Only menu-navigation keys need the pre-edit trigger; ordinary typing updates suggestions post-edit.
     const trigger =
-      !isLiteralPendingAnswer &&
-      (key === "Escape" ||
-        key === "ArrowDown" ||
-        key === "ArrowUp" ||
-        key === "Enter" ||
-        key === "Tab" ||
-        key === "ArrowRight")
+      key === "Escape" ||
+      key === "ArrowDown" ||
+      key === "ArrowUp" ||
+      key === "Enter" ||
+      key === "Tab" ||
+      key === "ArrowRight"
         ? resolveActiveComposerTrigger().trigger
         : null;
     const menuIsActive = trigger !== null;

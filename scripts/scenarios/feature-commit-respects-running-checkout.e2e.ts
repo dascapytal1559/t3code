@@ -5,6 +5,7 @@ import * as Stream from "effect/Stream";
 
 import { T3_HOME } from "../e2e.config.ts";
 import { run } from "./shell.ts";
+import { withSupervisedThreads } from "./supervised-mode.ts";
 import { rpcClient, runPromise, test, WEB } from "./t3.ts";
 
 test(
@@ -28,7 +29,7 @@ test(
                   ? event.payload.providers
                   : [];
             const replay = providers.find((provider) => provider.instanceId === "devReplay");
-            return ["multi-turn", "question"].every((slug) =>
+            return ["multi-turn", "approval"].every((slug) =>
               replay?.models.some((model) => model.slug === slug),
             );
           }),
@@ -42,13 +43,15 @@ test(
       title: "Commit here",
       messages: ["Start"],
     });
-    const running = await t3.thread({
-      project,
-      title: "Waiting for input",
-      messages: ["Ask me a question"],
-      model: "question",
+    await withSupervisedThreads(async () => {
+      const running = await t3.thread({
+        project,
+        title: "Waiting for approval",
+        messages: ["Write the probe file"],
+        model: "approval",
+      });
+      await t3.open(running);
     });
-    await t3.open(running);
     await screen.getByRole("button", "Stop generation").waitFor();
     await runPromise(
       Effect.flatMap(FileSystem.FileSystem, (fs) =>
@@ -64,6 +67,6 @@ test(
     await screen.getByText(/^Committed [0-9a-f]+$|^Action failed$/).waitFor();
     await app.screenshot("checkout-after-feature-commit");
     expect((await git("branch", "--show-current")).stdout.trim()).toBe("main");
-    await screen.getByText(/'Waiting for input' is still working in this checkout/).waitFor();
+    await screen.getByText(/'Waiting for approval' is still working in this checkout/).waitFor();
   },
 );

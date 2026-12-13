@@ -13,6 +13,7 @@ import * as Scope from "effect/Scope";
 import * as ModelManifest from "../provider/ModelManifest.ts";
 import { brokenRuntimeError } from "../provider/providerCompatibility.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
+import { withQuestionsInChat } from "./questionsInChat.ts";
 import { ProviderAdapterDriverCreateError } from "@t3tools/provider-core/server/adapterDriver";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 
@@ -106,7 +107,10 @@ export const layerFromProviderInstanceRegistry: Layer.Layer<
                     if (refused) refused = yield* refuseBroken(yield* instance.snapshot.refresh);
                     if (refused) return yield* refused;
                   }
-                  if (!auth) return yield* adapter.openSession(input);
+                  const opened = adapter
+                    .openSession(input)
+                    .pipe(Effect.flatMap(withQuestionsInChat));
+                  if (!auth) return yield* opened;
                   const binding = auth.credentialBinding;
                   const related = binding
                     ? (yield* instances.listInstances).filter(
@@ -130,7 +134,7 @@ export const layerFromProviderInstanceRegistry: Layer.Layer<
                     ProviderAdapter.ProviderAdapterV2SessionRuntime,
                     ProviderAdapter.ProviderAdapterV2Error | ProviderSetupError,
                     Scope.Scope
-                  > = adapter.openSession(input);
+                  > = opened;
                   // Shared credential changes must interrupt a peer's startup too.
                   for (const peer of related) {
                     if (peer.auth?.withAccess) admitted = peer.auth.withAccess(admitted);

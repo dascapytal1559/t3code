@@ -1,7 +1,7 @@
 import { PROVIDER_SEND_TURN_MAX_INPUT_CHARS } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { isComposerSubmissionBlocked, submitComposerDraft } from "./composerSubmission";
+import { submitComposerDraft } from "./composerSubmission";
 
 describe("submitComposerDraft", () => {
   it("keeps an oversized draft editable and sends a corrected follow-up", () => {
@@ -13,7 +13,6 @@ describe("submitComposerDraft", () => {
     const submit = () => {
       const result = submitComposerDraft({
         prompt: draft,
-        submissionTarget: "provider-turn",
         event: { preventDefault },
         onSend: () => {
           dispatchedDrafts.push(draft);
@@ -43,31 +42,11 @@ describe("submitComposerDraft", () => {
 
     const result = submitComposerDraft({
       prompt: "Sendable raw draft",
-      submissionTarget: "provider-turn",
       event: { preventDefault },
       onSend: () => false,
     });
 
     expect(result).toEqual({ validationMessage: null, didDispatch: false });
     expect(preventDefault).toHaveBeenCalledOnce();
-  });
-});
-
-describe("isComposerSubmissionBlocked", () => {
-  const sendBlocked = {
-    noProviderAvailable: true,
-    sendDisabledReason: "Messages loading",
-    attachmentBlockReason: null,
-    environmentUnavailable: false,
-  };
-
-  // regression: #9318
-  it("lets a pending answer through while provider-turn sends are blocked", () => {
-    expect(
-      isComposerSubmissionBlocked({ ...sendBlocked, submissionTarget: "pending-user-input" }),
-    ).toBe(false);
-    expect(isComposerSubmissionBlocked({ ...sendBlocked, submissionTarget: "provider-turn" })).toBe(
-      true,
-    );
   });
 });

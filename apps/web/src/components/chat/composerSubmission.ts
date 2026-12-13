@@ -9,7 +9,6 @@ type ComposerSubmitEvent = { preventDefault: () => void };
 type ComposerSubmissionInput = {
   prompt: string;
   providerInput?: string;
-  submissionTarget: "provider-turn" | "pending-user-input";
 };
 
 export function getComposerPromptLengthValidationMessage(
@@ -40,23 +39,14 @@ export function getComposerSubmissionValidationMessage(
   options: ComposerSubmissionInput,
   resolve: MessageResolver = m,
 ): string | null {
-  return options.submissionTarget === "provider-turn"
-    ? getComposerPromptLengthValidationMessage(options.providerInput ?? options.prompt, resolve)
-    : null;
+  return getComposerPromptLengthValidationMessage(options.providerInput ?? options.prompt, resolve);
 }
 
-// Answering a question responds to the open request instead of starting a provider turn, so
-// provider and turn-send state must not block it. Its own attachments and connection still do.
 export function isComposerSubmissionBlocked(input: {
-  submissionTarget: ComposerSubmissionInput["submissionTarget"];
   noProviderAvailable: boolean;
   sendDisabledReason: string | null;
-  attachmentBlockReason: string | null;
-  environmentUnavailable: boolean;
 }): boolean {
-  return input.submissionTarget === "pending-user-input"
-    ? input.attachmentBlockReason !== null || input.environmentUnavailable
-    : input.noProviderAvailable || input.sendDisabledReason !== null;
+  return input.noProviderAvailable || input.sendDisabledReason !== null;
 }
 
 export function submitComposerDraft(

@@ -381,7 +381,6 @@ export async function removeDocumentPickerCacheFiles(uris: ReadonlyArray<string>
 export async function pickComposerFiles(input: {
   readonly existingCount: number;
   readonly maxBytes?: number;
-  readonly acceptSelection?: () => boolean;
 }): Promise<{
   readonly files: ReadonlyArray<DraftComposerAttachment>;
   readonly error: string | null;
@@ -416,10 +415,6 @@ export async function pickComposerFiles(input: {
 
   const stagedUris = result.assets.map((asset) => asset.uri);
   try {
-    if (input.acceptSelection?.() === false) {
-      return { files: [], error: null };
-    }
-
     const maxBytes = clampFileAttachmentUploadBytes(
       input.maxBytes ?? PROVIDER_SEND_TURN_MAX_FILE_BYTES,
     );
@@ -529,7 +524,6 @@ export async function pickComposerMedia(input: {
   readonly existingCount: number;
   readonly source?: ComposerMediaSource;
   readonly maxVideoBytes?: number;
-  readonly acceptSelection?: () => boolean;
 }): Promise<{
   readonly attachments: ReadonlyArray<DraftComposerAttachment>;
   readonly error: string | null;
@@ -596,10 +590,6 @@ export async function pickComposerMedia(input: {
   }
   const takenAt = input.source === "camera" ? new Date() : null;
   try {
-    if (input.acceptSelection?.() === false) {
-      return { attachments: [], error: null };
-    }
-
     const attachments: DraftComposerAttachment[] = [];
     let error: string | null = null;
 

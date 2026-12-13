@@ -17,17 +17,12 @@ import {
 import {
   type ComposerFileAttachment,
   type ComposerImageAttachment,
-  type DraftId,
   composerFileMatchesReattachMarker,
   composerFileNeedsReattach,
-  composerTargetKey,
   useComposerDraftStore,
 } from "../../composerDraftStore";
 import { type ComposerPromptEditorHandle } from "../ComposerPromptEditorTiptap";
-import type { PendingUserInputProgress } from "../../pendingUserInput";
 import type { ComposerAttachmentInsertion } from "../composerAttachmentInsertion";
-import { type PendingUserInput } from "../../session-logic";
-import { changeQuestionAttachmentPreparation } from "../../questionAttachments";
 import {
   classifyComposerAttachmentFile,
   composerFileAttachmentMimeType,
@@ -56,13 +51,11 @@ import {
 import { requestConfirmDialog } from "~/confirmDialog";
 import { toastManager } from "../ui/toast";
 import type { RefObject } from "react";
-import { serializeComposerImages } from "./composerImagePersistence";
 import {
   addPreparingComposerImages,
   getPreparingComposerImages,
   isPreparingComposerImage,
   joinPreparedImagesToDraft,
-  movedPreparingImageThread,
   removePreparingComposerImages,
 } from "./preparingComposerImages";
 
@@ -79,15 +72,9 @@ export interface LocalFilePathFallbackEntry {
  */
 export function useComposerAttachmentIntake(input: {
   readonly activeThreadId: ChatComposerProps["activeThreadId"];
-  readonly activePendingProgress: PendingUserInputProgress | null;
-  readonly activePendingIsResponding: boolean;
-  readonly pendingUserInputs: ReadonlyArray<PendingUserInput>;
-  readonly supportsQuestionAttachments: boolean;
-  readonly isLiteralPendingAnswer: boolean;
   readonly projectSelectionRequired: boolean;
-  readonly questionAttachmentTarget: DraftId | null;
   readonly attachmentTargetKey: string;
-  readonly attachmentDraftTarget: ChatComposerProps["composerDraftTarget"];
+  readonly composerDraftTarget: ChatComposerProps["composerDraftTarget"];
   readonly fileStagingLimit: number | null;
   /** Attachments the message keeps outside the draft, such as a queued message's while it is edited. */
   readonly existingAttachmentNames?: ReadonlyArray<string> | undefined;
@@ -132,15 +119,9 @@ export function useComposerAttachmentIntake(input: {
 }) {
   const {
     activeThreadId,
-    activePendingProgress,
-    activePendingIsResponding,
-    pendingUserInputs,
-    supportsQuestionAttachments,
-    isLiteralPendingAnswer,
     projectSelectionRequired,
-    questionAttachmentTarget,
     attachmentTargetKey,
-    attachmentDraftTarget,
+    composerDraftTarget,
     fileStagingLimit,
     existingAttachmentNames,
     promptRef,
@@ -172,18 +153,6 @@ export function useComposerAttachmentIntake(input: {
   ): Promise<{ readonly inserted: boolean; readonly staged: number }> => {
     const notStaged = { inserted: false, staged: 0 };
     if (!activeThreadId || files.length === 0 || isRevertingCheckpointRef.current) return notStaged;
-    if (
-      pendingUserInputs.length > 0 &&
-      (!supportsQuestionAttachments ||
-        activePendingProgress?.activeQuestion?.allowCustomAnswer === false ||
-        activePendingIsResponding)
-    ) {
-      toastManager.add({
-        type: "error",
-        title: m(msg("This question cannot accept attachments.")),
-      });
-      return notStaged;
-    }
     // Captured before the awaits below: the user may switch threads while a
     // large image is being compressed, and the attachments and errors belong
     // to the thread the paste happened in.
@@ -191,7 +160,6 @@ export function useComposerAttachmentIntake(input: {
     const imageAttachmentsGetChips =
       !options?.skipImageInlineChip &&
       (options?.selection !== undefined ||
-        pendingUserInputs.length > 0 ||
         projectSelectionRequired ||
         stripInlineContextReferences(promptRef.current).trim().length > 0);
 
@@ -372,8 +340,6 @@ export function useComposerAttachmentIntake(input: {
         insertedAny = true;
         stagedCount += fallbackResult.insertedCount;
       }
-      // A question that was left may be answered by now, so it takes no late file.
-      if (fallbackResult.draftLeft && questionAttachmentTarget) return;
       // A path that could not be used, such as one in another WSL distro, leaves its file to
       // upload. Slots are counted now: a path took none, and the draft may have changed.
       const uploads: ComposerFileAttachment[] = [];
@@ -425,8 +391,6 @@ export function useComposerAttachmentIntake(input: {
       return { id: randomUUID(), name: file.name || "image", file, hidden };
     });
     addPreparingComposerImages(attachmentTargetKey, preparingImages);
-    if (questionAttachmentTarget)
-      changeQuestionAttachmentPreparation(questionAttachmentTarget, acceptedImages.length);
     // Capture before awaiting WSL path conversion so a failed conversion keeps the paste-time range,
     // and drop it if a fallback insert mutates promptRef before the editor flushes.
     let pendingInsertion =
@@ -444,15 +408,8 @@ export function useComposerAttachmentIntake(input: {
     const compressionErrors = new Map<string, string>();
     for (const image of preparingImages) {
       const { id, file } = image;
-      const movedThread = movedPreparingImageThread(image);
       // Removed from the strip while an earlier image was compressing.
-      if (
-        !isPreparingComposerImage(
-          movedThread ? composerTargetKey(movedThread) : attachmentTargetKey,
-          id,
-        )
-      )
-        continue;
+      if (!isPreparingComposerImage(attachmentTargetKey, id)) continue;
       // A rejection must still reach the cleanup below: a leaked
       // placeholder would block sending from this draft for good.
       const result = await prepareImageForAttachment(
@@ -480,10 +437,8 @@ export function useComposerAttachmentIntake(input: {
       });
     }
     pendingInsertion?.dispose();
-    const movedThread = preparingImages.map(movedPreparingImageThread).find(Boolean);
-    const completionTargetKey = movedThread ? composerTargetKey(movedThread) : attachmentTargetKey;
     const nextImages: ComposerImageAttachment[] = compressed
-      .filter(({ id }) => isPreparingComposerImage(completionTargetKey, id))
+      .filter(({ id }) => isPreparingComposerImage(attachmentTargetKey, id))
       .map(({ id, file, original }) => ({
         type: "image",
         id,
@@ -494,42 +449,32 @@ export function useComposerAttachmentIntake(input: {
         file,
         ...(original ? { original } : {}),
       }));
-    const unrestoredImageNames: string[] = [];
-    const draftStore = useComposerDraftStore.getState();
     const storedImageIds = joinPreparedImagesToDraft(
       () =>
         new Set(
-          movedThread
-            ? draftStore.addImages(movedThread, nextImages, {
-                onCapacityExceeded: (image) => unrestoredImageNames.push(image.name),
-              })
-            : nextImages.length === 1 && nextImages[0]
-              ? addComposerImage(nextImages[0])
-              : nextImages.length > 1
-                ? addComposerImagesToDraft(nextImages)
-                : [],
+          nextImages.length === 1 && nextImages[0]
+            ? addComposerImage(nextImages[0])
+            : nextImages.length > 1
+              ? addComposerImagesToDraft(nextImages)
+              : [],
         ),
     );
     const completionErrors = [...compressionErrors]
-      .filter(([id]) => isPreparingComposerImage(completionTargetKey, id))
+      .filter(([id]) => isPreparingComposerImage(attachmentTargetKey, id))
       .map(([, message]) => message)
       .slice(-1);
-    // Keep the placeholders until the draft decides whether the recovered images fit,
-    // so a held send can be cancelled before the last placeholder disappears.
-    const stillPreparingIds = removePreparingComposerImages(
-      completionTargetKey,
+    removePreparingComposerImages(
+      attachmentTargetKey,
       new Set(preparingImages.map((image) => image.id)),
-      { cancelSubmission: completionErrors.length > 0 || unrestoredImageNames.length > 0 },
+      { cancelSubmission: completionErrors.length > 0 },
     );
-    if (questionAttachmentTarget && !movedThread)
-      changeQuestionAttachmentPreparation(questionAttachmentTarget, -stillPreparingIds.size);
     const storedImages = nextImages.filter((image) => storedImageIds.has(image.id));
     stagedCount += storedImages.length;
     // The draft may be gone by now; revoking a URL the store already revoked is harmless.
     for (const image of nextImages) {
       if (!storedImageIds.has(image.id)) URL.revokeObjectURL(image.previewUrl);
     }
-    if (storedImages.length > 0 && imageAttachmentsGetChips && !movedThread) {
+    if (storedImages.length > 0 && imageAttachmentsGetChips) {
       insertedAny =
         joinPreparedImagesToDraft(() =>
           insertAttachmentReferences(
@@ -544,19 +489,8 @@ export function useComposerAttachmentIntake(input: {
     // now other work (a failed send, an overlapping paste) may have set a
     // thread error this call knows nothing about, and clearing it would
     // swallow that message.
-    if (unrestoredImageNames.length > 0) {
-      completionErrors.push(
-        m(
-          msg`${{ names: unrestoredImageNames.join(", ") }} could not be restored: the composer is at its ${{ limit: PROVIDER_SEND_TURN_MAX_ATTACHMENTS }}-attachment limit.`,
-        ),
-      );
-    }
     if (completionErrors.length > 0) {
       setThreadError(threadId, completionErrors.join("\n"));
-    }
-    if (movedThread && storedImages.length > 0) {
-      const serialized = await serializeComposerImages(storedImages, []);
-      await draftStore.appendPersistedAttachments(movedThread, storedImages, serialized);
     }
     return { inserted: insertedAny, staged: stagedCount };
   };
@@ -573,8 +507,6 @@ export function useComposerAttachmentIntake(input: {
       }).size > 0
     ) {
       // Its compression finishes in the background and is dropped.
-      if (questionAttachmentTarget)
-        changeQuestionAttachmentPreparation(questionAttachmentTarget, -1);
       return;
     }
     const image = composerImagesRef.current.find((candidate) => candidate.id === imageId);
@@ -614,12 +546,6 @@ It is referenced in your text; removing it also removes every reference.`,
     bypassAutoAttachment: boolean,
     selectionOverride?: { start: number; end: number },
   ): boolean => {
-    if (isLiteralPendingAnswer) return false;
-    const questionCanAttach =
-      pendingUserInputs.length === 0 ||
-      (supportsQuestionAttachments &&
-        activePendingProgress?.activeQuestion?.allowCustomAnswer !== false &&
-        !activePendingIsResponding);
     const hasAttachmentSlot = countReservedAttachments() < PROVIDER_SEND_TURN_MAX_ATTACHMENTS;
     const selection = selectionOverride ?? composerEditorRef.current?.readSelectionRange();
     const wouldExceedInputLimit = wouldTextPasteExceedLimit({
@@ -640,10 +566,7 @@ It is referenced in your text; removing it also removes every reference.`,
     }
 
     const canStageAttachment =
-      Boolean(activeThreadId) &&
-      !isRevertingCheckpointRef.current &&
-      questionCanAttach &&
-      hasAttachmentSlot;
+      Boolean(activeThreadId) && !isRevertingCheckpointRef.current && hasAttachmentSlot;
     if (!canStageAttachment || fileStagingLimit === null) {
       if (!wouldExceedInputLimit) {
         return false;
@@ -658,7 +581,7 @@ It is referenced in your text; removing it also removes every reference.`,
     }
 
     // The store, unlike composerFilesRef, already holds a paste folded earlier in this tick.
-    const draftFiles = getComposerDraft(attachmentDraftTarget)?.files ?? [];
+    const draftFiles = getComposerDraft(composerDraftTarget)?.files ?? [];
     const foldedFileName = nextPastedTextFileName([
       ...(existingAttachmentNames ?? []),
       ...draftFiles.map((file) => file.name),

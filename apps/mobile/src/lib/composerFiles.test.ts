@@ -384,16 +384,6 @@ describe("composer file attachments", () => {
         expect(isForegroundHandoffActive()).toBe(false);
       });
 
-      it("drops a shot whose draft moved on while the camera was open", async () => {
-        mocks.takePhoto.mockResolvedValue({ canceled: false, assets: [shot] });
-
-        await expect(
-          pickComposerMedia({ existingCount: 0, source: "camera", acceptSelection: () => false }),
-        ).resolves.toEqual({ attachments: [], error: null });
-        expect(mocks.copy).not.toHaveBeenCalled();
-        expect(mocks.delete).toHaveBeenCalledWith(shot.uri);
-      });
-
       it("keeps no copy of the shot but the attachment's own", async () => {
         mocks.takePhoto.mockResolvedValue({ canceled: false, assets: [shot] });
         sizeOtherFilesAs(PROVIDER_SEND_TURN_MAX_IMAGE_BYTES + 1);
@@ -611,8 +601,7 @@ describe("composer file attachments", () => {
       },
     );
 
-    it("cleans up verified DocumentPicker cache copies after import, rejection, or closed questions without touching external files", async () => {
-      const stagedPdf = "file:///caches/DocumentPicker/11111111-1111-4111-8111-111111111111.pdf";
+    it("cleans up verified DocumentPicker cache copies after import without touching external files", async () => {
       const stagedExtensionless =
         "file:///private/var/mobile/Caches/DocumentPicker/22222222-2222-4222-8222-222222222222.";
       const externalFile = "file:///downloads/keep.pdf";
@@ -629,20 +618,6 @@ describe("composer file attachments", () => {
       expect(accepted.error).toBeNull();
       expect(accepted.files).toHaveLength(2);
       expect(mocks.delete.mock.calls).toEqual([[stagedExtensionless]]);
-
-      mocks.delete.mockClear();
-      mocks.cacheUri = "file:///caches";
-      mocks.pickFile.mockResolvedValueOnce({
-        canceled: false,
-        assets: [{ uri: stagedPdf, name: "late.pdf", mimeType: "application/pdf", size: 12 }],
-      });
-
-      const rejected = await pickComposerFiles({
-        existingCount: 0,
-        acceptSelection: () => false,
-      });
-      expect(rejected).toEqual({ files: [], error: null });
-      expect(mocks.delete.mock.calls).toEqual([[stagedPdf]]);
     });
 
     it.each([false])("fits a large PNG with oversized output: %s", async (oversized) => {

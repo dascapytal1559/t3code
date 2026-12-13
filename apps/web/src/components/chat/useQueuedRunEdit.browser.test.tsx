@@ -176,9 +176,7 @@ function Harness(props: {
   });
   return result.isEditing ? (
     <ComposerPrimaryActions
-      compact={false}
       canOperateThread
-      pendingAction={null}
       isRunning={false}
       canInterrupt={false}
       isSendBusy={result.isSaving}
@@ -188,7 +186,6 @@ function Harness(props: {
       hasSendableContent={sendState.hasSendableContent}
       isEditingQueuedMessage
       onSubmitMessage={() => void result.saveEdit(savedContent(draft.prompt), () => {})}
-      onPreviousPendingQuestion={() => {}}
       onInterrupt={() => {}}
     />
   ) : null;

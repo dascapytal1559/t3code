@@ -111,9 +111,7 @@ export function QueuedRunsControl({
     Pick<ChatMessage, "id" | "inputIntent" | "text" | "attachments">
   >;
   readonly editingRunId: RunId | null;
-  /** Set while something else holds the composer, such as an open question. */
   readonly workspaceMissing?: boolean;
-  readonly editBlockedReason: string | null;
   readonly onEditQueuedRun: ((request: EditQueuedRunRequest) => void) | null;
   readonly onCancelEdit: () => void;
   readonly timestampFormat: TimestampFormat;
@@ -260,7 +258,6 @@ export function QueuedRunsControl({
         props.onEditQueuedRun === null ||
         latest.context?.guest !== undefined ||
         props.editingRunId !== null ||
-        props.editBlockedReason !== null ||
         busyRunId !== null
       ) {
         return false;
@@ -462,22 +459,16 @@ export function QueuedRunsControl({
                       <SharedTooltipTrigger
                         render={<span className="flex shrink-0" />}
                         label={
-                          props.editBlockedReason ??
-                          (item.serverIndex === queued.length - 1 && props.editShortcutLabel
+                          item.serverIndex === queued.length - 1 && props.editShortcutLabel
                             ? gt`Edit in the composer (${{ shortcut: props.editShortcutLabel }})`
-                            : gt`Edit in the composer`)
+                            : gt`Edit in the composer`
                         }
                       >
                         <Button
                           size="icon-xs"
                           variant="ghost-muted"
                           aria-label={gt`Edit queued message`}
-                          disabled={
-                            item.runId === null ||
-                            !item.editable ||
-                            busyRunId !== null ||
-                            props.editBlockedReason !== null
-                          }
+                          disabled={item.runId === null || !item.editable || busyRunId !== null}
                           onClick={() => {
                             if (item.runId !== null && item.messageId !== null) {
                               onEditQueuedRun({

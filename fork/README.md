@@ -507,8 +507,7 @@ played on the phone.
   type for the microphone recording and the last three controls and mute
   changes received, numbered; it also opts into iOS's AirPods mute gesture,
   which is the only way to see a mute press. A quote being made shows in the
-  message box's place under the shelf, and a question waiting for an answer
-  hides both, as it does the message box.
+  message box's place under the shelf.
 
 - **The microphone chip** shows on every screen while voice mode's microphone
   is open or a recording is being written down, so a headphone or Action
@@ -2510,9 +2509,8 @@ without Compact, since compacting a worker is FirstMate's call.
 While the worker runs, a small Stop button sits above the box, and a Resume
 button beside it (alone once the worker has stopped) whenever the composer's
 Resume would show: an interrupted run to continue, or a queue held by Stop.
-When the worker asks for an approval or asks a question, the full composer
-comes back in place of the box until it is answered, because feedback and
-custom answers use it. FirstMate's own thread and ordinary threads keep their
+When the worker asks for an approval, the full composer comes back in place of
+the box until it is answered, because feedback uses it. FirstMate's own thread and ordinary threads keep their
 composer, and a thread gets it back once it leaves the crew (its coordinator or
 itself archived). Since a queued message is edited in the composer, a worker's
 queue offers every action but Edit, on web, desktop and the phone, even while an
@@ -2530,8 +2528,8 @@ worker's thread offers no diff comment, no Add to chat from a zip, no terminal
 Attach output and no Use template on an artifact template card while the box is
 there. On both, a prompt link to a worker, named directly or through its PR, says
 why it was not added; a link to a thread waits for the environment's live thread
-list, since before it a worker reads as an ordinary thread. The user's own unsent words still come back to the draft: a send that
-failed, or an answer to a question the worker no longer asks. The server takes
+list, since before it a worker reads as an ordinary thread. The user's own unsent words still come back to the draft when a
+send failed. The server takes
 messages for crew as before, so FirstMate's MCP messages arrive unchanged.
 
 The phone (T3 Fork) has the same box in place of its composer, under the same
@@ -3974,8 +3972,10 @@ Stop on a stalled run already closes them.
 
 ## Approvals reach FirstMate at once
 
-FirstMate hears a worker's question or approval the moment it appears, without
-checking every thread once a second.
+FirstMate hears a worker's approval the moment it appears, without checking every
+thread once a second. A worker's question is the last message of its turn
+([Questions in the chat](#questions-in-the-chat)), so it arrives as the turn
+ending.
 
 T3 sends an MCP client no event when a thread starts waiting on a question or
 approval, so FirstMate used to re-list every watched thread's pending requests
@@ -4001,6 +4001,50 @@ FirstMate half, in the FirstMate fork:
 
 Upstream: open PR ([#24712](https://github.com/pingdotgg/t3code/pull/24712), by
 an outside contributor, not merged) adds a similar return to thread waits.
+
+## Questions in the chat
+
+An agent asks its questions in an ordinary message, and you answer by typing.
+Upstream shows them in a box that takes the message box's place, where you pick
+an option or type an answer. The captain asked for that box to go, on the
+computer and the phone. Permission approvals and T3's own cards (confirm, secret,
+sign-in link, handoff, feedback) are as they were.
+
+The question tool is switched off for Claude (`AskUserQuestion` and its dialogs),
+Codex (`request_user_input`) and OpenCode (its `question` permission). What an
+agent still raises, on any provider, `questionsInChat.ts` turns into a message
+with the question and its numbered options, and it answers the agent at once
+("posted in the chat; end your turn"), or cancels a form, so no turn waits on a
+box nobody can see. If the agent says something after its question, the turn ends
+by repeating the question, since a finished turn shows only its last message.
+The reply is your next message. Agents on ACP go only
+through this: their form channel stays declared, because a Codex on ACP also asks
+its tool approvals through it, and those now show as an ordinary approval card.
+
+A question already waiting when this version first starts is closed as the server
+starts, whatever its provider. Its text stays in the thread, and questions
+answered earlier still show with their answers. The box, its answer drafts and
+its attachments are gone from the web and desktop app and from T3 Fork.
+
+Carry forward:
+
+- `questionsInChat.ts`, and its one call in `ProviderAdapterRegistry.ts` around
+  every session opened.
+- The switches: `disallowedTools` and `supportedDialogKinds` in
+  `ClaudeAdapterV2.ts`, `tools.experimental_request_user_input.enabled` in
+  `CodexAdapterV2.ts`, and the permission rules in `provider-opencode`.
+- `requestMcpToolApproval` in `provider-acp`'s `adapter.ts`.
+- `ProviderRuntimeRecoveryService.ts` closes every waiting question on startup.
+- The removed box: when upstream changes `ComposerPendingUserInputPanel.tsx`,
+  `pendingUserInput.ts` or `questionAttachments.ts` on the web, or
+  `PendingUserInputCard.tsx`, `QuestionAttachments.tsx` or
+  `question-attachment*.ts` on the phone, keep them deleted.
+
+Left as upstream has it: each adapter's own question code, the pending-request
+tools and commands on the server, and `apps/mobile-nitro`, which the fork does not
+ship.
+
+Upstream: none.
 
 ## FirstMate's marks stay first
 
@@ -4185,7 +4229,7 @@ tell when or where a photo was taken, and archives the copy. Here the client
 uploads the picked file too, right after the image and under the same pending
 upload id, whenever it changed the bytes. The server keeps it beside the copy as
 `<id>.original.<ext>`. An agent's attachment line gives its path next to the
-copy's, on every provider and for question answers. Only the copy goes to the
+copy's, on every provider. Only the copy goes to the
 model. The file name on disk comes from the id; the line names the copy.
 
 An original lives exactly as long as its attachment, and is never served to
@@ -4208,8 +4252,7 @@ Carry forward, on the server:
   `ResourceCleanupService.ts` and the rejected-send cleanup in
   `ThreadMessageIntake.ts`. A new deletion path upstream needs it too.
 - Agents: `resolveAttachmentOriginalPath` on `ProviderHost`, passed to
-  `attachmentPrompt.ts` by every adapter (a new provider's must pass it), and
-  `userInputAttachments.ts` for question answers.
+  `attachmentPrompt.ts` by every adapter (a new provider's must pass it).
 
 On the clients: the second upload in
 `packages/client-runtime/src/state/attachments.ts`; on the web,
@@ -4231,8 +4274,7 @@ preview, size limit, downscale and upload. Cancelling attaches nothing.
 The camera is asked for on first use only. If access was refused before, an
 alert says so and offers Open Settings, the same alert the pairing scanner
 shows. A shot is named by when it was taken (`photo-2026-12-04-153012.jpg`),
-since the camera gives no file name. Answers to an agent's question take photos
-the same way. Without file support on the server, the + button still opens a
+since the camera gives no file name. Without file support on the server, the + button still opens a
 menu, with the two photo choices.
 
 Upstream added its own Take Photo in 0.1.14 (#50467), so the fork now rides

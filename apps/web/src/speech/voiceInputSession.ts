@@ -406,19 +406,6 @@ export function hasActiveVoiceInput(ownerKey: string): boolean {
   return false;
 }
 
-export function hasActiveVoiceInputMatching(predicate: (ownerKey: string) => boolean): boolean {
-  for (const session of sessions.keys()) {
-    if (
-      session.ownerKey !== null &&
-      voiceInputBlocksSubmission(session.state) &&
-      predicate(session.ownerKey)
-    ) {
-      return true;
-    }
-  }
-  return false;
-}
-
 function sameKey(session: VoiceInputSession, key: SessionKey): boolean {
   return (
     session.key.prepared === key.prepared &&

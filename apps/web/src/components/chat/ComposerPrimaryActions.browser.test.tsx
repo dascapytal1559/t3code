@@ -17,9 +17,7 @@ import { CollapsedComposerStopAction, ComposerPrimaryActions } from "./ComposerP
 
 function setup() {
   return {
-    compact: true,
     canOperateThread: true,
-    pendingAction: null,
     isRunning: true,
     canInterrupt: true,
     canResume: false,
@@ -28,38 +26,20 @@ function setup() {
     isEnvironmentUnavailable: false,
     isPreparingWorktree: false,
     hasSendableContent: false,
-    onPreviousPendingQuestion: vi.fn(),
     onInterrupt: vi.fn(),
     onResume: vi.fn(),
     onSubmitMessage: vi.fn(),
   } satisfies ComponentProps<typeof ComposerPrimaryActions>;
 }
 
-it.each(["resume", "draft", "question"] as const)(
+it.each(["resume", "draft"] as const)(
   "keeps repeat Stop clicks from reaching the action that replaces it (%s)",
   async (mode) => {
     const props = setup();
-    const submit = vi.fn();
-    const pendingAction =
-      mode === "question"
-        ? {
-            questionIndex: 0,
-            isLastQuestion: true,
-            canAdvance: true,
-            isResponding: false,
-            isComplete: true,
-          }
-        : null;
     const view = (overrides: Partial<ComponentProps<typeof ComposerPrimaryActions>> = {}) => (
-      <form
-        style={{ display: "flex", justifyContent: "flex-end", width: "400px" }}
-        onSubmit={(event) => {
-          event.preventDefault();
-          submit();
-        }}
-      >
-        <ComposerPrimaryActions {...props} pendingAction={pendingAction} {...overrides} />
-      </form>
+      <div style={{ display: "flex", justifyContent: "flex-end", width: "400px" }}>
+        <ComposerPrimaryActions {...props} {...overrides} />
+      </div>
     );
     await using screen = await render(view());
     using _timers = fakeTimers();
@@ -85,7 +65,7 @@ it.each(["resume", "draft", "question"] as const)(
         hasSendableContent: mode === "draft",
       }),
     );
-    const action = { resume: "Resume thread", draft: "Submit message", question: "Submit" }[mode];
+    const action = { resume: "Resume thread", draft: "Submit message" }[mode];
     expect(screen.getByRole("button", { name: "Stop generation" }).query()).toBeNull();
     expect(target()).toBe(screen.getByRole("button", { name: action, exact: true }).element());
     await act(() => {
@@ -95,12 +75,9 @@ it.each(["resume", "draft", "question"] as const)(
     await act(() => target()?.click());
     expect(props.onResume).not.toHaveBeenCalled();
     expect(props.onSubmitMessage).not.toHaveBeenCalled();
-    expect(submit).not.toHaveBeenCalled();
     await act(() => vi.advanceTimersByTime(1));
     await act(() => target()?.click());
-    expect(
-      { resume: props.onResume, draft: props.onSubmitMessage, question: submit }[mode],
-    ).toHaveBeenCalledTimes(1);
+    expect({ resume: props.onResume, draft: props.onSubmitMessage }[mode]).toHaveBeenCalledTimes(1);
     await screen.rerender(view());
     expect(screen.getByRole("button", { name: "Stop generation" }).element()).toBeEnabled();
   },

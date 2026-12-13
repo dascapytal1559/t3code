@@ -799,7 +799,6 @@ export function openCodePermissionRequestKind(
 }
 
 const OPENCODE_ALWAYS_ALLOWED_PERMISSIONS = [
-  "question",
   "read",
   "glob",
   "grep",
@@ -831,7 +830,12 @@ export function openCodePermissionRules(
     pattern: name,
     action: "deny" as const,
   }));
-  return [...openCodeRuntimePermissionRules(runtimePolicy), ...skillRules];
+  return [
+    ...openCodeRuntimePermissionRules(runtimePolicy),
+    // T3 has no question box: the model asks in its message.
+    { permission: "question", pattern: "*", action: "deny" },
+    ...skillRules,
+  ];
 }
 
 function openCodeRuntimePermissionRules(

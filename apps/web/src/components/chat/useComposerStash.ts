@@ -34,8 +34,6 @@ import {
   writeStashMedia,
 } from "../../promptStashMedia";
 import { discardStashEntryAttachments } from "./promptStashActions";
-import type { PendingUserInputProgress } from "../../pendingUserInput";
-import { type PendingUserInput } from "../../session-logic";
 import { type ReviewCommentContext } from "../../reviewCommentContext";
 import { collapseExpandedComposerCursor } from "../../composer-logic";
 import { restoreTrailingTokenSpace } from "@t3tools/shared/composerInlineTokens";
@@ -114,8 +112,6 @@ export function useComposerStash(input: {
   readonly readTerminalContexts: () => ComposerThreadDraftState["terminalContexts"];
   readonly routeThreadRef: ChatComposerProps["routeThreadRef"];
   readonly projectSelectionRequired: boolean;
-  readonly pendingUserInputs: ReadonlyArray<PendingUserInput>;
-  readonly activePendingProgress: PendingUserInputProgress | null;
   readonly prompt: string;
   readonly composerMenuOpen: boolean;
   readonly isComposerCollapsedMobile: boolean;
@@ -155,8 +151,6 @@ export function useComposerStash(input: {
     readTerminalContexts,
     routeThreadRef,
     projectSelectionRequired,
-    pendingUserInputs,
-    activePendingProgress,
     prompt,
     composerMenuOpen,
     isComposerCollapsedMobile,
@@ -217,27 +211,6 @@ export function useComposerStash(input: {
   const stashEntryToQueue = usePromptStashStore((state) => state.stashEntry);
   const takeStashEntry = usePromptStashStore((state) => state.takeEntry);
 
-  // Stable, so the check after the verify await sees a question that opened during it.
-  const refuseRestoreDuringQuestion = useStableCallback((menuEntry: PromptStashEntry) => {
-    if (pendingUserInputs.length === 0 && activePendingProgress === null) return false;
-    const restoreAfterQuestion = m(
-      msg("Restore this prompt after the agent's question is answered."),
-    );
-    if (menuEntry.records?.some((record) => record.kind === "environment")) {
-      toastManager.add({
-        type: "error",
-        title: m(msg("Stashed machines can't go in an answer")),
-        description: restoreAfterQuestion,
-      });
-    } else {
-      toastManager.add({
-        type: "error",
-        title: restoreAfterQuestion,
-      });
-    }
-    return true;
-  });
-
   const restoreStashEntry = async (menuEntry: PromptStashEntry) => {
     const filesToVerify = menuEntry.files ?? [];
     if (filesToVerify.some((file) => file.environmentId !== environmentId)) {
@@ -266,7 +239,6 @@ export function useComposerStash(input: {
       });
       return;
     }
-    if (refuseRestoreDuringQuestion(menuEntry)) return;
     closeStashMenu();
 
     // An expired upload restores as a needs-reattach row instead of a reference
@@ -307,8 +279,7 @@ export function useComposerStash(input: {
     // so abort and leave the entry restorable where the user now is.
     if (
       isRevertingCheckpoint() ||
-      !isComposerDraftTargetOpen(composerTargetKey(composerDraftTarget)) ||
-      refuseRestoreDuringQuestion(menuEntry)
+      !isComposerDraftTargetOpen(composerTargetKey(composerDraftTarget))
     ) {
       return;
     }
@@ -925,11 +896,7 @@ export function useComposerStash(input: {
     ) {
       return;
     }
-    if (pendingUserInputs.length > 0) {
-      toggleOpen();
-      return;
-    }
-    if (projectSelectionRequired || activePendingProgress !== null) return;
+    if (projectSelectionRequired) return;
     if (editingQueuedMessage && !editingQueuedMessage.canMoveToStash) return;
     void stashCurrentPromptStable();
   });

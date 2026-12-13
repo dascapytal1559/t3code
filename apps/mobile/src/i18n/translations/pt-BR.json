@@ -11424,9 +11424,6 @@
   "c10c63f28bc019af": "Não foi possível restaurar as mensagens da fila.",
   "25ea9413fd563724": "Falha ao parear com o ambiente.",
   "ba2b444c4aebc6ec": "Esta conexão não pode atualizar o branch da thread.",
-  "9ca21d8f7622f31a": "Os anexos não estão prontos",
-  "42e35a6d1296e101": "Anexos demais",
-  "e8e508394f9ae7ab": "Aguarde os envios terminarem ou tente novamente os que falharam.",
   "7f900c33fec31cf9": [
     [
       "count",
@@ -11450,6 +11447,7 @@
   "ee73f305272c8fa9": "Não foi possível salvar a mensagem da fila",
   "023ea5007bca3f66": "Aguarde a conclusão das alterações no rascunho antes de salvar.",
   "452f59906fb9d03b": "Adicione uma mensagem",
+  "42e35a6d1296e101": "Anexos demais",
   "84c79b5ed7054100": "Mensagem na fila não atualizada",
   "d73ffe0a484114e2": [
     "Uma mensagem da fila não pode ir para um chat paralelo. Remova ",
@@ -13309,48 +13307,6 @@
   "3554fbab5a8480ce": "Aprovação necessária",
   "a5060e6a344b5097": "O processo do provedor desta solicitação não está mais disponível. Interrompa ou reinicie a execução para continuar.",
   "72eea7fa7943b0d7": "Esta conexão não pode responder a aprovações.",
-  "87b0fa38f9b4a6f9": "Parar",
-  "6f4adb92c63e4dd7": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Expandir entrada do usuário, ", ["count"], " pergunta"],
-        "other": ["Expandir entrada do usuário, ", ["count"], " perguntas"]
-      }
-    ]
-  ],
-  "14e81fc5c0d311d9": "Recolher entrada do usuário",
-  "4a498d0b15b91d52": "Resposta do usuário necessária",
-  "c13b0dcd28ab3056": {
-    "t": "Plural",
-    "i": 1,
-    "d": {
-      "b": {
-        "one": {
-          "t": "C2",
-          "i": 2,
-          "c": [
-            {
-              "i": 3,
-              "v": "v"
-            },
-            " pergunta"
-          ]
-        },
-        "other": [
-          {
-            "i": 2,
-            "v": "v"
-          },
-          " perguntas"
-        ]
-      },
-      "t": "p"
-    }
-  },
-  "a5ab121035166e53": "Preencha as respostas pendentes",
-  "545e67cafc32dc6b": "Esta conexão não pode enviar respostas.",
   "24072b0c95f5549b": [
     "Clonando ",
     {
@@ -13374,7 +13330,6 @@
     },
     " · Roda por conta própria"
   ],
-  "3c7d6219554ab7dc": "Anexos demais.",
   "d55caa057af77608": "Could not cancel the restart",
   "7a396547efbacd4a": "T3 will restart when running turns finish",
   "59b2c573ceda1756": [["reason"], ". New messages queue and send after the restart."],

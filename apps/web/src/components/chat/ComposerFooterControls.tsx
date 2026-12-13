@@ -196,18 +196,10 @@ export function ComposerPermissionsSection(props: {
 
 export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryActions(props: {
   children?: React.ReactNode;
-  compact: boolean;
   canOperateThread: boolean;
   activeContextWindow: ContextWindowSnapshot | null;
   reserveContextWindowMeter: boolean;
   isPreparingWorktree: boolean;
-  pendingAction: {
-    questionIndex: number;
-    isLastQuestion: boolean;
-    canAdvance: boolean;
-    isResponding: boolean;
-    isComplete: boolean;
-  } | null;
   isRunning: boolean;
   restartPending: boolean;
   canInterrupt: boolean;
@@ -215,7 +207,6 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
   followUpBehavior: "queue" | "steer";
   canSteer: boolean;
   alternateShortcutLabel: string | null;
-  voiceInputActive?: boolean;
   isSendBusy: boolean;
   isSendHeld?: boolean;
   sendDisabledReason: string | null;
@@ -226,7 +217,6 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
   isEditingQueuedMessage: boolean;
   onSubmitMessage: React.MouseEventHandler<HTMLButtonElement>;
   onResume: () => void;
-  onPreviousPendingQuestion: () => void;
   onInterrupt: () => void;
   onCompactContext?: (() => void) | undefined;
   compactDisabled: boolean;
@@ -255,9 +245,7 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
         <ContextWindowMeterPlaceholder />
       ) : null}
       <ComposerPrimaryActions
-        compact={props.compact}
         canOperateThread={props.canOperateThread}
-        pendingAction={props.pendingAction}
         isRunning={props.isRunning}
         restartPending={props.restartPending}
         canInterrupt={props.canInterrupt}
@@ -265,7 +253,6 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
         followUpBehavior={props.followUpBehavior}
         canSteer={props.canSteer}
         alternateShortcutLabel={props.alternateShortcutLabel}
-        voiceInputActive={props.voiceInputActive ?? false}
         isSendBusy={props.isSendBusy}
         isSendHeld={props.isSendHeld ?? false}
         sendDisabledReason={props.sendDisabledReason}
@@ -277,7 +264,6 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
         isEditingQueuedMessage={props.isEditingQueuedMessage}
         onSubmitMessage={props.onSubmitMessage}
         onResume={props.onResume}
-        onPreviousPendingQuestion={props.onPreviousPendingQuestion}
         onInterrupt={props.onInterrupt}
         compactBeforeSendTokens={props.compactBeforeSendTokens}
         hideCompactToggle={props.hideCompactToggle}

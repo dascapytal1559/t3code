@@ -2,20 +2,12 @@ import {
   collectComposerContextReferences,
   toKindScopedComposerContextId,
 } from "@t3tools/shared/composerContextReferences";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import {
-  makeThreadRequestsResolvedAnnouncer,
-  type PendingThreadRequests,
-} from "@t3tools/client-runtime/state/thread-requests";
-import { Atom } from "effect/reactivity";
 import { useEffect } from "react";
 import {
   type ComposerContextRecord,
   ComposerContextId,
   EnvironmentId,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
-  RuntimeRequestId,
-  ThreadId,
 } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 
@@ -23,13 +15,6 @@ import { act, render, stubGlobal } from "../../../test/render";
 import { DraftId, useComposerDraftStore } from "../../composerDraftStore";
 import { formatInlineContextReference } from "../../lib/composerContextReferences";
 import { rememberCopiedComposerAttachments } from "../../lib/copiedComposerAttachments";
-import {
-  questionAttachmentDraftId,
-  countQuestionAttachments,
-  useQuestionAttachmentPreparation,
-} from "../../questionAttachments";
-import { appAtomRegistry } from "../../rpc/atomRegistry";
-import { environmentThreadDetails } from "../../state/threads";
 import { toastManager } from "../ui/toast";
 import { pendingDraftWork } from "./pendingDraftWork";
 import { useComposerContextImport } from "./useComposerContextImport";
@@ -75,54 +60,12 @@ it.each([
   { kind: "file", edit: "cached" },
   { kind: "file", edit: "marker" },
   { kind: "image", edit: "cached" },
-  { kind: "file", edit: "question" },
-  { kind: "image", edit: "question" },
-  { kind: "image", edit: "question-switch" },
-  { kind: "image", edit: "question-close" },
-  { kind: "image", edit: "question-close-during-serialization" },
   { kind: "image", edit: "annotation" },
   { kind: "image", edit: "delete-annotation" },
 ] as const)("settles a delayed $kind import after $edit", async ({ kind, edit }) => {
-  const isQuestion = edit.startsWith("question");
-  const thread = scopeThreadRef(
-    EnvironmentId.make("clipboard-target"),
-    ThreadId.make(`clipboard-${kind}-${edit}`),
-  );
-  const requestId = RuntimeRequestId.make("request");
-  const question = {
-    id: "question",
-    header: "Question",
-    question: "What did you see?",
-    options: [],
-    multiSelect: false,
-  };
-  const request = {
-    requestId,
-    createdAt: "2026-01-01T00:00:00.000Z",
-    questions: [question],
-    responseCapability: "live",
-    dismissible: false,
-  } satisfies PendingThreadRequests["userInputs"][number];
-  const requests = Atom.make<PendingThreadRequests | null>({
-    approvals: [],
-    userInputs: [request],
-  });
-  const target = isQuestion
-    ? questionAttachmentDraftId(thread.environmentId, thread.threadId, requestId, question.id)
-    : DraftId.make(`clipboard-${kind}-${edit}`);
-  using _requests = vi
-    .spyOn(environmentThreadDetails, "pendingRequestsAtom")
-    .mockImplementation((ref) => {
-      expect(ref).toEqual(thread);
-      return requests;
-    });
+  const target = DraftId.make(`clipboard-${kind}-${edit}`);
   const store = useComposerDraftStore.getState();
-  using _draft = {
-    [Symbol.dispose]: () => {
-      store.clearComposerContent(target);
-      store.clearComposerContent(thread);
-    },
-  };
+  using _draft = { [Symbol.dispose]: () => store.clearComposerContent(target) };
   const sourceEnvironmentId = EnvironmentId.make("clipboard-source");
   rememberCopiedComposerAttachments(
     sourceEnvironmentId,
@@ -157,20 +100,17 @@ it.each([
   const requested = deferred<void>();
   const settled = deferred<void>();
   const input = {
-    environmentId: thread.environmentId,
+    environmentId: EnvironmentId.make("clipboard-target"),
     linkedEnvironments: new Map(),
     activeThread: undefined,
-    activeThreadId: isQuestion ? thread.threadId : null,
+    activeThreadId: null,
     composerDraftTarget: target,
-    attachmentDraftTarget: target,
     attachmentTargetKey: target,
-    questionAttachmentTarget: isQuestion ? target : null,
-    pendingUserInputs: isQuestion ? [request] : [],
     composerContextRecords: new Map(),
     composerImages: [],
     pendingThreadImportsRef: { current: new Map() },
     addComposerFilesToDraft: (files: Parameters<typeof store.addFiles>[1]) =>
-      store.addFiles(target, files, { appendReference: !isQuestion }),
+      store.addFiles(target, files, { appendReference: true }),
   } satisfies ImportInput;
   let importer!: Importer;
   await using screen = await render(
@@ -190,18 +130,7 @@ it.each([
     requested.resolve();
     return downloaded.promise;
   });
-  const pauseSerialization =
-    edit === "question-switch" || edit === "question-close-during-serialization";
-  const serializing = deferred<void>();
-  const resumeSerialization = deferred<void>();
-  const readAsDataURL = FileReader.prototype.readAsDataURL;
   using reader = vi.spyOn(FileReader.prototype, "readAsDataURL");
-  if (pauseSerialization) {
-    reader.mockImplementation(function (this: FileReader, blob) {
-      serializing.resolve();
-      void resumeSerialization.promise.then(() => readAsDataURL.call(this, blob));
-    });
-  }
   const contextId = ComposerContextId.make(`${kind}_source`);
   const attachmentFields = {
     version: 1 as const,
@@ -254,7 +183,6 @@ it.each([
       contextId: remapped.get(annotated ? annotation.contextId : contextId)!,
       label: annotated ? "Page annotation" : "notes.txt",
     });
-    if (isQuestion) pastedPrompt = "Question answer";
     store.setPrompt(target, pastedPrompt);
     if (edit !== "cached") await requested.promise;
   });
@@ -267,48 +195,24 @@ it.each([
       store.setPrompt(target, pastedPrompt);
     }
   });
-  if (edit === "switch" || edit === "reload" || pauseSerialization) {
+  if (edit === "switch" || edit === "reload") {
     await screen.unmount();
   }
-  const closeQuestion = () => {
-    appAtomRegistry.set(requests, { approvals: [], userInputs: [] });
-    const announce = makeThreadRequestsResolvedAnnouncer(thread.environmentId, thread.threadId);
-    announce([{ id: requestId, status: "pending" }]);
-    announce([{ id: requestId, status: "cancelled" }]);
-  };
-  if (edit === "question-close") closeQuestion();
-  let slotsDuringSerialization: number | undefined;
   await act(async () => {
     downloaded.resolve(new Response("notes", { headers: { "Content-Type": attachment.mimeType } }));
-    if (pauseSerialization) {
-      await serializing.promise;
-      slotsDuringSerialization = countQuestionAttachments([target]);
-      if (edit === "question-close-during-serialization") closeQuestion();
-      resumeSerialization.resolve();
-    }
     await settled.promise;
   });
   expect(pendingDraftWork.has(target)).toBe(false);
   expect(toast).not.toHaveBeenCalled();
-  if (
-    kind === "image" &&
-    (edit === "delete" || edit === "delete-annotation" || edit === "question-close")
-  ) {
+  if (kind === "image" && (edit === "delete" || edit === "delete-annotation")) {
     expect(reader).not.toHaveBeenCalled();
   }
-  if (pauseSerialization) expect(slotsDuringSerialization).toBe(1);
-  if (isQuestion) expect(useQuestionAttachmentPreparation.getState().counts[target] ?? 0).toBe(0);
   if (edit === "reload") {
     const inMemoryFile = store.getComposerDraft(target)?.images[0]?.file;
     await useComposerDraftStore.persist.rehydrate();
     const restored = store.getComposerDraft(target)?.images[0]?.file;
     expect(restored).not.toBe(inMemoryFile);
     expect(await restored?.text()).toBe("notes");
-  }
-  if (edit === "question-close" || edit === "question-close-during-serialization") {
-    expect(store.getComposerDraft(target)).toBeNull();
-    expect(store.getComposerDraft(thread)?.images ?? []).toEqual([]);
-    return;
   }
   const draft = store.getComposerDraft(target)!;
   expect(draft.prompt).toBe(
@@ -332,8 +236,7 @@ it.each([
       edit === "reload" ||
       edit === "annotation" ||
       edit === "cached" ||
-      edit === "marker" ||
-      isQuestion
+      edit === "marker"
       ? ["notes.txt"]
       : [],
   );
@@ -386,10 +289,7 @@ it.each([
       activeThread: undefined,
       activeThreadId: null,
       composerDraftTarget: target,
-      attachmentDraftTarget: target,
       attachmentTargetKey: target,
-      questionAttachmentTarget: null,
-      pendingUserInputs: [],
       composerContextRecords: new Map(),
       composerImages: [],
       pendingThreadImportsRef: { current: new Map() },
@@ -493,10 +393,7 @@ it.each([
       activeThread: undefined,
       activeThreadId: null,
       composerDraftTarget: target,
-      attachmentDraftTarget: target,
       attachmentTargetKey: target,
-      questionAttachmentTarget: null,
-      pendingUserInputs: [],
       composerContextRecords: new Map(),
       composerImages: [],
       pendingThreadImportsRef: { current: new Map() },

@@ -1,10 +1,7 @@
 import { type StaticScreenProps, useNavigation } from "@react-navigation/native";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { useAtomValue } from "@effect/atom-react";
-import {
-  makeQueuedRunsAtom,
-  queuedRunEditBlockedReason,
-} from "@t3tools/client-runtime/queued-run-edit";
+import { makeQueuedRunsAtom } from "@t3tools/client-runtime/queued-run-edit";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   isAtomCommandInterrupted,
@@ -154,20 +151,11 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
     !restartPending && !workspaceMissing && workflow?.canPromoteToSteer === true;
   const threadKey = scopedThreadKey(target.environmentId, target.threadId);
   const editing = useQueuedRunEdit(threadKey);
-  const pendingRequests = useAtomValue(environmentThreadDetails.pendingRequestsAtom(target));
   const editOffered =
     useCrewReplyCoordinator(
       useQuietThreadShell(scopeThreadRef(target.environmentId, target.threadId)),
       false,
     ) === null;
-  const editBlockedReason = editOffered
-    ? queuedRunEditBlockedReason(
-        {
-          openQuestionCount: pendingRequests?.userInputs.length ?? 0,
-        },
-        m,
-      )
-    : null;
   const promote = useAtomCommand(threadEnvironment.promoteQueuedRun, "promote queued message");
   const cancel = useAtomCommand(threadEnvironment.cancelQueuedRun, "remove queued message");
   const resume = useAtomCommand(threadEnvironment.resumeThreadQueue, "resume queue");
@@ -196,7 +184,7 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
     const index = queuedRuns.findIndex(({ run }) => run.id === runId);
     if (index < 0) return;
     if (action === "edit") {
-      if (!editOffered || editBlockedReason !== null) return;
+      if (!editOffered) return;
       const entry = queuedRuns[index]!;
       const thread = appAtomRegistry.get(environmentThreadDetails.quietThreadAtom(target))
         ?.projection.thread;
@@ -303,9 +291,6 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
           />
         </View>
       ) : null}
-      {editBlockedReason !== null && queuedRuns.length > 0 ? (
-        <Text className="px-5 py-3 text-sm text-foreground-muted">{editBlockedReason}</Text>
-      ) : null}
       {queuedRuns.length === 0 ? (
         <Text className="px-5 pt-6 text-center text-sm text-foreground-muted">
           <T>No messages waiting in this queue.</T>
@@ -319,7 +304,7 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
             !queuedRuns[index]!.stopBlocksPromotion &&
             (!queuedRuns[index]!.startsOwnTurn || workflow?.promoteSkipsCompaction === true),
           canSendNow,
-          editBlocked: !editOffered || editBlockedReason !== null,
+          editBlocked: !editOffered,
           isEditing: editing?.runId === run.id,
           isGuestMessage: context?.guest !== undefined,
           text,
@@ -375,7 +360,7 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
                     accessibilityHint={
                       controls.canEdit
                         ? gt`Opens this message in the composer for editing`
-                        : (editBlockedReason ?? undefined)
+                        : undefined
                     }
                     disabled={!controls.canEdit}
                     onPress={() => void act(run.id, "edit")}

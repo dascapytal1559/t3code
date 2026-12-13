@@ -135,7 +135,6 @@ describe("hasServerAcknowledgedLocalDispatch", () => {
         latestRun: newerTurn,
         runtime: { ...readySession, updatedAt: newerTurn.completedAt },
         hasPendingApproval: false,
-        hasPendingUserInput: false,
         threadError: null,
       }),
     ).toBe(true);
@@ -168,7 +167,6 @@ describe("hasServerAcknowledgedLocalDispatch", () => {
         latestUserMessageId: MessageId.make(messageId),
         runtime: { ...readySession, status },
         hasPendingApproval: false,
-        hasPendingUserInput: false,
         threadError: null,
       }),
     ).toBe(acknowledged);
@@ -198,7 +196,6 @@ describe("hasServerAcknowledgedLocalDispatch", () => {
           activeRunId: RunId.make("turn-other"),
         },
         hasPendingApproval: false,
-        hasPendingUserInput: false,
         threadError: null,
       }),
     ).toBe(false);
@@ -213,7 +210,6 @@ describe("hasServerAcknowledgedLocalDispatch", () => {
           activeRunId: runningTurn.runId,
         },
         hasPendingApproval: false,
-        hasPendingUserInput: false,
         threadError: null,
       }),
     ).toBe(true);
@@ -243,7 +239,6 @@ describe("hasServerAcknowledgedLocalDispatch", () => {
         latestUserMessageId: MessageId.make("message-steer"),
         runtime: runningRuntime,
         hasPendingApproval: false,
-        hasPendingUserInput: false,
         threadError: null,
       }),
     ).toBe(true);

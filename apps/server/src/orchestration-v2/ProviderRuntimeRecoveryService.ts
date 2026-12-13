@@ -1,7 +1,6 @@
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import {
   CommandId,
-  isProviderNativeSubagentThread,
   type OrchestrationV2DomainEvent,
   type ProviderThreadId,
   type RunId,
@@ -292,32 +291,10 @@ export const make = Effect.gen(function* () {
       const pendingRequests = projection.runtimeRequests.filter(
         (request) => request.status === "pending",
       );
-      const questionItems = new Map(
-        (projection.turnItems ?? []).flatMap((item) =>
-          item.type === "user_input_request" ? [[item.requestId, item] as const] : [],
-        ),
-      );
-      // The lost provider callback cannot resume; persisted questions can be
-      // answered by a new user message in threads that accept messages.
-      const questions = pendingRequests.filter((request) => {
-        const item = questionItems.get(request.id);
-        return (
-          request.kind === "user_input" &&
-          request.responseCapability.type === "live" &&
-          item?.nodeId === request.nodeId &&
-          item.questions.length > 0 &&
-          item.questions.every((question) => question.question.trim().length > 0) &&
-          !isProviderNativeSubagentThread(projection.thread)
-        );
-      });
-      const recoveredRequestIds = new Set(questions.map((request) => request.id));
-      // An orphaned message-mode question has no card to answer or dismiss.
+      // T3 has no question box, so a question left from before can only close: its text stays in the
+      // timeline, and the user answers it with an ordinary message.
       const messageRequests = pendingRequests.filter(
-        (request) =>
-          recoveredRequestIds.has(request.id) ||
-          (request.responseCapability.type === "message" &&
-            (request.kind !== "user_input" ||
-              questionItems.get(request.id)?.nodeId === request.nodeId)),
+        (request) => request.responseCapability.type === "message" && request.kind !== "user_input",
       );
       const messageRequestIds = new Set(messageRequests.map((request) => request.id));
       const messageRequestNodeIds = new Set(messageRequests.map((request) => request.nodeId));
@@ -666,16 +643,6 @@ export const make = Effect.gen(function* () {
             inputIntent: "queued_turn",
             updatedAt: now,
           },
-        });
-      }
-      for (const question of questions) {
-        events.push({
-          id: yield* allocateEventId(),
-          type: "runtime-request.updated",
-          threadId: projection.thread.id,
-          nodeId: question.nodeId,
-          occurredAt: now,
-          payload: { ...question, responseCapability: { type: "message" } },
         });
       }
       for (const request of requests) {

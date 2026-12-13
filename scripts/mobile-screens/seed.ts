@@ -568,7 +568,6 @@ export const startScreensServer = Effect.fn("seed.start")(function* (input: {
         );
         return threadId;
       case "approval":
-      case "question":
         yield* until("a pending request", threadId, (value) =>
           value.runtimeRequests.some((request) => request.status === "pending"),
         );

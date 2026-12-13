@@ -12,23 +12,14 @@ import { createElement } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { act, render, stubGlobal } from "../../../test/render";
-import {
-  DraftId,
-  hydrateImagesFromPersisted,
-  useComposerDraftStore,
-} from "../../composerDraftStore";
+import { DraftId, useComposerDraftStore } from "../../composerDraftStore";
 import { useHandleNewThread } from "../../hooks/useHandleNewThread";
 import {
   __resetClientSettingsPersistenceForTests,
   __setClientSettingsForTests,
 } from "../../hooks/useSettings";
 import {
-  questionAttachmentDraftId,
-  trackOpenQuestionAttachmentDraft,
-} from "../../questionAttachments";
-import {
   deliverSnapShot,
-  resolveSnapShotAttachmentTarget,
   resolveSnapShotDeliveryTarget,
   SnapShotCoordinator,
 } from "./SnapShotCoordinator";
@@ -81,53 +72,6 @@ function setup(): Disposable {
     },
   };
 }
-
-describe("open question delivery", () => {
-  const threadRef = scopeThreadRef(environmentId, ThreadId.make("question-thread"));
-  const first = questionAttachmentDraftId(environmentId, threadRef.threadId, "request-1", "q1");
-  const second = questionAttachmentDraftId(environmentId, threadRef.threadId, "request-1", "q2");
-  const request = { draftId: first, requestKeys: [first, second] };
-  const capture = {
-    id: "12345678-1234-1234-1234-123456789abc",
-    name: "window.png",
-    mimeType: "image/png" as const,
-    sizeBytes: 68,
-    dataUrl:
-      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR4nGP4/x8AAwAB//wl3FEAAAAASUVORK5CYII=",
-    source: {
-      kind: "snap-shot" as const,
-      capturedAt: "2026-09-01T00:00:00.000Z",
-      appName: "Editor",
-      windowTitle: "main.ts",
-    },
-  };
-  const makeBridge = (readSnapShot: () => Promise<typeof capture> = async () => capture) => {
-    const acknowledgeSnapShot = vi.fn(async () => undefined);
-    const bridge = { readSnapShot, acknowledgeSnapShot } as unknown as DesktopBridge;
-    return { bridge, acknowledgeSnapShot };
-  };
-
-  it("attaches a capture to the open question draft and leaves the thread draft alone", async () => {
-    using _env = setup();
-    const pins = new Map();
-    const untrack = trackOpenQuestionAttachmentDraft(threadRef, request);
-    try {
-      const { bridge, acknowledgeSnapShot } = makeBridge();
-      await deliverSnapShot(bridge, capture, () =>
-        resolveSnapShotAttachmentTarget(pins, capture.id, threadRef),
-      );
-      const store = useComposerDraftStore.getState();
-      expect(store.getComposerDraft(first)?.images.map(({ id }) => id)).toEqual([capture.id]);
-      expect(store.getComposerDraft(threadRef)?.images ?? []).toHaveLength(0);
-      expect(acknowledgeSnapShot).toHaveBeenCalledExactlyOnceWith(capture.id);
-      const repeat = hydrateImagesFromPersisted([{ ...capture, id: "repeat" }]);
-      expect(store.addImages(first, repeat)).toEqual([]);
-      expect(store.getComposerDraft(first)?.images.map(({ id }) => id)).toEqual([capture.id]);
-    } finally {
-      untrack();
-    }
-  });
-});
 
 describe("durable snapshot delivery", () => {
   it.each([false])(

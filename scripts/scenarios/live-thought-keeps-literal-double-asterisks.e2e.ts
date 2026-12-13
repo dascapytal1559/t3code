@@ -1,5 +1,4 @@
-// oxlint-disable effecttsgo/node-builtin-import -- Seed a local recording for the dev Replay agent.
-import * as NodeFSP from "node:fs/promises";
+// oxlint-disable effecttsgo/node-builtin-import -- The scenario starts a local ACP fixture.
 import * as NodePath from "node:path";
 
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
@@ -9,15 +8,24 @@ import * as Effect from "effect/Effect";
 import { T3_HOME } from "../e2e.config.ts";
 import { makeState, rpcClient, runPromise, test, WEB } from "./t3.ts";
 
-const recording = [
-  { type: "expect_outbound", frame: { kind: "request", method: "session/prompt" } },
-  {
-    type: "emit_inbound",
-    frame: {
-      kind: "notification",
+// The prompt never gets a response, so the turn, and the live thought, stay on screen.
+const ACP = `
+import { createInterface } from "node:readline";
+
+const sessionId = "stars-session";
+const send = (frame) => console.log(JSON.stringify({ jsonrpc: "2.0", ...frame }));
+for await (const line of createInterface({ input: process.stdin })) {
+  const { id, method } = JSON.parse(line);
+  if (id === undefined || method === undefined) continue;
+  if (method === "initialize") {
+    send({ id, result: { protocolVersion: 1, agentCapabilities: {}, authMethods: [] } });
+  } else if (method === "session/new") {
+    send({ id, result: { sessionId } });
+  } else if (method === "session/prompt") {
+    send({
       method: "session/update",
       params: {
-        sessionId: "<session-id>",
+        sessionId,
         update: {
           sessionUpdate: "agent_thought_chunk",
           content: {
@@ -26,35 +34,12 @@ const recording = [
           },
         },
       },
-    },
-  },
-  // An unanswered question keeps the turn, and so the live thought, on screen.
-  {
-    type: "emit_inbound",
-    frame: {
-      kind: "request",
-      method: "elicitation/create",
-      params: {
-        sessionId: "demo-session",
-        mode: "form",
-        message: "Which glob should I use?",
-        requestedSchema: {
-          type: "object",
-          properties: {
-            glob: { type: "string", title: "Glob", enum: ["First", "Second"] },
-          },
-          required: ["glob"],
-        },
-      },
-    },
-  },
-  {
-    type: "emit_inbound",
-    frame: { kind: "response", method: "session/prompt", result: { stopReason: "end_turn" } },
-  },
-]
-  .map((entry) => JSON.stringify(entry))
-  .join("\n");
+    });
+  } else {
+    send({ id, error: { code: -32601, message: "Method not found" } });
+  }
+}
+`;
 
 test(
   "A live thought keeps the double asterisks of globs and exponents",
@@ -66,14 +51,7 @@ test(
         JSON.stringify({ toolCallVisibility: "zen" }),
       );
     });
-    const replayAgent = await NodeFSP.readFile(
-      new URL("../../apps/server/scripts/dev-replay-agent.ts", import.meta.url),
-      "utf8",
-    );
-    const project = await t3.project("stars", {
-      "replay/dev-replay-agent.ts": replayAgent,
-      "replay/dev-replay/showcase_transcript.ndjson": recording,
-    });
+    const project = await t3.project("stars", { "agent.mjs": ACP });
     const instanceId = ProviderInstanceId.make("scenario-stars-agent");
     await runPromise(
       Effect.gen(function* () {
@@ -90,7 +68,7 @@ test(
               config: {
                 source: "local",
                 commandPath: process.execPath,
-                commandArgs: [NodePath.join(project, "replay/dev-replay-agent.ts")],
+                commandArgs: [NodePath.join(project, "agent.mjs")],
               },
             },
           },
@@ -99,28 +77,27 @@ test(
     );
     const { cli } = makeState(T3_HOME);
     const started = await runPromise(
-      cli(
-        [
-          "thread",
-          "start",
-          project,
-          "Compare the globs.",
-          "--title",
-          "Compare globs",
-          "--provider",
-          instanceId,
-          "--model",
-          "default",
-          "--wait",
-          "--json",
-        ],
-        [2],
-      ),
+      cli([
+        "thread",
+        "start",
+        project,
+        "Compare the globs.",
+        "--title",
+        "Compare globs",
+        "--provider",
+        instanceId,
+        "--model",
+        "default",
+        "--json",
+      ]),
     );
     const { threadId } = JSON.parse(started.stdout) as { threadId: string };
     await t3.open({ threadId });
 
-    await screen.getByText("Which glob should I use?").waitFor();
+    await screen
+      .getByText(/^Compare \*\*/)
+      .first()
+      .waitFor();
     await app.screenshot("live-thought");
     // The working shimmer draws the line a second time over itself.
     await expect(

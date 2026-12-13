@@ -8116,7 +8116,10 @@ describe("AcpAdapterV2", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
-  it.live("auto-approves tagged MCP elicitations under full-access policy", () =>
+  it.live.each([
+    { runtimeMode: "full-access", approval: "allows on its own" },
+    { runtimeMode: "approval-required", approval: "shows an approval card for" },
+  ] as const)("$runtimeMode $approval a tagged MCP elicitation", ({ runtimeMode }) =>
     Effect.gen(function* () {
       const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const selfInvocation = yield* resolveSelfInvocation();
@@ -8137,7 +8140,7 @@ describe("AcpAdapterV2", () => {
       });
       const threadId = ThreadId.make("thread-acp-mcp-approval-elicitation");
       const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
-        runtimeMode: "full-access",
+        runtimeMode,
         interactionMode: "default",
         cwd: process.cwd(),
       });
@@ -8164,12 +8167,35 @@ describe("AcpAdapterV2", () => {
       );
       const events = Array.from(
         yield* runtime.events.pipe(
+          Stream.tap((event) =>
+            event.type === "runtime_request.updated" && event.runtimeRequest.status === "pending"
+              ? runtime.respondToRuntimeRequest({
+                  requestId: event.runtimeRequest.id,
+                  decision: "accept",
+                })
+              : Effect.void,
+          ),
           Stream.takeUntil((event) => event.type === "turn.terminal"),
           Stream.runCollect,
         ),
       );
 
-      assert.isFalse(events.some((event) => event.type === "runtime_request.updated"));
+      assert.equal(
+        events.some((event) => event.type === "runtime_request.updated"),
+        runtimeMode === "approval-required",
+      );
+      const prompts = events.flatMap((event) =>
+        event.type === "turn_item.updated" && event.turnItem.type === "approval_request"
+          ? [event.turnItem.prompt]
+          : [],
+      );
+      if (runtimeMode === "approval-required") assert.include(prompts, "Approve this request?");
+      assert.isFalse(
+        events.some(
+          (event) =>
+            event.type === "turn_item.updated" && event.turnItem.type === "user_input_request",
+        ),
+      );
       assert.isTrue(events.some((event) => event.type === "turn.terminal"));
     }).pipe(Effect.provide(layerTest)),
   );

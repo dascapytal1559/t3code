@@ -8613,6 +8613,60 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           } as const;
         });
 
+        // T3 has no question box, so an approval asked as a form takes the ordinary approval card.
+        const requestMcpToolApproval = Effect.fnUntraced(
+          function* (
+            generation: number,
+            request: { readonly message: string; readonly sessionId: string | null },
+            transportRequestId: string,
+          ) {
+            const admitted = yield* runRuntimeCallbackAtGeneration(
+              generation,
+              Effect.gen(function* () {
+                return yield* beginApprovalRequest(
+                  yield* activeContext,
+                  {
+                    sessionId: request.sessionId ?? "",
+                    toolCall: { toolCallId: transportRequestId, title: request.message },
+                    options: [],
+                  },
+                  generation,
+                  transportRequestId,
+                );
+              }),
+            );
+            if (Option.isNone(admitted)) return yield* Effect.never;
+            const { decision: pendingDecision, requestId } = admitted.value;
+            const decision = yield* Deferred.await(pendingDecision).pipe(
+              Effect.ensuring(
+                runRuntimeCallbackAtGeneration(
+                  generation,
+                  Ref.update(pendingRuntimeRequests, (current) => {
+                    const updated = new Map(current);
+                    updated.delete(String(requestId));
+                    return updated;
+                  }),
+                ).pipe(Effect.asVoid),
+              ),
+            );
+            const checked = yield* runRuntimeCallbackAtGeneration(generation, Effect.void);
+            if (Option.isNone(checked)) return yield* Effect.never;
+            yield* acknowledgeNativeResponse(generation, transportRequestId);
+            return decision === "accept" || decision === "acceptForSession"
+              ? ({ action: "accept", content: {} } as const)
+              : decision === "cancel"
+                ? ({ action: "cancel" } as const)
+                : ({ action: "decline" } as const);
+          },
+          Effect.mapError(
+            (cause) =>
+              new EffectAcpErrors.AcpTransportError({
+                detail: "Failed to handle an ACP tool approval",
+                cause,
+              }),
+          ),
+        );
+
         const beginUserInputRequest = Effect.fnUntraced(function* (
           makeRequest: (context: ActiveAcpTurn) => Effect.Effect<AcpAdapterV2UserInputRequest>,
           generation: number,
@@ -9749,6 +9803,13 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                 if (Option.isNone(mcpApprovalDisposition)) return yield* Effect.never;
                 if (mcpApprovalDisposition.value === "allow") {
                   return { action: "accept", content: {} } as const;
+                }
+                if (mcpApprovalDisposition.value === "ask") {
+                  return yield* requestMcpToolApproval(
+                    handlerGeneration,
+                    { message: params.message, sessionId: yield* Ref.get(activeSessionId) },
+                    transportRequestId,
+                  );
                 }
               }
               if (

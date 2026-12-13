@@ -15768,6 +15768,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               turnInput.runtimePolicy,
             ),
             tools: queryPolicy.tools ?? CLAUDE_CODE_PRESET_TOOLS,
+            // T3 has no question box: the model asks in its message.
+            disallowedTools: ["AskUserQuestion"],
             ...(mcpOverrides.allowedTools === undefined
               ? {}
               : { allowedTools: mcpOverrides.allowedTools }),
@@ -15786,7 +15788,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             onUserDialog,
             onElicitation,
             onStop,
-            supportedDialogKinds: ["resume_return"],
+            // "resume_return" is a question box. Undeclared, Claude resumes with its full history.
+            supportedDialogKinds: [],
             ...(appendSystemPromptFileText === undefined ? {} : { appendSystemPromptFileText }),
             ...(turnInput.runtimePolicy.instructions === undefined
               ? {}

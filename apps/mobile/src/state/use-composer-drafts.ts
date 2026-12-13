@@ -1503,8 +1503,6 @@ export function appendComposerDraftAttachments(
     readonly skipImageReferencesWithoutText?: boolean;
     readonly insertion?: ComposerDraftInsertion;
     readonly maxAttachments?: number;
-    /** Leaves the draft unchanged unless every attachment is accepted. */
-    readonly allOrNothing?: boolean;
   },
 ): number {
   if (incoming.length === 0) {
@@ -1564,7 +1562,7 @@ export function appendComposerDraftAttachments(
     const { unique: attachments, accepted } = planned;
     duplicates = incoming.filter((attachment) => !attachments.includes(attachment));
     rejected = attachments.filter((attachment) => !accepted.includes(attachment));
-    if (accepted.length === 0 || (options?.allOrNothing && rejected.length > 0)) {
+    if (accepted.length === 0) {
       return current;
     }
     let draft = { ...existing, attachments: [...existing.attachments, ...accepted] };
@@ -2255,16 +2253,6 @@ function sameDrafts(a: ComposerDraftsByKey, b: ComposerDraftsByKey): boolean {
   const keys = Object.keys(a);
   return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
 }
-export const questionAttachmentDraftsAtom = Atom.family((prefix: string) =>
-  Atom.make((get): ComposerDraftsByKey => {
-    if (prefix === "") return EMPTY_DRAFTS;
-    const matching = Object.entries(get(composerDraftsAtom)).filter(([key]) =>
-      key.startsWith(prefix),
-    );
-    return matching.length === 0 ? EMPTY_DRAFTS : Object.fromEntries(matching);
-  }).pipe(Atom.withEquality(sameDrafts)),
-);
-
 export const newTaskComposerDraftsAtom = Atom.make((get): ComposerDraftsByKey => {
   const matching = Object.entries(get(composerDraftsAtom)).filter(([key]) =>
     isNewTaskDraftKey(key),

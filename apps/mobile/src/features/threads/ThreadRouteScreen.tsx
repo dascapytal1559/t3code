@@ -776,7 +776,6 @@ function ThreadRouteContent(
         ? (selectedThread?.title ?? null)
         : null,
     approvalRequestId: requests.activePendingApproval?.requestId ?? null,
-    userInputRequestId: requests.activePendingUserInput?.requestId ?? null,
     shellRequestId: selectedThread?.source.pendingRuntimeRequest?.id ?? null,
     shellPendingUserInput: selectedThread?.hasPendingUserInput === true,
     working: composer.activeWorkStartedAt !== null || composer.isCompacting,
@@ -1604,10 +1603,6 @@ function ThreadRouteContent(
         activePendingApproval={requests.activePendingApproval}
         activePendingApprovals={requests.activePendingApprovals}
         respondingApprovalId={requests.respondingApprovalId}
-        activePendingUserInput={requests.activePendingUserInput}
-        activePendingUserInputDrafts={requests.activePendingUserInputDrafts}
-        activePendingUserInputAnswers={requests.activePendingUserInputAnswers}
-        respondingUserInputId={requests.respondingUserInputId}
         connectionStateLabel={routeConnectionState}
         historyControls={historyControls}
         activeThreadBusy={composer.activeThreadBusy}
@@ -1654,10 +1649,6 @@ function ThreadRouteContent(
         onReconnectEnvironment={handleReconnectEnvironment}
         canSwitchThreadProvider={composer.canSwitchThreadProvider}
         onRespondToApproval={requests.onRespondToApproval}
-        onSelectUserInputOption={requests.onSelectUserInputOption}
-        onChangeUserInputCustomAnswer={requests.onChangeUserInputCustomAnswer}
-        onSubmitUserInput={requests.onSubmitUserInput}
-        onDismissUserInput={requests.onDismissUserInput}
       />
     </>
   );

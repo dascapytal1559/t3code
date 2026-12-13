@@ -44,8 +44,6 @@ function queuedEditInput(
     readTerminalContexts: () => [],
     routeThreadRef: { environmentId, threadId: ThreadId.make("stash-queued-thread") },
     projectSelectionRequired: false,
-    pendingUserInputs: [],
-    activePendingProgress: null,
     prompt: promptRef.current,
     composerMenuOpen: false,
     isComposerCollapsedMobile: false,

@@ -20,7 +20,6 @@ export function useThreadStatusAnnouncements({
   subject,
   detailBehind,
   approvalRequestId,
-  userInputRequestId,
   shellRequestId,
   shellPendingUserInput,
   working,
@@ -56,7 +55,6 @@ export function useThreadStatusAnnouncements({
     const previous = memoryRef.current?.threadKey === activeKey ? memoryRef.current : null;
     const activity = nextThreadActivitySnapshot(previous?.activity ?? null, {
       approvalRequestId,
-      userInputRequestId,
       shellRequestId,
       shellPendingUserInput,
       working,
@@ -76,7 +74,6 @@ export function useThreadStatusAnnouncements({
     subject,
     detailBehind,
     approvalRequestId,
-    userInputRequestId,
     shellRequestId,
     shellPendingUserInput,
     working,

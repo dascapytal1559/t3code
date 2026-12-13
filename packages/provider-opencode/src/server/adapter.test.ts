@@ -5251,7 +5251,7 @@ describe("OpenCodeAdapterV2", () => {
     assert.equal(permissionAction(approvalRequired, "bash"), "ask");
     assert.equal(permissionAction(approvalRequired, "doom_loop"), "ask");
     assert.equal(permissionAction(approvalRequired, "unknown_plugin_tool"), "ask");
-    assert.equal(permissionAction(approvalRequired, "question"), "allow");
+    assert.equal(permissionAction(approvalRequired, "question"), "deny");
 
     const autoAcceptEdits = openCodePermissionRules(runtimePolicy("auto-accept-edits"));
     assert.equal(permissionAction(autoAcceptEdits, "edit"), "allow");
@@ -5260,6 +5260,7 @@ describe("OpenCodeAdapterV2", () => {
     const fullAccess = openCodePermissionRules(runtimePolicy("full-access"));
     assert.equal(permissionAction(fullAccess, "bash"), "allow");
     assert.equal(permissionAction(fullAccess, "edit"), "allow");
+    assert.equal(permissionAction(fullAccess, "question"), "deny");
     const fullAccessRulesCopiedToTaskChildren = fullAccess.filter(
       (rule) => rule.permission === "external_directory" || rule.action === "deny",
     );

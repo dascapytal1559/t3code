@@ -178,8 +178,8 @@ export const WORKER_PROJECTS = ["tide-tables", "lantern-api"] as const;
 
 /**
  * How a worker reaches its status. `label` is the coordinator's word on its card; the rest come
- * from real runs: `held` stays working, `approval` and `question` wait on the user, `failed`
- * fails, `done` finishes after a visit (an unread finish), `woke` passed a snooze's wake time.
+ * from real runs: `held` stays working, `approval` waits on the user, `question` ends its
+ * turn with a question in the chat, `failed` fails, `done` finishes after a visit (an unread finish), `woke` passed a snooze's wake time.
  */
 export type WorkerState =
   | { readonly kind: "label"; readonly label: string }

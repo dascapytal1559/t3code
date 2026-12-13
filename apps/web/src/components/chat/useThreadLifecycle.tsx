@@ -129,7 +129,6 @@ interface ThreadLifecycleInput {
   readonly pendingBackgroundTasks: Parameters<typeof backgroundWorkNowItem>[0]["tasks"];
   readonly turnItems: Parameters<typeof backgroundWorkNowItem>[0]["turnItems"];
   readonly activePendingApproval: PendingThreadRequests["activePendingApproval"];
-  readonly activePendingUserInput: PendingThreadRequests["activePendingUserInput"];
   readonly localCheckoutBranchMismatch: {
     readonly threadBranch: string;
     readonly currentBranch: string;
@@ -182,7 +181,6 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     pendingBackgroundTasks,
     turnItems,
     activePendingApproval,
-    activePendingUserInput,
     localCheckoutBranchMismatch,
     gitStatusQuery,
     nowMinute,
@@ -519,9 +517,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
   const childInputNow = childInputNowItem(
     {
       childThreadInputs,
-      parentAwaitingUser: Boolean(
-        activePendingApproval || activePendingUserInput || activeThreadShell?.hasPendingUserInput,
-      ),
+      parentAwaitingUser: Boolean(activePendingApproval || activeThreadShell?.hasPendingUserInput),
       onOpenThread: onOpenRelatedThreadStable,
     },
     messages,
