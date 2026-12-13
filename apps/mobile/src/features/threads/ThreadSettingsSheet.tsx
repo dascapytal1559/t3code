@@ -820,6 +820,7 @@ type ThreadSettingsCatalogItem =
   | {
       readonly kind: "empty";
       readonly key: "empty";
+      readonly text: string;
     }
   | {
       readonly kind: "options";
@@ -1241,12 +1242,23 @@ function ThreadSettingsMainContent(props: {
     },
   );
   const catalogItems = buildThreadSettingsCatalogItems(session, m, locale);
-  const hasActiveCatalogFilter =
-    session.favoritesOnly ||
-    session.providerFilter !== null ||
-    session.searchQuery.trim().length > 0;
+  const emptyText =
+    session.favoritesOnly &&
+    session.providerFilter === null &&
+    session.searchQuery.trim().length === 0
+      ? gt`No favorite models`
+      : session.favoritesOnly ||
+          session.providerFilter !== null ||
+          session.searchQuery.trim().length > 0
+        ? gt`No matching models`
+        : gt`No available models`;
+  const openSubmenu = useEffectEvent((submenu: ThreadSettingsSubmenuPage) =>
+    props.onOpenSubmenu(submenu),
+  );
   const listItems = [
-    ...(catalogItems.length === 0 ? ([{ kind: "empty", key: "empty" }] as const) : catalogItems),
+    ...(catalogItems.length === 0
+      ? [{ kind: "empty" as const, key: "empty" as const, text: emptyText }]
+      : catalogItems),
     { kind: "options", key: "options" },
   ] satisfies ReadonlyArray<ThreadSettingsCatalogItem>;
   // Holds the pressed heading still while rows above it fold, as far as the list can scroll. With
@@ -1328,15 +1340,7 @@ function ThreadSettingsMainContent(props: {
     if (item.kind === "empty") {
       return (
         <View className="items-center px-8 py-14">
-          <Text className="text-center text-sm text-foreground-muted">
-            {session.favoritesOnly &&
-            session.providerFilter === null &&
-            session.searchQuery.trim().length === 0
-              ? gt`No favorite models`
-              : hasActiveCatalogFilter
-                ? gt`No matching models`
-                : gt`No available models`}
-          </Text>
+          <Text className="text-center text-sm text-foreground-muted">{item.text}</Text>
         </View>
       );
     }
@@ -1344,7 +1348,7 @@ function ThreadSettingsMainContent(props: {
       <ThreadSettingsOptionsItem
         animationsReady={animationsReady}
         bottomInset={props.bottomInset}
-        onOpenSubmenu={props.onOpenSubmenu}
+        onOpenSubmenu={openSubmenu}
       />
     );
   };
@@ -1364,7 +1368,7 @@ function ThreadSettingsMainContent(props: {
       contentInsetAdjustmentBehavior="automatic"
       data={listItems}
       estimatedItemSize={ROW_MIN_HEIGHT.item}
-      extraData={animationsReady}
+      extraData={`${animationsReady}:${props.bottomInset}`}
       getItemType={(item) =>
         item.kind === "model" && item.showProvider ? "favoriteModel" : item.kind
       }
