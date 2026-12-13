@@ -49,17 +49,50 @@ export function plan(root: string, commit: string) {
   return { paths, dependencies: paths.filter((path) => DEPENDENCIES.test(path)) };
 }
 
-const existsAt = (root: string, commit: string, path: string) =>
-  NodeChildProcess.spawnSync("git", ["-C", root, "cat-file", "-e", `${commit}:${path}`], {
-    stdio: "ignore",
-  }).status === 0;
+/** Each file in scope at `commit`, by path, as git stores it: its mode and blob. */
+function treeAt(root: string, commit: string) {
+  const tree = new Map<string, { readonly mode: string; readonly blob: string }>();
+  for (const line of git(root, ["ls-tree", "-r", "-z", commit, "--", ...SCOPE]).split("\0")) {
+    const match = /^(\d+) blob ([0-9a-f]+)\t(.+)$/s.exec(line);
+    if (match) tree.set(match[3]!, { mode: match[1]!, blob: match[2]! });
+  }
+  return tree;
+}
+
+const present = (path: string) => NodeFS.lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+
+/**
+ * Replaces whatever is at `target` (never writing through a symlink there) with a symlink when
+ * `link` is given, else a file of `contents` and `mode`.
+ */
+function put(target: string, entry: { link: string } | { contents: Buffer; mode: number }) {
+  NodeFS.rmSync(target, { force: true });
+  NodeFS.mkdirSync(NodePath.dirname(target), { recursive: true });
+  if ("link" in entry) {
+    NodeFS.symlinkSync(entry.link, target);
+  } else {
+    NodeFS.writeFileSync(target, entry.contents);
+    NodeFS.chmodSync(target, entry.mode);
+  }
+}
+
+/** Copies a file with its mode, or a symlink as a symlink. */
+function copyEntry(from: string, to: string) {
+  const stat = NodeFS.lstatSync(from);
+  put(
+    to,
+    stat.isSymbolicLink()
+      ? { link: NodeFS.readlinkSync(from) }
+      : { contents: NodeFS.readFileSync(from), mode: stat.mode & 0o7777 },
+  );
+}
 
 /** Removes a file and then each parent folder it leaves empty, up to the scope's root. */
 function removeFile(root: string, path: string) {
   NodeFS.rmSync(NodePath.join(root, path), { force: true });
   for (let dir = NodePath.dirname(path); !SCOPE.includes(dir) && dir !== ".";) {
     const absolute = NodePath.join(root, dir);
-    if (!NodeFS.existsSync(absolute) || NodeFS.readdirSync(absolute).length > 0) break;
+    if (!present(absolute) || NodeFS.readdirSync(absolute).length > 0) break;
     NodeFS.rmdirSync(absolute);
     dir = NodePath.dirname(dir);
   }
@@ -73,8 +106,7 @@ export function restore(root: string) {
   for (const entry of manifest.entries) {
     const target = NodePath.join(root, entry.path);
     if (entry.existed) {
-      NodeFS.mkdirSync(NodePath.dirname(target), { recursive: true });
-      NodeFS.copyFileSync(NodePath.join(swapDir(root), "files", entry.path), target);
+      copyEntry(NodePath.join(swapDir(root), "files", entry.path), target);
     } else {
       removeFile(root, entry.path);
     }
@@ -90,32 +122,33 @@ export function restore(root: string) {
 export function swapTo(root: string, commit: string) {
   restore(root);
   const { paths, dependencies } = plan(root, commit);
-  const entries = paths.map((path) => ({
-    path,
-    existed: NodeFS.existsSync(NodePath.join(root, path)),
-  }));
+  const entries = paths.map((path) => ({ path, existed: present(NodePath.join(root, path)) }));
   NodeFS.mkdirSync(NodePath.join(swapDir(root), "files"), { recursive: true });
   for (const entry of entries) {
-    if (!entry.existed) continue;
-    const backup = NodePath.join(swapDir(root), "files", entry.path);
-    NodeFS.mkdirSync(NodePath.dirname(backup), { recursive: true });
-    NodeFS.copyFileSync(NodePath.join(root, entry.path), backup);
+    if (entry.existed) {
+      copyEntry(NodePath.join(root, entry.path), NodePath.join(swapDir(root), "files", entry.path));
+    }
   }
   // Written only once every backup exists, so `restore` never deletes an unsaved file.
   NodeFS.writeFileSync(manifestPath(root), JSON.stringify({ ref: commit, entries }, null, 2));
+  const tree = treeAt(root, commit);
   for (const entry of entries) {
-    const target = NodePath.join(root, entry.path);
-    if (existsAt(root, commit, entry.path)) {
-      NodeFS.mkdirSync(NodePath.dirname(target), { recursive: true });
-      NodeFS.writeFileSync(
-        target,
-        NodeChildProcess.execFileSync("git", ["-C", root, "show", `${commit}:${entry.path}`], {
-          maxBuffer: 256 * 1024 * 1024,
-        }),
-      );
-    } else {
+    const stored = tree.get(entry.path);
+    if (!stored) {
       removeFile(root, entry.path);
+      continue;
     }
+    const contents = NodeChildProcess.execFileSync(
+      "git",
+      ["-C", root, "cat-file", "blob", stored.blob],
+      { maxBuffer: 256 * 1024 * 1024 },
+    );
+    put(
+      NodePath.join(root, entry.path),
+      stored.mode === "120000"
+        ? { link: contents.toString("utf8") }
+        : { contents, mode: stored.mode === "100755" ? 0o755 : 0o644 },
+    );
   }
   return { paths, dependencies };
 }

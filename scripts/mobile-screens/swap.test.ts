@@ -72,6 +72,45 @@ describe("screen check file swap", () => {
     expect(restore(repo.root)).toBe(false);
   });
 
+  it("keeps symlinks and executable files as they are, both swapping and restoring", () => {
+    const repo = repository();
+    const at = (path: string) => NodePath.join(repo.root, path);
+    const link = (path: string, target: string) => {
+      NodeFS.rmSync(at(path), { force: true });
+      NodeFS.mkdirSync(NodePath.dirname(at(path)), { recursive: true });
+      NodeFS.symlinkSync(target, at(path));
+    };
+    const linkTarget = (path: string) =>
+      NodeFS.lstatSync(at(path)).isSymbolicLink() ? NodeFS.readlinkSync(at(path)) : undefined;
+    const executable = (path: string) => (NodeFS.statSync(at(path)).mode & 0o111) !== 0;
+    repo.write("apps/mobile/modules/shared/Key.swift", "key source");
+    link("apps/mobile/modules/old/ios/Key.swift", "../../shared/Key.swift");
+    repo.write("apps/mobile/modules/now/ios/Key.swift", "copied key");
+    repo.write("apps/mobile/scripts/tool.sh", "old tool");
+    NodeFS.chmodSync(at("apps/mobile/scripts/tool.sh"), 0o755);
+    const old = repo.commit("old");
+    NodeFS.rmSync(at("apps/mobile/modules/old/ios/Key.swift"));
+    link("apps/mobile/modules/now/ios/Key.swift", "../../shared/Key.swift");
+    repo.write("apps/mobile/scripts/tool.sh", "new tool");
+    repo.commit("new");
+
+    swapTo(repo.root, old);
+    expect(linkTarget("apps/mobile/modules/old/ios/Key.swift")).toBe("../../shared/Key.swift");
+    expect(linkTarget("apps/mobile/modules/now/ios/Key.swift")).toBeUndefined();
+    expect(repo.read("apps/mobile/modules/now/ios/Key.swift")).toBe("copied key");
+    expect(repo.read("apps/mobile/modules/shared/Key.swift")).toBe("key source");
+    expect(repo.read("apps/mobile/scripts/tool.sh")).toBe("old tool");
+    expect(executable("apps/mobile/scripts/tool.sh")).toBe(true);
+
+    restore(repo.root);
+    expect(linkTarget("apps/mobile/modules/now/ios/Key.swift")).toBe("../../shared/Key.swift");
+    expect(
+      NodeChildProcess.execFileSync("git", ["-C", repo.root, "status", "--porcelain"], {
+        encoding: "utf8",
+      }),
+    ).toBe("");
+  });
+
   it("names dependency changes node_modules cannot follow", () => {
     const repo = repository();
     repo.write("apps/mobile/package.json", "{}");
