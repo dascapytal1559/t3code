@@ -97,6 +97,7 @@ function RuleDetails({ board, row }: { readonly board: RoutingBoard; readonly ro
 }
 
 function ModelDetails({ board, index }: { readonly board: RoutingBoard; readonly index: number }) {
+  const gt = useGT();
   const model = board.models[index]!;
   const [open, setOpen] = useState<number | null>(null);
   return (
@@ -112,6 +113,9 @@ function ModelDetails({ board, index }: { readonly board: RoutingBoard; readonly
           <View key={row.rule.work} className="border-t border-border">
             <Pressable
               accessibilityRole="button"
+              accessibilityLabel={
+                row.rule.needsYes ? `${row.rule.work}, ${gt`needs your yes`}` : row.rule.work
+              }
               accessibilityState={{ expanded }}
               className="min-h-13 flex-row items-center gap-2.5 py-2.5 active:opacity-60"
               onPress={() => setOpen(expanded ? null : at)}

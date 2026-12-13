@@ -19,10 +19,10 @@ export interface RoutedModel {
 }
 
 /** Splits a model id into the name people use and the version behind it. */
-export function routedModelName(slug: string): Pick<RoutedModel, "name" | "version"> {
+function routedModelName(slug: string): Pick<RoutedModel, "name" | "version"> {
   const formatted = formatModelSlugName(slug.slice(slug.lastIndexOf("/") + 1));
   const words = formatted.split(/[\s-]+/);
-  const at = words.findIndex((word) => /^\d/.test(word));
+  const at = words.findIndex((word) => /^[\d.]+$/.test(word));
   if (at < 1) return { name: formatted, version: null };
   const maker = words.slice(0, at);
   const name = words.slice(at + 1).join(" ");

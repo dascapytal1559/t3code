@@ -27,6 +27,9 @@ interface RowGeometry {
 
 const MODEL_GAP = 44;
 
+const rowTraced = (traced: Place, row: RoutingRow, index: number) =>
+  traced.kind === "row" ? traced.index === index : row.models.includes(traced.index);
+
 // The design's sizes, in steps of the page's own width: a phone, a phone's width turned, a page
 // with the Thinks and Since columns, and a full page.
 const SIZES = cn(
@@ -37,7 +40,7 @@ const SIZES = cn(
 );
 
 const COLUMNS =
-  "w-[calc(100%-var(--link)-var(--model))] @min-[780px]:grid @min-[780px]:grid-cols-[minmax(0,1fr)_var(--thinks)_var(--since)]";
+  "w-[calc(100%-var(--link)-var(--model))] @min-[780px]:grid @min-[780px]:pe-1.5 @min-[780px]:grid-cols-[minmax(0,1fr)_var(--thinks)_var(--since)]";
 
 /** Reports where each row sits whenever the map changes size, and once when `board` changes. */
 function observeRows(
@@ -70,8 +73,6 @@ export function RoutingMap({ board }: { board: RoutingBoard }) {
   const measured = geometry?.centres.length === board.rows.length ? geometry : null;
   const modelCentres =
     measured === null ? [] : routedModelCentres(board, measured.centres, MODEL_GAP);
-  const rowTraced = (row: RoutingRow, index: number) =>
-    traced?.kind === "row" ? traced.index === index : row.models.includes(traced?.index ?? -1);
   const modelTraced = (index: number) =>
     traced?.kind === "model"
       ? traced.index === index
@@ -127,7 +128,7 @@ export function RoutingMap({ board }: { board: RoutingBoard }) {
             {
               // The whole table fits the first view where the window allows it.
               "--pitch": `clamp(45px, calc((min(60rem, 100svh - 5rem) - 13.5rem) / ${board.rows.length}), 60px)`,
-              minHeight: Math.max(0, (modelCentres.at(-1) ?? 0) + MODEL_GAP / 2),
+              minHeight: (modelCentres.at(-1) ?? 0) + MODEL_GAP / 2,
             } as CSSProperties
           }
         >
@@ -137,7 +138,9 @@ export function RoutingMap({ board }: { board: RoutingBoard }) {
                 key={row.rule.work}
                 row={row}
                 modelNames={row.models.map((model) => board.models[model]!.name).join(" / ")}
-                state={traced === null ? "idle" : rowTraced(row, index) ? "traced" : "faded"}
+                state={
+                  traced === null ? "idle" : rowTraced(traced, row, index) ? "traced" : "faded"
+                }
                 accent={
                   traced?.kind === "model"
                     ? board.models[traced.index]!.name
@@ -186,20 +189,22 @@ export function RoutingMap({ board }: { board: RoutingBoard }) {
                     className={cn("size-(--glyph)", traced !== null && !on && "opacity-55")}
                   />
                   <span className="min-w-0 leading-tight">
-                    <span
-                      className={cn(
-                        "text-(length:--title) font-semibold tracking-tight",
-                        on && "text-(--accent-text) underline underline-offset-4",
-                      )}
-                    >
-                      {model.name}
-                    </span>
-                    {model.version === null ? null : (
-                      <span className="ms-1.5 hidden text-(length:--small) whitespace-nowrap text-muted-foreground @min-[780px]:inline">
-                        {model.version}
+                    <span className="line-clamp-2">
+                      <span
+                        className={cn(
+                          "text-(length:--title) font-semibold tracking-tight",
+                          on && "text-(--model-ink) underline underline-offset-4",
+                        )}
+                      >
+                        {model.name}
                       </span>
-                    )}
-                    <span className="mt-0.75 hidden text-(length:--small) text-muted-foreground @min-[571px]:block">
+                      {model.version === null ? null : (
+                        <span className="ms-1.5 hidden text-(length:--small) whitespace-nowrap text-muted-foreground @min-[780px]:inline">
+                          {model.version}
+                        </span>
+                      )}
+                    </span>
+                    <span className="hidden truncate text-(length:--small) leading-tight text-muted-foreground @min-[571px]:block">
                       {model.app}
                     </span>
                   </span>
@@ -250,7 +255,7 @@ function WorkRow(props: {
           aria-hidden
           className={cn(
             "size-3.5 text-muted-foreground/80 @min-[571px]:size-4",
-            traced && "text-(--accent,var(--foreground))",
+            traced && "text-(--model-accent,var(--foreground))",
           )}
           strokeWidth={traced ? 2.5 : 1.5}
         />
@@ -258,7 +263,7 @@ function WorkRow(props: {
           className={cn(
             "leading-tight font-medium",
             props.state === "faded" && "text-muted-foreground",
-            traced && props.accent !== null && "text-(--accent-text)",
+            traced && props.accent !== null && "text-(--model-ink)",
           )}
         >
           {rule.work}
@@ -274,7 +279,7 @@ function WorkRow(props: {
       <span className="hidden text-(length:--small) text-muted-foreground @min-[780px]:block">
         {routingThinking(rule, m)}
       </span>
-      <span className="hidden text-right text-(length:--small) text-muted-foreground tabular-nums @min-[780px]:block">
+      <span className="hidden justify-self-end whitespace-nowrap text-(length:--small) text-muted-foreground tabular-nums @min-[780px]:block">
         {rule.since === undefined ? null : formatRoutingDay(rule.since, timestampLocale)}
       </span>
     </button>
@@ -303,7 +308,7 @@ function Lines(props: {
         return (
           <g
             key={`${row}:${model}`}
-            className="text-(--accent)"
+            className="text-(--model-accent)"
             style={accentStyle(board.models[model]!.name)}
           >
             <path
@@ -333,7 +338,7 @@ function Lines(props: {
               stroke="currentColor"
               strokeLinecap="round"
               strokeWidth={1.5}
-              opacity={0.7}
+              opacity={traced === null || rowTraced(traced, board.rows[row]!, row) ? 0.7 : 0.23}
             />
           )}
           <text

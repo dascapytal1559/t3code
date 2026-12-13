@@ -5,12 +5,12 @@ import {
 } from "@t3tools/client-runtime/model-routing";
 import type { CSSProperties } from "react";
 
-/** A model family's colour for either theme: `--accent`, and `--accent-text` to read on the page. */
+/** A model family's colour for either theme: `--model-accent`, and `--model-ink` for text. */
 export function accentStyle(name: string): CSSProperties {
   const { light, dark } = routedModelMark(name);
   return {
-    "--accent": `light-dark(${light}, ${dark})`,
-    "--accent-text": `light-dark(color-mix(in srgb, ${light} 58%, var(--foreground)), ${dark})`,
+    "--model-accent": `light-dark(${light}, ${dark})`,
+    "--model-ink": `light-dark(color-mix(in srgb, ${light} 58%, var(--foreground)), ${dark})`,
   } as CSSProperties;
 }
 
@@ -19,7 +19,7 @@ export function ModelEmblem({ name, className }: { name: string; className: stri
     <svg
       aria-hidden
       viewBox="0 0 40 40"
-      className={`shrink-0 overflow-visible text-(--accent) ${className}`}
+      className={`shrink-0 overflow-visible text-(--model-accent) ${className}`}
     >
       {routedModelMark(name).emblem.map((shape) =>
         emblemTurns(shape).map((turn) => (
