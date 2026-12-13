@@ -59,6 +59,8 @@ export const serve = Effect.fn("work.serve")(function* (options: {
   }
   if (yield* answers(socketPath)) return yield* new WorkProgramAlreadyRunning({ socketPath });
   yield* fs.remove(socketPath, { force: true });
+  // The socket listens while the record opens beside it, so the folder must exist before either.
+  yield* fs.makeDirectory(options.stateDir, { recursive: true });
 
   const startedAt = DateTime.formatIso(yield* DateTime.now);
   const handlers = WorkProgramRpcs.toLayer(
