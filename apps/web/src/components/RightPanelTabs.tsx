@@ -192,7 +192,6 @@ export interface RightPanelTabsProps {
   onAddPullRequests: () => void;
   onAddDevice: () => void;
   onAddBoard: () => void;
-  /** Absent where there is no thread to open it beside. */
   /** Absent where subagents are not offered (e.g. non-thread pages). */
   onAddSubagents?: (() => void) | undefined;
   /** Absent where side chats are not offered. */
@@ -391,7 +390,6 @@ function RightPanelEmptyState(props: {
   onAddPullRequests: () => void;
   onAddDevice: () => void;
   onAddBoard: () => void;
-  /** Absent where there is no thread to open it beside. */
   /** Absent where subagents are not offered. */
   onAddSubagents?: (() => void) | undefined;
   /** Absent where side chats are not offered. */

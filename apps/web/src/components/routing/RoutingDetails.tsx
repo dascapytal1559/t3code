@@ -81,7 +81,7 @@ export function ModelDetails({ board, index }: { board: RoutingBoard; index: num
         {model.rows.map((at) => {
           const row = board.rows[at]!;
           return (
-            <details key={at} name="routing-rule" className="group border-t open:pb-4">
+            <details key={row.rule.work} name="routing-rule" className="group border-t open:pb-4">
               <summary className="flex min-h-11.5 cursor-pointer list-none items-center gap-2.5 rounded-sm py-2.5 text-base outline-none group-open:font-semibold focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&::-webkit-details-marker]:hidden">
                 <PlusIcon
                   aria-hidden

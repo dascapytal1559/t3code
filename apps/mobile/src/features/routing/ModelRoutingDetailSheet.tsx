@@ -99,7 +99,7 @@ function RuleDetails({ board, row }: { readonly board: RoutingBoard; readonly ro
 function ModelDetails({ board, index }: { readonly board: RoutingBoard; readonly index: number }) {
   const gt = useGT();
   const model = board.models[index]!;
-  const [open, setOpen] = useState<number | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
   return (
     <View>
       <RoutedModelLabel model={model} />
@@ -108,7 +108,7 @@ function ModelDetails({ board, index }: { readonly board: RoutingBoard; readonly
       </Text>
       {model.rows.map((at) => {
         const row = board.rows[at]!;
-        const expanded = open === at;
+        const expanded = open === row.rule.work;
         return (
           <View key={row.rule.work} className="border-t border-border">
             <Pressable
@@ -118,7 +118,7 @@ function ModelDetails({ board, index }: { readonly board: RoutingBoard; readonly
               }
               accessibilityState={{ expanded }}
               className="min-h-13 flex-row items-center gap-2.5 py-2.5 active:opacity-60"
-              onPress={() => setOpen(expanded ? null : at)}
+              onPress={() => setOpen(expanded ? null : row.rule.work)}
             >
               <SymbolView
                 name={expanded ? "minus" : "plus"}
