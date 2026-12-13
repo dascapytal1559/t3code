@@ -21797,13 +21797,13 @@
   "8577916f6276d198": "工作记录的程序未在运行。这里显示的是最后一次获取的记录，可能已经过时。",
   "dbe5ef1573d2976c": "The work record did not load.",
   "c34c9969f2ed033e": [
-    "The work record is empty. ",
+    "工作记录为空。运行 ",
     {
       "t": "code",
       "i": 1,
       "c": "t3-work import"
     },
-    " fills it from a Markdown backlog."
+    " 可从 Markdown 待办列表导入。"
   ],
   "b1ce6149856a7fd3": "Waiting on you",
   "622a159ad0eabdcb": "Running",

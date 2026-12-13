@@ -23338,13 +23338,13 @@
   "8577916f6276d198": "El programa del registro de trabajo no está en ejecución. Esto es lo último que respondió el registro, así que puede estar desactualizado.",
   "dbe5ef1573d2976c": "The work record did not load.",
   "c34c9969f2ed033e": [
-    "The work record is empty. ",
+    "El registro de trabajo está vacío. ",
     {
       "t": "code",
       "i": 1,
       "c": "t3-work import"
     },
-    " fills it from a Markdown backlog."
+    " lo llena a partir de un backlog en Markdown."
   ],
   "b1ce6149856a7fd3": "Waiting on you",
   "622a159ad0eabdcb": "Running",

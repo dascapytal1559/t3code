@@ -22349,13 +22349,13 @@
   "8577916f6276d198": "作業記録のプログラムが動作していません。表示されているのは最後に取得した内容のため、古くなっている可能性があります。",
   "dbe5ef1573d2976c": "The work record did not load.",
   "c34c9969f2ed033e": [
-    "The work record is empty. ",
+    "作業記録は空です。",
     {
       "t": "code",
       "i": 1,
       "c": "t3-work import"
     },
-    " fills it from a Markdown backlog."
+    " で Markdown のバックログから取り込めます。"
   ],
   "b1ce6149856a7fd3": "Waiting on you",
   "622a159ad0eabdcb": "Running",

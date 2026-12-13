@@ -8,7 +8,7 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import { serve } from "@t3tools/work/serve";
-import { WORK_DB_FILE } from "@t3tools/work-client/protocol";
+import { WORK_COMMAND_FILE, WORK_DB_FILE } from "@t3tools/work-client/protocol";
 import { listRestarts } from "@t3tools/work-engine/attempts";
 import type { WorkCommand } from "@t3tools/work-engine/commands";
 import type { SeatWakes } from "@t3tools/work-engine/model";
@@ -76,8 +76,13 @@ const newerRecord = Effect.gen(function* () {
 const host = Effect.fn("WorkRestartStory.host")(function* (
   options: { unreadable?: boolean; late?: boolean } = {},
 ) {
-  const { stateDir } = yield* ServerConfig.ServerConfig;
-  yield* (yield* FileSystem.FileSystem).makeDirectory(stateDir, { recursive: true });
+  const { baseDir, stateDir } = yield* ServerConfig.ServerConfig;
+  const fs = yield* FileSystem.FileSystem;
+  yield* fs.makeDirectory(stateDir, { recursive: true });
+  // Installed, as T3 finds the program it waits for while it restarts.
+  const command = (yield* Path.Path).join(baseDir, WORK_COMMAND_FILE);
+  yield* fs.makeDirectory((yield* Path.Path).dirname(command), { recursive: true });
+  yield* fs.writeFileString(command, "");
   if (options.unreadable === true) yield* newerRecord;
   const services = yield* Effect.context<
     ServerConfig.ServerConfig | FileSystem.FileSystem | Path.Path

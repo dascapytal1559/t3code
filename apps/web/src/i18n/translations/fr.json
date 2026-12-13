@@ -23472,13 +23472,13 @@
   "8577916f6276d198": "Le programme du registre de travail n'est pas en cours d'exécution. Voici le dernier état reçu du registre ; il n'est peut-être plus à jour.",
   "dbe5ef1573d2976c": "The work record did not load.",
   "c34c9969f2ed033e": [
-    "The work record is empty. ",
+    "Le registre de travail est vide. ",
     {
       "t": "code",
       "i": 1,
       "c": "t3-work import"
     },
-    " fills it from a Markdown backlog."
+    " le remplit à partir d'un backlog Markdown."
   ],
   "b1ce6149856a7fd3": "Waiting on you",
   "622a159ad0eabdcb": "Running",

@@ -22179,13 +22179,13 @@
   "8577916f6276d198": "작업 기록 프로그램이 실행되고 있지 않습니다. 마지막으로 받은 기록을 표시하고 있으므로 최신 상태가 아닐 수 있습니다.",
   "dbe5ef1573d2976c": "The work record did not load.",
   "c34c9969f2ed033e": [
-    "The work record is empty. ",
+    "작업 기록이 비어 있습니다. ",
     {
       "t": "code",
       "i": 1,
       "c": "t3-work import"
     },
-    " fills it from a Markdown backlog."
+    " 명령으로 Markdown 백로그에서 채울 수 있습니다."
   ],
   "b1ce6149856a7fd3": "Waiting on you",
   "622a159ad0eabdcb": "Running",

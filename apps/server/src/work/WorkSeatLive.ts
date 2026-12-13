@@ -102,16 +102,17 @@ export const watch = Effect.gen(function* () {
       Stream.changes,
     );
   // A record it cannot read is logged once and tried again at its next change.
-  const seatThread = record.seatAgent.pipe(
-    Effect.map((current) => current?.threadId ?? null),
-    logged("The work record could not read its seat"),
-  );
+  const seat = record.seatAgent.pipe(logged("The work record could not read its seat"));
   const sessions = record.changes.pipe(
-    Stream.mapEffect(() => seatThread),
-    Stream.filter((threadId) => threadId !== undefined),
-    Stream.changes,
-    Stream.switchMap((threadId) => {
-      if (threadId === null) return Stream.empty;
+    Stream.mapEffect(() => seat),
+    Stream.filter((current) => current !== undefined),
+    // A seat registered again, on the same thread too, is a new seat whose conversation is named.
+    Stream.changesWith(
+      (left, right) => left?.threadId === right?.threadId && left?.generation === right?.generation,
+    ),
+    Stream.switchMap((current) => {
+      if (current === null) return Stream.empty;
+      const { threadId } = current;
       // Again at the record's next change after a note that failed, so a conversation begun while
       // the program was away is named.
       let owed = true;

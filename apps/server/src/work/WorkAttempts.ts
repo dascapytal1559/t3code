@@ -36,6 +36,28 @@ export class WorkAttempts extends Context.Service<
   }
 >()("t3/work/WorkAttempts") {}
 
+const reportTo = (record: WorkRecord.WorkRecord["Service"]): WorkAttempts["Service"]["report"] =>
+  Effect.fn("WorkAttempts.report")(function* (threadId, fields) {
+    const requestId = yield* newRequestId(`report:${threadId}`);
+    const result = yield* record.execute(
+      { type: "report.add", threadId, ...fields },
+      { door: "agent", actor: threadId, requestId },
+    );
+    const attempt = String(result.attempt);
+    const request = typeof result.request === "number" ? result.request : undefined;
+    return {
+      attempt,
+      recorded: result.recorded === true,
+      ...(request === undefined ? {} : { request }),
+      message:
+        result.recorded !== true
+          ? "Firstmate already has this report. Carry on."
+          : request !== undefined
+            ? `Recorded, and firstmate is asked (request ${request}).`
+            : "Recorded.",
+    } satisfies WorkReportResult;
+  });
+
 const make = Effect.gen(function* () {
   const record = yield* WorkRecord.WorkRecord;
   // Null until an installed program answers. An agent lists its tools once, so a worker T3 resumes
@@ -65,30 +87,21 @@ const make = Effect.gen(function* () {
     );
   });
 
-  const report: WorkAttempts["Service"]["report"] = Effect.fn("WorkAttempts.report")(
-    function* (threadId, fields) {
-      const requestId = yield* newRequestId(`report:${threadId}`);
-      const result = yield* record.execute(
-        { type: "report.add", threadId, ...fields },
-        { door: "agent", actor: threadId, requestId },
-      );
-      const attempt = String(result.attempt);
-      const request = typeof result.request === "number" ? result.request : undefined;
-      return {
-        attempt,
-        recorded: result.recorded === true,
-        ...(request === undefined ? {} : { request }),
-        message:
-          result.recorded !== true
-            ? "Firstmate already has this report. Carry on."
-            : request !== undefined
-              ? `Recorded, and firstmate is asked (request ${request}).`
-              : "Recorded.",
-      } satisfies WorkReportResult;
-    },
-  );
-
-  return WorkAttempts.of({ mayReport, report });
+  return WorkAttempts.of({ mayReport, report: reportTo(record) });
 });
 
 export const layer = Layer.effect(WorkAttempts, make);
+
+// Fork: offers `t3_work_report` to no thread and follows no record changes until FirstMate reads
+// reports; wm-phase3-fm-reports connects `layer` in its place.
+export const layerUnoffered = Layer.effect(
+  WorkAttempts,
+  Effect.map(WorkRecord.WorkRecord, (record) =>
+    WorkAttempts.of({
+      mayReport: Effect.fnUntraced(function* () {
+        return yield* Effect.succeed(false);
+      }),
+      report: reportTo(record),
+    }),
+  ),
+);

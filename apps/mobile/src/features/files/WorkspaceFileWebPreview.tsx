@@ -7,7 +7,7 @@ import {
 import * as Clipboard from "expo-clipboard";
 import { T, useGT } from "gt-react-native";
 import { useRef, useState } from "react";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 import { WebView, type WebViewMessageEvent, type WebViewProps } from "react-native-webview";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -164,7 +164,13 @@ function DocumentWebPreview(props: {
       ) : null}
       <View
         className="flex-1"
-        style={linkedPdf ? { display: "none" } : undefined}
+        style={
+          linkedPdf
+            ? { display: "none" }
+            : Platform.OS === "android"
+              ? { paddingBottom: props.bottomInset }
+              : undefined
+        }
         onTouchStartCapture={() => {
           touchedAt.current = Date.now();
         }}

@@ -103,7 +103,8 @@ import { useEnvironmentQuery } from "../../state/query";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { useProject, useThreadReportedModelSelection } from "../../state/entities";
 import { projectEnvironment } from "../../state/projects";
-import { useEnvironmentScope } from "../../state/session";
+import { useProjectGroupMembers } from "../../state/project-grouping";
+import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import {
   setComposerDraftText,
   updateComposerDraftSettings,
@@ -674,7 +675,21 @@ function ThreadSettingsSessionProvider(
 
   const openSection =
     pressedSection === undefined
-      ? initialCatalogSection(providerGroups, isApplied)
+      ? initialCatalogSection(
+          providerGroups,
+          isApplied,
+          (group) =>
+            group.updateRequired !== undefined ||
+            visibleCatalogModels({
+              models: group.models,
+              providerLabel: group.providerLabel,
+              query: "",
+              favoriteKeys,
+              favoritesOnly: false,
+              showLegacy: manageHidden || showLegacyToggle,
+              isDisplayed,
+            }).length > 0,
+        )
       : pressedSection;
   const toggleSection = (sectionKey: string) =>
     setPressedSection(openCatalogSectionAfterPress(openSection, sectionKey));
@@ -1736,6 +1751,11 @@ export function ExistingThreadSettingsRouteScreen({
     selectedThread?.environmentId ?? null,
     AuthOrchestrationOperateScope,
   );
+  const projectMembers = useProjectGroupMembers(
+    selectedThread && isPinnedAgentThread(selectedThread)
+      ? { environmentId: selectedThread.environmentId, projectId: selectedThread.projectId }
+      : null,
+  );
   const updateProject = useAtomCommand(projectEnvironment.update, {
     label: "what a model change does",
     reportFailure: true,
@@ -1812,17 +1832,37 @@ export function ExistingThreadSettingsRouteScreen({
               cannotChange: !canOperate,
               onChange: (clearOnModelChange) => {
                 if (clearOnModelChange === (project.clearOnModelChange === true)) return;
-                void updateProject({
-                  environmentId: project.environmentId,
-                  input: { projectId: project.id, clearOnModelChange },
-                }).then((result) => {
-                  if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-                    Dialog.alert(
-                      gt`Failed to save what happens when you change model`,
-                      String(squashAtomCommandFailure(result)),
-                    );
+                const heldPick = draftKey === threadKey ? threadDraftSettings.modelSelection : null;
+                void (async () => {
+                  // One checkout at a time, stopping at the first failure, as Settings does.
+                  for (const member of projectMembers) {
+                    if (
+                      !readEnvironmentScope(member.environmentId, AuthOrchestrationOperateScope)
+                    ) {
+                      Dialog.alert(
+                        gt`Failed to save what happens when you change model`,
+                        gt`This connection can no longer change it.`,
+                      );
+                      return;
+                    }
+                    const result = await updateProject({
+                      environmentId: member.environmentId,
+                      input: { projectId: member.id, clearOnModelChange },
+                    });
+                    if (result._tag === "Failure") {
+                      if (!isAtomCommandInterrupted(result)) {
+                        Dialog.alert(
+                          gt`Failed to save what happens when you change model`,
+                          String(squashAtomCommandFailure(result)),
+                        );
+                      }
+                      return;
+                    }
                   }
-                });
+                  if (clearOnModelChange && heldPick) {
+                    selectThreadModel(route.params, heldPick, true);
+                  }
+                })();
               },
             }
           : null

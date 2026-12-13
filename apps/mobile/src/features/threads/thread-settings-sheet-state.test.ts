@@ -126,8 +126,20 @@ describe("thread settings sheet state", () => {
     const isOpen = (openKey: string | null) =>
       ["codex", "fx", claude, grok].filter((key) => catalogSectionIsOpen(openKey, key));
 
-    const first = initialCatalogSection(groups, (model) => model.slug === "opus");
+    const first = initialCatalogSection(
+      groups,
+      (model) => model.slug === "opus",
+      () => true,
+    );
     expect(isOpen(first)).toEqual(["fx", claude]);
+    // With the thread's model in no section, the first section that lists models opens.
+    expect(
+      initialCatalogSection(
+        groups,
+        () => false,
+        (group) => group.providerKey !== "codex",
+      ),
+    ).toBe("fx");
     const second = openCatalogSectionAfterPress(first, grok);
     expect(isOpen(second)).toEqual(["fx", grok]);
     expect(isOpen(openCatalogSectionAfterPress(second, grok))).toEqual(["fx"]);

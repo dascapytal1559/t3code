@@ -799,24 +799,10 @@ const layerServerRestart = Layer.effect(
   }),
 );
 
-// Fork: offers `t3_work_report` to no thread. wm-phase3-fm-reports connects it, by using
-// `WorkAttempts.layer` as it is: until then FirstMate does not read reports.
-const layerWorkAttemptsUnoffered = Layer.effect(
-  WorkAttempts.WorkAttempts,
-  Effect.map(WorkAttempts.WorkAttempts, (attempts) =>
-    WorkAttempts.WorkAttempts.of({
-      ...attempts,
-      mayReport: Effect.fnUntraced(function* () {
-        return yield* Effect.succeed(false);
-      }),
-    }),
-  ),
-).pipe(Layer.provide(WorkAttempts.layer));
-
 const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   AgentAwarenessRelay.layer,
   PhonePushService.layer,
-  Layer.merge(WorkRestartLive.layer, layerWorkAttemptsUnoffered).pipe(
+  Layer.merge(WorkRestartLive.layer, WorkAttempts.layerUnoffered).pipe(
     Layer.provideMerge(WorkRecord.layer),
   ),
   ProviderHostPathWatcher.layer.pipe(Layer.provide(layerDesktopTelemetryReceiver)),

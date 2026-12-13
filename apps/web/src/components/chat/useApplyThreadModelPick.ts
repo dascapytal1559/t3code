@@ -16,13 +16,16 @@ import { environmentThreadShells, threadEnvironment } from "../../state/threads"
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 
-/** Sets an existing thread's composer pick on the thread, so any next turn runs on it. */
+/**
+ * Sets an existing thread's composer pick on the thread, so any next turn runs on it. `startsFresh`
+ * names a model-change choice just saved, which the project read here may not show yet.
+ */
 export function useApplyThreadModelPick() {
   const registry = useContext(RegistryContext);
   const setModelSelection = useOrchestrationCommand(threadEnvironment.setModelSelection, {
     label: "change model",
   });
-  return async (target: ComposerThreadTarget) => {
+  return async (target: ComposerThreadTarget, startsFresh?: boolean) => {
     if (typeof target === "string") return;
     const store = useComposerDraftStore.getState();
     const draft = store.draftsByThreadKey[scopedThreadKey(target)];
@@ -35,14 +38,17 @@ export function useApplyThreadModelPick() {
     // and the live session until the next run.
     if (
       pick.instanceId !== thread.modelSelection.instanceId &&
-      !startsFreshOnModelChange(
-        thread,
-        registry.get(
-          environmentProjects.projectAtom({
-            environmentId: target.environmentId,
-            projectId: thread.projectId,
-          }),
-        ) ?? undefined,
+      !(
+        startsFresh ??
+        startsFreshOnModelChange(
+          thread,
+          registry.get(
+            environmentProjects.projectAtom({
+              environmentId: target.environmentId,
+              projectId: thread.projectId,
+            }),
+          ) ?? undefined,
+        )
       )
     ) {
       return;

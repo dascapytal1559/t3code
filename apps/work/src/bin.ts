@@ -27,7 +27,7 @@ const serveCommand = Command.make("serve", { baseDir: locationFlags.baseDir }).p
       const home = yield* homeOf(baseDir);
       yield* serve({ stateDir: yield* stateDirOf(home), build: COMMIT });
       return yield* Effect.never;
-    }),
+    }).pipe(report({ baseDir, json: false })),
   ),
 );
 

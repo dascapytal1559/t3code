@@ -23187,13 +23187,13 @@
   "8577916f6276d198": "Programmet för arbetsregistret körs inte. Det här är registret som det såg ut vid senaste svaret, så det kan vara inaktuellt.",
   "dbe5ef1573d2976c": "The work record did not load.",
   "c34c9969f2ed033e": [
-    "The work record is empty. ",
+    "Arbetsregistret är tomt. ",
     {
       "t": "code",
       "i": 1,
       "c": "t3-work import"
     },
-    " fills it from a Markdown backlog."
+    " fyller det från en backlogg i Markdown."
   ],
   "b1ce6149856a7fd3": "Waiting on you",
   "622a159ad0eabdcb": "Running",

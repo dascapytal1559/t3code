@@ -114,7 +114,13 @@ const make = Effect.gen(function* () {
     });
   // An installed program may be restarting; nothing waits where none is installed.
   const patiently = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-    Effect.flatMap(installed, (expected) => (expected ? retryPatiently(effect) : effect));
+    effect.pipe(
+      Effect.catchIf(isGone, (error) =>
+        Effect.flatMap(installed, (expected) =>
+          expected ? retryPatiently(effect) : Effect.fail(error),
+        ),
+      ),
+    );
   const ask = <A, E>(use: Parameters<typeof WorkClient.call<A, E>>[1]) =>
     patiently(WorkClient.call(socketPath, use)).pipe(
       Effect.catchIf(isUnreachable, (error) => Effect.fail(readError(error))),

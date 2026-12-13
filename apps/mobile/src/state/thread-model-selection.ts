@@ -22,7 +22,10 @@ import {
   updateComposerDraftSettings,
 } from "./use-composer-drafts";
 
-/** Sets an existing thread's pick on the thread, so any next turn runs on it. */
+/**
+ * Sets an existing thread's pick on the thread, so any next turn runs on it. `startsFresh` names a
+ * model-change choice just saved, which the project read here may not show yet.
+ */
 export function selectThreadModel(
   ref: {
     readonly environmentId: EnvironmentId;
@@ -30,6 +33,7 @@ export function selectThreadModel(
     readonly draftKey?: string;
   },
   value: ModelSelection,
+  startsFresh?: boolean,
 ): void {
   const threadKey = scopedThreadKey(ref.environmentId, ref.threadId);
   // Its own object, so an older reply for an equal pick cannot release this one.
@@ -55,7 +59,7 @@ export function selectThreadModel(
   // and the live session until the next run.
   if (
     (thread.modelSelection.instanceId !== modelSelection.instanceId &&
-      !startsFreshOnModelChange(thread, project ?? undefined)) ||
+      !(startsFresh ?? startsFreshOnModelChange(thread, project ?? undefined))) ||
     !readEnvironmentScope(ref.environmentId, AuthOrchestrationOperateScope)
   ) {
     return;

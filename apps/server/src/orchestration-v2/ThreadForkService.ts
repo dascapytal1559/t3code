@@ -120,6 +120,8 @@ export const layer: Layer.Layer<ThreadForkServiceV2> = Layer.succeed(
         usageOrigin: _usageOrigin,
         workflowRun: _workflowRun,
         handoff: _handoff,
+        // A waiting pick is a pinned agent's, and a fork is not pinned.
+        modelPick: _modelPick,
         // A side chat or a hidden fork joins no group, and no fork does while Thread groups is off.
         group: _group,
         ...inherited

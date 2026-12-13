@@ -138,6 +138,7 @@ export function openCatalogSectionAfterPress(
 export function initialCatalogSection(
   groups: ReadonlyArray<ProviderGroup>,
   isApplied: (model: ModelOption) => boolean,
+  isListed: (group: ProviderGroup) => boolean,
 ): string | null {
   for (const group of groups) {
     const applied = group.models.find(isApplied);
@@ -145,5 +146,5 @@ export function initialCatalogSection(
     const backend = group.subProviders?.find(({ name }) => name === applied.subtitle);
     return backend ? backendSectionKey(group.providerKey, backend.name) : group.providerKey;
   }
-  return groups[0]?.providerKey ?? null;
+  return groups.find(isListed)?.providerKey ?? null;
 }
