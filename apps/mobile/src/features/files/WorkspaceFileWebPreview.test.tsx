@@ -22,6 +22,7 @@ vi.mock("react-native-webview", () => ({
     return null;
   },
 }));
+vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn() }));
 vi.mock("react-native-safe-area-context", () => ({
   SafeAreaView: (props: { readonly children?: ReactNode }) => <div>{props.children}</div>,
 }));

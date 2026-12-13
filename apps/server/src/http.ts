@@ -18,6 +18,7 @@ import {
   HTML_RENDER_FULLSCREEN_PARAM,
 } from "@t3tools/shared/htmlRender";
 import { hostPreviewMimeTypeFromExtension } from "@t3tools/shared/filePreview";
+import { FILE_PREVIEW_ACTIONS_SCRIPT } from "@t3tools/shared/filePreviewActions";
 import {
   DESKTOP_READINESS_CHALLENGE_MAX_LENGTH,
   DESKTOP_READINESS_CHALLENGE_PARAM,
@@ -314,7 +315,10 @@ export const assetFileResponse = Effect.fn("assetFileResponse")(function* (
     const bytes = yield* readMcpAppHtml(asset.path);
     // A page too large to buffer falls through and is served as is, without scroll restoration.
     if (bytes !== null) {
-      const script = new TextEncoder().encode(FILE_PREVIEW_SCROLL_SCRIPT);
+      // Fork: the actions script lets the panel cite the page's text and open its file links.
+      const script = new TextEncoder().encode(
+        FILE_PREVIEW_SCROLL_SCRIPT + FILE_PREVIEW_ACTIONS_SCRIPT,
+      );
       const body = new Uint8Array(bytes.byteLength + script.byteLength);
       body.set(bytes);
       body.set(script, bytes.byteLength);

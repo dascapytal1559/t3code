@@ -1,7 +1,14 @@
+import {
+  FILE_PREVIEW_NATIVE_ACTIONS_SCRIPT,
+  type FilePreviewSelection,
+  readFilePreviewOpenFile,
+  readFilePreviewSelection,
+} from "@t3tools/shared/filePreviewActions";
+import * as Clipboard from "expo-clipboard";
 import { T, useGT } from "gt-react-native";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { View } from "react-native";
-import { WebView } from "react-native-webview";
+import { WebView, type WebViewMessageEvent, type WebViewProps } from "react-native-webview";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
@@ -15,13 +22,37 @@ import { tryOpenWebLink } from "../../lib/openExternalUrl";
 import { isPdfPreviewUri } from "../../lib/pdfPreview";
 import { webViewDecelerationRate } from "../../lib/webViewDecelerationRate";
 import { useContentTopInset } from "../../components/ui/useBarInset";
+import type { DocumentWebActions } from "./useDocumentWebActions";
 
-export function WorkspaceFileWebPreview(props: { readonly uri: string | null }) {
+export function WorkspaceFileWebPreview(props: {
+  readonly uri: string | null;
+  /** Fork: Cite and file links for a workspace page. */
+  readonly actions?: DocumentWebActions | undefined;
+  /** Fork: the height of the quote's box docked over the page, 0 without one. */
+  readonly bottomInset?: number | undefined;
+}) {
   const gt = useGT();
   if (props.uri === null) {
     return <FilePreviewLoading message={gt`Preparing preview...`} background="card" />;
   }
-  return <DocumentWebPreview key={props.uri} uri={props.uri} />;
+  return (
+    <DocumentWebPreview
+      key={props.uri}
+      uri={props.uri}
+      actions={props.actions}
+      bottomInset={props.bottomInset ?? 0}
+    />
+  );
+}
+
+// Fork: the page reports its selection and file links; a page's own script can send the same
+// reports, so a report only refines a quote the reader cites or opens a file in the viewer.
+function readPageMessage(event: WebViewMessageEvent): unknown {
+  try {
+    return JSON.parse(event.nativeEvent.data);
+  } catch {
+    return undefined;
+  }
 }
 
 function isOtherSiteWebLink(url: string, documentUri: string): boolean {
@@ -33,9 +64,63 @@ function isOtherSiteWebLink(url: string, documentUri: string): boolean {
   }
 }
 
-function DocumentWebPreview(props: { readonly uri: string }) {
+function DocumentWebPreview(props: {
+  readonly uri: string;
+  readonly actions: DocumentWebActions | undefined;
+  readonly bottomInset: number;
+}) {
   const headerInset = useContentTopInset();
   const gt = useGT();
+  const webViewRef = useRef<WebView<object>>(null);
+  // The page's last selection report, for the text around the selection a quote is matched by.
+  const pageSelection = useRef<FilePreviewSelection | null>(null);
+  const { actions } = props;
+  const onCite = actions?.onCite ?? null;
+  const pageProps: Pick<
+    WebViewProps,
+    "injectedJavaScript" | "onMessage" | "menuItems" | "onCustomMenuSelection"
+  > = {
+    ...(actions
+      ? {
+          injectedJavaScript: FILE_PREVIEW_NATIVE_ACTIONS_SCRIPT,
+          onMessage: (event: WebViewMessageEvent) => {
+            const data = readPageMessage(event);
+            const selection = readFilePreviewSelection(data);
+            if (selection !== undefined) {
+              pageSelection.current = selection;
+              return;
+            }
+            const href = readFilePreviewOpenFile(data);
+            if (href !== undefined) actions.onOpenFile(href);
+          },
+        }
+      : {}),
+    // A custom item replaces the system's whole selection menu, so Copy comes along.
+    ...(onCite
+      ? {
+          menuItems: [
+            { key: "copy", label: gt({ context: "verb" })`Copy` },
+            { key: "cite", label: gt({ context: "verb, quote selected text" })`Cite` },
+          ],
+          onCustomMenuSelection: ({ nativeEvent }) => {
+            const text = nativeEvent.selectedText;
+            if (nativeEvent.key === "copy") {
+              void Clipboard.setStringAsync(text).catch(() => undefined);
+              return;
+            }
+            if (nativeEvent.key !== "cite" || !text.trim()) return;
+            const reported = pageSelection.current;
+            const context =
+              reported !== null && reported.text.trim() === text.trim()
+                ? { before: reported.before, after: reported.after }
+                : null;
+            if (onCite(text, context)) {
+              webViewRef.current?.injectJavaScript("window.getSelection().removeAllRanges();true;");
+            }
+          },
+        }
+      : {}),
+  };
   const [loadProgress, setLoadProgress] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [linkedPdf, setLinkedPdf] = useState<string | null>(null);
@@ -69,7 +154,10 @@ function DocumentWebPreview(props: { readonly uri: string }) {
       ) : null}
       <View className="flex-1" style={linkedPdf ? { display: "none" } : undefined}>
         <WebView
+          ref={webViewRef}
           source={{ uri: props.uri }}
+          {...pageProps}
+          contentInset={{ bottom: props.bottomInset }}
           // react-native-webview defaults to "never", which starts the page under the header.
           contentInsetAdjustmentBehavior="automatic"
           decelerationRate={webViewDecelerationRate}

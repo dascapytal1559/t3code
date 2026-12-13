@@ -115,7 +115,7 @@ agent's thread with the agents, Usage and Settings under the reply box
 tiles over a Workers section ([Phone home](#phone-home)) and agent tabs in a
 thread's bar ([Phone thread bar](#phone-thread-bar)), a quote that takes over
 the message box while it is cited ([Cite on the phone](#cite-on-the-phone)),
-Cite in a Markdown file ([Cite from a Markdown file](#cite-from-a-markdown-file)), a
+Cite in a Markdown or HTML file ([Cite from a Markdown or HTML file](#cite-from-a-markdown-or-html-file)), a
 project's agent name heading its thread cards ([Agent names on cards](#agent-names-on-cards)),
 a worker's thread answering FirstMate ([Reply box goes to FirstMate](#reply-box-goes-to-firstmate)),
 T3's restart notice ([Clean restarts](#clean-restarts)),
@@ -4356,6 +4356,8 @@ shows the path beside the document.
   launcher without `reveal`).
 - Mobile's file viewer already reads a file's paths from its folder; its inline
   code is not tappable there and `..` is not tidied.
+- An HTML page's links to local files open the same way, from the page's own
+  folder, on the desktop and the phone ([HTML pages](#html-pages)).
 
 On syncs, keep `resolveMarkdownFileLinkMeta`'s `documentDir` (unset only for
 chat, which alone sets `workspaceLookupPath`) and `ChatMarkdown`'s `imageBaseDir`
@@ -4393,12 +4395,13 @@ field in `ProjectWriteFileInput`, the `projects.writeFile` handler in
 
 Upstream: none.
 
-## Cite from a Markdown file
+## Cite from a Markdown or HTML file
 
-Text selected in a Markdown file's rendered view can be cited into the thread,
-on the desktop and the phone, the way a passage of an agent's reply is. The
-quote becomes the thread's citation chip in the message box, with the file's
-icon, and the agent gets the file's path and the lines the quote came from.
+Text selected in a Markdown file's rendered view, or in an HTML page, can be
+cited into the thread, on the desktop and the phone, the way a passage of an
+agent's reply is. The quote becomes the thread's citation chip in the message
+box, with the file's icon, and the agent gets the file's path and the lines the
+quote came from. HTML pages are covered in [HTML pages](#html-pages) below.
 
 The captain's words (7 Dec): "i missing being able to "cite" on markdown viewer
 in t3. lets bring that back". It is a layer on upstream's own viewer, which
@@ -4464,7 +4467,9 @@ by `ChatView.tsx`. Phone: the box and cite target in
 selection and scroll in
 [FileMarkdownPreview.tsx](../apps/mobile/src/features/files/FileMarkdownPreview.tsx),
 the line matching in
-[fileCitation.ts](../apps/mobile/src/features/files/fileCitation.ts), the text
+[fileCitation.ts](../apps/mobile/src/features/files/fileCitation.ts) over the
+word matcher in
+[fileCitationLines.ts](../packages/shared/src/fileCitationLines.ts), the text
 around a selection from `readTextSelection` in
 [T3TextSelectionRects.swift](../apps/mobile/modules/t3-native-controls/ios/T3TextSelectionRects.swift),
 the sheet in
@@ -4484,6 +4489,58 @@ Shared files it touches, for syncs: `FileCitation` and `Citation` in
 `composerContextActions.ts`; the evals in
 `evals/mcp-tool-use/cases/file-citations.ndjson`; and a paragraph in
 `docs/user/composer.md`.
+
+### HTML pages
+
+FirstMate's reports moved to a drawn HTML page with a short `report.md` kept as
+the record. The captain's words (14 Dec): "I think T3 should learn to quote
+from the HTML."
+
+- **Desktop:** select text in an HTML file in the side panel and choose the
+  floating Cite button, or right-click the selection and choose Cite (the menu
+  also has Copy). The chip, comment box, length limit and `<file_citations>`
+  entry are the Markdown file's.
+- **Phone:** open the file from the thread, select text and tap Cite in the
+  selection menu. The quote's box appears at the foot of the page as it does for
+  Markdown; the passage is not marked. The selection menu has only Copy and
+  Cite, because react-native-webview's own items replace the system menu.
+- **Links:** a link to a local file (relative, `/…` or `file:`) opens
+  that file in the panel, or the file screen on the phone, read from the page's
+  folder as a Markdown file's link is. `#…` links stay in the page and web
+  links behave as before.
+- **Lines:** the selected words are matched against the file's source with tags,
+  comments and the insides of `script` and `style` skipped and entities decoded,
+  using the text around the selection to pick between repeats. Text a page's own
+  script draws is not in the source, so its quote names the whole file.
+- **Not there:** a keyboard shortcut for Cite inside the page; a page over the
+  5 MB the server buffers (it is served without the script, so neither Cite nor
+  file links work); a page whose text is too large to load whole (no Cite).
+
+T3 cannot read inside the page: on the desktop it sits in a sandboxed frame
+with an opaque origin, and on the phone in a WebView. So the server appends a
+small script to each HTML file it serves for the panel, beside upstream's
+scroll script, and the phone injects the same script. It reports the
+selection, a right-click and a clicked file link by `postMessage`, and the
+panel answers which of those it handles. The sandbox is unchanged. The page's
+own script can send the same reports, so the panel trusts them no further than
+the reader's own action: a selection shows Cite only while the frame has focus,
+and the menu or a file link opens only on a real click in the frame (user
+activation). At worst a page proposes a quote the reader must still cite, or
+opens a file of the same workspace in the viewer. The phone has no activation
+check, so there a page could open such a file without a tap.
+
+Code: the script in
+[filePreviewActions.ts](../packages/shared/src/filePreviewActions.ts),
+appended in `apps/server/src/http.ts`; the source words in `htmlSourceWords` in
+[fileCitationLines.ts](../packages/shared/src/fileCitationLines.ts). Desktop:
+[FileFrameActions.tsx](../apps/web/src/components/files/FileFrameActions.tsx),
+mounted by `FileDocument` in `BrowserDocumentFrame.tsx` when
+`FilePreviewPanel.tsx` passes `fileActions`. Phone:
+[useDocumentWebActions.ts](../apps/mobile/src/features/files/useDocumentWebActions.ts)
+and the `actions` prop of
+[WorkspaceFileWebPreview.tsx](../apps/mobile/src/features/files/WorkspaceFileWebPreview.tsx),
+wired in `ThreadFilesRouteScreen.tsx`, which also loads an HTML file's text to
+find a quote's lines.
 
 Upstream: partly. Citing an agent's reply, and line comments from the source
 view ([#3115](https://github.com/pingdotgg/t3code/pull/3115)), are upstream's.

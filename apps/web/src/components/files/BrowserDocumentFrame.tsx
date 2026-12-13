@@ -38,6 +38,7 @@ import {
   useState,
 } from "react";
 import { isElectron } from "~/env";
+import { FileFrameActions, type FileFrameFile } from "./FileFrameActions";
 import { FileSurfaceLoading } from "./fileSurfaceChrome";
 import type { PdfViewState } from "./PdfViewer";
 
@@ -168,6 +169,8 @@ export function BrowserDocumentFrame(props: {
   readonly documentId?: string | undefined;
   /** Toolbar actions for the in-app PDF viewer; Chromium's own viewer brings its own. */
   readonly pdfActions?: ReactNode;
+  /** Fork: Cite and file links for a workspace page. */
+  readonly fileActions?: FileFrameFile | undefined;
 }) {
   const key = props.documentKey ?? props.src;
   return props.pdf ? (
@@ -194,6 +197,7 @@ export function BrowserDocumentFrame(props: {
       documentKey={key}
       src={props.src}
       title={props.title}
+      fileActions={props.fileActions}
     />
   );
 }
@@ -224,7 +228,9 @@ function FileDocument(props: {
   readonly documentKey: string;
   readonly src: string;
   readonly title: string;
+  readonly fileActions?: FileFrameFile | undefined;
 }) {
+  const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const [frames, setFrames] = useState<FileDocumentFrames>(() => ({
     shown: { key: props.documentKey, src: props.src },
     next: null,
@@ -271,7 +277,10 @@ function FileDocument(props: {
   }, [next]);
   // The shown frame stays last so it paints on top and is never moved, which would reload it.
   return (
-    <div className="relative min-h-0 flex-1">
+    <div ref={setContainer} className="relative min-h-0 flex-1">
+      {props.fileActions ? (
+        <FileFrameActions container={container} file={props.fileActions} />
+      ) : null}
       {[next, frames.shown].map((revision) =>
         revision === null ? null : (
           <iframe

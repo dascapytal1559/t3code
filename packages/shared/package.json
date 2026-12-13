@@ -356,6 +356,14 @@
       "types": "./src/assistantCitations.ts",
       "import": "./src/assistantCitations.ts"
     },
+    "./fileCitationLines": {
+      "types": "./src/fileCitationLines.ts",
+      "import": "./src/fileCitationLines.ts"
+    },
+    "./filePreviewActions": {
+      "types": "./src/filePreviewActions.ts",
+      "import": "./src/filePreviewActions.ts"
+    },
     "./promptLinks": {
       "types": "./src/promptLinks.ts",
       "import": "./src/promptLinks.ts"

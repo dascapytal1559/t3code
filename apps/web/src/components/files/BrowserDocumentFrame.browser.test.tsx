@@ -5,6 +5,7 @@ import {
   readFilePreviewScroll,
 } from "@t3tools/shared/htmlRender";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { FILE_PREVIEW_ACTIONS_SCRIPT } from "@t3tools/shared/filePreviewActions";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { cdp, page, userEvent } from "vite-plus/test/browser";
@@ -14,6 +15,7 @@ import { render } from "../../../test/render";
 
 import { HtmlRenderDialog } from "../chat/HtmlRenderDialog";
 import { BrowserDocumentFrame, HtmlRenderDocument } from "./BrowserDocumentFrame";
+import { CiteInComposerContext } from "./citeInComposerContext";
 
 const links = vi.hoisted(() => ({
   openLink: vi.fn(async () => undefined),
@@ -338,5 +340,60 @@ describe("BrowserDocumentFrame", () => {
       reports.filter((report) => report.source === shown).map((report) => report.y),
       "the next revision was uncovered before it took the reader's position",
     ).toContain(1200);
+  });
+
+  // Fork: see "Cite from an HTML file".
+  it("cites a page's selected text by its source lines and opens its file links", async () => {
+    const source = [
+      "<!doctype html>",
+      "<html><body>",
+      "<h1>Harbour report</h1>",
+      "<p>The tide turns at dawn.</p>",
+      '<p>Read <a href="../notes/plan.md">the plan</a> or <a href="#top">the top</a>.</p>',
+      "</body></html>",
+    ].join("\n");
+    using served = (() => {
+      const page = source + FILE_PREVIEW_SCROLL_SCRIPT + FILE_PREVIEW_ACTIONS_SCRIPT;
+      const url = URL.createObjectURL(new Blob([page], { type: "text/html" }));
+      return { url, [Symbol.dispose]: () => URL.revokeObjectURL(url) };
+    })();
+    const cite = vi.fn(() => true);
+    const openFile = vi.fn();
+    await using screen = await render(
+      <CiteInComposerContext value={cite}>
+        <div className="flex h-75 w-100 flex-col">
+          <BrowserDocumentFrame
+            src={served.url}
+            title="Report"
+            pdf={false}
+            fileActions={{
+              cite: { environmentId: EnvironmentId.make("local"), path: "/ws/report.html", source },
+              openFile,
+            }}
+          />
+        </div>
+      </CiteInComposerContext>,
+    );
+    const frame = page.frameLocator(screen.getByTitle("Report"));
+
+    await frame.getByText("The tide turns at dawn.").tripleClick();
+    await page.getByRole("button", { name: "Cite selection in composer" }).click();
+    expect(cite).toHaveBeenCalledWith(
+      expect.objectContaining({
+        path: "/ws/report.html",
+        startLine: 4,
+        endLine: 4,
+        text: "The tide turns at dawn.",
+      }),
+      expect.anything(),
+    );
+    await expect
+      .element(page.getByRole("toolbar", { name: "Selection actions" }))
+      .not.toBeInTheDocument();
+
+    await frame.getByRole("link", { name: "the top" }).click();
+    await frame.getByRole("link", { name: "the plan" }).click();
+    await vi.waitFor(() => expect(openFile).toHaveBeenCalledWith("../notes/plan.md"));
+    expect(openFile).toHaveBeenCalledOnce();
   });
 });

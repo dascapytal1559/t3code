@@ -107,6 +107,8 @@ import type { AttachPreviewFile } from "../media/mediaContent";
 import { AttachmentFilePreview } from "./AttachmentFilePreview";
 import { AudioPreview, browserCanPlayAudio } from "./AudioPreview";
 import { BrowserDocumentFrame, isPdfPreviewFile } from "./BrowserDocumentFrame";
+import type { FileFrameFile } from "./FileFrameActions";
+import { fileMarkdownBaseDir } from "./FileMarkdownPreview";
 import { DelimitedTablePreview } from "./DelimitedTablePreview";
 import { PreviewImage } from "./PreviewImage";
 import FileBrowserPanel from "./FileBrowserPanel";
@@ -117,6 +119,8 @@ import { breadcrumbPathOf, retainedBreadcrumbTrail, trailChildOf } from "./fileP
 import { ChunkedMarkdown } from "./ChunkedMarkdown";
 import { createPositionMemory, PreviewPositionKey, previewPositionKey } from "./previewPosition";
 import { splitMarkdown } from "@t3tools/shared/markdownChunks";
+import { normalizeMarkdownLinkHrefKey, resolveMarkdownFileLinkMeta } from "~/markdown-links";
+import { openFileReference } from "~/openFileReference";
 import {
   type FileCommentAnnotationEntry,
   type FileCommentAnnotationGroup,
@@ -304,6 +308,7 @@ export function WorkspaceBrowserPreview(props: {
   readonly title: string;
   readonly workspaceMutationId: string | null;
   readonly refreshRevision?: number;
+  readonly fileActions?: FileFrameFile | undefined;
 }) {
   const messages = useMessages();
   const isLocalFile = useAtomValue(clientHostEnvironmentAtom(props.environmentId));
@@ -387,6 +392,7 @@ export function WorkspaceBrowserPreview(props: {
       pdf={pdf}
       isLocalFile={isLocalFile}
       threadRef={props.threadRef}
+      fileActions={props.fileActions}
       pdfActions={
         <WorkspacePdfSaveAction
           environmentId={props.environmentId}
@@ -1294,7 +1300,7 @@ function RenderedMarkdownSurface({
         changeFileSaveSession(saveTarget, nextContents);
       };
 
-  // Fork: a selection in the rendered file can be cited; see "Cite from a Markdown file".
+  // Fork: a selection in the rendered file can be cited; see "Cite from a Markdown or HTML file".
   return (
     <div ref={setCiteRoot} className="flex min-h-0 flex-1 flex-col">
       <FileSelectionCite
@@ -1657,6 +1663,25 @@ function FilePreviewPanelContent({
       : relativePath && attachment === undefined
         ? resolvePathLinkTarget(relativePath, cwd)
         : null;
+  // Fork: a page's text can be cited and its file links open in this panel; see "Cite from an
+  // HTML file".
+  const htmlFileActions: FileFrameFile | undefined =
+    isHtml && relativePath !== null && absolutePath !== null
+      ? {
+          cite:
+            file.data && !file.data.truncated
+              ? { environmentId, path: absolutePath, source: file.data.contents }
+              : null,
+          openFile: (href) => {
+            const meta = resolveMarkdownFileLinkMeta(
+              normalizeMarkdownLinkHrefKey(href),
+              cwd,
+              fileMarkdownBaseDir(cwd, relativePath),
+            );
+            if (meta) openFileReference(threadRef, meta);
+          },
+        }
+      : undefined;
   const downloadFile = useFileDownload(environmentId);
   // PDFs, large text, and binary or document files render their own Save button.
   const rendersOwnSave = isPdf || showsLargeText || rendersDocumentPreview;
@@ -1990,6 +2015,7 @@ function FilePreviewPanelContent({
               title={relativePath}
               workspaceMutationId={workspaceMutationId}
               refreshRevision={fileRefreshRevision}
+              fileActions={htmlFileActions}
             />
           ) : relativePath && absolutePath && showsLargeText ? (
             <WorkspaceLargeTextPreview

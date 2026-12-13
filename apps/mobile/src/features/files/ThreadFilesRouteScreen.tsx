@@ -76,6 +76,7 @@ import { WorkspaceFileImagePreview } from "./WorkspaceFileImagePreview";
 import { WorkspaceFilePreviewError } from "./WorkspaceFilePreviewError";
 import { WorkspaceFileVideoPreview } from "./WorkspaceFileVideoPreview";
 import { WorkspaceFileWebPreview } from "./WorkspaceFileWebPreview";
+import { isCitableWebPage, useDocumentWebActions } from "./useDocumentWebActions";
 import {
   basename,
   fileHeaderSubtitle,
@@ -292,6 +293,15 @@ function FileContent(props: {
   const isVideoFile = isVideoPreviewFile(props.relativePath);
   const isAudioFile = isAudioPreviewFile(props.relativePath);
   const isEpubFile = filePreviewKind({ name: props.relativePath }) === "epub";
+  // Fork: a page's text can be cited and its file links open in the viewer.
+  const pageActions = useDocumentWebActions({
+    cwd: props.cwd,
+    environmentId: props.environmentId,
+    relativePath: props.relativePath,
+    threadId: props.threadId,
+    cite: props.cite,
+    source: props.truncated ? null : props.fileContents,
+  });
   const needsAssetUrl =
     isVideoFile ||
     isAudioFile ||
@@ -345,7 +355,13 @@ function FileContent(props: {
   }
 
   if (props.activeMode === "preview" && isBrowserFile) {
-    return <WorkspaceFileWebPreview uri={props.previewUri} />;
+    return (
+      <WorkspaceFileWebPreview
+        uri={props.previewUri}
+        actions={pageActions}
+        bottomInset={props.bottomInset}
+      />
+    );
   }
 
   if (props.fileError && props.fileContents === null) {
@@ -743,11 +759,17 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
   const resolvedActiveMode =
     isVideoFile || isAudioFile || isEpubFile ? "preview" : canPreview ? activeMode : "source";
   // Metadata is needed only to distinguish directories; file contents can load concurrently.
-  const needsFileContents = needsWorkspaceFileContents({
-    relativePath,
-    metadataKind: metadata.data?.kind,
-    activeMode: resolvedActiveMode,
-  });
+  const needsFileContents =
+    needsWorkspaceFileContents({
+      relativePath,
+      metadataKind: metadata.data?.kind,
+      activeMode: resolvedActiveMode,
+    }) ||
+    // Fork: a quote from a thread's page is placed by the page's source lines.
+    (threadId !== null &&
+      relativePath !== null &&
+      metadata.data?.kind !== "directory" &&
+      isCitableWebPage(relativePath));
   const fileQuery = useEnvironmentQuery(
     canReadFiles &&
       environmentId !== null &&
@@ -874,14 +896,15 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
     // One selectable view lays out the whole text; past the 1 MB preview that stalls.
     fileContents.length <= 1024 * 1024;
   const selectingText = canSelectText && textSelectionPath === relativePath;
-  // Fork: a passage of the rendered Markdown page is cited into the thread the file was opened from.
+  // Fork: a passage of the rendered Markdown or HTML page is cited into the thread the file was
+  // opened from.
   const citedFile = useMemo(
     () =>
       environmentId !== null &&
       threadId !== null &&
       targetPath !== null &&
       relativePath !== null &&
-      isMarkdownPreviewFile(relativePath)
+      (isMarkdownPreviewFile(relativePath) || isCitableWebPage(relativePath))
         ? { environmentId, path: targetPath }
         : null,
     [environmentId, threadId, targetPath, relativePath],
