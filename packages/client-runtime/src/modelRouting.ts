@@ -203,20 +203,31 @@ const EFFORT_LABELS: Readonly<Record<RoutingEffort, string | Msg>> = {
   ultra: msg({ context: "how hard a model thinks" })`Ultra`,
 };
 
+const OWN_EFFORT = msg({
+  context: "how hard a model thinks: as the model does by default",
+})`Default`;
+
 /** How hard a rule's models think, once when they all think alike. */
 export function routingThinking(rule: RoutingRule, resolve: M = mFallback): string {
   return [
-    ...new Set(rule.models.map(({ effort }) => resolve(EFFORT_LABELS[effort ?? "medium"]))),
+    ...new Set(
+      rule.models.map(({ effort }) =>
+        resolve(effort === undefined ? OWN_EFFORT : EFFORT_LABELS[effort]),
+      ),
+    ),
   ].join(" / ");
 }
 
 /** A rule's day, with its year once that is not this year. */
 export function formatRoutingDay(since: string, locale: string | undefined): string {
-  const thisYear = DateTime.formatIso(DateTime.nowUnsafe()).slice(0, 5);
+  const thisYear = DateTime.getPart(
+    DateTime.makeZonedUnsafe(DateTime.nowUnsafe(), { timeZone: DateTime.zoneMakeLocal() }),
+    "year",
+  );
   return new Intl.DateTimeFormat(locale, {
     day: "numeric",
     month: "short",
-    ...(since.startsWith(thisYear) ? {} : { year: "numeric" }),
+    ...(since.startsWith(`${thisYear}-`) ? {} : { year: "numeric" }),
     timeZone: "UTC",
   }).format(DateTime.toEpochMillis(DateTime.makeUnsafe(since)));
 }

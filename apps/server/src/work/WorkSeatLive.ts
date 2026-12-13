@@ -110,18 +110,28 @@ export const watch = Effect.gen(function* () {
     Stream.mapEffect(() => seatThread),
     Stream.filter((threadId) => threadId !== undefined),
     Stream.changes,
-    Stream.switchMap((threadId) =>
-      threadId === null
-        ? Stream.empty
-        : // At each change too, so a conversation begun while the program was away is named.
-          Stream.merge(record.changes, startedRuns(threadId)).pipe(
-            Stream.mapEffect(() =>
-              noteSession(threadId).pipe(
-                logged("The work record could not name the seat's conversation"),
-              ),
+    Stream.switchMap((threadId) => {
+      if (threadId === null) return Stream.empty;
+      // Again at the record's next change after a note that failed, so a conversation begun while
+      // the program was away is named.
+      let owed = true;
+      return Stream.merge(
+        record.changes.pipe(Stream.filter(() => owed)),
+        startedRuns(threadId),
+      ).pipe(
+        Stream.mapEffect(() =>
+          noteSession(threadId).pipe(
+            Effect.as(false),
+            logged("The work record could not name the seat's conversation"),
+            Effect.flatMap((failed) =>
+              Effect.sync(() => {
+                owed = failed ?? true;
+              }),
             ),
           ),
-    ),
+        ),
+      );
+    }),
     Stream.runDrain,
     kept("The work record lost track of the seat's conversations"),
   );

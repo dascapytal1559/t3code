@@ -846,14 +846,15 @@ export const make = Effect.gen(function* () {
         if (item.runId !== null && recoveredNonterminalRunIds.has(item.runId)) {
           continue;
         }
-        if (!isBackgroundCapableTurnItemType(item.type)) {
+        const question = item.type === "user_input_request";
+        if (!question && !isBackgroundCapableTurnItemType(item.type)) {
           continue;
         }
         if (!isNonterminalTurnItemStatus(item.status) || isAppOwnedDelegationItem(item)) {
           continue;
         }
         const providerInstanceId = resolveStaleBackgroundItemProviderInstanceId(item, projection);
-        recordCancelledBackgroundItem(item);
+        if (!question) recordCancelledBackgroundItem(item);
         events.push({
           id: yield* allocateEventId(),
           type: "turn-item.updated",

@@ -8184,12 +8184,24 @@ describe("AcpAdapterV2", () => {
         events.some((event) => event.type === "runtime_request.updated"),
         runtimeMode === "approval-required",
       );
-      const prompts = events.flatMap((event) =>
+      const cards = events.flatMap((event) =>
         event.type === "turn_item.updated" && event.turnItem.type === "approval_request"
-          ? [event.turnItem.prompt]
+          ? [event.turnItem]
           : [],
       );
-      if (runtimeMode === "approval-required") assert.include(prompts, "Approve this request?");
+      if (runtimeMode === "approval-required") {
+        assert.include(
+          cards.map((card) => card.prompt),
+          "Approve this request?",
+        );
+        for (const card of cards) {
+          assert.equal(card.requestKind, "mcp-elicitation");
+          assert.deepEqual(
+            card.options?.map((option) => option.decision),
+            ["cancel", "decline", "accept"],
+          );
+        }
+      }
       assert.isFalse(
         events.some(
           (event) =>

@@ -46,6 +46,11 @@ describe("Spec: Provider Runtime Recovery", () => {
         assert.isDefined(question);
         assert.equal(question.status, "expired");
         assert.equal(question.responseCapability.type, "not_resumable");
+        const item = p.turnItems.find(
+          (candidate) =>
+            candidate.type === "user_input_request" && candidate.requestId === "async-q-1",
+        );
+        assert.equal(item?.status, "cancelled");
       }),
     );
   });

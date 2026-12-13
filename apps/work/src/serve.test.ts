@@ -306,7 +306,7 @@ describe("the work record's program", () => {
         ),
       );
       const error = yield* WorkClient.connect(socketPath).pipe(Effect.flip);
-      assert.include(error.message, "is newer than this T3 Code");
+      assert.include(error.message, "is newer than what asked it");
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 

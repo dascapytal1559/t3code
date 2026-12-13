@@ -26,7 +26,7 @@ export const isCitableWebPage = (path: string): boolean => /\.html?$/i.test(path
 export interface DocumentWebActions {
   /** Cites the selected text; false keeps the selection. */
   readonly onCite: ((text: string, context: SelectionContext | null) => boolean) | null;
-  /** Opens a link the page wrote to another file. */
+  /** Opens a link the page wrote to another file, while its screen is in front. */
   readonly onOpenFile: (href: string) => void;
 }
 
@@ -71,6 +71,7 @@ export function useDocumentWebActions(props: {
             return true;
           },
     onOpenFile: (href) => {
+      if (!navigation.isFocused()) return;
       const fileLink = resolveMarkdownLinkPresentation(href);
       if (fileLink.kind !== "file") return;
       const target = resolveMarkdownFileLinkPath(props.cwd, pageDirectory, fileLink.path);

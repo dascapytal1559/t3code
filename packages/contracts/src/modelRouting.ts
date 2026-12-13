@@ -8,6 +8,7 @@ const text = (maxLength: number) => TrimmedNonEmptyString.check(Schema.isMaxLeng
 
 /** A calendar day, `YYYY-MM-DD`. */
 const CalendarDay = Schema.String.check(
+  Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/),
   Schema.makeFilter(
     (day) =>
       Option.exists(DateTime.make(day), (at) => DateTime.formatIso(at) === `${day}T00:00:00.000Z`),

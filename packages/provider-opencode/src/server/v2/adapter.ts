@@ -597,7 +597,7 @@ const formQuestions = (
       question: text(field.description, header),
       options,
       multiSelect: field.type === "multiselect",
-      allowCustomAnswer: field.custom === true || options.length === 0,
+      ...(field.custom === true || options.length === 0 ? {} : { allowCustomAnswer: false }),
       ...(field.required === true || (field.type === "multiselect" && (field.minItems ?? 0) > 0)
         ? { required: true }
         : {}),
@@ -5933,8 +5933,8 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
                   ? client.session.form.cancel({
                       sessionID: entry.sessionId,
                       formID: Form.ID.make(native.id),
-                      // Without a message OpenCode aborts the step, and a background subagent never reports.
-                      ...(asker.subagent === undefined ? {} : { message: DISMISSED }),
+                      // Without a message OpenCode aborts the step.
+                      message: DISMISSED,
                     })
                   : client.session.form.reply({
                       sessionID: entry.sessionId,

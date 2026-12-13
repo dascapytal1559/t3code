@@ -1341,9 +1341,7 @@ function queuedRunModelSelection(
   rule: Pick<SessionRotationRule, "modelChange">,
 ): ModelSelection {
   const message = projection.messages.find((candidate) => candidate.id === run.userMessageId);
-  const next = threadNextModelSelection(projection.thread);
-  if (followsCurrentConversation(message)) return next;
-  if (!rule.modelChange || message === undefined) return run.modelSelection;
+  if (message === undefined) return run.modelSelection;
   // Fork: each model change costs such a thread its session, so one waiting queue runs on one
   // model: the thread's pick, or the session's own for input that keeps the pick waiting.
   const selection = keepsModelPick({
@@ -1354,7 +1352,9 @@ function queuedRunModelSelection(
     steerFollowUpOfRunId: run.steerFollowUpOfRunId ?? run.steerWhenReadyRunId,
   })
     ? projection.thread.modelSelection
-    : next;
+    : threadNextModelSelection(projection.thread);
+  if (followsCurrentConversation(message)) return selection;
+  if (!rule.modelChange) return run.modelSelection;
   return isModelChange(run.modelSelection, selection) ? selection : run.modelSelection;
 }
 
@@ -1383,7 +1383,10 @@ function withModelPick(
   };
 }
 
-/** The thread once a run starts on `modelSelection`, which takes a waiting pick unless `keepsPick`. */
+/**
+ * The thread once a run starts on `modelSelection`, which takes a waiting pick unless `keepsPick`
+ * and the pick names another model.
+ */
 function withStartedSelection(
   thread: OrchestrationV2AppThread,
   modelSelection: ModelSelection,
@@ -1392,7 +1395,11 @@ function withStartedSelection(
   const { modelPick, ...rest } = thread;
   return {
     ...rest,
-    ...(keepsPick && modelPick !== undefined ? { modelPick } : {}),
+    ...(keepsPick &&
+    modelPick !== undefined &&
+    isModelChange(modelPick.modelSelection, modelSelection)
+      ? { modelPick }
+      : {}),
     providerInstanceId: modelSelection.instanceId,
     modelSelection,
     updatedAt: now,

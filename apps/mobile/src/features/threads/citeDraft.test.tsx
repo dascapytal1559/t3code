@@ -216,9 +216,9 @@ describe("useThreadCiteDraftKey", () => {
     expect(draftKey(thread())).toBe(crewReplyDraftKey(THREAD));
   });
 
-  it("is the worker's own draft while a question or approval needs its composer", () => {
+  it("is the worker's own draft while an approval needs its composer", () => {
     harness.coordinator = {};
-    harness.requests = { approvals: [], userInputs: [{ requestId: MessageId.make("question") }] };
+    harness.requests = { approvals: [{ requestId: MessageId.make("approval") }], userInputs: [] };
     expect(draftKey(thread())).toBe(THREAD);
     expect(harness.composerNeeded).toBe(true);
   });

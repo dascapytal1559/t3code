@@ -389,7 +389,10 @@ export const status = Effect.fn("work.status")(function* (input: {
   const starts = Number(/^\s*runs = (\d+)/m.exec(print.output)?.[1] ?? 0);
   const asked = yield* WorkClient.connect(layout.socket).pipe(
     Effect.flatMap(({ client, greeting }) =>
-      Effect.map(Effect.option(client.view()), (view) => ({ greeting, view })),
+      Effect.map(Effect.option(client.view().pipe(Effect.timeout("5 seconds"))), (view) => ({
+        greeting,
+        view,
+      })),
     ),
     Effect.scoped,
     Effect.result,

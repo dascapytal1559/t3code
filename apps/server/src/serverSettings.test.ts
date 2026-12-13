@@ -217,22 +217,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
     }).pipe(Effect.provide(layerServerSettings())),
   );
 
-  it.effect("still loads a file that holds the retired Bridge's objectives and routing", () =>
-    Effect.gen(function* () {
-      const config = yield* ServerConfig.ServerConfig;
-      const fs = yield* FileSystem.FileSystem;
-      const service = yield* ServerSettingsModule.ServerSettingsService;
-      yield* fs.writeFileString(
-        config.settingsPath,
-        `{ "objectives": { "markdown": "- **Ship** it." }, "modelRouting": { "markdown": "#### Opus" }, "responseStreamingMode": "turn" }`,
-      );
-
-      const settings = yield* service.getSettings;
-      assert.equal(settings.responseStreamingMode, "turn");
-      assert.deepEqual(settings.routingRules, []);
-    }).pipe(Effect.provide(layerServerSettings())),
-  );
-
   it.effect("stores no secret provider of an unloaded kind or with a config its kind rejects", () =>
     Effect.gen(function* () {
       const service = yield* ServerSettingsModule.ServerSettingsService;

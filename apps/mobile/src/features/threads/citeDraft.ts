@@ -87,10 +87,7 @@ export function citationFitsDraft(draftKey: string, citation: Citation): boolean
  */
 export function useThreadCiteDraftKey(thread: EnvironmentThreadShell | null): string | null {
   const requests = useSelectedThreadPendingRequests();
-  const coordinator = useCrewReplyCoordinator(
-    thread,
-    (requests?.approvals.length ?? 0) > 0 || (requests?.userInputs.length ?? 0) > 0,
-  );
+  const coordinator = useCrewReplyCoordinator(thread, (requests?.approvals.length ?? 0) > 0);
   const threadKey = thread === null ? null : scopedThreadKey(thread.environmentId, thread.id);
   const queuedRunEdit = useQueuedRunEdit(threadKey);
   if (thread === null || threadKey === null || isProviderNativeSubagentThread(thread.source)) {

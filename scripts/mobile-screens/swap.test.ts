@@ -111,6 +111,28 @@ describe("screen check file swap", () => {
     ).toBe("");
   });
 
+  it("swaps and restores a file that the other commit has as a folder", () => {
+    const repo = repository();
+    repo.write("apps/mobile/src/theme", "theme file");
+    const old = repo.commit("old");
+    NodeFS.rmSync(NodePath.join(repo.root, "apps/mobile/src/theme"));
+    repo.write("apps/mobile/src/theme/index.ts", "theme folder");
+    repo.commit("new");
+
+    swapTo(repo.root, old);
+    expect(repo.read("apps/mobile/src/theme")).toBe("theme file");
+    restore(repo.root);
+    expect(repo.read("apps/mobile/src/theme/index.ts")).toBe("theme folder");
+
+    const folder = resolveCommit(repo.root, "HEAD");
+    NodeChildProcess.execFileSync("git", ["-C", repo.root, "checkout", "-q", old]);
+    swapTo(repo.root, folder);
+    expect(repo.read("apps/mobile/src/theme/index.ts")).toBe("theme folder");
+    restore(repo.root);
+    expect(repo.read("apps/mobile/src/theme")).toBe("theme file");
+    expect(restore(repo.root)).toBe(false);
+  });
+
   it("names dependency changes node_modules cannot follow", () => {
     const repo = repository();
     repo.write("apps/mobile/package.json", "{}");

@@ -183,6 +183,17 @@ const ACP_BUSY_PROMPT_RETRY_INTERVAL: Duration.Input = "1 second";
 // Agents such as omp advertise a loaded session's commands shortly after answering session/load.
 const ACP_LOADED_COMMANDS_WAIT: Duration.Input = "2 seconds";
 const ACP_PROMPT_INACTIVITY_SLICE_MILLIS = 60_000;
+const MCP_TOOL_APPROVAL_CARD = {
+  requestKind: "mcp-elicitation",
+  options: [
+    { decision: "cancel", label: "Cancel" },
+    { decision: "decline", label: "Decline" },
+    { decision: "accept", label: "Approve" },
+  ],
+} as const satisfies {
+  readonly requestKind: ProviderRequestKind;
+  readonly options: ReadonlyArray<ProviderApprovalOption>;
+};
 const ACP_HOST_SLEEP_TOLERANCE_MILLIS = 10_000;
 
 // pi-agent-core agents (oh-my-pi) end a turn while background work runs and reject
@@ -8487,6 +8498,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           params: EffectAcpSchema.RequestPermissionRequest,
           generation: number,
           transportRequestId: string,
+          card?: typeof MCP_TOOL_APPROVAL_CARD,
         ) {
           yield* closeTextStreams(context);
           const parsed = parsePermissionRequest(params);
@@ -8494,8 +8506,9 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             params.sessionId === (yield* Ref.get(activeSessionId))
               ? context.tools.get(params.toolCall.toolCallId)
               : undefined;
-          const presentation = flavor.approvalPresentation?.(params, parsed, tracked);
-          const approvalOptions = flavor.approvalOptions?.(params);
+          const presentation: AcpApprovalPresentation | undefined =
+            card ?? flavor.approvalPresentation?.(params, parsed, tracked);
+          const approvalOptions = card?.options ?? flavor.approvalOptions?.(params);
           const nativeRequestId = params.toolCall.toolCallId;
           const requestId = yield* idAllocator.allocate.runtimeRequest({
             driver,
@@ -8632,6 +8645,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                   },
                   generation,
                   transportRequestId,
+                  MCP_TOOL_APPROVAL_CARD,
                 );
               }),
             );

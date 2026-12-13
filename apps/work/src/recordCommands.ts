@@ -92,7 +92,7 @@ const ASKED_AGAIN = "T3_WORK_ASKED_AGAIN";
  */
 const askAgain = Effect.fn("work.askAgain")(function* (
   flags: LocationFlags,
-  error: typeof OtherSchema.Type,
+  error: typeof OtherSchema.Type | WorkClient.WorkProtocolMismatch,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const installed = yield* installedCommandOf(yield* homeOf(flags.baseDir));
@@ -174,6 +174,7 @@ const write = (
         ...text(result),
       ]),
     ),
+    Effect.catchTags({ WorkProtocolMismatch: (error) => askAgain(flags, error) }),
   );
 
 const reasonsText = (task: TaskSummary) =>

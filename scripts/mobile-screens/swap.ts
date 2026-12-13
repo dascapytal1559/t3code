@@ -60,6 +60,15 @@ function treeAt(root: string, commit: string) {
 }
 
 const present = (path: string) => NodeFS.lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+/** A file or symlink is at `path`; a folder, or a file where one of its folders would be, is not. */
+function holdsFile(path: string) {
+  try {
+    return NodeFS.lstatSync(path, { throwIfNoEntry: false })?.isDirectory() === false;
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOTDIR") return false;
+    throw error;
+  }
+}
 
 /**
  * Replaces whatever is at `target` (never writing through a symlink there) with a symlink when
@@ -98,12 +107,18 @@ function removeFile(root: string, path: string) {
   }
 }
 
+/** A file at a path one side has as a folder must go before the other side's is written. */
+const removalsFirst = (
+  entries: ReadonlyArray<SwapEntry>,
+  removed: (entry: SwapEntry) => boolean,
+) => [...entries.filter(removed), ...entries.filter((entry) => !removed(entry))];
+
 /** Puts the checkout back from the backup a swap left; a no-op when none is pending. */
 export function restore(root: string) {
   const file = manifestPath(root);
   if (!NodeFS.existsSync(file)) return false;
   const manifest = JSON.parse(NodeFS.readFileSync(file, "utf8")) as Manifest;
-  for (const entry of manifest.entries) {
+  for (const entry of removalsFirst(manifest.entries, (entry) => !entry.existed)) {
     const target = NodePath.join(root, entry.path);
     if (entry.existed) {
       copyEntry(NodePath.join(swapDir(root), "files", entry.path), target);
@@ -122,7 +137,7 @@ export function restore(root: string) {
 export function swapTo(root: string, commit: string) {
   restore(root);
   const { paths, dependencies } = plan(root, commit);
-  const entries = paths.map((path) => ({ path, existed: present(NodePath.join(root, path)) }));
+  const entries = paths.map((path) => ({ path, existed: holdsFile(NodePath.join(root, path)) }));
   NodeFS.mkdirSync(NodePath.join(swapDir(root), "files"), { recursive: true });
   for (const entry of entries) {
     if (entry.existed) {
@@ -132,7 +147,7 @@ export function swapTo(root: string, commit: string) {
   // Written only once every backup exists, so `restore` never deletes an unsaved file.
   NodeFS.writeFileSync(manifestPath(root), JSON.stringify({ ref: commit, entries }, null, 2));
   const tree = treeAt(root, commit);
-  for (const entry of entries) {
+  for (const entry of removalsFirst(entries, (entry) => !tree.has(entry.path))) {
     const stored = tree.get(entry.path);
     if (!stored) {
       removeFile(root, entry.path);

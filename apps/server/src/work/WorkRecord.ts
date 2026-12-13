@@ -17,6 +17,7 @@ import {
 import * as WorkClient from "@t3tools/work-client/WorkClient";
 import type { CommandMeta, WorkRefused } from "@t3tools/work-engine/commands";
 import type { CommandResult } from "@t3tools/work-engine/tasks";
+import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -86,6 +87,8 @@ const readError = (cause: { readonly message: string }) =>
   new WorkReadError({ detail: cause.message });
 
 const isAway = Schema.is(WorkClient.WorkProgramAway);
+/** Nothing answers the connection: the program is stopped, restarting or not installed. */
+const isGone = (error: unknown) => isAway(error) && !error.silent;
 const isUnreachable = Schema.is(
   Schema.Union([WorkClient.WorkProgramAway, WorkClient.WorkProtocolMismatch]),
 );
@@ -97,7 +100,7 @@ const make = Effect.gen(function* () {
   const socketPath = path.join(stateDir, WORK_SOCKET_FILE);
 
   const patiently = {
-    while: isAway,
+    while: isGone,
     schedule: Schedule.spaced(SOON).pipe(Schedule.upTo({ duration: PATIENCE })),
   };
   const ask = <A, E>(use: Parameters<typeof WorkClient.call<A, E>>[1]) =>
@@ -153,14 +156,22 @@ const make = Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis;
       lostAt ??= now;
       const waited = now - lostAt >= Duration.toMillis(PATIENCE);
-      const problem = { away: isAway(error), detail: error.message };
+      const problem = { away: isGone(error), detail: error.message };
       const { heard, problem: said } = yield* SubscriptionRef.get(link);
       if ((waited || !problem.away) && said?.detail !== problem.detail) {
         yield* SubscriptionRef.set(link, { heard, problem });
       }
-      yield* Effect.sleep(waited ? "1 second" : SOON);
+      yield* Effect.sleep(!waited ? SOON : (yield* installed) ? "1 second" : "10 seconds");
     }
   }).pipe(
+    Effect.catchCause((cause) =>
+      Cause.hasInterruptsOnly(cause)
+        ? Effect.interrupt
+        : Effect.logWarning("The work record's change link failed; it starts again.", {
+            cause,
+          }).pipe(Effect.andThen(Effect.sleep("1 second"))),
+    ),
+    Effect.forever,
     // It tries for ever where no program is installed, and no trace should grow by that.
     Effect.withTracerEnabled(false),
     Effect.forkScoped,
@@ -187,7 +198,7 @@ const make = Effect.gen(function* () {
               Effect.catch((error) =>
                 Effect.succeed({
                   view: last,
-                  problem: { away: isAway(error), detail: error.message },
+                  problem: { away: isGone(error), detail: error.message },
                 }),
               ),
             ),

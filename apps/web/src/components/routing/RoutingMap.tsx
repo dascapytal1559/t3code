@@ -18,6 +18,16 @@ import { accentStyle, ModelEmblem } from "./RoutedModelLabel";
 import { ModelDetails, NeedsYes, ROUTING_SERIF, RuleDetails } from "./RoutingDetails";
 
 type Place = { readonly kind: "row" | "model"; readonly index: number };
+type PlaceKey = { readonly kind: "row" | "model"; readonly key: string };
+
+const placeOf = (board: RoutingBoard, at: PlaceKey | null): Place | null => {
+  if (at === null) return null;
+  const index =
+    at.kind === "row"
+      ? board.rows.findIndex((row) => row.rule.work === at.key)
+      : board.models.findIndex((model) => model.id === at.key);
+  return index === -1 ? null : { kind: at.kind, index };
+};
 
 interface RowGeometry {
   readonly linkWidth: number;
@@ -67,8 +77,10 @@ function observeRows(
 export function RoutingMap({ board }: { board: RoutingBoard }) {
   const gt = useGT();
   const [geometry, setGeometry] = useState<RowGeometry | null>(null);
-  const [traced, setTraced] = useState<Place | null>(null);
-  const [opened, setOpened] = useState<Place | null>(null);
+  const [tracedKey, setTraced] = useState<PlaceKey | null>(null);
+  const [openedKey, setOpened] = useState<PlaceKey | null>(null);
+  const traced = placeOf(board, tracedKey);
+  const opened = placeOf(board, openedKey);
 
   const measured = geometry?.centres.length === board.rows.length ? geometry : null;
   const modelCentres =
@@ -77,7 +89,7 @@ export function RoutingMap({ board }: { board: RoutingBoard }) {
     traced?.kind === "model"
       ? traced.index === index
       : traced !== null && board.rows[traced.index]!.models.includes(index);
-  const place = (next: Place) => ({
+  const place = (next: PlaceKey) => ({
     "aria-haspopup": "dialog" as const,
     onPointerEnter: (event: React.PointerEvent) => {
       if (event.pointerType !== "touch") setTraced(next);
@@ -148,7 +160,7 @@ export function RoutingMap({ board }: { board: RoutingBoard }) {
                       ? board.models[row.models[0]!]!.name
                       : null
                 }
-                handlers={place({ kind: "row", index })}
+                handlers={place({ kind: "row", key: row.rule.work })}
               />
             ))}
           </section>
@@ -182,7 +194,7 @@ export function RoutingMap({ board }: { board: RoutingBoard }) {
                   })`${{ model: [model.name, model.version].filter(Boolean).join(" ") }}, ${{ app: model.app }}`}
                   className="pointer-events-auto absolute left-0 flex min-h-11 w-full -translate-y-1/2 cursor-pointer items-center gap-(--glyph-gap) rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                   style={{ ...accentStyle(model.name), top: centre }}
-                  {...place({ kind: "model", index })}
+                  {...place({ kind: "model", key: model.id })}
                 >
                   <ModelEmblem
                     name={model.name}

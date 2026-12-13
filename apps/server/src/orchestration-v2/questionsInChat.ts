@@ -121,20 +121,24 @@ type AskedEvent = Omit<TurnItemEvent, "turnItem"> & { readonly turnItem: Questio
 const makeQuestionRepeater = () => {
   type Turn = { readonly asked: Array<AskedEvent>; readonly lastOrdinals: Map<ThreadId, number> };
   const turns = new Map<ProviderTurnId, Turn>();
-  return (event: ProviderEvent, now: DateTime.Utc): ReadonlyArray<ProviderEvent> => {
-    if (event.type === "turn_item.updated") {
-      const { turnItem } = event;
-      const { providerTurnId, threadId, ordinal } = turnItem;
-      if (providerTurnId === null) return [event];
-      const turn: Turn = turns.get(providerTurnId) ?? { asked: [], lastOrdinals: new Map() };
+  const note = (event: TurnItemEvent) => {
+    const { turnItem } = event;
+    const { providerTurnId, threadId, ordinal } = turnItem;
+    if (providerTurnId === null) return;
+    const asked = turnItem.type === "user_input_request" && turnItem.status === "waiting";
+    let turn = turns.get(providerTurnId);
+    if (turn === undefined) {
+      if (!asked) return;
+      turn = { asked: [], lastOrdinals: new Map() };
       turns.set(providerTurnId, turn);
-      turn.lastOrdinals.set(threadId, Math.max(ordinal, turn.lastOrdinals.get(threadId) ?? 0));
-      if (turnItem.type === "user_input_request" && turnItem.status === "waiting") {
-        turn.asked.push({ ...event, turnItem });
-      }
-      return [event];
     }
-    if (event.type !== "turn.terminal") return [event];
+    turn.lastOrdinals.set(threadId, Math.max(ordinal, turn.lastOrdinals.get(threadId) ?? 0));
+    if (asked) turn.asked.push({ ...event, turnItem });
+  };
+  const repeat = (
+    event: Extract<ProviderEvent, { readonly type: "turn.terminal" }>,
+    now: DateTime.Utc,
+  ): ReadonlyArray<ProviderEvent> => {
     const turn = turns.get(event.providerTurnId);
     turns.delete(event.providerTurnId);
     if (turn === undefined || event.status !== "completed") return [event];
@@ -158,6 +162,13 @@ const makeQuestionRepeater = () => {
       ];
     });
     return [...repeated, event];
+  };
+  return (event: ProviderEvent): Effect.Effect<ReadonlyArray<ProviderEvent>> => {
+    if (event.type === "turn_item.updated") note(event);
+    if (event.type !== "turn.terminal" || !turns.has(event.providerTurnId)) {
+      return Effect.succeed(withoutQuestionRequest(event));
+    }
+    return Effect.map(DateTime.now, (now) => repeat(event, now).flatMap(withoutQuestionRequest));
   };
 };
 
@@ -204,9 +215,7 @@ export const withQuestionsInChat = Effect.fn("withQuestionsInChat")(function* (
           ? release(event.turnItem).pipe(Effect.forkIn(scope), Effect.asVoid)
           : Effect.void,
       ),
-      Stream.mapEffect((event) => Effect.map(DateTime.now, (now) => repeatQuestions(event, now))),
-      Stream.flattenIterable,
-      Stream.map(withoutQuestionRequest),
+      Stream.mapEffect(repeatQuestions),
       Stream.flattenIterable,
     ),
   } satisfies SessionRuntime;

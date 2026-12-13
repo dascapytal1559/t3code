@@ -3195,7 +3195,8 @@ it ends the old session even when that is busy.
 
 Clients read the picked model through `threadNextModelSelection`, never
 `modelSelection`, or they show the old model while a pick waits. `apps/mobile-nitro`
-is not changed: it still shows the session's own model until the next message.
+is not changed: it still shows the session's own model until a run starts on the
+pick.
 
 Code: `modelPickStartsFresh` in `packages/shared/src/agentContextPolicy.ts`,
 `SessionRotation.ts` and the pick rules in `Orchestrator.ts`
@@ -4527,7 +4528,9 @@ the reader's own action: a selection shows Cite only while the frame has focus,
 and the menu or a file link opens only on a real click in the frame (user
 activation). At worst a page proposes a quote the reader must still cite, or
 opens a file of the same workspace in the viewer. The phone has no activation
-check, so there a page could open such a file without a tap.
+check, so the app records touches on the view that holds the page: a file link
+opens only within a second of one, one file per touch, and only while that
+screen is in front.
 
 Code: the script in
 [filePreviewActions.ts](../packages/shared/src/filePreviewActions.ts),

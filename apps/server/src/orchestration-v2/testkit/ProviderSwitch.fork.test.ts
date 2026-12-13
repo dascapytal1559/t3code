@@ -2042,6 +2042,51 @@ describe("orchestration v2 provider switching (fork)", () => {
   );
 
   it.live(
+    "a fresh-session scheduled task queued behind a pinned agent's turn runs on the session's model and leaves the pick waiting",
+    () =>
+      Effect.gen(function* () {
+        const key = "model-change-queued-scheduled";
+        const started = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        const { cwd, harness, turnFor } = yield* modelChangeHarness(key, {
+          holdFirstTurn: started,
+          releaseFirstTurn: release,
+        });
+        const threadId = ThreadId.make(`thread:${key}`);
+        yield* Effect.gen(function* () {
+          const orchestrator = yield* Orchestrator.OrchestratorV2;
+          const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+          yield* createColdCacheProjectThread(key, cwd, null, { clearOnModelChange: true });
+          yield* orchestrator.dispatch(coldCacheMessage(key, "alpha", "web"));
+          yield* Deferred.await(started);
+          yield* worker.drain();
+          yield* orchestrator.dispatch(pickModel(key, "opus", OPUS_SELECTION));
+          yield* orchestrator.dispatch({
+            ...plainMessage(key, "task", "scheduled"),
+            freshContext: true,
+          });
+          yield* Deferred.succeed(release, undefined);
+          yield* worker.drain();
+          const afterTask = yield* waitForIdle(threadId);
+          assert.deepEqual(afterTask.runs.at(-1)!.modelSelection, CLAUDE_MODEL_SELECTION);
+          assert.deepEqual(afterTask.thread.modelSelection, CLAUDE_MODEL_SELECTION);
+          assert.deepEqual(afterTask.thread.modelPick?.modelSelection, OPUS_SELECTION);
+
+          yield* orchestrator.dispatch(plainMessage(key, "gamma"));
+          yield* worker.drain();
+          const projection = yield* waitForIdle(threadId);
+          assert.deepEqual(projection.runs.at(-1)!.modelSelection, OPUS_SELECTION);
+          assert.isTrue(projection.runs.at(-1)!.freshContext);
+          assert.notEqual(
+            (yield* turnFor("gamma")).providerThreadId,
+            (yield* turnFor("task")).providerThreadId,
+          );
+          assert.isUndefined(projection.thread.modelPick);
+        }).pipe(Effect.provide(harness));
+      }),
+  );
+
+  it.live(
     "lets the old session finish a wake it had already answered, then starts the picked model's session",
     () =>
       Effect.gen(function* () {

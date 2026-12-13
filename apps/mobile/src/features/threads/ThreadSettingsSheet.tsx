@@ -2,6 +2,10 @@ import {
   getPromptControlledTraits,
   getTraitSelectChange,
 } from "@t3tools/client-runtime/model-traits";
+import {
+  isAtomCommandInterrupted,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
 import { T, useGT, useLocale, useMessages, plural, part } from "gt-react-native";
 import * as Dialog from "../../components/ui/Dialog";
 import { createV5StackNavigator as createNativeStackNavigator } from "../../native/createV5StackNavigator";
@@ -1247,7 +1251,7 @@ function ThreadSettingsMainContent(props: {
   ] satisfies ReadonlyArray<ThreadSettingsCatalogItem>;
   // Holds the pressed heading still while rows above it fold, as far as the list can scroll. With
   // less room than that the list ends at its top, and the rows glide there.
-  const toggleSection = (itemKey: string, sectionKey: string) => {
+  const toggleSection = useEffectEvent((itemKey: string, sectionKey: string) => {
     const openSection = openCatalogSectionAfterPress(session.openSection, sectionKey);
     const list = listRef.current;
     if (list) {
@@ -1284,7 +1288,7 @@ function ThreadSettingsMainContent(props: {
       }
     }
     session.toggleSection(sectionKey);
-  };
+  });
   // Rows recycle without an entering fade: keyed fades remounted every row scrolled into view and
   // showed it half transparent. The list's item layout animation still moves rows on filter changes.
   const renderCatalogItem = (itemProps: LegendListRenderItemProps<ThreadSettingsCatalogItem>) => {
@@ -1360,8 +1364,7 @@ function ThreadSettingsMainContent(props: {
       contentInsetAdjustmentBehavior="automatic"
       data={listItems}
       estimatedItemSize={ROW_MIN_HEIGHT.item}
-      // Rows re-render only for this. A stale press handler would work from an old bar height.
-      extraData={renderCatalogItem}
+      extraData={animationsReady}
       getItemType={(item) =>
         item.kind === "model" && item.showProvider ? "favoriteModel" : item.kind
       }
@@ -1733,6 +1736,7 @@ export function ExistingThreadSettingsRouteScreen({
     label: "what a model change does",
     reportFailure: true,
   });
+  const gt = useGT();
 
   if (!selectedThread) {
     return <View className="flex-1 bg-sheet" />;
@@ -1807,6 +1811,13 @@ export function ExistingThreadSettingsRouteScreen({
                 void updateProject({
                   environmentId: project.environmentId,
                   input: { projectId: project.id, clearOnModelChange },
+                }).then((result) => {
+                  if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+                    Dialog.alert(
+                      gt`Failed to save what happens when you change model`,
+                      String(squashAtomCommandFailure(result)),
+                    );
+                  }
                 });
               },
             }

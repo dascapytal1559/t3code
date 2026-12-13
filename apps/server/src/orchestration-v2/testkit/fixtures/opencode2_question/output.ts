@@ -48,7 +48,6 @@ export function assertOpenCode2QuestionOutput(
         { label: "Blue", description: "Choose the color blue", value: "Blue" },
       ],
       multiSelect: false,
-      allowCustomAnswer: true,
     },
   ]);
 }

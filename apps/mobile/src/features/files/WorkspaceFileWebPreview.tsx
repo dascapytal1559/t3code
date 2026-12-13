@@ -55,6 +55,8 @@ function readPageMessage(event: WebViewMessageEvent): unknown {
   }
 }
 
+const OPEN_FILE_TOUCH_WINDOW_MS = 1000;
+
 function isOtherSiteWebLink(url: string, documentUri: string): boolean {
   try {
     const target = new URL(url);
@@ -74,6 +76,8 @@ function DocumentWebPreview(props: {
   const webViewRef = useRef<WebView<object>>(null);
   // The page's last selection report, for the text around the selection a quote is matched by.
   const pageSelection = useRef<FilePreviewSelection | null>(null);
+  // The page's script can post a file link at any time, but cannot touch the screen.
+  const touchedAt = useRef<number | null>(null);
   const { actions } = props;
   const onCite = actions?.onCite ?? null;
   const pageProps: Pick<
@@ -91,7 +95,12 @@ function DocumentWebPreview(props: {
               return;
             }
             const href = readFilePreviewOpenFile(data);
-            if (href !== undefined) actions.onOpenFile(href);
+            if (href === undefined) return;
+            const touched = touchedAt.current;
+            touchedAt.current = null;
+            if (touched !== null && Date.now() - touched <= OPEN_FILE_TOUCH_WINDOW_MS) {
+              actions.onOpenFile(href);
+            }
           },
         }
       : {}),
@@ -152,7 +161,13 @@ function DocumentWebPreview(props: {
           </SafeAreaView>
         </View>
       ) : null}
-      <View className="flex-1" style={linkedPdf ? { display: "none" } : undefined}>
+      <View
+        className="flex-1"
+        style={linkedPdf ? { display: "none" } : undefined}
+        onTouchStartCapture={() => {
+          touchedAt.current = Date.now();
+        }}
+      >
         <WebView
           ref={webViewRef}
           source={{ uri: props.uri }}

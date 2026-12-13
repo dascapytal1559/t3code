@@ -30,8 +30,8 @@ export class WorkProtocolMismatch extends Schema.TaggedError<WorkProtocolMismatc
 ) {
   override get message(): string {
     return this.program < this.caller
-      ? `The work record's program is older than this T3 Code (version ${this.program}, needs ${this.caller}). Install its newer build with \`t3-work install\`.`
-      : `The work record's program is newer than this T3 Code (version ${this.program}, knows ${this.caller}). Update T3 Code.`;
+      ? `The work record's program is older than what asked it (version ${this.program}, needs ${this.caller}). Install its newer build with \`t3-work install\`.`
+      : `The work record's program is newer than what asked it (version ${this.program}, knows ${this.caller}). Update T3 Code.`;
   }
 }
 

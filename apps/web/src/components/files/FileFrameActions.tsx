@@ -135,6 +135,21 @@ export function FileFrameActions({
         else if (choice === "copy") void writeTextToClipboard(text);
       });
   };
+  const offersCite = citeFile !== null;
+  const offersContextMenu = offersCite && readLocalApi() !== undefined;
+  const offersLinks = file.openFile !== null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a page asks what the panel offers once, when it loads, so a change is sent to the frames
+  useEffect(() => {
+    if (container === null) return;
+    const message = filePreviewActionsMessage({
+      cite: offersCite,
+      contextMenu: offersContextMenu,
+      links: offersLinks,
+    });
+    for (const frame of container.querySelectorAll("iframe")) {
+      frame.contentWindow?.postMessage(message, "*");
+    }
+  }, [container, offersCite, offersContextMenu, offersLinks]);
   const onMessage = useEffectEvent((event: MessageEvent) => {
     if (container === null || event.source === null) return;
     const frame = Array.from(container.querySelectorAll("iframe")).find(
@@ -144,9 +159,9 @@ export function FileFrameActions({
     if (isFilePreviewReady(event.data)) {
       frame.contentWindow?.postMessage(
         filePreviewActionsMessage({
-          cite: citeFile !== null,
-          contextMenu: citeFile !== null && readLocalApi() !== undefined,
-          links: file.openFile !== null,
+          cite: offersCite,
+          contextMenu: offersContextMenu,
+          links: offersLinks,
         }),
         "*",
       );
